@@ -1,34 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE COST PANEL, AND THE ONE MISTAKE IT EXISTS TO PREVENT.
-//
-// A ceiling is not a bill. This repo is full of ceilings that sound like
-// money — 30,000,000 tokens a day, 3,000 Places calls a day, 2,000 images a
-// day — and every one of them is a bound on how bad things could get, not a
-// record of anything that happened. Reading one of those as spend is a mistake
-// somebody in this project has already made once, and the whole shape of
-// services/costModel.js is designed so it cannot be made again in code:
-//
-//   buildObserved()  is handed COUNTS and nothing else.
-//   buildWorstCase() is handed LIMITS and nothing else.
-//
-// PART 1 pins that separation directly, including the case that matters most:
-// with every meter reading zero, every observed figure must be zero, no matter
-// how large the ceilings are.
-//
-// PART 2 pins the aggregation arithmetic — the totals, the free tiers, the
-// bands where a meter cannot tell two SKUs apart, and the rule that an
-// unmeasured line reads as null rather than as zero.
-//
-// PART 3 pins the per-venue unit economics, which is the number the business
-// actually turns on, and the model-pricing rule that an unknown model id is
-// unpriceable rather than free.
-//
-// PART 4 pins the admin gate on GET /api/admin/costs. The sweep in
-// adminEvidence.test.js already walks the router and covers every route, this
-// one is the direct statement for this route specifically, because a cost panel
-// carries vendor rates and per-venue usage and must never be readable by a
-// signed-in stranger.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -42,14 +12,9 @@ const cm = require('../services/costModel');
 // prices moving, so anything checking arithmetic uses these instead.
 const RATE = { inputPerMTok: 1.0, outputPerMTok: 10.0 };
 
-// ===========================================================================
-// PART 1 — a ceiling can never be rendered as observed spend
-// ===========================================================================
 
 test('with every meter at zero, every observed figure is zero, whatever the ceilings are', () => {
-  // THE HEADLINE PROPERTY. Ceilings in this repo are large. If any of them
-  // could leak into the observed block, this is the case that would show it:
-  // nothing has been used, so nothing may be priced.
+  // Ceilings in this repo are large.
   const observed = cm.buildObserved({
     onDate: '2026-08-20',
     birdieTokensToday: 0,
@@ -79,11 +44,8 @@ test('with every meter at zero, every observed figure is zero, whatever the ceil
 });
 
 test('buildObserved takes no limits, and buildWorstCase takes no counts', () => {
-  // The structural half. Passing the entire limits vocabulary into the observed
-  // builder must change nothing, because it reads none of those keys; passing
-  // the entire counts vocabulary into the worst-case builder must likewise
-  // change nothing. If somebody ever "helpfully" widens either signature to
-  // accept a whole meter status object, this is the test that stops them.
+  // If somebody ever "helpfully" widens either signature to accept a whole meter status
+  // object, this is the test that stops them.
   const counts = {
     onDate: '2026-08-20',
     birdieTokensToday: 1000,
@@ -138,9 +100,6 @@ test('observed and worst case are labelled as different kinds of number', () => 
 });
 
 test('a worst-case month is always at least as large as a maxed-out observed day', () => {
-  // The sanity check on the two builders agreeing about the same rate card:
-  // one day of Places at the ceiling, priced as observed, cannot exceed the
-  // month the ceiling implies.
   const cap = 3000;
   const observed = cm.buildObserved({ placesCallsToday: cap, placesPhotoCallsToday: cap });
   const worst = cm.buildWorstCase({ placesGlobalDaily: cap });
@@ -150,14 +109,8 @@ test('a worst-case month is always at least as large as a maxed-out observed day
   assert.ok(worstLow > observedPhotos, 'a month of ceilings must exceed one day of them');
 });
 
-// ===========================================================================
-// PART 2 — the aggregation arithmetic
-// ===========================================================================
 
 test('priceTokens splits a mixed token count at the share it is given', () => {
-  // 1,000,000 tokens, a tenth of them output, at $1 in and $10 out:
-  //   900,000 x $1/1M  = $0.90
-  //   100,000 x $10/1M = $1.00
   assert.strictEqual(cm.priceTokens(1_000_000, 0.1, RATE), 1.9);
   // All input, all output, and the two clamps.
   assert.strictEqual(cm.priceTokens(1_000_000, 0, RATE), 1.0);
@@ -187,9 +140,7 @@ test('outputShareOf is derived from the two numbers the code actually passes', (
 });
 
 test('an unmeasured meter reads as null, never as zero', () => {
-  // The distinction the panel's empty states depend on. Zero means the meter
-  // ran and counted nothing. Null means nobody counted, and a panel that prints
-  // "$0.00" for a meter that never reported is lying about coverage.
+  // The distinction the panel's empty states depend on.
   const observed = cm.buildObserved({ birdieModel: 'gemini-3.5-flash-lite' });
   for (const line of observed.lines) {
     assert.strictEqual(line.count, null, `${line.id} invented a count`);
@@ -204,9 +155,8 @@ test('an unmeasured meter reads as null, never as zero', () => {
 });
 
 test('the Places line is a band, because the ledger does not record the SKU', () => {
-  // 100 calls, 40 of them photos. The 60 remaining could have been Place
-  // Details or Text Search and the meter cannot say, so the line carries both
-  // ends rather than picking one.
+  // The 60 remaining could have been Place Details or Text Search and the meter cannot
+  // say, so the line carries both ends rather than picking one.
   const observed = cm.buildObserved({ placesCallsToday: 100, placesPhotoCallsThisProcess: 40, placesPhotoCallsToday: 40 });
   const photos = observed.lines.find((l) => l.id === 'places-photos');
   const other = observed.lines.find((l) => l.id === 'places-other');
@@ -219,9 +169,7 @@ test('the Places line is a band, because the ledger does not record the SKU', ()
 });
 
 test('more photo calls than total Places calls cannot produce a negative remainder', () => {
-  // The two counts now come from one ledger and move together, so this should
-  // not happen. The clamp stays anyway: a negative "other" would subtract
-  // money from the total.
+  // The two counts now come from one ledger and move together, so this should not happen.
   const observed = cm.buildObserved({ placesCallsToday: 10, placesPhotoCallsThisProcess: 50, placesPhotoCallsToday: 50 });
   const other = observed.lines.find((l) => l.id === 'places-other');
   assert.strictEqual(other.count, 0);
@@ -230,12 +178,7 @@ test('more photo calls than total Places calls cannot produce a negative remaind
 });
 
 test('a deploy earlier today does not zero the Text Search and Place Details line', () => {
-  // The case the old subtraction got wrong. Railway deploys at 14:00 UTC on a
-  // push. 250 photos were bought before it; since then this process has made
-  // 120 Text Search and Place Details calls and 30 photo fetches. The durable
-  // photo count is the whole day (280), the in-memory ledger is since the
-  // deploy (150). 150 - 280 read as 0 calls and $0. The remainder has to come
-  // from the ledger's own photo share, which covers the same window.
+  // Railway deploys at 14:00 UTC on a push.
   const observed = cm.buildObserved({
     placesCallsToday: 150,
     placesPhotoCallsThisProcess: 30,
@@ -257,9 +200,8 @@ test('a deploy earlier today does not zero the Text Search and Place Details lin
 });
 
 test('without the ledger\'s own photo count, the remainder is unmeasured rather than guessed', () => {
-  // Subtracting the durable whole-day count is the arithmetic that read zero
-  // after a deploy. With nothing from the same window to subtract, the honest
-  // answer is null, and the payload names the line.
+  // Subtracting the durable whole-day count is the arithmetic that read zero after a
+  // deploy.
   const observed = cm.buildObserved({ placesCallsToday: 150, placesPhotoCallsToday: 280 });
   const other = observed.lines.find((l) => l.id === 'places-other');
   assert.strictEqual(other.count, null);
@@ -307,10 +249,7 @@ test('the durable ledgers are marked durable and the in-memory ones are not', ()
   assert.strictEqual(byId['gemini-roost-month'].window, 'month to date');
   assert.strictEqual(byId['gemini-birdie'].durable, false);
   assert.match(byId['gemini-birdie'].window, /this process only/);
-  // Both photo lines are durable as of migration 046: they come from
-  // places_photo_spend rather than from a module-scope integer, which is what
-  // makes a month-to-date photo figure sayable at all. The Text Search and
-  // Place Details remainder is still a heap counter and still is not.
+  // The Text Search and Place Details remainder is still a heap counter and still is not.
   assert.strictEqual(byId['places-photos'].durable, true);
   assert.strictEqual(byId['places-photos'].window, 'today');
   assert.strictEqual(byId['places-photos-month'].durable, true);
@@ -327,9 +266,6 @@ test('the durable ledgers are marked durable and the in-memory ones are not', ()
 });
 
 test('a month-to-date line is excluded from the day total', () => {
-  // The specific mixing error: advisor month-to-date is a much bigger number
-  // than anything else on the panel, and adding it to "today" would make the
-  // day look like the month.
   const withMonth = cm.buildObserved({
     advisorTokensToday: 0,
     advisorTokensMonth: 1_000_000,
@@ -359,10 +295,6 @@ test('buildFixed spreads annual bills over twelve months and names its unverifie
   // One-time spend is never in a monthly figure.
   assert.ok(fixed.oneTimeUsd > 0, 'the corpus purchase is on file');
   assert.ok(fixed.effectiveMonthlyUsd < fixed.oneTimeUsd, 'a one-time cost is not a monthly cost');
-  // And the honesty flag. ONE_TIME is in the scan now: every line on it is
-  // verified today so no number moves, and leaving a list out of the scan is
-  // how the panel's promise that an unverified figure says so would break
-  // silently the first time an unverified one-time purchase was added.
   for (const line of [...cm.FIXED_MONTHLY, ...cm.FIXED_ANNUAL, ...cm.ONE_TIME]) {
     assert.strictEqual(typeof line.checked, 'string', `${line.id} has no checked date`);
     assert.match(line.checked, /^\d{4}-\d{2}-\d{2}$/, `${line.id} checked date is not a date`);
@@ -373,9 +305,8 @@ test('buildFixed spreads annual bills over twelve months and names its unverifie
 });
 
 test('buildFixed says how much money is unverified, not only how many lines are', () => {
-  // Two unverified lines worth $0 and $12 read identically to two worth $0 and
-  // $119 when the only figure available is a line count. The panel quotes both
-  // of these, so they are computed here rather than added up in a template.
+  // Two unverified lines worth $0 and $12 read identically to two worth $0 and $119 when
+  // the only figure available is a line count.
   const fixed = cm.buildFixed();
   const unverifiedMonthly = cm.FIXED_MONTHLY.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
   const unverifiedAnnual = cm.FIXED_ANNUAL.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
@@ -394,9 +325,7 @@ test('buildFixed says how much money is unverified, not only how many lines are'
     'the two halves the panel shows have to add up to the effective monthly figure it shows beside them'
   );
 
-  // Staleness is a property of the whole hand-maintained block. A stale date
-  // means unverified rather than wrong, and the panel can only say so if it is
-  // given the range.
+  // Staleness is a property of the whole hand-maintained block.
   assert.match(fixed.oldestChecked, /^\d{4}-\d{2}-\d{2}$/, 'no oldest checked date');
   assert.match(fixed.newestChecked, /^\d{4}-\d{2}-\d{2}$/, 'no newest checked date');
   assert.ok(fixed.oldestChecked <= fixed.newestChecked, 'the checked range runs backwards');
@@ -412,10 +341,7 @@ test('every rate on the card carries a checked date and a source', () => {
 });
 
 test('the reconciled block is the only place a billed figure lives, and every line is dated', () => {
-  // Each line carries its own date, because two vendors are read on two
-  // different days. One shared date for the block would age the fresh figure
-  // or pass off the stale one as current, and the cost heartbeat judges each
-  // line on its own date for the same reason.
+  // Each line carries its own date, because two vendors are read on two different days.
   assert.ok(cm.RECONCILED.lines.length > 0);
   for (const l of cm.RECONCILED.lines) {
     assert.strictEqual(typeof l.usdPerMonth, 'number');
@@ -431,13 +357,8 @@ test('the reconciled block is the only place a billed figure lives, and every li
 });
 
 test('Railway is a reconciled line at its own estimated bill, and no fixed line carries a Railway figure', async () => {
-  // Railway sat on FIXED_MONTHLY at $20.00, the Pro plan's fee. The plan buys
-  // $20 of usage credit and everything past it bills on top, so the real bill
-  // ran higher than that line could say: `railway usage` estimated $32.96 on 09-28, $36.05 on 09-29, $37.10 on 09-30 and $44.66 on 10-02 for
-  // the Sep 16 to Oct 16, 2026 period. It is a reconciled line now, recorded
-  // from the dashboard like Google Cloud, and nothing may count it twice. The
-  // estimate moves with every reading, so this pins what it must be (above the
-  // bare plan fee, dated) rather than one reading of it.
+  // The estimate moves with every reading, so this pins what it must be (above the bare
+  // plan fee, dated) rather than one reading of it.
   const railway = cm.RECONCILED.lines.find((l) => l.id === 'railway');
   assert.ok(railway, 'Railway is on the reconciled block');
   assert.ok(railway.usdPerMonth > 20, 'the line carries the estimated bill, not the bare $20 plan fee');
@@ -482,9 +403,6 @@ test('Railway is a reconciled line at its own estimated bill, and no fixed line 
   assert.strictEqual(dep.fixedId, null);
 });
 
-// ===========================================================================
-// PART 3 — per-venue unit economics, and unknown models
-// ===========================================================================
 
 const VENUE_ARGS = {
   onDate: '2026-08-20',
@@ -509,8 +427,7 @@ test('one venue at its own daily ceiling costs a small fraction of what it pays'
 });
 
 test('the promotional Gemini price is modelled as ending', () => {
-  // gemini-3.7-flash doubles on 2027-01-01 and Roost is priced on it. A margin
-  // that only holds until January is not a margin to plan on, so both are
+  // A margin that only holds until January is not a margin to plan on, so both are
   // carried.
   const v = cm.buildVenueUnitEconomics(VENUE_ARGS);
   assert.strictEqual(v.laterFrom, '2027-01-01');
@@ -527,10 +444,6 @@ test('the promotional Gemini price is modelled as ending', () => {
 });
 
 test('gemini-3.8-flash, where Google routes every gemini-3.7-flash call, is priced like it', () => {
-  // Google deprecated gemini-3.7-flash on 2026-10-08 and serves its requests
-  // with gemini-3.8-flash, listed at the same prices and the same doubling
-  // (aistudio.google.com/docs/pricing, read 2026-11-06). An ADVISOR_MODEL or
-  // BIRDIE_MODEL set to the new name has to price, not read as unpriceable.
   for (const day of ['2026-11-06', '2027-01-01']) {
     const now = cm.geminiRate('gemini-3.8-flash', day);
     assert.ok(now, `gemini-3.8-flash has no rate on ${day}`);
@@ -547,10 +460,7 @@ test('gemini-3.8-flash, where Google routes every gemini-3.7-flash call, is pric
 });
 
 test('the dearest call shape sets the top of the band, not the chip shape', () => {
-  // The advice call has a shorter system prompt against a large output budget,
-  // so its output fraction is higher than the chip call's, and output bills at
-  // five times input. Pricing the whole cap at the chip's share understates a
-  // venue that only ever types.
+  // Pricing the whole cap at the chip's share understates a venue that only ever types.
   const chipOnly = cm.buildVenueUnitEconomics({
     ...VENUE_ARGS,
     advisorAdvicePromptTokens: undefined,
@@ -586,11 +496,8 @@ test('observed per-venue spend is priced from tokens, never from the ceiling', (
 });
 
 test('an unknown model id is unpriceable, never free', () => {
-  // BIRDIE_MODEL and ADVISOR_MODEL are raw env vars switchable from the Railway
-  // dashboard with no deploy. A model this file has never heard of has to read
-  // as "we cannot price this", because reading it as $0 turns a model swap into
-  // an invisible spend change. services/birdieUsage.js documents that exact
-  // hole in itself.
+  // BIRDIE_MODEL and ADVISOR_MODEL are raw env vars switchable from the Railway dashboard
+  // with no deploy.
   assert.strictEqual(cm.geminiRate('gemini-9.9-imaginary', '2026-08-20'), null);
   assert.strictEqual(cm.geminiRate(undefined, '2026-08-20'), null);
   assert.strictEqual(cm.geminiRate('toString', '2026-08-20'), null, 'prototype keys are not models');
@@ -626,12 +533,8 @@ test('the Birdie output share matches what services/birdieUsage.js documents', (
 });
 
 test('the infrastructure and tooling split is published and adds up', () => {
-  // buildFixed() computed infraMonthly and toolingMonthly on 2026-09-01 and then
-  // left both out of the object it returned, so the panel could never show the
-  // one number a judge or a founder actually wants: what it costs to serve a
-  // venue, as distinct from what the company spends. The two fields exist and
-  // sum to the effective monthly figure, so nothing is double counted or
-  // dropped between them.
+  // The two fields exist and sum to the effective monthly figure, so nothing is double
+  // counted or dropped between them.
   const f = cm.buildFixed();
   assert.ok(Number.isFinite(f.infrastructureMonthlyUsd), 'infrastructureMonthlyUsd must be published');
   assert.ok(Number.isFinite(f.toolingMonthlyUsd), 'toolingMonthlyUsd must be published');
@@ -641,12 +544,8 @@ test('the infrastructure and tooling split is published and adds up', () => {
 });
 
 test('no tooling bill is written into this public file', () => {
-  // Tooling moved to business_expenses (migration 080) on 2026-09-25: which
-  // tools the company pays for, and at what price, is not published. The
-  // money hub (services/moneyHub.js) adds those rows to the lines here, so a
-  // tooling line added back to the constants would be counted twice as well
-  // as published. Every constant line is infrastructure, the split's tooling
-  // half is zero, and no inventory row points at a tooling bill.
+  // The money hub (services/moneyHub.js) adds those rows to the lines here, so a tooling
+  // line added back to the constants would be counted twice as well as published.
   const all = [...cm.FIXED_MONTHLY, ...cm.FIXED_ANNUAL, ...cm.ONE_TIME];
   const tooling = all.filter((e) => e.kind === 'tooling').map((e) => e.id);
   assert.deepEqual(tooling, [], 'a tooling bill belongs on the admin expense list, not in costModel.js');
@@ -672,28 +571,13 @@ test('the watchlist carries no invented numbers', () => {
   }
   // Pinned by id so a future sweep cannot quietly drop them.
   const ids = cm.WATCHLIST.map((w) => w.id);
-  // Was 'esri-satellite', the app's one licence exposure: satellite imagery
-  // pulled unkeyed from server.arcgisonline.com, which Esri does not licence
-  // for commercial use. Resolved on 2026-08-20 by deleting the fallback branch
-  // — it had never served a tile in production, because every shipping build
-  // sets REACT_APP_MAPTILER_KEY and MapTiler hybrid won whenever it was set.
-  // What replaces it on the watchlist is the dependency that removal creates:
-  // MapTiler is now the ONLY satellite source, so its allowance is the thing
-  // to watch. A licence question became a quota question, and on Flex
-  // (2026-10-07) a quota past which extra use bills up to the spending limit.
+  // Was 'esri-satellite', the app's one licence exposure: satellite imagery pulled
+  // unkeyed from server.arcgisonline.com, which Esri does not licence for commercial use.
   assert.ok(ids.includes('maptiler-satellite'), 'MapTiler is now the only licensed satellite source, so its allowance is the exposure');
   const mt = cm.WATCHLIST.find((w) => w.id === 'maptiler-satellite');
   assert.strictEqual(mt.usd, null, 'no reading on the watchlist, so no figure');
   assert.match(mt.label, /past the Flex allowance/);
   assert.ok(!ids.includes('esri-satellite'), 'the Esri fallback is gone from App.js; it must not linger on the watchlist');
-  // BestTime left the watchlist on 2026-09-01 by being answered rather than by
-  // being ignored. It sat here as "a subscription with no code path is money for
-  // nothing" while that was true. It stopped being true when collection
-  // restarted on a Package 100 plan behind a nightly Railway cron, so it became
-  // a known recurring bill with a figure, and a known bill on the watchlist
-  // would be the same category error in the other direction. The subscription
-  // was cancelled on 2026-11-25, which is a known answer too: the line stays on
-  // the fixed list, verified, at $0, the way Vercel's does, and says why.
   assert.ok(!ids.includes('besttime-subscription'), 'BestTime is a known bill, $0 since its cancellation, so it belongs on the fixed list rather than the watchlist');
   const besttime = cm.FIXED_MONTHLY.find((e) => e.id === 'besttime-subscription');
   assert.ok(besttime && besttime.verified, 'the BestTime subscription must stay a verified line on the fixed list');
@@ -701,9 +585,6 @@ test('the watchlist carries no invented numbers', () => {
   assert.match(besttime.note, /cancelled on 2026-11-25/);
 });
 
-// ===========================================================================
-// PART 4 — the admin gate on the route itself
-// ===========================================================================
 
 const pool = require('../config/database');
 
@@ -809,14 +690,8 @@ test('GET /costs serves the three blocks, and an empty ledger reads as empty', a
   assert.ok(b.worstCase.perMonthUsd > 0);
 });
 
-// PUSH IS THE ONE SUBSYSTEM WHOSE FAILURE IS SILENT, and until this block
-// existed the panel that reads every other meter read none of its rows.
-// Migration 050 created push_sends specifically so "has a notification ever
-// been delivered in production" could be answered, services/pushHelper.js has
-// returned the rollup since, and nothing called it: the table was write-only
-// for its whole life, which is the same amount of evidence as not having built
-// it. This pins the reader, and pins that an empty ledger reads as empty rather
-// than as absent, because those are different answers.
+// Push is the one subsystem whose failure is silent, and until this block existed the
+// panel that reads every other meter read none of its rows.
 test('GET /costs serves the push delivery ledger, and an empty one reads as zero rather than as missing', async () => {
   handlers = EMPTY_LEDGERS;
   const res = await get('/api/admin/costs');
@@ -827,10 +702,7 @@ test('GET /costs serves the push delivery ledger, and an empty one reads as zero
   assert.deepStrictEqual(pd.byTypeAndOutcome, []);
   assert.strictEqual(pd.totals.attempts, 0);
   assert.strictEqual(pd.totals.delivered, 0);
-  // Separate from the counts on purpose: zero rows on a server with no
-  // FIREBASE_SERVICE_ACCOUNT means push is off, and zero rows on a server that
-  // has one means push is on and nothing went out. The ledger cannot tell those
-  // apart and they are not the same fact.
+  // The ledger cannot tell those apart and they are not the same fact.
   assert.strictEqual(typeof pd.configured, 'boolean');
 });
 
@@ -855,9 +727,8 @@ test('the per-venue spend query carries a LIMIT', async () => {
 });
 
 test('an unreachable ledger leaves that line unmeasured and still serves the panel', async () => {
-  // The fixed-cost half is worth showing when Postgres is down, and a cost
-  // panel that 500s during an incident is a cost panel nobody can consult
-  // during an incident.
+  // The fixed-cost half is worth showing when Postgres is down, and a cost panel that
+  // 500s during an incident is a cost panel nobody can consult during an incident.
   handlers = [[/.*/, () => Promise.reject(new Error('connection terminated'))]];
   const res = await get('/api/admin/costs');
   assert.strictEqual(res.status, 200, res.text);
@@ -868,22 +739,7 @@ test('an unreachable ledger leaves that line unmeasured and still serves the pan
   assert.strictEqual(res.body.venues.perVenue, null);
 });
 
-// ===========================================================================
-// PART 5, the inventory, and the rule that a $0 has to say which $0 it is
-// ===========================================================================
-//
-// The blocks above answer "what does this cost". They are organised by how far
-// a number can be trusted, so a vendor that charges nothing lands in whichever
-// of them happens to mention it, and six of them landed in none: PostHog,
-// Sentry, RevenueCat, push, Google Sign-In and Sign in with Apple were all on
-// the rate card and on no screen. DEPENDENCIES answers the other question, the
-// one an owner actually asks, which is what do I depend on.
-//
-// The failure mode this part exists to prevent is a list that goes quietly
-// incomplete. A new vendor gets a rate on the card, or a new exposure gets a
-// watchlist entry, and the inventory never hears about it, so the screen whose
-// whole purpose is completeness is the last place the new dependency appears.
-// The coverage tests below make that a failing build rather than a discovery.
+// The blocks above answer "what does this cost".
 
 const DEPS = cm.buildDependencies({
   birdieModel: 'gemini-3.5-flash-lite',
@@ -917,9 +773,7 @@ test('a dependency that quotes a price also carries the source and the date it w
 });
 
 test('the inventory carries join keys, never a second copy of a number', () => {
-  // Its whole defence against drift is that it owns no figures. The last time
-  // a vendor list in this repo owned its own numbers (the expense array in
-  // frontend/src/App.js) it went five vendors out of date.
+  // Its whole defence against drift is that it owns no figures.
   for (const d of ALL_DEPS) {
     for (const [k, v] of Object.entries(d)) {
       if (k === 'unitPrice' || k === 'freeTier') continue; // formatted FROM the rate card
@@ -954,9 +808,8 @@ test('every join key points at something that exists', () => {
 });
 
 test('nothing on the rate card, the fixed list or the watchlist is missing from the inventory', () => {
-  // THE COVERAGE TEST. This is the one that keeps the screen honest as the
-  // repo grows: a vendor cannot be priced, billed or watched without also being
-  // listed. Add the entry, or explain the omission here in writing.
+  // This is the one that keeps the screen honest as the repo grows: a vendor cannot be
+  // priced, billed or watched without also being listed.
   const ids = new Set(ALL_DEPS.map((d) => d.id));
   const fixedIds = [...cm.FIXED_MONTHLY, ...cm.FIXED_ANNUAL, ...cm.ONE_TIME].map((e) => e.id);
   for (const id of fixedIds) {
@@ -965,9 +818,7 @@ test('nothing on the rate card, the fixed list or the watchlist is missing from 
       `the fixed bill ${id} is on nobody's inventory row`
     );
   }
-  // A reconciled bill is on an inventory row too. Google Cloud is the one
-  // exception, named: its single invoice is split across the metered rows
-  // (Places, Vision, Gemini) that the RATE_GROUP_ROW check below reaches.
+  // A reconciled bill is on an inventory row too.
   const SPLIT_ACROSS_METERED_ROWS = new Set(['google-cloud']);
   for (const l of cm.RECONCILED.lines) {
     if (SPLIT_ACROSS_METERED_ROWS.has(l.id)) continue;
@@ -982,9 +833,7 @@ test('nothing on the rate card, the fixed list or the watchlist is missing from 
       `the watchlist entry ${w.id} is on nobody's inventory row`
     );
   }
-  // Every rate-card group is reachable from some row. `stores` is the App Store
-  // commission, which is not a vendor bill but does decide what a sale is
-  // worth, so it is carried as a free row rather than dropped.
+  // Every rate-card group is reachable from some row.
   const RATE_GROUP_ROW = {
     gemini: ['gemini-birdie', 'gemini-roost'],
     places: ['places-photos', 'places-text-search', 'places-details', 'places-nearby'],
@@ -1008,9 +857,8 @@ test('nothing on the rate card, the fixed list or the watchlist is missing from 
 });
 
 test('a free row says which kind of zero it is, and an unknown row does not say zero at all', () => {
-  // "It costs nothing" is three different facts: inside a free tier, unused, or
-  // covered by a flat fee already counted elsewhere. Printing $0 without saying
-  // which one is the same confusion as printing 0 for a meter nobody read.
+  // "It costs nothing" is three different facts: inside a free tier, unused, or covered
+  // by a flat fee already counted elsewhere.
   for (const d of ALL_DEPS) {
     if (d.group === 'free' && !d.unknownCost) {
       assert.ok(
@@ -1028,14 +876,8 @@ test('a free row says which kind of zero it is, and an unknown row does not say 
   // The ones the panel must never round down to free. MapTiler is usage-based
   // map tiles that nothing in this repo counts until its meter's token is set.
   const unknown = new Set(DEPS.unknownCostIds);
-  // BestTime came off this list on 2026-09-01, when the plan and its price
-  // were known ($119 Package 100). Since the 2026-11-25 cancellation its line
-  // is a known $0, which is still a figure and not an unknown.
   assert.ok(!unknown.has('besttime-subscription'), 'the BestTime line has a known figure ($0 since its cancellation) and must not read as unknown');
   assert.ok(unknown.has('maptiler'), 'maptiler has no defensible figure without its meter and must read as unknown');
-  // CARTO came off it on 2026-11-05: no release requests its keyless tiles
-  // (frontend/src/components/map/keylessBasemap.js), so it is a free row that
-  // says why, not an unknown one.
   assert.ok(!unknown.has('carto'), 'CARTO reads as an unknown cost though no release requests it');
   const carto = ALL_DEPS.find((d) => d.id === 'carto');
   assert.strictEqual(carto.group, 'free');
@@ -1043,10 +885,7 @@ test('a free row says which kind of zero it is, and an unknown row does not say 
 });
 
 test('a dependency with no meter is named as unmeasured rather than counted as zero', () => {
-  // The photo meter lived in memory until 2026-08-20, read zero after every
-  // deploy, and under-reported the largest line on the Google bill for as long
-  // as it did that. A zero that means "no meter" and a zero that means "no
-  // spend" are different facts.
+  // A zero that means "no meter" and a zero that means "no spend" are different facts.
   for (const d of ALL_DEPS) {
     if (d.observedLineId) continue;
     assert.ok(
@@ -1064,10 +903,8 @@ test('a dependency with no meter is named as unmeasured rather than counted as z
 });
 
 test('the invite share card is listed with the outside hosts the route really downloads from', () => {
-  // The card is drawn on the API (routes/ogCard.js), and a card with an emoji
-  // or another script downloads fonts and pictures while it is drawn. Those
-  // are outbound calls from the API, so the row names their hosts, and the
-  // hosts are read back out of the route so the row cannot drift from it.
+  // The card is drawn on the API (routes/ogCard.js), and a card with an emoji or another
+  // script downloads fonts and pictures while it is drawn.
   const card = ALL_DEPS.find((d) => d.id === 'invite-share-card');
   assert.ok(card, 'the share card is drawn on the API and the inventory does not list it');
   assert.strictEqual(card.group, 'free');
@@ -1096,11 +933,8 @@ test('environment readings report presence and never a value', () => {
     if (before === undefined) delete process.env.TICKETMASTER_API_KEY;
     else process.env.TICKETMASTER_API_KEY = before;
   }
-  // The MapTiler map key is a build-time frontend variable the backend cannot
-  // see, and the row says so. What the row CAN see is the usage meter's token
-  // (services/maptilerUsage.js): reported by name when present, never by value,
-  // and with it present the cost stops reading as unknown because the hub can
-  // read it.
+  // The MapTiler map key is a build-time frontend variable the backend cannot see, and
+  // the row says so.
   const mt = ALL_DEPS.find((x) => x.id === 'maptiler');
   assert.deepStrictEqual(mt.configuredEnv, ['MAPTILER_SERVICE_TOKEN']);
   assert.strictEqual(mt.configured, false);
@@ -1129,15 +963,8 @@ test('an unpriceable model reads as unpriced on the inventory too, never as free
   assert.strictEqual(d.unpriceable, true);
 });
 
-// ---------------------------------------------------------------------------
-// The Google-side quota caps
-// ---------------------------------------------------------------------------
 
 test('the quota caps still add up to the budget they were derived from', () => {
-  // The four per-day quotas were set on 2026-08-20 by dividing a $33/month
-  // budget across the four SKUs. If a rate moves or a quota is edited by hand
-  // that agreement breaks silently, and the panel goes on implying a cap it no
-  // longer has.
   const q = cm.buildGoogleQuotas();
   assert.strictEqual(q.kind, 'googleQuotas');
   assert.ok(q.perMonthUsdAfterFree > 0);
@@ -1155,9 +982,7 @@ test('the quota caps still add up to the budget they were derived from', () => {
 
 test('the quota block says which daily photo limit actually refuses first', () => {
   // Two daily limits now sit on the same SKU: this repo's own brake in
-  // services/photoStore.js, and Google's quota. Only the smaller one ever
-  // fires, and reading the wrong one is how a service comes to be capped well
-  // below where its owner thinks it is.
+  // services/photoStore.js, and Google's quota.
   const google = cm.buildGoogleQuotas({ photoBurstPerDay: 451 }).lines.find((l) => l.id === 'photos');
   assert.strictEqual(google.repoDailyBrake, 451);
   assert.strictEqual(google.bindingDaily, 'google', 'a 451 brake cannot bind under a 152 quota');
@@ -1170,9 +995,7 @@ test('the quota block says which daily photo limit actually refuses first', () =
 });
 
 test('a budget alert is described as a notification, not as a cap', () => {
-  // It emails at 50, 90 and 100 percent and stops nothing. Calling it a cap on
-  // a screen whose whole subject is ceilings would be the same category error
-  // this file exists to prevent.
+  // It emails at 50, 90 and 100 percent and stops nothing.
   const q = cm.buildGoogleQuotas();
   assert.match(q.budget.note, /not a switch|stops nothing/i);
   assert.deepStrictEqual(q.budget.alertsAtPct, [50, 90, 100]);
@@ -1196,9 +1019,7 @@ test('GET /costs serves the inventory, the quota caps and the provider status', 
   assert.strictEqual(b.googleQuotas.lines.length, 4);
   assert.ok(b.googleQuotas.project, 'the quota block does not name the Google project');
 
-  // Whether images can be screened at all. A cost panel that reports Vision
-  // billed nothing, without reporting whether Vision answers, is telling the
-  // owner the least useful true thing available.
+  // Whether images can be screened at all.
   assert.ok(b.visionProvider, 'the panel does not say whether images can be screened');
   assert.ok('reachable' in b.visionProvider);
   if (b.visionProvider.configured === false) {
@@ -1214,22 +1035,8 @@ test('GET /costs serves the inventory, the quota caps and the provider status', 
   }
 });
 
-// ---------------------------------------------------------------------------
-// THE METER THAT WAS WIRED IN AND STILL READ NULL (2026-08-26)
-// ---------------------------------------------------------------------------
-// e36c22f added `predictionCoverage` to this response, on the argument that the
-// counter behind it "existed so somebody could see whether the crowd number is
-// coming from the model or the fallback, and nothing read it". It read it
-// through meterOrNull, whose body is `Number.isFinite(v) ? v : null`, and
-// predictionCoverage() returns a BLOCK. No object is finite, so the panel
-// served `"predictionCoverage": null` on every request, to every admin,
-// forever. Nothing threw, nothing logged, the route stayed green and the
-// meter's own unit test stayed green, because nothing measured the two
-// together. The counter had gone from unread to read-and-discarded.
-//
-// This test is that missing measurement. It asserts the VALUE, not the key: an
-// assertion that `'predictionCoverage' in body` would have passed against the
-// broken version, which is the whole trap.
+// No object is finite, so the panel served `"predictionCoverage": null` on every request,
+// to every admin, forever.
 test('GET /costs serves the prediction coverage block, not a null where the block should be', async () => {
   handlers = EMPTY_LEDGERS;
   const res = await get('/api/admin/costs');
@@ -1246,23 +1053,16 @@ test('GET /costs serves the prediction coverage block, not a null where the bloc
   }
   assert.strictEqual(typeof pc.total, 'number');
   assert.strictEqual(typeof pc.ml, 'number');
-  // modelShare is null before anything has been scored rather than 0, because
-  // "nothing measured" and "the model never answers" are the two readings this
-  // number exists to tell apart. A fresh process has scored nothing.
+  // A fresh process has scored nothing.
   assert.ok(pc.modelShare === null || (pc.modelShare >= 0 && pc.modelShare <= 1),
     `modelShare must be null or a fraction, got ${pc.modelShare}`);
 
-  // AND IT IS DISPLAY ONLY. The panel may never let this number decide
-  // anything: a coverage figure that gates a prediction is a product that turns
-  // its own differentiator off when it is doing badly.
   assert.strictEqual(res.body.observed.lines.some((l) => l.id === 'prediction-coverage'), false,
     'coverage has become a priced line. It is not a cost and it is not a gate.');
 });
 
 test('a meter that throws still leaves the panel standing, block-shaped or not', async () => {
   // The other half of meterOrNull's contract, now that there are two of them.
-  // One unreadable meter is one unmeasured line, never a 500 on the panel an
-  // owner consults DURING the incident that broke the meter.
   const mlPredictor = require('../services/mlPredictor');
   const real = mlPredictor.predictionCoverage;
   mlPredictor.predictionCoverage = () => { throw new Error('onnx session is gone'); };

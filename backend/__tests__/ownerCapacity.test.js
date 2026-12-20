@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE CARD'S CAPACITY IS THE OWNER'S WHEN A VERIFIED OWNER GAVE ONE.
-//
-// Venue intake asks an owner how many people fit (validators/venueIntake.js,
-// 1 to 20,000). The card's capacity was always crowdEngine.estimateCapacity's
-// ladder of place types and review counts. What this file pins:
-//
-//   * estimateCapacity prefers an owner figure the validator would accept,
-//     marks it source 'owner', and otherwise answers exactly as before;
-//   * the read (ownerReports.getOwnerCapacity) asks only for a verified
-//     profile of this place id whose owner is not banned, and a failed read
-//     is the ladder's answer, never an error;
-//   * the card route publishes it, fresh and from the cache, and an owner's
-//     live reading keeps the owner's capacity when it re-derives `current`.
-//
-// The route runs for real against stubbed upstreams: Google, the weather
-// service, the predictor's two entry points and Postgres.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -161,9 +142,6 @@ function barPlace(id) {
   };
 }
 
-// ===========================================================================
-// estimateCapacity
-// ===========================================================================
 
 test('an owner figure the intake would accept wins over the ladder, and says so', () => {
   const venue = { types: ['bar'], user_ratings_total: 1500 };
@@ -184,9 +162,6 @@ test('anything the intake would refuse leaves the ladder answering exactly as be
   assert.strictEqual(crowdEngine.ownerCapacityMax('220'), 220, 'pg may hand an INTEGER back as text');
 });
 
-// ===========================================================================
-// The read
-// ===========================================================================
 
 test('the read asks only for a verified, unbanned owner of this place id', async () => {
   const sql = ownerReports.OWNER_CAPACITY_SQL.replace(/\s+/g, ' ');
@@ -218,9 +193,6 @@ test('a failed read is the ladder, never an error', async () => {
   assert.strictEqual(errors.length, 1);
 });
 
-// ===========================================================================
-// The card
-// ===========================================================================
 
 test('the card publishes the owner capacity, fresh and from the cache', async () => {
   const id = freshId('CARD');

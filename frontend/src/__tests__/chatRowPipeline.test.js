@@ -1,29 +1,6 @@
 /**
- * THE ROW PIPELINE: WHAT THE STREAM IS HANDED, AND WHEN IT IS HANDED A NEW ONE.
- *
- * screens/ChatDetail.js builds the array MessageList draws, and the composer's
- * draft is state at the root of that screen, so every keystroke re-renders the
- * body. MessageList keys its grouping and all three of its scroll rules off the
- * array's IDENTITY, so a fresh array per character re-ran groupRows over the
- * whole thread, re-rendered every run behind React.memo and read the scroller
- * height back synchronously. That array is remembered between renders now.
- *
- * THIS FILE IS THE HONESTY OF THAT CACHE, which is the only thing about it that
- * can hurt anybody. An array remembered when it should have been rebuilt is a
- * row on screen describing something that is no longer true, and that is worse
- * than the waste. So every value the rows are built from, and every value the
- * card and receipt renderers read off the SCREEN rather than off the row they
- * are handed, is flipped here, and the array has to change with it.
- *
- * MessageList IS WRAPPED RATHER THAN REPLACED. The stub below records the
- * array it was handed and then renders the real component with the same props,
- * so the identity question and the drawn-on-screen question can both be asked
- * in one file. The second one matters here because a card whose figures are
- * read off the screen rather than off its row is only ever redrawn when this
- * array changes, which makes the cache and the card one mechanism.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test chatRowPipeline --watchAll=false
+ * screens/ChatDetail.js builds the array MessageList draws, and the composer's draft is
+ * state at the root of that screen, so every keystroke re-renders the body.
  */
 const React = require('react');
 const { render, screen } = require('@testing-library/react');
@@ -66,9 +43,8 @@ jest.mock('../services/firebase', () => ({
   requestNotificationPermission: jest.fn(),
 }));
 
-/* Every array the stream was handed, newest last. On `global` rather than in a
-   closure because jest hoists the factory below above every declaration in the
-   file, so the factory cannot see a const declared here. */
+/* On `global` rather than in a closure because jest hoists the factory below above every
+   declaration in the file, so the factory cannot see a const declared here. */
 jest.mock('../components/chat', () => {
   const actual = jest.requireActual('../components/chat');
   const ReactForStub = require('react');
@@ -163,10 +139,7 @@ function chatProps(over = {}) {
     // App.js so a takedown arriving over the socket can close the quote bar.
     flockReplyingTo: null,
     setFlockReplyingTo: () => {},
-    // The numeric haversine, for the who-is-here card. These harnesses carry
-    // no member positions, so a large constant reads as "nobody is near" and
-    // the card does not draw. A test that wants the card overrides this with
-    // a real distance rather than relying on the stub.
+    // The numeric haversine, for the who-is-here card.
     distanceKm: () => 9999,
     // Pin and unpin (migration 068). No-ops here: these harnesses assert
     // what the screen draws, and the pin list they hand it is empty.
@@ -221,9 +194,8 @@ function chatProps(over = {}) {
     votesLoading: false,
     pendingImage: null,
     popularVenues: [],
-    // Null means "a real location produced this list", which is the state a
-    // chat harness should be in; the fallback wording is exercised where the
-    // fallback itself is.
+    // Null means "a real location produced this list", which is the state a chat harness
+    // should be in; the fallback wording is exercised where the fallback itself is.
     venuesFromLabel: null,
     profilePic: null,
     renderFlockInviteRow: () => null,
@@ -296,9 +268,8 @@ function chatProps(over = {}) {
   return props;
 }
 
-/* A flock with something in every lane: a thread, a roster that has delivered
-   but not opened, an open vote, and members. So a flip of any input below has
-   a row or a card that actually depends on it. */
+/* A flock with something in every lane: a thread, a roster that has delivered but not
+   opened, an open vote, and members. */
 const fullFlock = () => ({
   messages: [theirs(), mine()],
   readers: [{ userId: 2, name: 'Ava Chen', lastDeliveredMessageId: 101, lastOpenedMessageId: 0 }],
@@ -320,9 +291,7 @@ describe('the array is held still while nothing it is made of has moved', () => 
     expect(first.length).toBeGreaterThan(2);
     rerender(React.createElement(ChatDetail, { ...p }));
     expect(handed()).toBe(first);
-    /* And a prop no row and no renderer reads does not rebuild it either.
-       chatInputHasText moves on the first character typed and the last one
-       deleted, which is the same render a keystroke produces. */
+    /* And a prop no row and no renderer reads does not rebuild it either. */
     rerender(React.createElement(ChatDetail, { ...p, chatInputHasText: true }));
     expect(handed()).toBe(first);
   });
@@ -362,11 +331,6 @@ describe('and it is rebuilt the moment one of them does', () => {
   }
 });
 
-/* TYPING IS AN INPUT ONLY THROUGH THE NUDGE. The nudge is the one row that
-   reads isTyping (it never interrupts somebody mid-sentence), so the cache
-   is keyed on the nudge row itself: a typing flip that moves it rebuilds,
-   and one on a plan whose nudge is shut anyway (a place is on the table)
-   hands the stream the same array. */
 describe('somebody typing rebuilds the rows only when it moves the nudge', () => {
   const nudgeRow = (rows) => rows.find((r) => r && r.nudge);
   test('with the nudge up, a typing start takes it away and the rows are rebuilt', () => {
@@ -397,9 +361,6 @@ describe('somebody typing rebuilds the rows only when it moves the nudge', () =>
   });
 });
 
-/* THE DAY IS AN INPUT. The day labels are read off the clock when the rows
-   are grouped, so a chat left open past midnight has to regroup on the
-   first render of the new day, whatever else did or did not move. */
 describe('a new day regroups the rows', () => {
   afterEach(() => { jest.useRealTimers(); });
   test('the same props a minute either side of midnight hand the stream a new array', () => {
@@ -419,15 +380,8 @@ describe('a new day regroups the rows', () => {
 
 describe('a card that reads the screen rather than its row is still current', () => {
   test('an optimistic vote lands on the venue card that raised it', () => {
-    /* THE SECOND HALF of what a remembered array could have frozen, and the
-       half that is not a receipt. A venue card reads flock.votes for its
-       active state and its count, because the row it rides on is a real
-       message and carries neither.
-
-       The optimistic write is the only render in the local path: App.js puts
-       the new votes into state and the server answer lands much later. So
-       there is no second render to redraw the card, and a renderer one commit
-       behind would have drawn the count from before the tap and held it. */
+    /* The second half of what a remembered array could have frozen, and the half that is
+       not a receipt. */
     const card = theirs({ id: 103, message_type: 'venue_card', text: '', venue_data: { name: 'Kome', place_id: 'p1' } });
     const p = chatProps({
       flock: { ...fullFlock(), messages: [theirs(), card], votes: [] },

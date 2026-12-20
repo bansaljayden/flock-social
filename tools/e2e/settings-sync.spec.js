@@ -1,17 +1,5 @@
-/* Synced settings, end to end: what a launch sends, what it keeps, and what
- * it takes from the account.
- *
- * Measured on this stack on 2026-10-07: every launch sent PATCH
- * /api/users/settings with the account's own pins, order and interests, the
- * pull's answer could undo a change made while it was on the wire, and a
- * phone with an older copy could keep it. services/userSettings.js and the
- * flock-settings-loaded listener in App.js say how each is handled now; these
- * drive the app the way a person does and check the end state on screen, in
- * storage and on the account (a second device reading it).
- *
- * Plus the tab bar in a window narrower than a phone: iPadOS 27 makes
- * iPhone-only apps freely resizable, and five tabs ran 3 px off 320 px.
- */
+/* Synced settings, end to end: what a launch sends, what it keeps, and what it takes from
+   the account. */
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { signUp } = require('./helpers');

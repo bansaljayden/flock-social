@@ -1,76 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// RECEIPTS FROM THE OWNER'S GMAIL (2026-11-05).
-//
-// The money hub used to learn about a bill only when somebody typed it in. A
-// Gmail filter on the owner's account now forwards the receipts of the
-// companies Flock pays to a receiving address at Resend; Resend posts
-// email.received to /api/email-events (routes/emailWebhook.js), which hands
-// the event here. This reads the forwarded receipt back from Resend, decides
-// whether it is one, reads it (services/receiptParsers.js) and records what
-// it paid in the hub, the way a person updating the dashboard would.
-//
-// THE SERVER NEVER SEES THE REST OF THE INBOX. Only mail the filter forwards
-// reaches the address, and nothing here can reach Gmail.
-//
-// WHAT IS ACCEPTED. A received email counts only when all of these hold, and
-// anything else is dropped with a counted log line and nothing stored:
-//   * it was delivered to the receipts address (RECEIPTS_INBOX_ADDRESS, or
-//     any address whose local part is "receipts" on a domain the Resend
-//     account receives for);
-//   * Gmail forwarded it from the owner's account. A Gmail filter's forward
-//     carries X-Forwarded-For: <account> <destination> and X-Forwarded-To:
-//     <destination>, goes out with the account as its envelope sender
-//     (<account>+caf_=<destination>@gmail.com), and passes SPF as Resend's
-//     receiving server judged it;
-//   * its original From is on the sender list below, and the vendor's own
-//     signature checked out: Resend's DKIM result is a pass, which Resend
-//     gives only for a signature by the From's own domain, and its DMARC
-//     result is a pass. A forward's SPF is Gmail's, never the vendor's, so
-//     that DMARC pass can only come from the vendor's DKIM. The one listed
-//     shop whose DMARC policy is p=none (which Resend reports as "gray"
-//     however well the mail is signed) is taken on its DKIM pass;
-//   * it was addressed to the owner in the first place, so a genuine receipt
-//     somebody else was sent cannot be replayed into the hub.
-// Resend computes the SPF, DKIM and DMARC results itself, so a sender cannot
-// type them. The forwarding headers and the envelope can be typed, and say
-// only that the mail looks forwarded; what keeps a forged email out is the
-// vendor's signature on a From that is on the list, over a To that names the
-// owner, which only the vendor can produce and only the owner is sent.
-//
-// WHAT EACH SENDER MAY CHANGE. The list binds every sender to the one layout
-// its mail is read in and to what its receipts may touch, so a receipt's own
-// words never choose either: only Railway's Stripe account sets the Railway
-// figure, only Google's Cloud payments set the Google Cloud one, and a shop's
-// email can only ever be that shop's order.
-//
-// WHAT IS STORED. Only what the hub needs: the vendor, the product, amounts,
-// dates, the sender, the Message-ID and Resend's id, in email_receipts
-// (migration 134). Never the body. The subject is kept only on a receipt a
-// person has to check, so it can be found in Gmail, and is cleared once it is
-// checked.
-//
-// WHAT A RECEIPT CHANGES. In this order:
-//   1. The Railway or Google Cloud bill (a reconciled line): the line takes
-//      the receipt's figure and date, with a note naming both, through the
-//      same statement the dashboard's form uses, so the figure it replaces is
-//      kept beside it for the "up on the last bill" check.
-//   2. A bill already on the expense list (the same vendor, and the same
-//      product and cadence where the vendor has several): its last charge and
-//      amount move to the receipt's. A one-time charge from a vendor already
-//      on the list is added as its own one-time bill, except where somebody
-//      else could have caused it: a shop takes orders in anybody's name, and
-//      the App Store sends every purchase on the account, so those wait.
-//   3. Anything else waits for the owner on the dashboard and is counted in
-//      no total until he adds it. The sender alone cannot say whether a new
-//      charge is the company's (Apple sends personal receipts from the same
-//      address), what kind of bill it is, or how often it comes, and a wrong
-//      row would move the burn and every break-even without anybody seeing
-//      why. A charge that waits costs nothing.
-//   Google payments are read only for Google Cloud, and an App Store item
-//   only when it is a bill already on the list (or, for a one-time purchase,
-//   an app whose maker is on it). Nothing is stored about the rest.
-// ---------------------------------------------------------------------------
 
 const crypto = require('node:crypto');
 const pool = require('../config/database');
@@ -82,34 +10,11 @@ const RESEND_RECEIVING_URL = 'https://api.resend.com/emails/receiving/';
 const FETCH_TIMEOUT_MS = 10000;
 const HUB_TZ = 'America/New_York';
 
-// The receipts address. With RECEIPTS_INBOX_ADDRESS unset, any address whose
-// local part is this one counts: only mail sent to a domain the Resend account
-// receives for ever reaches the webhook, so the domain is already ours.
 const DEFAULT_INBOX_LOCAL_PART = 'receipts';
 
-// The owner's Gmail address, written as it is compared (lower case, no dots,
-// no +tag) and kept as a SHA-256 digest so the published code does not carry
-// it. RECEIPTS_FORWARDED_BY replaces it.
 const OWNER_GMAIL_SHA256 = ['4ec494cb9a2cf478e40fde5dcb111ea284f9aef3d6456cfe395c36f329020225'];
 
-// Whose receipts are read, and what each may change. A vendor already named
-// in costModel.js is written out; a company tool the published code does not
-// name is the SHA-256 of its lower-case address.
-//   format   the one layout its mail is read in (receiptParsers.js FORMATS)
-//   line     the reconciled line its receipts set, and nothing else
-//   vendors  the vendors on the expense list its receipts may touch. Left
-//            out, the receipt's own merchant name decides, which is safe for
-//            a company's own billing address and for nothing that sends on
-//            behalf of others
-//   name     must match the sender's display name: FastSpring sends every
-//            merchant's receipts from one address
-//   waits    a one-time charge waits for the owner instead of being added
-//            ('shop': a shop takes an order in anybody's name)
-//   dmarc    'none' for a domain with no DMARC policy (pcbartists.com
-//            publishes p=none, checked 2026-11-05), taken on its DKIM pass
-// RECEIPT_SENDERS adds exact addresses without a deploy. Those are read by
-// their domain's layout, never set a reconciled line, and their one-time
-// charges wait.
+// Whose receipts are read, and what each may change.
 const SENDERS = [
   { address: 'invoice+statements+acct_1hnrvlcjopsrzqsd@stripe.com', format: 'stripe', line: 'railway', label: 'Railway, through Stripe' },
   { address: 'invoice+statements+acct_1a7vyyjarfkv4rxk@stripe.com', format: 'stripe', vendors: ['Codemagic', 'Nevercode'], label: 'Codemagic (Nevercode Ltd), through Stripe' },
@@ -146,10 +51,8 @@ const IGNORED_WORDS = {
   dismissed_before: "a bill already marked as not Flock's",
 };
 
-// ---------------------------------------------------------------------------
-// Counting what is dropped. Kept in memory on purpose: a dropped email stores
-// nothing, and the count is only there to say the filter is reaching us.
-// ---------------------------------------------------------------------------
+// Kept in memory on purpose: a dropped email stores nothing, and the count is only there
+// to say the filter is reaching us.
 
 const ignored = { since: new Date().toISOString(), total: 0, byReason: {} };
 
@@ -168,9 +71,6 @@ function ignoredSinceStart() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Addresses
-// ---------------------------------------------------------------------------
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -237,9 +137,7 @@ function extraSenders() {
     .filter((s) => s.indexOf('@') > 0 && s.indexOf('@') === s.lastIndexOf('@'));
 }
 
-// The list entry for a From address and display name, or null. `name` is not
-// checked when `nameUnknown` is set: the webhook's event carries the bare
-// address, and the full check after the email is read checks the name.
+// The list entry for a From address and display name, or null.
 function senderEntry(address, name, { nameUnknown = false } = {}) {
   const a = String(address || '').trim().toLowerCase();
   if (!a) return null;
@@ -252,9 +150,6 @@ function senderEntry(address, name, { nameUnknown = false } = {}) {
 
 const senderAllowed = (address, name) => !!senderEntry(address, name);
 
-// ---------------------------------------------------------------------------
-// The received email, from Resend
-// ---------------------------------------------------------------------------
 
 function headerOf(headers, name) {
   if (!headers) return null;
@@ -348,9 +243,6 @@ function screen(data, email) {
 
 const refusal = (data, email) => screen(data, email).why || null;
 
-// ---------------------------------------------------------------------------
-// Matching a receipt to a bill on the expense list
-// ---------------------------------------------------------------------------
 
 // Words that say nothing about which company or product a name is.
 const NOISE = new Set(['inc', 'llc', 'ltd', 'limited', 'corp', 'corporation', 'co', 'company', 'pbc', 'gmbh', 'ag', 'sa', 'plc', 'bv', 'pty', 'opc', 'pvt', 'private', 'the', 'via', 'app', 'store', 'and', 'of', 'for', 'a', 'an', 'to', 'by', 'on', 'sales', 'support', 'team', 'official']);
@@ -368,10 +260,6 @@ function siteWord(site) {
   return labels.length >= 2 ? labels[labels.length - 2] : null;
 }
 
-// A row's vendor is the receipt's when every word of the vendor's name is in
-// one of the vendor names the sender's list entry gives, or, where it gives
-// none, in what the receipt calls the merchant (its name, its website, and on
-// the App Store the app's own name, where "Apple" itself names no vendor).
 function vendorFits(row, parsed, bill, listed = {}) {
   const rowWords = words(row.vendor);
   if (!rowWords.length) return false;
@@ -404,12 +292,6 @@ function productScore(row, bill) {
   return rowWords.filter((w) => pool.has(w)).length / rowWords.length;
 }
 
-// An App Store item is a bill on the list when it carries every word of the
-// bill's product name and that name says enough to tell one app's product
-// from another's: two words or more ("Example Chat Plus"), or exactly the
-// item's own product name ("SuperThing"). One word alone ("Max") turns up in
-// other apps' products too, and the App Store sends every purchase on the
-// account, the family's included.
 function appStoreItemIs(row, bill) {
   const rowWords = productWords(row.product);
   if (!rowWords.length || productScore(row, bill) < 1) return false;
@@ -465,10 +347,8 @@ function planExpense(parsed, bill, rows, listed = {}) {
   if (vendorRows.length === 0) return { kind: 'new', alongside: [] };
   const recurring = vendorRows.filter((r) => r.active && r.cadence !== 'one_time');
   if (oneTime || vendorRows.every((r) => r.cadence === 'one_time')) {
-    // Stripe prints a subscription's period above the items it bills, so a
-    // receipt with none is a one-time charge, unless the period was there in
-    // words this could not read. Where the vendor's only bills are recurring,
-    // adding it would count one of them twice, so a person looks.
+    // Where the vendor's only bills are recurring, adding it would count one of them
+    // twice, so a person looks.
     if (parsed.format === 'stripe' && !bill.periodStart && recurring.length && !vendorRows.some((r) => r.cadence === 'one_time')) {
       return { kind: 'unclear', rows: recurring };
     }
@@ -477,9 +357,6 @@ function planExpense(parsed, bill, rows, listed = {}) {
   return { kind: 'new', alongside: recurring };
 }
 
-// ---------------------------------------------------------------------------
-// Words
-// ---------------------------------------------------------------------------
 
 const money = (cents, currency = 'USD') => {
   const n = (Math.abs(cents) / 100).toFixed(2);
@@ -510,9 +387,6 @@ function periodWords(bill) {
 
 const sentence = (s) => (s ? `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}` : null);
 
-// ---------------------------------------------------------------------------
-// Deciding and writing, inside one transaction per email
-// ---------------------------------------------------------------------------
 
 const RECEIPT_INSERT_SQL = `INSERT INTO email_receipts
        (message_id, line_no, resend_email_id, sender, subject, vendor, product, amount_cents, currency,
@@ -523,10 +397,8 @@ const RECEIPT_INSERT_SQL = `INSERT INTO email_receipts
 
 const SEEN_SQL = `SELECT 1 FROM email_receipts WHERE message_id = $1 OR resend_email_id = $2 LIMIT 1`;
 
-// The same receipt sent again as a new email ("resend receipt" in a vendor's
-// dashboard) has a new Message-ID and the same receipt number. Where the
-// number is one per charge it says the charge is already read. FastSpring is
-// left out: a subscription's renewals may carry the order they renew.
+// The same receipt sent again as a new email ("resend receipt" in a vendor's dashboard)
+// has a new Message-ID and the same receipt number.
 const ONE_NUMBER_PER_CHARGE = new Set(['stripe', 'apple', 'google', 'cloudflare', 'order']);
 const SAME_RECEIPT_SQL = `SELECT 1 FROM email_receipts WHERE sender = $1 AND reference = $2 LIMIT 1`;
 
@@ -560,10 +432,7 @@ async function decideReconciled(client, parsed, bill, lineId, today) {
   if (bill.paidOn > today) return { ...base, status: 'to_check', reason: 'Dated after today.' };
   if (line.asOf > bill.paidOn) return { ...base, status: 'older', reason: `The hub already holds a newer ${name} figure, from ${dayWords(line.asOf)}.` };
   if (line.asOf === bill.paidOn && nowCents === bill.amountCents) return { ...base, status: 'already' };
-  // Google bills Cloud once a month, on the 1st, for the month before. A
-  // second payment in the same month is prepaid credit or a retried bill, and
-  // only the invoice can say which (a $20 prepayment followed the bill on
-  // 2026-11-02).
+  // Google bills Cloud once a month, on the 1st, for the month before.
   if (lineId === 'google-cloud' && line.asOf.slice(0, 7) === bill.paidOn.slice(0, 7)) {
     return { ...base, status: 'to_check', reason: `A second Google Cloud payment in ${monthWords(bill.paidOn)}: prepaid credit or a retried bill. The Google Cloud figure was left as it is.` };
   }
@@ -586,10 +455,7 @@ const PRODUCT_MAX = 120;
 // An error that a second delivery of the same email would hit again.
 const lasting = (message) => Object.assign(new Error(message), { code: 'RECEIPT_LASTING' });
 
-// A one-time bill is named by what it was for and when, so two charges for
-// the same thing stay two bills: "Usage Credits (50), Oct 19, 2026", then
-// "(2)" for a second one that day. The name is cut before its date, never
-// after, so the date and the number always fit.
+// The name is cut before its date, never after, so the date and the number always fit.
 async function insertDatedOneTime(client, f) {
   const when = periodWords(f) || dayWords(f.paidOn) || 'no date';
   const what = String(f.product || f.vendor || 'One-time charge').replace(/\s+/g, ' ').trim();
@@ -660,9 +526,8 @@ async function decideExpense(client, ctx, parsed, bill, state) {
   if (plan.kind === 'unclear') {
     return { status: 'to_check', reason: `The receipt names no billing period, so it may be ${plan.rows.map(labelOf).join(' or ')}, or a separate charge. Nothing was changed.` };
   }
-  // "Not a Flock bill" holds for a bill that would wait for the owner again,
-  // and only for that: a bill he has since put on the list by hand is matched
-  // above as usual.
+  // "Not a Flock bill" holds for a bill that would wait for the owner again, and only for
+  // that: a bill he has since put on the list by hand is matched above as usual.
   const dismissedBefore = dismissed.has(words(bill.product).join(' '));
   if (plan.kind === 'add_one_time') {
     const same = plan.vendorRows.find((r) => r.cadence === 'one_time' && r.amountCents === bill.amountCents
@@ -727,9 +592,6 @@ function receiptParams(ctx, lineNo, f) {
   ];
 }
 
-// A failure the same email would meet on every delivery: a value the
-// database refuses (22...), a rule it breaks (23...; this email's own key
-// read twice is a duplicate, caught before this), or one of ours.
 function isLasting(err) {
   const code = err && typeof err.code === 'string' ? err.code : '';
   return code === 'RECEIPT_LASTING' || /^2[23]/.test(code);
@@ -762,9 +624,6 @@ async function storeUnrecorded(db, ctx, code) {
   }
 }
 
-// One email, one transaction, under one lock, so two deliveries of the same
-// email (Resend retries) cannot both write: the second waits, then finds the
-// first one's rows.
 async function storeReceipt(db, ctx, parsed) {
   const client = await db.connect();
   const statuses = [];
@@ -829,13 +688,7 @@ async function storeReceipt(db, ctx, parsed) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The webhook's entry point
-// ---------------------------------------------------------------------------
 
-// Answers { retry: true } only for a failure a second delivery could fix (Resend
-// or the database did not answer); every other outcome is final and the route
-// answers 200 so Resend stops sending it.
 async function handleReceived(data, { db = pool, fetchEmail = fetchReceivedEmail, now = new Date() } = {}) {
   const d = data && typeof data === 'object' ? data : {};
   // Resend's ids are UUIDs; anything else is no id this can ask about.
@@ -844,9 +697,6 @@ async function handleReceived(data, { db = pool, fetchEmail = fetchReceivedEmail
     countIgnored('no_email_id');
     return { outcome: 'ignored', reason: 'no_email_id' };
   }
-  // The event names the From address, so mail from a sender off the list is
-  // dropped before Resend is asked for it (each read spends the key the app
-  // also sends with) or the database is.
   const eventFrom = addressesIn(d.from)[0] || null;
   if (eventFrom && !senderEntry(eventFrom, null, { nameUnknown: true })) {
     countIgnored('sender_not_listed', eventFrom.slice(eventFrom.lastIndexOf('@') + 1));
@@ -931,14 +781,9 @@ async function handleReceived(data, { db = pool, fetchEmail = fetchReceivedEmail
   }
 }
 
-// ---------------------------------------------------------------------------
-// The dashboard: what came in, and the owner's two answers to a new bill
-// ---------------------------------------------------------------------------
 
-// Every receipt still waiting for the owner and every one to check, however
-// old: each needs a person, so none may fall off the card. A bill waiting
-// under a vendor already on the list carries that vendor's kind, which the
-// dashboard offers first. (500 is a bound no inbox reaches, not a page.)
+// Every receipt still waiting for the owner and every one to check, however old: each
+// needs a person, so none may fall off the card.
 const HUB_WAITING_SQL = `SELECT r.id, r.sender, r.subject, r.vendor, r.product, r.amount_cents, r.currency,
             r.paid_on::text AS paid_on, r.period_start::text AS period_start, r.period_end::text AS period_end,
             r.cadence, r.status, r.reconciled_line, r.expense_id, r.previous_cents,
@@ -1056,12 +901,6 @@ const SAME_BILL_SQL = `SELECT id, currency, last_charged_on::text AS last_charge
         FOR UPDATE`;
 
 // Adds a new bill to the expense list, as the kind the owner picked.
-//   * A one-time charge is its own bill, named by what it was and when, so
-//     two orders of the same part are two bills.
-//   * A recurring bill already on the list by now (added by hand since the
-//     receipt came) takes the receipt's charge only where the receipt is its
-//     newest and in its currency, as a receipt read in would: confirming a
-//     stale receipt never winds a bill back.
 async function confirmReceipt(id, { kind = 'tooling', userId = null } = {}, db = pool) {
   if (!moneyHub.EXPENSE_KINDS.includes(kind)) return { status: 400, error: `kind must be one of ${moneyHub.EXPENSE_KINDS.join(', ')}` };
   const client = await db.connect();
@@ -1120,9 +959,6 @@ async function confirmReceipt(id, { kind = 'tooling', userId = null } = {}, db =
   }
 }
 
-// "Not a Flock bill" for a new one (later receipts for the same product from
-// the same sender are then dropped), "Done" for one that was checked, which
-// also lets go of its subject: it was kept only to find the email by.
 async function dismissReceipt(id, db = pool) {
   const r = await db.query(
     `UPDATE email_receipts

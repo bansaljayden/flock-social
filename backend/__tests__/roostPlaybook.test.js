@@ -1,28 +1,4 @@
-// Run: node --test __tests__/roostPlaybook.test.js  (from backend/)
-//
-// ===========================================================================
-// THE ROOST PLAYBOOK, PINNED (2026-10-28).
-//
-// services/roostPlaybook.js answers money questions with no model call, and
-// hands the advice model vetted moves to build on when it is up. What has to
-// hold, as something a machine checks:
-//
-//   1. THE CONTENT IS CLEAN. Every tactic loads against the closed lists, and
-//      every sentence an owner can read from it survives the same answer check
-//      a model's answer faces, whole: no fabricated study, no unsupported
-//      number about the venue, no dash, no law or pay instruction, no upsell.
-//   2. RETRIEVAL IS PREDICTABLE. A question gets the tactic its words point
-//      at, a routed question leans to its topic, a venue that does not pour is
-//      never handed a drinks move unless it asked about drinks, and a question
-//      the playbook has nothing for gets nothing.
-//   3. THE ANSWER HAS ROOST'S SHAPE. A short line, up to four points, the
-//      money in the venue's own spend per head with the working shown, and
-//      sources that say it came from the playbook.
-//   4. FOLLOW-UPS AND THE OFFLINE ROUTE say where a question goes next, and
-//      where a typed question goes when the router cannot be asked.
-//   5. THE BREAKER opens on a failure that says the key is unusable and on
-//      nothing else.
-// ===========================================================================
+// Run: node --test __tests__/roostPlaybook.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -91,10 +67,7 @@ test('a question gets the tactic its words point at', () => {
   assert.strictEqual(topicOf('how do I get people to spend more, upsell'), 'check_average');
 });
 
-// THE QUESTIONS OWNERS ACTUALLY TYPE, each answered for every kind of venue.
-// With the model out this is the whole of Roost's advice, so a retrieval
-// change that leaves one of these with nothing (or a bar with a cafe's move
-// when it asked about something else) goes red here first.
+// The questions owners actually type, each answered for every kind of venue.
 const OWNER_QUESTIONS = [
   ['how do I make Tuesdays better', 'fill_slow_days'],
   ['our mornings are dead', 'fill_slow_days'],
@@ -144,10 +117,7 @@ test('every question owners actually type finds a move on its topic, for every k
   assert.deepStrictEqual(misses, []);
 });
 
-// THE WAY OWNERS ACTUALLY TYPE (2026-10-28): lowercase, slang, complaints
-// with no question in them. With the model out, every one of these used to
-// get "we could not get to it" or the wrong move ("loyalty app" matched the
-// appetizer move's "apps", "how much should I spend on marketing" got desserts).
+// Lowercase, slang, complaints with no question in them.
 const MESSY = [
   'tuesdays are killing me', 'nobody comes in after 2pm', 'how do i get more ppl on weeknights',
   'my servers keep quitting', 'we are slammed fridays and people leave', 'lines out the door at 8am',
@@ -341,13 +311,7 @@ test('a playbook answer has Roost\'s shape: one line, at most four points, sourc
   assert.strictEqual(a.topic, 'fill_slow_days');
 });
 
-// THE MODEL COPIES THE PLAYBOOK'S WORDS TOO (2026-11-03, third round). The
-// slow-day move read "Give your slowest day 1 recurring reason to visit", it
-// rides in every slow-day advice payload, and a restaurant's live draft came
-// back "give guests 1 recurring reason to visit every Tuesday night". A count
-// of one in front of its noun is the word. The number-word rule reads "one"
-// there as prose, so the line still passes the house style and the check
-// whole (the playbook's own tests above), and house style leaves it alone.
+// A count of one in front of its noun is the word.
 test('the slow-day move gives the slowest day one recurring reason, in a word, and that is the line the model is handed', () => {
   const t = pb.tactics.find((x) => x.id === 'slow_day_recurring_reason');
   assert.strictEqual(t.move, 'Give your slowest day one recurring reason to visit, such as a weekly dish or a game, and run it every week without skipping.');
@@ -459,9 +423,7 @@ test('a move\'s follow-up is offered when it fits this kind of room or carries o
 });
 
 test('the move the owner\'s words name leads over the moves that only share the routed topic', () => {
-  // 2026-11-03: "how do I get people in before 7pm" routed to peak hours led
-  // with the prep pars move at every venue, and offered "How do I set prep
-  // pars?" next, because the topic outscored the words.
+  // next, because the topic outscored the words.
   const VENUES = {
     cafe: { kind: 'cafe', alcohol: false },
     restaurant: { kind: 'full_service', alcohol: false },
@@ -487,9 +449,6 @@ test('the move the owner\'s words name leads over the moves that only share the 
       assert.strictEqual(pb.followUpFor(plays, venue, early), NEXT_ASKED[name], name);
     }
   }
-  // A room with no early evening draw of its own is never led to another
-  // kind's: the phrase is ours, not the owner's (review, 2026-11-03). A bakery
-  // and a counter shop lead with what their words did name.
   for (const venue of [{ kind: 'bakery', alcohol: false }, { kind: 'quick_service', alcohol: false }]) {
     for (const intentId of ['peak_hours', null]) {
       assert.strictEqual(pb.find(early, { intentId, venue })[0].id, 'mkt_sampling', `${venue.kind} ${intentId}`);
@@ -505,9 +464,6 @@ test('the move the owner\'s words name leads over the moves that only share the 
   // routed topic's moves, in the order they had.
   assert.deepStrictEqual(pb.find('when are we busiest this week', { intentId: 'peak_hours', venue: VENUES.restaurant }).map((t) => t.id),
     ['rush_short_menu', 'rush_prep_to_par', 'rush_batch_drinks']);
-  // A move written for another kind of room does not take the room's own
-  // moves away: a bar asking to turn tables faster keeps its staffing moves
-  // and a follow-up written for a bar.
   const tables = 'how do I turn tables faster';
   const barPlays = pb.find(tables, { intentId: 'tables_service', venue: VENUES.bar, limit: 5 })
     .filter((t, i) => i === 0 || pb.forThisKind(t, VENUES.bar)).slice(0, 3);
@@ -524,9 +480,6 @@ test('a day whose peak is after midnight is named for its night, in the playbook
   const { SYSTEM_PROMPT, ADVICE_SYSTEM_PROMPT } = require('../services/advisorPrompt');
   for (const prompt of [SYSTEM_PROMPT, ADVICE_SYSTEM_PROMPT]) {
     assert.match(prompt, /A peak the block marks afterMidnight is in the small hours of the night it belongs to: name it by that night, "Saturday night around 1 AM", and give it no date\./);
-    // The second round's final run: "Your Saturday night rush peaks Saturday
-    // night around 1 AM" and "a very busy Saturday night, with Saturday night
-    // around 1 AM", the night named twice once the contract asked for it.
     assert.match(prompt, /Name that night once in a sentence: "Saturday night peaks around 1 AM", never "your Saturday night rush peaks Saturday night around 1 AM"\./);
   }
 });
@@ -583,9 +536,7 @@ test('a chip\'s payload says what kind of room it is, in words with no id', () =
 test('a chip ends on its topic\'s lead move for every kind of venue, not a move one kind happens to be tagged for', () => {
   const week = (scores) => ({ facts: scores.map((peakScore, i) => ({ id: `peak_${i}`, value: { weekday: `Day${i}`, peakHour: 18, peakScore } })) });
   const lead = (topic) => pb.tactics.find((t) => t.topic === topic && t.venues.includes('all') && !t.alcohol);
-  // The one exception is named, not tagged: a rush with no kitchen line. A
-  // club's peak ends on the door and a bar's on staffing (2026-10-28 chip
-  // audit; roostPlaybook.js LEAD_FOR_KIND).
+  // The one exception is named, not tagged: a rush with no kitchen line.
   const PEAK = { club: 'rush_door_lanes', bar: 'labor_stagger_starts' };
   for (const kind of ['cafe', 'full_service', 'bar', 'club', 'quick_service', 'bakery']) {
     const venue = { kind, alcohol: kind === 'bar' || kind === 'club' };

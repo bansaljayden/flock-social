@@ -5,23 +5,8 @@ const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const create = read('screens/CreateScreen.js');
-// The event detail overlay left App.js on 2026-09-13 for
-// components/EventDetailOverlay.js, lazily fetched. The three assertions below
-// about the detail sheet are about that JSX, so they read it where it lives:
-// two of them would otherwise have passed on prose in an App.js comment and on
-// the event card's own fetch, which is a test that holds its shape while the
-// thing it describes is gone.
 const eventDetailOverlay = read('components/EventDetailOverlay.js');
-// The Plans tab itself left App.js on 2026-09-13 for screens/CalendarScreen.js,
-// lazily fetched. The loaders, the state and the error strings stayed in
-// App.js; the month grid, the day's events, the failed-read card and the
-// add-an-event form went with the screen, so the assertions about that JSX read
-// it where it lives rather than against a file that no longer holds it.
 const calendarScreen = read('screens/CalendarScreen.js');
-// The Discover tab left App.js on 2026-09-13 for screens/ExploreScreen.js,
-// lazily fetched. The events STATE, the sequence guard and fetchFeaturedEvents
-// stayed in App.js; the Live Events drawer and the event cards inside it went
-// with the screen, so the assertions about that JSX read it where it lives.
 const exploreScreen = read('screens/ExploreScreen.js');
 const events = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'events.js'), 'utf8');
 const calendar = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'calendar.js'), 'utf8');
@@ -43,9 +28,8 @@ test('events without location do not promise a search that does nothing', () => 
   // back in either the screen that draws the drawer or the file it left.
   expect(exploreScreen).not.toMatch(/or search for an event by name/);
   expect(app).not.toMatch(/or search for an event by name/);
-  // The box is a SearchInputLocal now, so the query it starts from is
-  // initialValue rather than value. What this line guards is unchanged: the
-  // one box is disabled without a location and it is bound to the query.
+  // The box is a SearchInputLocal now, so the query it starts from is initialValue rather
+  // than value.
   expect(exploreScreen).toMatch(/disabled=\{!userLocation\}\s*initialValue=\{eventsSearchQuery\}/);
 });
 
@@ -61,17 +45,6 @@ test('the detail sheet says when the rest did not load, and keeps the distance',
   // The state still lives in App.js; the sheet that reads it does not.
   expect(app).toMatch(/const \[eventDetailError, setEventDetailError\] = useState\(''\);/);
   expect(eventDetailOverlay).toMatch(/\{eventDetailError\}/);
-  // The retry merge keeps a distance the detail call did not return. Pinned in
-  // both places deliberately: the overlay's Try again and the card's own fetch
-  // in App.js each do this merge, and a distance that survives one but not the
-  // other is the bug this line is here for.
-  // The card's own fetch went to the Discover screen with the events drawer;
-  // the overlay's Try again is still the overlay's. Both are still pinned,
-  // each against the file that now performs the merge.
-  // Since 2026-10-06 the distance is measured on the device, from the viewer
-  // to the venue (lib/eventWhereWhen.js), so what each merge has to keep is
-  // the venue's position, not the server's distance_miles, which was measured
-  // from somebody else and is no longer sent.
   expect(exploreScreen).toMatch(/location: data\?\.event\?\.location \?\? prev\?\.location \?\? null/);
   expect(eventDetailOverlay).toMatch(/location: data\?\.event\?\.location \?\? prev\?\.location \?\? null/);
   expect(eventDetailOverlay).toMatch(/const distanceKm = eventDistanceKm\(eventDetail, userLocation\);/);
@@ -90,11 +63,7 @@ test('the add form says what it needs, and the server names its limits', () => {
 
 test('the weather reading is re-read after thirty minutes and wears no status pill', () => {
   expect(app).toMatch(/if \(Date\.now\(\) - weatherFetchedRef\.current < 30 \* 60 \* 1000\) return;/);
-  // The weather card's dot and LIVE / FORECAST pill (it pulsed once, and was
-  // still a green dot and the word after that) went on 2026-11-06. The day and
-  // date over the reading say which day it is. Kept on App.js as well: the
-  // effect and the state are still here and the badge must not come back to
-  // either file.
+  // The day and date over the reading say which day it is.
   expect(calendarScreen).not.toMatch(/'LIVE'|'FORECAST'/);
   expect(calendarScreen).not.toMatch(/pulse 2s/);
   expect(app).not.toMatch(/animation: isLive \? 'pulse 2s ease-in-out infinite' : 'none'/);

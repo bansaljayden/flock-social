@@ -1,25 +1,6 @@
 #!/usr/bin/env node
-// export-hosted.mjs: write "Flock Paper" and "Flock Night" as style JSON for
-// pasting into MapTiler's Map Designer (its JSON editor, Alt+E).
-//
-// WHY HOSTED COPIES EXIST AT ALL. The app draws the style from the object built
-// in frontend/src/components/map/flockStyle, so it needs no hosted style. Static
-// Maps do: an image URL names a map id hosted on MapTiler, so the venue
-// previews only match the app if the same two styles live there too. The repo
-// stays the source of truth; the hosted copies are a mirror, and the
-// `flock:styleVersion` in each file says which FLOCK_STYLE_VERSION was pasted.
-//
-// WHAT IT WRITES. Two files, flock-paper.json and flock-night.json, with every
-// `?key=` removed: Map Designer serves its hosted styles with the account's own
-// key, and no key belongs in a file that gets copied around.
-//
-// WHERE. To a scratch directory, never into frontend/public (a style there
-// would ship to every visitor as a second, stale copy):
-//
-//   node tools/map-style/export-hosted.mjs              # os temp dir/flock-map-style
-//   node tools/map-style/export-hosted.mjs --out DIR    # a directory you pick
-//
-// It fetches nothing and reads no environment variable.
+// export-hosted.mjs: write "Flock Paper" and "Flock Night" as style JSON for pasting into
+// MapTiler's Map Designer (its JSON editor, Alt+E).
 
 import fs from 'node:fs';
 import os from 'node:os';

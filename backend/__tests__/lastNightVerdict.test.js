@@ -1,45 +1,10 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE LAST DAY VERDICT SAYS ONE OF FOUR THINGS, AND NEVER SAYS WHY.
-//
-// services/lastNightVerdict.js is the answer to the single most asked question
-// in the operator category ("how did we just do") and the first Roost surface
-// that returns a judgement rather than a table. That makes it the surface with
-// the most ways to lie, so the invariants are pinned here:
-//
-//   1. THE VERDICT. above / below / ordinary, decided against the venue's own
-//      same-weekday history, with the pooled trailing typical as the fallback
-//      when there are not enough of those and as a second look beside them when
-//      there are, and an honest "not enough of your history yet" when neither
-//      clears its gate.
-//   2. THE NOISE THRESHOLD. max(15 points, the comparison days' own median
-//      absolute deviation), strictly exceeded before anything is called. A
-//      three point wobble is an ordinary day and the copy says so.
-//   3. THE REFUSAL. No reading for the day means the refusal is the WHOLE
-//      output, never a weather-and-events paragraph about a day nobody
-//      measured (ADVISOR-WHY-LAYER section 2, composition rule), and it names
-//      the one tap that fixes it.
-//   4. TRUSTED SERVE ROWS ONLY. `source = 'detail'` is an allowlist (migration
-//      038): batch rows and pre-038 NULLs are client-chosen inputs and can
-//      never become "what Flock told people".
-//   5. CONTEXT WITHOUT CAUSATION. Conditions are stated. The banned verbs are
-//      unconstructible, and the fence itself is tested so it cannot rot into a
-//      no-op.
-//   6. PLACEMENT. The verdict is card zero and lead chip; the Monday digest
-//      opens on it rather than on the forecast.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.JWT_SECRET = 'last-night-verdict-test-secret';
 
-// The clock is pinned (helpers/pinnedClock.js) to noon UTC on 2026-10-07, in
-// the same year as the nights below, before the services load. A date in the
-// current UTC year is printed without its year (services/advisorFacts.js), so
-// on the real clock every expected sentence here that names a 2026 night would
-// gain ", 2026" on 2027-01-01, and the tests would fail from that day on.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -64,10 +29,6 @@ const verdict = require('../services/lastNightVerdict');
 const advisorPhrasing = require('../services/advisorPhrasing');
 const digestEmail = require('../templates/venueDigestEmail');
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
-//
-// NOW is a Saturday 10am in New York, so the venue's "yesterday" is Friday
-// 2026-08-14 and the same-weekday history is the Fridays before it.
 const NOW = new Date('2026-08-15T14:00:00Z');
 const LAST_DAY = '2026-08-14';
 const PLACE_ID = 'ChIJverdicttest00000000000000';
@@ -77,9 +38,6 @@ const CTX = {
   mlVenue: { timezone: 'America/New_York', latitude: 40.6084, longitude: -75.4902 },
 };
 
-// Four prior Fridays reading 55, 58, 60, 62 (middle 59, MAD 2.5 -> 3, so the
-// 15 point floor is what binds), plus a Wednesday and a Thursday so the pooled
-// window has something in it that is not a Friday.
 const FRIDAYS = [
   { date: '2026-08-07', peak: 62 },
   { date: '2026-07-31', peak: 55 },
@@ -377,9 +335,6 @@ test('the owner\'s own reading is attributed and never wears a measurement sourc
 // ── 6. Placement ────────────────────────────────────────────────────────────
 
 test('the verdict leads every chip but the money move, and the registry offers four', () => {
-  // Since 2026-10-28 the money move sits above it: Roost's job is to help the
-  // venue make more money, and that chip answers it directly. It needs the
-  // forecast, so a venue outside the corpus still opens on the verdict.
   assert.strictEqual(advisorPhrasing.CHIP_PRIORITY[0], 'money_move');
   assert.strictEqual(advisorPhrasing.CHIP_PRIORITY[1], 'last_night_verdict',
     'the habit prompt leads, not the forecast');
@@ -425,11 +380,8 @@ test('a refused verdict is dropped from the email rather than nagging weekly', (
   assert.strictEqual(kept.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// BOTH YARDSTICKS. The verdict is decided on the same weekday, and the pooled
-// trailing typical rides along as a second look when there is enough of it.
-// One day never gets two verdicts.
-// ---------------------------------------------------------------------------
+// The verdict is decided on the same weekday, and the pooled trailing typical rides along
+// as a second look when there is enough of it.
 test('the pooled trailing typical rides along as context, never as a rival verdict', async () => {
   script({
     readings: readingRows(20, {
@@ -458,19 +410,8 @@ test('the pooled trailing typical rides along as context, never as a rival verdi
   assert.ok(/ under that| over that|exactly where this day landed/.test(pooled.label), 'the label says which side of the middle the day sat');
 });
 
-// ── 7. No column values in the copy ─────────────────────────────────────────
-//
-// '2026-08-14' is a database value. An owner reading the verdict sees "Aug 14"
-// everywhere else on the card, so a raw ISO date dropped into a sentence is a
-// column name leaking into copy — and it leaked into four of them here after
-// advisorFacts.js had already been swept for it, because the helper lived in
-// one file while three files print dates. This sweeps every owner-facing
-// string this module can emit rather than pinning the four that were wrong,
-// so the next sentence built around a date is caught by the same test.
-//
-// `id` and `asOf` are deliberately NOT swept: those are machine fields, the
-// verdict's `from` list is built out of them, and the ISO form is what makes
-// them stable.
+// `id` and `asOf` are deliberately NOT swept: those are machine fields, the verdict's
+// `from` list is built out of them, and the ISO form is what makes them stable.
 const OWNER_COPY_FIELDS = ['label', 'reason', 'whatWouldUnlock', 'note'];
 const ISO_DATE = /\d{4}-\d{2}-\d{2}/;
 
@@ -485,9 +426,6 @@ function copyStrings(entries) {
 }
 
 test('no owner-facing sentence prints a raw ISO date, on any branch', async () => {
-  // Every branch that names a day: the reading read back, the refusal for a
-  // day with no reading, and the two context refusals for days before we
-  // started watching the city.
   const branches = [
     ['a graded day', { readings: readingRows(58) }],
     ['a day with no reading', { readings: readingRows(null) }],
@@ -514,14 +452,6 @@ test('the day is still named, in the form the rest of the card uses', async () =
   assert.match(byId(out, `refuse_no_event_snapshot_${LAST_DAY}`).reason, /for your city on Aug 14/);
 });
 
-// ── 8. A venue outside the corpus keeps its own days ────────────────────────
-//
-// A verified venue with no ml_venues row is the usual case (services/
-// venueCorpus.js), and its days were UTC days: a Philadelphia bar's Saturday
-// 10 PM reading is 03:00 on Sunday in UTC, so "Yesterday" on Monday morning
-// graded Saturday's night as Sunday's. These handlers group raw readings the
-// way Postgres does, `(created_at AT TIME ZONE $2)::date`, so the zone the
-// service hands the query decides which day each reading lands on.
 const PHILLY_PLACE = 'ChIJphillyOutsideTheCorpus0000';
 const PHILLY_CTX = {
   profile: { user_id: 7, google_place_id: PHILLY_PLACE, verified: true, business_name: 'Philly Bar', corpus_status: 'absent' },

@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// HOW FAR A VENUE IS (routes/ai.js). A search result and a crowd lookup carry
-// `distance_miles` and `walk_minutes`, worked out locally from coordinates the
-// turn already has, so Birdie can answer "near me", "walkable" and "closest"
-// without guessing from an address. Pinned here:
-//   1. the arithmetic: miles to one decimal, walking minutes on the app's own
-//      pace (frontend/src/lib/travel.js), nothing past three miles on foot;
-//   2. measured from the location the turn already sends Gemini, rounded to
-//      two decimals, never from the exact one;
-//   3. only from a fix the client says is fresh: no age, an old age or no
-//      location means no result carries a distance;
-//   4. never cached: the next person in the same square gets their own, or
-//      none;
-//   5. the crowd lookup carries it too, locked or not, and the venue cards do
-//      not;
-//   6. the prompt says what the fields are and forbids a guessed distance.
-// Driven through the real route with Gemini, Places and the predictor faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -118,9 +101,6 @@ test.beforeEach(() => {
   sends = [];
 });
 
-// Where the asker stands: inside the square 39.95,-75.17 rounds to, but not
-// at its centre, so a distance from the exact spot and one from the rounded
-// point come out different.
 const HERE = { lat: 39.9511, lng: -75.1660 };
 const ROUNDED = { lat: 39.95, lng: -75.17 };
 

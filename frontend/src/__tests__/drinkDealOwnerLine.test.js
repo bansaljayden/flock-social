@@ -1,17 +1,6 @@
 /**
- * WHO SEES A DRINK DEAL, SAID ON EVERY OWNER FORM THAT WRITES ONE.
- *
- * The server serves a promotion or event about alcohol only to an account
- * whose stored date of birth makes it 21 (backend utils/over21.js, App Store
- * Guideline 1.4.3), and a deal in the Happy Hour slot counts as one. The
- * iPhone app asks nobody for a date of birth, so an owner who is not told
- * would watch a deal go quiet with no reason. This pins the sentence on the
- * Promotions tab form, the event form and the Post a Deal card, that a new deal
- * no longer starts in the Happy Hour slot, and that the interest suggestions
- * offered to every account carry no drink.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern drinkDealOwnerLine
+ * The iPhone app asks nobody for a date of birth, so an owner who is not told would watch
+ * a deal go quiet with no reason.
  */
 
 import React from 'react';

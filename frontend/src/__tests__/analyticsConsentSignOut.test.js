@@ -1,39 +1,4 @@
-/**
- * THE ANALYTICS ANSWER, ACROSS A SIGN-OUT, ON THE WEBSITE'S OWN PAGES.
- *
- * The answer to the website's analytics bar is stored under
- * flock_analytics_consent. Once somebody is signed in it is consent for an
- * ACCOUNT's activity (the events carry the account number), and three things
- * went wrong with it:
- *
- *   1. The sign-out sweep in services/api.js removed it, so every sign-out and
- *      every 24h token expiry asked again, including the person who had said
- *      no, against the bar's promise that declining is remembered.
- *   2. clearLocalSession swept first and then asked withPostHog for a reset,
- *      which read the consent the sweep had just deleted and returned, so the
- *      SDK kept the last account's identified id.
- *   3. The first fix for (1) kept the key across sign-out, which handed one
- *      account's yes to the next account on the same phone: B signed in, was
- *      identified to PostHog by account id on A's answer, and never saw the bar.
- *
- * The rule pinned here: an answer is good for the account that gave it and for
- * nobody else. It leaves with the session; the same account signing in again
- * on the same page gets it back without being asked, from a copy held in
- * memory only; any other account is asked, and nothing is identified or
- * captured for it until it answers. The SDK itself is reset and switched off
- * at every sign-out, because it records page views on its own.
- *
- * analyticsConsentRestart.test.js drives the other half, index.js starting the
- * SDK again for a yes that comes back.
- *
- * None of this is the app's rule any more. The app routes mount no bar: the
- * signed-in account's own setting decides there, and accountAnalytics.test.js
- * holds that. This file loads services/api.js without index.js, which is
- * exactly a page that is not the app, so the bar's rules are what it sees.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** The answer to the website's analytics bar is stored under flock_analytics_consent. */
 
 // A key must be present for withPostHog to do anything, and posthog-js must
 // never be the real one.

@@ -7,11 +7,6 @@ const router = express.Router();
 router.use(authenticate);
 
 // GET /api/entitlements — current user's premium status + Birdie quota.
-// Response shape (frontend contract; services/entitlements.js says what each
-// field means):
-// { isPremium, paywallEnabled, graceEndsAt,
-//   birdie:   { limit, used, remaining, resetsAt },
-//   forecast: { limit, used, remaining } }
 router.get('/', async (req, res) => {
   try {
     // Per-account state on a route that answers differently for every caller,
@@ -23,16 +18,13 @@ router.get('/', async (req, res) => {
     // those, so it is no-store.
     res.set('Cache-Control', 'no-store');
 
-    // authenticate() sets req.user, and every path through it either sets one
-    // or answers 401 itself. Belt and braces so a future change to the
-    // middleware cannot turn this into a TypeError that reads as a server bug.
+    // authenticate() sets req.user, and every path through it either sets one or answers
+    // 401 itself.
     if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
     const entitlements = await getEntitlements(req.user.id);
     res.json(entitlements);
   } catch (err) {
-    // A LOOKUP THAT FAILED IS NOT AN ANSWER OF "NO".
-    //
     // getEntitlements throws rather than reporting isPremium:false when it
     // could not read users.is_premium. The client holds this snapshot for the
     // whole session, so answering 200 with a confident false during a database

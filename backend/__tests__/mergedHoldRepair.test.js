@@ -1,16 +1,4 @@
-/**
- * A MERGED QUIET ROW WHOSE NEWEST MESSAGE IS GONE IS RE-POINTED, NOT DROPPED
- * (notifications audit, 2026-09-05).
- *
- * The overnight merge keeps only the newest message's id on the held row.
- * When that message was unsent or hidden before morning, contentGoneFor
- * answered "gone" for the whole conversation and the sweep dropped the row.
- * repairMergedHold finds the newest surviving message past the recipient's
- * cursor and swaps the id in, with a body that quotes nothing.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/mergedHoldRepair.test.js
- */
+/** The overnight merge keeps only the newest message's id on the held row. */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -55,11 +43,7 @@ test('flock: newest gone, an older held message survives past the cursor: re-poi
   assert.deepStrictEqual(survivor.params, [3, 7, 80]);
 });
 
-// The held row's title is the NEWEST sender's "{name} in {plan}". When that
-// sender's message is the one that was unsent or hidden, the survivor belongs
-// to somebody else, and the title has to say who: sent unchanged it put the
-// removed sender's name on the lock screen, very often a person the recipient
-// had just blocked.
+// The held row's title is the NEWEST sender's "{name} in {plan}".
 test('flock: the repaired row is titled by the survivor, never by the sender whose message went', async () => {
   script = [
     { rows: [{ gone: true }], rowCount: 1 },

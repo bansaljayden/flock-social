@@ -1,15 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// WHO THE DEMO THINKS IS ASKING.
-//
-// The website demo reaches this backend through a Vercel function
-// (frontend/api/demo-relay.js), so the source address of every relayed request
-// is Vercel's egress, shared by everyone behind that edge. The relay now signs
-// the visitor's address (HMAC under RELAY_SIGNING_SECRET, with a timestamp),
-// and routes/publicCrowd.js visitorKey believes it only when the signature
-// checks out. These tests pin both halves of that: a real signature separates
-// visitors, and nothing a direct caller can type does.
-// ---------------------------------------------------------------------------
 const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');

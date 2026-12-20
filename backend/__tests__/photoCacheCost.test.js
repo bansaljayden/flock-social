@@ -1,22 +1,3 @@
-// ---------------------------------------------------------------------------
-// The Places photo cache: routes/venueSearch.js
-// ---------------------------------------------------------------------------
-// Places photos are the largest line in this project's real spend, and this
-// cache is the only thing between a venue card and a billed Google call. Two
-// numbers in it were wrong in ways no test could see:
-//
-//   * a ONE HOUR TTL on bytes that are immutable by construction. A photo
-//     resource name is a handle for one specific photo; Google never swaps the
-//     bytes behind a name (it mints a new name on every answer instead, which
-//     routes/venueSearch.js records). An hour meant a venue card on screen
-//     across a day was re-bought roughly 24 times.
-//   * an entry cap (500) with no byte accounting, so the memory this map could
-//     hold was 500 times whatever the upstream happened to return.
-//
-// And one behaviour that was wrong in a way that only shows up once the TTL is
-// long: eviction was FIFO. With a one-hour window that barely matters; with a
-// seven-day window it means the venue everybody looks at is evicted because it
-// was cached first, and then bought again.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -34,35 +15,12 @@ const entry = (bytes, ts = Date.now()) => ({
 
 test.beforeEach(() => clearPhotoCache());
 
-// ---------------------------------------------------------------------------
-// 1. The cost numbers
-// ---------------------------------------------------------------------------
 
 test('the TTL is 30 consecutive calendar days, the longest window the Places terms name', () => {
   const HOUR = 60 * 60 * 1000;
   const DAY = 24 * HOUR;
   assert.ok(PHOTO_CACHE_TTL >= DAY,
     'an hour-scale TTL re-buys immutable bytes around 24 times a day');
-  // WHAT THIS ASSERTION USED TO SAY, AND WHY IT WAS WRONG. It read "the Google
-  // Maps Platform terms permit temporarily caching Places content for up to 30
-  // days". That sentence is not in the terms. Read on 2026-08-20:
-  //
-  //   Terms of Service 3.2.3(b) (No Caching): "Customer will not cache Google
-  //   Maps Content except as expressly permitted under the Maps Service
-  //   Specific Terms."
-  //
-  //   Maps Service Specific Terms 14.3 (Places API (Legacy and New), Caching):
-  //   "Customer may temporarily cache latitude and longitude values from the
-  //   Places API for up to 30 consecutive calendar days, after which Customer
-  //   must delete the cached latitude and longitude values."
-  //
-  // So 30 consecutive calendar days is a real number in the real terms, and the
-  // content it is granted for is latitude and longitude, not photo bytes. There
-  // is no clause that expressly permits caching a Places photo at all, which
-  // means the seven days this repo ran for months was not the compliant choice
-  // that comment claimed it was. 30 days is the longest window the Places
-  // section names for anything, the decision is recorded in the header of
-  // services/photoStore.js with the clauses quoted, and this is the ceiling.
   assert.ok(PHOTO_CACHE_TTL <= 30 * DAY,
     'past 30 days there is no window in the Places terms left to point at');
   assert.strictEqual(PHOTO_CACHE_TTL, 30 * DAY);
@@ -78,9 +36,6 @@ test('the cache is bounded in BYTES, and one response cannot take a large share 
     'a single entry must not be able to claim a meaningful fraction of the budget');
 });
 
-// ---------------------------------------------------------------------------
-// 2. The budget actually holds
-// ---------------------------------------------------------------------------
 
 test('the total never exceeds the byte budget, however many photos arrive', () => {
   const each = 1024 * 1024; // 1 MB apiece
@@ -108,13 +63,9 @@ test('re-storing the same key replaces its bytes rather than double-counting the
   assert.strictEqual(photoCacheBytes(), 4000);
 });
 
-// ---------------------------------------------------------------------------
-// 3. Eviction order: least recently USED, not first in
-// ---------------------------------------------------------------------------
 
-// Entry size for the eviction cases: the largest a single entry may be, so the
-// budget is reached in as few stores as possible. Anything larger is refused by
-// MAX_SINGLE_PHOTO_BYTES and would never enter the map at all.
+// Entry size for the eviction cases: the largest a single entry may be, so the budget is
+// reached in as few stores as possible.
 const CHUNK = MAX_SINGLE_PHOTO_BYTES;
 const CHUNKS_TO_FILL = Math.floor(MAX_PHOTO_CACHE_BYTES / CHUNK);
 
@@ -145,14 +96,9 @@ test('expired entries are dropped before anything live is', () => {
   assert.ok(keys.includes('live|400'), 'a live entry was evicted while an expired one was still held');
 });
 
-// ---------------------------------------------------------------------------
-// 4. The Content-Type this route serves
-// ---------------------------------------------------------------------------
 
 test('the served Content-Type is clamped to an image type, never echoed', () => {
-  // This response is served from the API origin and embedded cross-site. Echoing
-  // an upstream header verbatim onto our own origin means a third party decides
-  // what kind of document we serve.
+  // This response is served from the API origin and embedded cross-site.
   assert.strictEqual(photoContentType('image/webp'), 'image/webp');
   assert.strictEqual(photoContentType('image/JPEG; charset=utf-8'), 'image/jpeg');
   for (const hostile of [
@@ -167,19 +113,10 @@ test('the served Content-Type is clamped to an image type, never echoed', () => 
 });
 
 test('the photo response carries nosniff', () => {
-  // Helmet sets this globally, but this handler writes Content-Type itself on
-  // the one response class where sniffing actually matters, so the pairing is
-  // pinned next to the type rather than assumed from middleware order.
   const fs = require('fs');
   const path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes/venueSearch.js'), 'utf8');
-  // Accept either spelling of the declaration. The marker used to be the bare
-  // literal 'function sendPhoto', and indexOf answers -1 for a miss, so
-  // rewriting it as `const sendPhoto = (...) =>` (a behaviour-preserving
-  // change) made src.slice(-1) one character, the two regexes below both fail
-  // to match it, and the suite reported "sendPhoto does not set nosniff" about
-  // a handler that sets it perfectly well. A misleading red is worse than a
-  // clean one: it sends the next reader to the wrong file.
+  // Accept either spelling of the declaration.
   const decl = /(?:function\s+sendPhoto\b|(?:const|let|var)\s+sendPhoto\s*=)/.exec(src);
   assert.ok(decl, 'sendPhoto is no longer declared in routes/venueSearch.js under any spelling');
   const body = src.slice(decl.index);
@@ -190,20 +127,11 @@ test('the photo response carries nosniff', () => {
   assert.ok(/photoContentType\(contentType\)/.test(fn), 'sendPhoto echoes the upstream type');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE RESTART. A photo bought once must not be bought twice.
-// ---------------------------------------------------------------------------
-// A Railway deploy is, from this module's point of view, exactly two things:
-// the L1 Map is empty, and Postgres is untouched. That is what these tests
-// simulate, and the property under test is that the first request after a
-// restart costs nothing at Google.
+// A photo bought once must not be bought twice.
 
 const pool = require('../config/database');
 const { fetchPhotoOnce, photoCacheKey } = venueSearch.__test;
 
-// A small honest stand-in for the two tables in migration 046, so the whole
-// read path (L2 lookup, ledger charge, L2 write) runs for real against
-// something that behaves the way the real statements do.
 const fakeDb = { photos: new Map(), spendToday: 0, reads: 0, writes: 0 };
 function resetFakeDb() {
   fakeDb.photos.clear();
@@ -213,9 +141,6 @@ function resetFakeDb() {
 }
 pool.query = (text, params = []) => {
   const sql = String(text && text.text ? text.text : text);
-  // The DELETE is matched FIRST, on purpose: "DELETE FROM places_photo_cache"
-  // contains "FROM places_photo_cache", so a SELECT-shaped test written first
-  // silently swallows the pruner and the expiry looks like it never runs.
   if (/DELETE FROM places_photo_cache/i.test(sql)) {
     let n = 0;
     for (const [k, v] of fakeDb.photos) {
@@ -337,9 +262,6 @@ test('a name Google rejects is bought once, then answered 404 from memory for a 
     assert.strictEqual((await fetchPhotoOnce(bad, 400, photoCacheKey(bad, 400), REQ)).status, 404);
     assert.strictEqual(googleCalls, 4, 'an expired memory still refused the ask');
 
-    // A 400 that is about the KEY, not the name, is never remembered: the
-    // next request goes back upstream, and nothing tells a browser the photo
-    // is gone.
     venueSearch.__test.deadPhotoRefs.clear();
     const fine = 'places/PLACE_D/photos/PerfectlyGood';
     global.fetch = async () => {
@@ -387,10 +309,8 @@ test('a photo bought before a restart is served after it without a second Google
   assert.strictEqual(fakeDb.spendToday, 1,
     'a restart re-charged the budget for a photo that was already bought');
 
-  // And it refilled the memory tier on the way through, so the NEXT request is
-  // an L1 hit and never reaches this function at all. (fetchPhotoOnce is only
-  // called on an L1 miss, which is why this is asserted on the map rather than
-  // on a database round-trip count.)
+  // And it refilled the memory tier on the way through, so the NEXT request is an L1 hit
+  // and never reaches this function at all.
   assert.ok(getPhotoCached(key),
     'the L2 hit did not populate L1, so every later request pays a database round trip');
   assert.deepStrictEqual(getPhotoCached(key).buffer, first.buffer);
@@ -435,9 +355,6 @@ test('an expired row is a miss and is deleted, because the window is a terms obl
   assert.strictEqual(fakeDb.photos.size, 0, 'content past its caching window was left on disk');
 });
 
-// ---------------------------------------------------------------------------
-// 6. THE MONEY. One annual number, and hits that never touch it.
-// ---------------------------------------------------------------------------
 
 test('every photo limit is derived from one annual dollar figure', () => {
   const cm = require('../services/costModel');
@@ -501,9 +418,7 @@ test('a cache hit never charges the budget, in either tier', async () => {
   await fetchPhotoOnce(REF, 400, key, REQ);
   assert.strictEqual(fakeDb.spendToday, 1, 'a durable cache hit charged the budget');
 
-  // L1 hit, which is the ordinary case. fetchPhotoOnce is only reached on an L1
-  // miss, so the route-level hit is pinned by the map holding the bytes rather
-  // than by a charge that never happens.
+  // L1 hit, which is the ordinary case.
   assert.ok(getPhotoCached(key), 'the memory tier did not hold the photo it just served');
 });
 

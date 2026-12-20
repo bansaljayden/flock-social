@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE ATTRIBUTION FOLLOWS THE NUMBER THAT SHIPS, NOT THE ONE THAT WAS SERVED.
-//
-// While a serving switch is on (CROWD_SERVE_MODE=curve_offset or
-// CROWD_NOWCAST_ENABLED=true) the predictor names the arithmetic behind its
-// number, and a reading carried at full weight is named as that reading:
-// 'live_reading_1h' means "the number IS the venue's reading from an hour
-// ago". Two things can move the number after the predictor: verified
-// reporters' blend (buildCalibrationAdjustment) and the owner's live reading
-// (ownerReports.applyOwnerReport). Either one used to leave the served name
-// on the payload, so a reading of 20 blended to 35 still went out as
-// live_reading_1h, and Birdie's hard rule then described 35 as the reading
-// carried forward.
-//
-// Pinned here end to end, through the real routes with the predictor, Google,
-// the weather and Postgres stubbed:
-//   * the card (/api/crowd/:placeId): '_adjusted' after a reporters' blend,
-//     nothing under an applied owner reading, the plain name otherwise;
-//   * Birdie (get_crowd_prediction): the same for crowd_method;
-//   * the public demo and the venue dashboard, which adjust nothing, publish
-//     the plain name;
-//   * Birdie's hourly_forecast, the public demo's bars and the venue
-//     dashboard's strip say what made each hour or peak, so no chart or
-//     narration is attributed off the headline;
-//   * an '_adjusted' number is never described as people who are there now:
-//     the blend reads 28 days of reports for this time of week;
-//   * with both switches off, no surface carries the key at all.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -111,8 +82,6 @@ function hourLabel(h24) {
 const mlPredictor = require('../services/mlPredictor');
 mlPredictor.predictBusyness = async () => servedResult();
 // Per-hour switched fields, by index, when a test needs hours that differ.
-// predictHourlyForecast only ever sends numberSource and liveReadings while a
-// switch is on, so nothing here applies with SWITCHED false.
 let HOURLY = null;
 mlPredictor.predictHourlyForecast = async (_v, _w, startHour, count) =>
   Array.from({ length: count || 12 }, (_, i) => ({
@@ -124,10 +93,6 @@ mlPredictor.predictHourlyForecast = async (_v, _w, startHour, count) =>
     ...(SWITCHED ? (HOURLY ? HOURLY(i) : { numberSource: 'live_reading_1h', liveReadings: true }) : {}),
   }));
 
-// A strip whose hours differ, as a switch makes them: the first hour's
-// pattern plus a reading, a model hour whose live offset landed on the stored
-// one (no source, readings used), three hours of the pattern alone, and the
-// rest answered by the rule engine for want of a baseline.
 function mixedHour(i) {
   if (i === 0) return { numberSource: 'venue_pattern_live', liveReadings: true };
   if (i === 1) return { liveReadings: true };
@@ -235,9 +200,6 @@ function threeBusyReporters() {
   return [1, 2, 3].map((n) => ({ crowd_level: 3, predicted_score: READING, user_id: 7000 + n, created_at: filed }));
 }
 
-// ===========================================================================
-// The card.
-// ===========================================================================
 
 test('the card names a carried reading as the reading only while nothing adjusted it', async () => {
   const id = freshId('CARDPLAIN');
@@ -305,9 +267,6 @@ test('the card with both switches off carries no source, whatever adjusted the n
   assert.ok(!('numberSource' in owned.body));
 });
 
-// ===========================================================================
-// Birdie.
-// ===========================================================================
 
 const ask = (id, uid) => executeTool('get_crowd_prediction', { place_id: id }, uid, { includeForecast: true });
 
@@ -355,9 +314,8 @@ test('Birdie is told what an adjusted source means, and that its reports are not
     const prompt = buildSystemPrompt('Ava', {}, { ageBracket });
     const rule = /- When get_crowd_prediction returns `crowd_method`[^\n]*/.exec(prompt);
     assert.ok(rule, 'the crowd_method rule is in the prompt');
-    // The blend reads verified reports for this weekly slot from the last 28
-    // days, so three "busy" reports from last Friday can move tonight's
-    // number. Nothing about it is contemporaneous.
+    // The blend reads verified reports for this weekly slot from the last 28 days, so
+    // three "busy" reports from last Friday can move tonight's number.
     assert.match(rule[0], /A value ending in "_adjusted" \(for example "live_reading_1h_adjusted"\) means that same source, then adjusted by verified visitor reports filed for this time of week over the last four weeks\./);
     assert.match(rule[0], /Those reports can be days or weeks old, so never say or imply that people at the venue right now adjusted it\./);
     assert.match(rule[0], /Say it was adjusted by visitor reports from this time of week, and never present it as the live reading itself or as an unadjusted number\./);
@@ -372,9 +330,6 @@ test('Birdie is told to attribute each forecast hour by its own source', () => {
   const rule = /- Each entry in `hourly_forecast`[^\n]*/.exec(prompt);
   assert.ok(rule, 'the per-hour rule is in the prompt');
   assert.match(rule[0], /Attribute each hour by its own `crowd_method`, with the meanings above, and never by the headline's/);
-  // The replaced first hour carries the headline's reports basis, and the
-  // model fallback does not reach it: with both switches off it keeps
-  // predictionMethod "ml" and has no crowd_method.
   assert.match(rule[0], /An hour with `crowd_source` = "user_reports" is the headline's number, adjusted by visitor reports from this time of week over the last four weeks, whatever its `predictionMethod` says, and is attributed that way\./);
   assert.match(rule[0], /An hour with neither `crowd_method` nor `crowd_source` is the crowd model's number when its `predictionMethod` is "ml", what is typical for a venue like this one when its `predictionMethod` starts with "rule_engine", and the venue's own report when it is "owner_report"\./);
   assert.doesNotMatch(rule[0], /An hour without `crowd_method` is the crowd model's number/);
@@ -408,9 +363,6 @@ test('Birdie\'s crowd rules agree with each other about what the crowd model mad
   }
 });
 
-// ===========================================================================
-// Birdie's hourly forecast: each hour says what made it.
-// ===========================================================================
 
 const SWITCHED_OFF_HOUR_KEYS = ['hour', 'label', 'predictionMethod', 'score'];
 const keysOf = (o) => Object.keys(o).sort();
@@ -485,9 +437,7 @@ test('Birdie with both switches off: every forecast hour keeps its four keys, an
   feedbackRows = threeBusyReporters();
   const blended = await ask(b, 4510);
   assert.strictEqual(blended.crowd_source, 'user_reports');
-  // The one switched-off change: the first hour, replaced by the reporters'
-  // blend, carries the headline's reports basis so Birdie does not read the
-  // blended number as the model's alone. Every other hour keeps its four keys.
+  // Every other hour keeps its four keys.
   const [first, ...rest] = blended.hourly_forecast;
   assert.deepStrictEqual(keysOf(first), [...SWITCHED_OFF_HOUR_KEYS, 'crowd_source'].sort());
   assert.strictEqual(first.crowd_source, 'user_reports');
@@ -504,9 +454,7 @@ test('Birdie with both switches off: every forecast hour keeps its four keys, an
   assert.strictEqual(owned.hourly_forecast[0].score, 85);
 });
 
-// ===========================================================================
 // The public demo and the venue dashboard adjust nothing.
-// ===========================================================================
 
 test('the public demo names the served source, and nothing with both switches off', async () => {
   const on = await call('GET', `/api/public/demo/venue/${freshId('DEMO')}?localHour=20&localDay=5`);
@@ -569,9 +517,6 @@ test('the venue dashboard names the served source and carries each hour\'s, and 
   assert.ok(off.body.todayHourly.every((h) => !('numberSource' in h) && !('liveReadings' in h)));
 });
 
-// ===========================================================================
-// The venue dashboard's strip: each row's peak says what made it.
-// ===========================================================================
 
 test('the strip carries what made each row\'s peak while a switch is on, and nothing with both off', async () => {
   HOURLY = mixedHour;
@@ -585,9 +530,6 @@ test('the strip carries what made each row\'s peak while a switch is on, and not
   assert.strictEqual(on.body.you.peakNumberSource, 'venue_pattern_live');
   assert.strictEqual(on.body.you.peakLiveReadings, true);
 
-  // The current hour is the model path's while the evening peak is the rule
-  // engine's: the row says both, and the client labels and captions the row
-  // off the peak (lib/crowd stripRowMethod, peersSourcePhrase).
   HOURLY = (i) => (i === 0 ? { predictionMethod: 'rule_engine_no_baseline', liveReadings: false } : { numberSource: 'venue_pattern', liveReadings: false });
   CURRENT_USER = { id: 4613, name: 'Owner', role: 'venue_owner' };
   venueCtx = { id: 43, google_place_id: freshId('STRIPRULEPEAK'), verified: true };

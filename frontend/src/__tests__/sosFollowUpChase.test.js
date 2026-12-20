@@ -1,22 +1,6 @@
 /**
- * THE LOCATION CHASE AND THE STAND-DOWN, DRIVEN.
- *
- * An SOS pressed indoors goes out with no position, and the app keeps asking
- * the phone for a fix for up to 45 seconds, then posts it as a second alert.
- * Standing the alert down used to leave that chase running, so a fix that
- * landed after "Tell them I'm OK" went out as a new emergency email and a new
- * flock alarm with a map, to everybody who had just been told the person was
- * fine.
- *
- * services/sosFollowUp.js is the chase. These tests drive it with a phone and
- * a server made of promises the test settles by hand, which is the only way to
- * put a stand-down exactly inside the 45 second wait or exactly while the
- * follow-up is on the wire. The server half of the same guarantee (a
- * follow-up naming a withdrawn alert is refused) is
- * backend/__tests__/sosStandDownEndsTheChase.test.js, on a real Postgres.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false sosFollowUpChase
+ * An SOS pressed indoors goes out with no position, and the app keeps asking the phone
+ * for a fix for up to 45 seconds, then posts it as a second alert.
  */
 import { createSosFollowUp } from '../services/sosFollowUp';
 import { sendEmergencyAlert } from '../services/api';
@@ -76,9 +60,7 @@ describe('the stand-down ends the chase', () => {
   });
 
   it('a follow-up already on the wire lands BEFORE the stand-down, and is not announced after it', async () => {
-    // A request cannot be recalled. The stand-down waits for it, so the
-    // server counts it among the alerts it withdraws instead of receiving it
-    // after the all-clear.
+    // A request cannot be recalled.
     const p = phone();
     const wire = deferred();
     const server = [];
@@ -207,16 +189,6 @@ describe('the chase itself', () => {
   });
 });
 
-/*
- * A DELIBERATE PRESS SAYS SO, AND THE CHASE NEVER DOES.
- *
- * After "Tell them I'm OK" the server holds off an unmarked request that
- * carries a fix for two minutes, because an older build's untagged chase looks
- * exactly like one (backend routes/safety.js, STOOD_DOWN_CHASE_HOLD_MS). This
- * build marks every press `fresh: true`, so somebody who said they were OK and
- * then needs help again waits out only the one minute floor, and the chase,
- * which names the alert it follows, must never carry the mark.
- */
 describe('a deliberate press is marked fresh, and the chase never is', () => {
   const fs = require('fs');
   const path = require('path');

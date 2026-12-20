@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// WHAT BIRDIE MAY SAY ABOUT A VENUE (utils/birdieGrounding.js).
-//
-// Filming the LionCage demo on 2026-11-03, Birdie answered "Where's good
-// tonight for 6 of us?" with "Thistle & Crust. The booths in the back fit six
-// easily and the wood-fired pies are the whole reason to go." The venue's data
-// said pizza_restaurant, restaurant, 4.6 from 301 ratings, Chestnut St, and
-// nothing about booths, a back room, how many it seats or an oven. This pins
-// the deterministic check that runs after the model answers: a venue detail
-// stands only on that venue's own tool data, an unsupported claim's clause or
-// sentence goes, what is left reads as plain sentences, and an answer is never
-// emptied. One rule at a time, no route and no model; the route's use of it is
-// in __tests__/birdieFlockPlan.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -165,10 +152,8 @@ test('a question, a denial and a reply about no venue the turn knows claim nothi
   assert.strictEqual(ground(DEMO, createVenueFacts()).text, DEMO);
 });
 
-// The live V02 answer, 2026-11-04: asked "where should we go?" inside a plan
-// locked in at Pixel Pier Arcade, with no tool called, so the venue the turn
-// knows is the plan's, with nothing behind a detail. The valve cut the ask and
-// sent "...tonight. If you're looking to switch it up."
+// inside a plan locked in at Pixel Pier Arcade, with no tool called, so the venue the
+// turn knows is the plan's, with nothing behind a detail.
 const V02 = "You're already locked in for Pixel Pier Arcade tonight. If you're looking to switch it up, tell me what vibe you want instead.";
 const lockedAt = (name) => {
   const facts = createVenueFacts();
@@ -238,9 +223,6 @@ test('a deal in the payload supports a deal claim; without one, a deal-like clai
 });
 
 test('what the route writes to the model is not data about a venue', () => {
-  // A place id, a photo link and the route's own notes (a locked forecast,
-  // the UTC clock, a staged card's button) carry words, and none of them is a
-  // fact about the place.
   const facts = createVenueFacts();
   noteToolResult(facts, 'get_crowd_prediction', {
     venue_name: "Fennick's", crowd_score: 40, crowd_label: 'Steady',

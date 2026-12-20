@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE STRIP COMPARES A VENUE WITH ITS OWN KIND, NOT WITH BARS BY DEFAULT.
-//
-// GET /api/venue-dashboard/strip searches the venues within 1.5 km and lays
-// their evening peaks beside the owner's. It kept only bar, night_club and
-// restaurant from the owner's Google types, and when none of those matched it
-// searched `includedTypes: ['bar']`. So a coffee shop on Roost (Google types
-// cafe, coffee_shop, food) was shown the bars around it as "Your Strip
-// Tonight", with "projected busier than you tonight" lines, a category it does
-// not compete with, on a plan it pays for.
-//
-// Pinned here, through the real route with Places faked:
-//   1. A bar, club or restaurant still compares against those types, as before.
-//   2. Any other venue compares against Google's primaryType for it.
-//   3. With no primaryType, the first specific type on the listing is used,
-//      never one of Google's catch-all tags.
-//   4. A listing that names no kind at all gets `available: false` and a
-//      reason, and buys no search, instead of borrowing 'bar'.
-//   5. Google's address and region tags are never the fallback kind, because
-//      searchNearby refuses them as a filter.
-//   6. The hours follow the comparison: bars, clubs and restaurants are ranked
-//      on 5 PM to midnight, anything else on its whole day, and the answer
-//      carries `peakWindow` so the dashboard says "today" or "tonight".
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -195,9 +170,8 @@ test("none of Google's address and region tags is sent as the kind of place", ()
   }
 });
 
-// THE HOURS FOLLOW THE COMPARISON. A coffee shop's strip is coffee shops now,
-// and ranking them on 5 PM to midnight scores every row on hours they are
-// shut, under a heading that says "tonight".
+// A coffee shop's strip is coffee shops now, and ranking them on 5 PM to midnight scores
+// every row on hours they are shut, under a heading that says "tonight".
 describe('the hours each strip ranks on', () => {
   test('a coffee shop and every coffee shop beside it are read over the whole day, and the answer says so', async () => {
     venueWith({ types: ['coffee_shop', 'cafe', 'food', 'point_of_interest', 'establishment'], primaryType: 'coffee_shop' });

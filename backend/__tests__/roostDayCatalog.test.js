@@ -1,48 +1,4 @@
-// Run: node --test __tests__/roostDayCatalog.test.js  (from backend/)
-//
-// THE DAY A TYPED QUESTION ASKS ABOUT, CASE BY CASE (2026-11-06).
-//
-// Four review rounds of the weekend work on Roost (this weekend read from
-// today, today's weekday from the card, closed today and closed weekends, the
-// night still running in the small hours) each found new questions whose day
-// came out wrong, and each fix to the day reader found more. This file holds
-// every one of them, every question the weekend work put right that was wrong
-// before it, and the controls the rounds used to catch an over-correction:
-// 217 questions, 244 rows with the router up and down.
-//
-// Each case is asked through POST /api/venue/advisor/question at its own
-// pinned instant (TZ=UTC; the venues below are on UTC), on its own venue,
-// with the router's route as given or with the router down (the offline
-// router), and with the phrasing and advice models failing, so the answer
-// read is the template's or the playbook's. Each says which day the answer
-// must read:
-//   expect   a weekday ('Saturday'), with `date`: the answer leads with that
-//              date;
-//            'week': a ranking of the week, never one day's line (`lead`: the
-//              date the ranking leads with; `orDay`: that day's own line is
-//              right too);
-//            'weekend': exactly `dates` (plus any `allowDates`), never one
-//              day's line when the weekend holds more;
-//            'both': every one of `dates` is in the answer (comparisons);
-//            'past': says the day is past the seven days, names no day;
-//            'closed': opens on the venue being shut;
-//            'none': no forecast day at all (advice not about a day).
-//   allowNone  advice: an answer with no forecast day is right too
-//   alsoSays   a pattern the text must also hold
-//
-// grade() reads only the answer's sources (its dated peak facts, in the order
-// it used them) and its first line, at three levels:
-//   P  reads the day the case expects
-//   S  names no wrong day: a ranking of the week or the weekend, a weekend
-//      missing a day but holding no other, one side of a comparison, advice
-//      with no day where a day was wanted
-//   F  singles out a wrong day, collapses a weekend to one day, puts a day of
-//      another weekend in it, refuses what it could answer, or leads with a
-//      day where it must not
-// Every row must be P but those in OPEN, which must hold the level given
-// there or better. A question whose day words the reader is not sure of is
-// answered exactly as main answers it, and holds main's level in OPEN. No
-// answer may call another day's number today's.
+// Run: node --test __tests__/roostDayCatalog.test.js (from backend/)
 
 process.env.TZ = 'UTC';
 
@@ -190,13 +146,6 @@ advisorPhrasing.__setGenAIForTests({
   },
 });
 
-// ── The venues ──────────────────────────────────────────────────────────────
-//   card     no crowd history and no hours on its listing: the card's week
-//   cardL    the same, listed shut Mondays, Tue-Thu 4 PM to midnight, Fri-Sat
-//            4 PM to 4 AM, Sun noon to 10 PM
-//   own      crowd history, its curve 6 PM to 11 PM and on to 3 AM
-//   cafeSun  a cafe with no crowd history, 7 AM to 3 PM, shut Sundays
-//   office   the same cafe open Monday to Friday only
 const LISTED = [
   { open: { day: 0, hour: 12, minute: 0 }, close: { day: 0, hour: 22, minute: 0 } },
   { open: { day: 2, hour: 16, minute: 0 }, close: { day: 3, hour: 0, minute: 0 } },
@@ -528,13 +477,7 @@ const CASES = [
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const PEAK_ID = /^(?:typical_)?peak_(\d{4}-\d{2}-\d{2})$/;
 const KIND_OPEN = /^In Flock's forecast for places like yours, /;
-// One day's own line: "Friday peaks around 9 PM", "Saturday night projects
-// busiest around midnight", "next Friday peaks", "today peaks", "Saturday of
-// the coming weekend, Nov 13 to 15, peaks".
 const DAY_LINE = new RegExp(`^(?:next )?(?:${WEEKDAYS.join('|')}|today|tonight)(?: night)?(?: of the coming weekend, [^,]+,)? (?:peaks|projects busiest)\\b`, 'i');
-// A ranking: "the busiest day this week is", "the quietest day this weekend
-// is", "the busiest day of the coming weekend", "No day stands out", and the
-// advice lead "Saturday projects as the busiest day this week".
 const RANKING = /\b(?:busiest|quietest|slowest) day (?:of )?(?:this|the coming|next) week(?:end)?\b|No day stands out|projects as (?:the|your) (?:busiest|quietest) day\b/i;
 const PAST = /past the seven days/i;
 const RANK = { F: 0, S: 1, P: 2 };
@@ -603,9 +546,7 @@ function grade(c, answer) {
   }
 }
 
-// An answer that opens on "today peaks" or "tonight projects busiest" must
-// lead with today's own number: the night in progress, in the small hours,
-// or the calendar's today. The grading above reads dates, not this label.
+// The grading above reads dates, not this label.
 const TODAY_LINE = /^(?:today|tonight)(?: night)? (?:peaks|projects)/i;
 function todayOverAnotherDay(at, answer) {
   const first = String(answer.text || '').split('\n')[0].replace(KIND_OPEN, '');
@@ -628,20 +569,10 @@ const OPEN = {
   // A lower-case "sun" with no day word around it is the word: the week is
   // ranked.
   '1025/model': 'S',
-  // Readings the reader is not sure of (roostDayReader.dayConfidence, third
-  // recheck, 2026-11-06), each answered exactly as main answers it, at
-  // main's level: a day beside a weekend ("Saturday ... next weekend",
-  // "Happy Friday! How busy will this weekend be?", a day said before the
-  // weekend asked), and two weekends.
   '501/model': 'F', '502/model': 'F', '503/model': 'F', '640/model': 'F', '644/model': 'F',
   '901/model': 'S', '901/offline': 'S', '902/model': 'S', '903/model': 'S', '904/model': 'S', '907/model': 'F',
   '911/model': 'S', '913/model': 'S', '914/model': 'S',
-  // A day or weekend word the reading does not use (fourth recheck,
-  // 2026-11-06): a day the reading sets aside itself, as a reason, the past,
-  // a possessive or a day said shut; a short form that is the word ("we sat
-  // 40", "the sun rush"); a name ("Ruby Tuesday", "Sun Devils"); the hours
-  // ("Mon-Fri"); a weekend gone by. Each is answered exactly as main answers
-  // it, at main's level.
+  // Each is answered exactly as main answers it, at main's level.
   '114/model': 'S', '116/model': 'S', '509/model': 'F', '603/model': 'S', '603/offline': 'S', '604/model': 'S',
   '605/model': 'S', '605/offline': 'S', '606/model': 'S', '607/model': 'S', '607/offline': 'S', '631/model': 'S',
   '636/model': 'F', '637/model': 'F', '638/model': 'F', '638/offline': 'F', '642/model': 'F', '642/offline': 'F',
@@ -650,18 +581,11 @@ const OPEN = {
   '804/model': 'S', '804/offline': 'S', '808/model': 'S', '808/offline': 'S', '809/model': 'S', '811/model': 'S',
   '812/model': 'S', '813/model': 'S', '814/model': 'S', '815/model': 'S', '816/model': 'S', '817/model': 'S',
   '818/model': 'S', '819/model': 'S', '820/model': 'S', '822/model': 'S', '1109/model': 'S', '1111/model': 'S',
-  // No plain form (sixth recheck, 2026-11-07; roostDayReader.dayConfidence):
-  // a sentence of setup beside the question ("The whole week has been
-  // slow."), a condition ("if it rains"), "after this afternoon", "wondering
-  // if", a greeting that names the day ("TGIF!"). Each is answered exactly as
-  // main answers it, at main's level.
+  // Each is answered exactly as main answers it, at main's level.
   '601/model': 'S', '611/model': 'S', '611/offline': 'S', '612/model': 'S', '613/model': 'S', '614/model': 'S',
   '615/model': 'S', '616/model': 'S', '617/model': 'S', '805/model': 'S', '821/model': 'S', '823/model': 'S',
   '825/model': 'S', '827/model': 'S', '905/model': 'S',
-  // Advice that would read the week a second time where main does not
-  // (seventh recheck, 2026-11-07): "How busy will Sat be?" given advice with
-  // no plan by the router's own reading. Main's reader reads weekdays written
-  // out and read no day, so it paid for no week; the answer is main's.
+  // given advice with no plan by the router's own reading.
   '1019/offline': 'S',
 };
 

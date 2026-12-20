@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE OWNER SLIDER'S STRIKES, ON A REAL DATABASE (services/ownerReports.js).
-//
-// LIVE_OWNER_REPORTS_SQL decides which reading is served, where the venue's
-// current assertion began and whether the venue is suppressed; applyOwnerReport
-// decides whether a strike is stamped. A fake cannot prove the first half, so
-// the readings are posted into a migrated schema and the serve path reads them
-// back the way routes/crowd.js does.
-//
-// Three shapes used to cost an honest venue its slider for a month:
-//
-//   * THE RAMP. 40 while the room is quiet (three people in it say quiet,
-//     which agrees with 40), then 55, 60, 65 as it fills. Each new number is
-//     within 25 points of 40, so each one's assertion reached back to 40 and
-//     the three quiet reports, filed while 40 was on screen and agreeing with
-//     it, were judged against 55, 60 and 65 in turn: three strikes, suppressed.
-//     A report carried forward from an earlier reading is now judged against
-//     the reading that was on screen when it was filed.
-//
-//   * THE SPLIT ROOM. A 50 that three people call quiet and three call 50 is
-//     35 against 50, no strike. The first fix for the ramp dropped the carried
-//     reports that agreed, so re-posting the same 50 struck it on the quiet
-//     half alone. No carried report is dropped.
-//
-//   * THE NUDGE. One contested 80 (the room says 50), then 84 and 78. One
-//     disagreement about one claim counted three times, once per re-post.
-//     Every contradicted reading is still marked diverged, which is what keeps
-//     it out of the training export, but an assertion is one strike toward the
-//     suppression, however many of its readings were contradicted.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -166,9 +137,8 @@ test('an owner raising the number as the room fills is not struck by reports tha
 });
 
 test('re-posting an unchanged reading does not turn a split room into a strike', async () => {
-  // Three people say quiet and three say what the venue says: 35 against 50,
-  // inside the 25 points. Posting the same 50 again adds no disagreement, and
-  // dropping the three who agreed would leave the quiet half as the whole room.
+  // Three people say quiet and three say what the venue says: 35 against 50, inside the
+  // 25 points.
   const place = await listing();
   const room = [...reports([51, 52, 53], 1, 30), ...reports([54, 55, 56], 2, 30)];
 
@@ -183,9 +153,8 @@ test('re-posting an unchanged reading does not turn a split room into a strike',
 });
 
 test('an owner who moves toward the room is not struck for the number they moved off', async () => {
-  // 40 while the room says 80, then 60: inside 25 points of 40, so the same
-  // assertion, and inside 25 points of the room. The reports disagreed with 40
-  // by 40 points; against 60 they disagree by 20, and 60 is what is judged.
+  // The reports disagreed with 40 by 40 points; against 60 they disagree by 20, and 60 is
+  // what is judged.
   const place = await listing();
   await post(place, 40, 50);
   await post(place, 60, 10);
@@ -214,9 +183,7 @@ test('one contested reading nudged twice is one strike, not three', async () => 
 });
 
 test('re-posting a struck reading costs no second strike and is still kept out of the training labels', async () => {
-  // The re-post is the same claim, already charged. The room contradicted it
-  // as much as the first, and a row left unmarked is one
-  // scripts/ml/train/ownerLabelExport.js reads as a label.
+  // The re-post is the same claim, already charged.
   const place = await listing();
   const room = reports([61, 62, 63], 1, 30);
   await post(place, 95, 40);
@@ -255,9 +222,6 @@ test('three different claims inside the month still suppress the slider', async 
   assert.strictEqual(after.ownerReport, undefined);
 });
 
-// A reading the room contradicted on an earlier serve, written directly: the
-// read only serves the last 90 minutes, so a reading's earlier life cannot be
-// replayed through serve().
 async function struck(placeId, percent, agoMin) {
   await realQuery(
     `INSERT INTO venue_owner_reports (venue_user_id, google_place_id, busy_percent, created_at, diverged)
@@ -267,11 +231,7 @@ async function struck(placeId, percent, agoMin) {
 }
 
 test('a number re-posted every 89 minutes against a room that keeps contradicting it keeps earning strikes, and is suppressed', async () => {
-  // Each re-post is inside one reading's life of the one before it. When every
-  // contradicted row sheltered the next, the whole chain was one strike for as
-  // long as the owner kept re-posting, and none once its first row left the
-  // month. An assertion lasts one reading's life from its first contradicted
-  // row, so 95 held up from 277 minutes ago to 10 is three of them.
+  // Each re-post is inside one reading's life of the one before it.
   const place = await listing();
   for (const agoMin of [277, 188, 99]) await struck(place, 95, agoMin);
   assert.strictEqual(await strikes(place), 2, '277 to 99 minutes ago is two readings\' lives');

@@ -1,17 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-/* The site menu, for pages other than the landing page. LandingPage.js keeps
-   its own copy of the same header and panel (it is pinned by its own tests);
-   this one renders the identical markup on the landing page's classes, so a
-   page that loads LandingPage.css gets the same bar, the same corner block and
-   the same full-screen panel.
-
-   NAV_LINKS is the one list both menus read, so the two can never offer
-   different destinations. The # entries are sections of the landing page; off
-   it they point at /#section. How it works, How the AI works, Flux, Research
-   and About are pages of their own. #try was "Try it live" until 2026-11-26:
-   beside crowd numbers it read as live crowd data, and Flock has read no
-   venue live since the provider's subscription ended on 2026-11-25. */
+/* The site menu, for pages other than the landing page. */
 export const NAV_LINKS = [
   { href: '/how-it-works', label: 'How it works' },
   { href: '/ai', label: 'How the AI works' },
@@ -27,11 +16,6 @@ export const NAV_LINKS = [
    because the logo beside it already goes there. */
 export const MENU_LINKS = [{ href: '/', label: 'Home' }, ...NAV_LINKS];
 
-/* Open/close state and the behaviour the landing page's menu has: while open,
-   page scroll is locked on the ROOT element (a lock on <body> breaks the
-   sticky bar; LandingPage.js has the full story), Escape closes, Tab cycles
-   through the corner block and the panel's links, and closing hands focus back
-   to the block that opened it. */
 export function useSiteMenu() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);

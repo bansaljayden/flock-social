@@ -1,18 +1,4 @@
-/**
- * THE FORECAST CARD MUST NOT SEND AN OWNER TO THEIR ROUTER.
- *
- * The venue numbers sit behind a metered lookup. The refusal an owner actually
- * hits is a 429 whose body says so in a sentence and says when the numbers come
- * back. Both readers of that endpoint used to discard it and print one line
- * telling them to check their connection: a wrong instruction, on the screen
- * whose whole claim is that it names its sources, sending somebody to their
- * network over something that fixes itself in twenty minutes.
- *
- * The rule is the split, not the wording. A status means a server answered and
- * refused, and the api client has already turned that into either the server's
- * own sentence or one written for that status. No status means the request
- * never landed, which is the only thing the connection line describes.
- */
+/** The venue numbers sit behind a metered lookup. */
 
 const fs = require('fs');
 const path = require('path');
@@ -27,9 +13,7 @@ const source = (() => {
   return APP.slice(at, end);
 })();
 
-/* Run the real source rather than a copy of it. Both are pure expressions over
-   one argument, so they evaluate on their own, and a test that re-implements
-   the branch it is checking proves nothing. */
+/* Run the real source rather than a copy of it. */
 // eslint-disable-next-line no-new-func
 const { intelFailure, servedReason } = new Function(
   `${source} return { intelFailure, servedReason };`
@@ -85,9 +69,8 @@ describe('the connection line is kept for the case it describes', () => {
 });
 
 describe('both readers go through it', () => {
-  /* Two call sites load this endpoint: the tab effect and the Try again behind
-     the failure card. The first version of this fix changed one of them, which
-     leaves the wrong sentence one tap away from the right one. */
+  /* Two call sites load this endpoint: the tab effect and the Try again behind the
+     failure card. */
   test('neither writes the connection line inline any more', () => {
     const inline = APP.split('\n').filter(
       (l) => l.includes('The forecast request did not come back')
@@ -97,10 +80,6 @@ describe('both readers go through it', () => {
   });
 
   test('the map card on the next tab over goes through the same rule', () => {
-    /* The Map tab loads through the same metered venue lookup and had the same
-       line. Its card takes the served sentence when there is one, so the two
-       tabs cannot drift into telling an owner different things about one
-       refusal. */
     expect(APP).toMatch(/setVenueMapState\(\{ available: false, reason: 'load_failed', detail: servedReason\(e\) \}\)/);
     const dash = fs.readFileSync(
       path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8'
@@ -109,10 +88,8 @@ describe('both readers go through it', () => {
   });
 
   test('the effect asks the three Roost reads only of a plan the server named as Roost', () => {
-    /* A known free venue was sent all three on every Analytics visit and the
-       server refused each one (three 403s a visit, 2026-11-15 to 11-22); the
-       lock never draws their answers. A tier not known yet asks nothing, and
-       venueTierKnown re-runs the effect once it is. */
+    /* A tier not known yet asks nothing, and venueTierKnown re-runs the effect once it
+       is. */
     expect(APP).toMatch(/if \(venueTab === 'analytics' && venueTierKnown && \(venueTier === 'pro' \|\| venueTier === 'premium'\)\) \{\n\s*getVenueIntelligence\(\)/);
     expect(APP).toMatch(/\}, \[venueTab, venueProfile\?\.google_place_id, venueTier, venueTierKnown\]\);/);
   });

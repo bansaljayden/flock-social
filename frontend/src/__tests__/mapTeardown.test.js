@@ -1,23 +1,4 @@
-/**
- * THE MAP IS REMOVED WHEN ITS VIEW UNMOUNTS.
- *
- * Discover never unmounts its map (it is parked behind visibility:hidden), but
- * the venue dashboard mounts components/map/MapLibreMapView.js every time its
- * Map tab opens. The init effect's cleanup used to stop only a ResizeObserver,
- * so each visit left a live map behind: a WebGL context (browsers keep about
- * sixteen and then drop the oldest, which is how the tab ended up blank), a
- * worker, a tile cache, timers and every marker. The cleanup now removes the
- * markers and the map, once.
- *
- * And a view that unmounts while its engine chunk is still downloading must
- * build nothing at all: in session billing a constructed map is a billed
- * session, and a map built into a detached node is one nobody saw.
- *
- * Mounted for real against a fake engine standing in for mapEngine.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapTeardown --watchAll=false
- */
+/** The cleanup now removes the markers and the map, once. */
 const React = require('react');
 const { render, waitFor, act } = require('@testing-library/react');
 

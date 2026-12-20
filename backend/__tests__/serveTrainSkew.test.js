@@ -1,46 +1,12 @@
-// ---------------------------------------------------------------------------
-// SERVE/TRAIN SKEW FIXES from the 106-feature hunt (2026-08-19). Four
-// divergences between what the model was trained on and what serving hands it,
-// each pinned here so it cannot quietly reopen:
-//
-//   (a) EVENT WINDOW SEMANTICS. Serving queried Ticketmaster for events
-//       STARTING in [t, t+3h]; training (scripts/ml/enrichWithEvents.js
-//       isHourInRange + scripts/ml/collectEvents.js estimateEndHour) counted
-//       events ONGOING at the row hour — start hour through start + duration
-//       (music/sports/family 3h, arts 2h), inclusive. So a 20:00 arena show
-//       was invisible to serving at 21:00, mid-show — which is also why the
-//       eventAlert banner vanished the moment a show began.
-//   (b) STALE WEATHER ACROSS THE 24H STRIP. predictHourlyForecast scored all
-//       24 slots with ONE current reading: 3 AM slots got 3 PM's temperature,
-//       and "raining now" rained on tonight's dinner. Training rows each
-//       carried the weather OF THEIR OWN HOUR. weatherService.getHourlyForecast
-//       (OWM 3-hour list) now feeds each slot the reading nearest its own
-//       instant, with the live reading kept for near-now slots.
-//   (c) predictionMethod PER HOURLY ENTRY. A strip could silently mix ML and
-//       rule-engine hours (a baseline exists at 19:00 but not 03:00) with
-//       nothing in the payload saying which was which.
-//   (d) CATEGORY-BASELINE FALLBACK. An out-of-vocab category key filled with
-//       `|| 0`; training fills with the corpus global mean
-//       (train/prepare_features.py add_baseline_features fillna(global_mean),
-//       refined falls back to category). Latent today — no live caller produces
-//       an out-of-vocab category — but worth 11 points if ever reached.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-// The clock is pinned to 16:00 UTC on 2026-10-07 (helpers/pinnedClock.js),
-// midday in the zones the suite runs in and a date with no daylight-saving
-// change, before the predictor loads. The park in the 24-hour strip test has
-// no UTC offset, so the strip lays its slots on the machine's local clock. In
-// the hour a fall-back repeats, the slot for 1 AM resolves to the first of the
-// two, an hour and a half before now, so slot 0 was scored on the forecast
-// instead of the live reading and the test failed: on a machine on Eastern
-// time, from 01:00 to 02:00 EST on the first Sunday of November.
+// The park in the 24-hour strip test has no UTC offset, so the strip lays its slots on
+// the machine's local clock.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 16, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -62,10 +28,8 @@ function tmEvent(name, startIso, segment, venueName) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// (a) Event window: ongoing events count, future-only events do not, and the
-//     per-type duration matches collectEvents.estimateEndHour.
-// ---------------------------------------------------------------------------
+// (a) Event window: ongoing events count, future-only events do not, and the per-type
+// duration matches collectEvents.estimateEndHour.
 
 test('skew (a): serving counts events ONGOING at the hour, training semantics', async () => {
   const realFetch = global.fetch;
@@ -83,9 +47,7 @@ test('skew (a): serving counts events ONGOING at the hour, training semantics', 
         // Started 90 min ago — mid-show. Training counted this; old serving
         // (events STARTING in the next 3h) could not see it.
         tmEvent('mid-show', new Date(now.getTime() - 90 * 60 * 1000).toISOString(), 'Music'),
-        // Starts in 2h — old serving counted this; training did not (the row
-        // hour is not inside the event's active window yet). Injected even
-        // though the new query window would not return it, to pin the
+        // Injected even though the new query window would not return it, to pin the
         // per-event filter independently of the query.
         tmEvent('not-started', new Date(now.getTime() + 2 * HOUR).toISOString(), 'Music'),
       ] } }),
@@ -120,9 +82,7 @@ test('skew (a): per-type durations match collectEvents.estimateEndHour (arts 2h,
   process.env.TICKETMASTER_API_KEY = 'skew-test-key';
   const now = new Date('2026-08-21T23:30:00Z');
   const hourFloor = Math.floor(now.getTime() / HOUR) * HOUR;
-  // Both started exactly 3 hour-slots ago. Training's isHourInRange is
-  // inclusive of the end hour: a 3h music show still counts (20 -> 23), a 2h
-  // arts show ended at 22 and does not.
+  // Both started exactly 3 hour-slots ago.
   const startIso = new Date(hourFloor - 3 * HOUR).toISOString();
   global.fetch = async () => ({
     ok: true,
@@ -145,9 +105,7 @@ test('skew (a): per-type durations match collectEvents.estimateEndHour (arts 2h,
   }
 });
 
-// ---------------------------------------------------------------------------
 // (b) Per-hour forecast weather in the 24h strip.
-// ---------------------------------------------------------------------------
 
 test('skew (b): 24h strip consumes per-slot forecast weather, one upstream call, live reading near now', async () => {
   const realGetHourly = weatherService.getHourlyForecast;
@@ -162,9 +120,7 @@ test('skew (b): 24h strip consumes per-slot forecast weather, one upstream call,
   const slot0 = new Date(base); slot0.setHours(startHour, 0, 0, 0);
   let calls = 0;
   try {
-    // Forecast says heavy rain for every upcoming slot; the live reading is
-    // clear. A park's rule-engine weather factor separates the two by ~20
-    // points, and the ML features (is_raining, temperature) move too.
+    // Forecast says heavy rain for every upcoming slot; the live reading is clear.
     weatherService.getHourlyForecast = async () => {
       calls++;
       const entries = [];
@@ -221,9 +177,7 @@ test('skew (b): weatherForSlot picks the nearest entry, live reading near now, l
   assert.equal(I.weatherForSlot([], now + 6 * HOUR, live, now), live);
 });
 
-// ---------------------------------------------------------------------------
 // (c) predictionMethod on every hourly entry, end to end.
-// ---------------------------------------------------------------------------
 
 test('skew (c): every hourly entry says which engine scored it', async () => {
   const venue = {
@@ -248,17 +202,14 @@ test('skew (c): every hourly entry says which engine scored it', async () => {
 });
 
 test('skew (c): publicCrowd forwards predictionMethod per hourly entry (source contract)', () => {
-  // Same style as calibrationQueries.test.js pinning SQL text: the public demo
-  // rebuilds each hourly entry field by field, so a dropped field there is
-  // silent. routes/crowd.js spreads `...h` and needs no pin.
+  // Same style as calibrationQueries.test.js pinning SQL text: the public demo rebuilds
+  // each hourly entry field by field, so a dropped field there is silent.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'publicCrowd.js'), 'utf8');
   assert.match(src, /predictionMethod:\s*h\.predictionMethod/,
     'routes/publicCrowd.js hourly map must forward h.predictionMethod');
 });
 
-// ---------------------------------------------------------------------------
 // (d) Category-baseline fallback matches training's global-mean fill.
-// ---------------------------------------------------------------------------
 
 test('skew (d): categoryGlobalMean — explicit metadata key wins, else the table mean', () => {
   assert.equal(I.categoryGlobalMean({ category_baselines: { a_0_0: 40, b_0_0: 60 } }), 50);
@@ -321,36 +272,7 @@ test('skew (d): out-of-vocab category fills with the global mean, refined falls 
   }
 });
 
-// ---------------------------------------------------------------------------
-// (e) THE CLIMATE ANOMALY OUTSIDE THE ARTIFACT'S CLIMATOLOGY (2026-08-26).
-//
-// prepare_features.add_climate_anomaly builds temp_norms by grouping the TRAIN
-// SPLIT on (5-degree latitude band, month), so a key exists exactly when
-// training rows exist for it. v2.6.0-starling's corpus is one spring, its last
-// row is 2026-05-18, and all four season one-hots are declared constant slots.
 // The table therefore holds months 3, 4 and 5 and nothing else.
-//
-// climateNorm's miss fell through to the mean of the whole table, 66.01F on
-// this artifact, which is a spring average taken across every latitude from
-// -35 to 55. Subtracting it from a live reading gave a "seasonal anomaly" of
-// +16.0 on a normal August evening in the Lehigh Valley and -25.0, the clip
-// floor, on a normal December one, and pinned is_warm_anomaly_evening at 1 for
-// the whole summer. Measured against the shipped graph, 72 venue-hours per
-// month over bar/cafe/restaurant: worth 0.035 points inside the corpus months,
-// 0.260 in August and 2.049 (max 7.069) in December.
-//
-// The fix is monthClimateNorm: with no norm for the month there is no anomaly
-// to state, so the slot carries 0, the centre of the trained distribution and
-// the value an imputed temperature already produced. Mirroring the Python
-// fillna would not have been parity, because that fill never described one
-// training row.
-//
-// 2.8.0-starling's corpus adds the autumn's live readings, so its table holds
-// months 3, 4, 5, 9, 10 and 11 (read off its temp_norms keys, 57 of them). It
-// lists neither anomaly feature, so on it the table feeds only the imputed
-// temperature; the rule above is still what an artifact that lists them gets,
-// and June to August and December to February still have no cell.
-// ---------------------------------------------------------------------------
 
 // 3.0.0-starling trained on real readings only, through 2026-09-28, so October and
 // November carry no cell (2.8.0-starling's corpus ran to 11 November: 3, 4, 5, 9, 10, 11).
@@ -378,9 +300,6 @@ test('skew (e): monthClimateNorm answers only for a month the artifact has, clim
   assert.equal(I.monthClimateNorm(LAT, 8), null, 'August has no cell, so there is no normal to state');
   assert.equal(I.monthClimateNorm(LAT, 12), null);
 
-  // tempForFeature's job is different and its fallback is untouched: with no
-  // reading it still needs an in-range temperature to impute, and the
-  // alternative is dropping the venue to the rule engine.
   const global = I.climateNorm(LAT, 8);
   assert.ok(Number.isFinite(global), 'climateNorm must still answer with the table mean');
   assert.equal(I.tempForFeature({}, LAT, 8), global);

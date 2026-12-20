@@ -1,21 +1,6 @@
 /**
- * A VOTE OR SHARE ROW DRAWS A GOOGLE PHOTO ONLY WITH ITS DOOR TO THE SHEET
- * (2026-11-06).
- *
- * Google lets a Places photo go uncredited only as a thumbnail whose tap
- * reaches a credited, larger version (components/ui/GoogleCredit.js). A vote
- * row's own tap votes and a share row's shares, so the photo gets a button of
- * its own to the venue's sheet (ThumbToSheet), and that sheet needs a place
- * id. So a venue with a photo URL and no place id draws the tile, not the
- * photo, and no door; and a list with no Google place in it ends on no Google
- * mark.
- *
- * Rendered, in both chat screens: the flock chat's vote and share sheets
- * (screens/ChatDetail.js) and the DM's (screens/DmDetail.js). The harnesses
- * are the shapes venueDealOnVotes.test.js and dmVenueDealOnVotes.test.js use.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=googleVoteRowPhotos
+ * Google lets a Places photo go uncredited only as a thumbnail whose tap reaches a
+ * credited, larger version (components/ui/GoogleCredit.js).
  */
 const fs = require('fs');
 const path = require('path');
@@ -83,9 +68,6 @@ const PHOTO_CORVID = 'https://api.test/api/venues/photo?ref=CORVID&maxwidth=400'
 const KOME = { id: 'ChIJkome000001', place_id: 'ChIJkome000001', name: 'Kome', type: 'Restaurant', category: 'Food', photo_url: PHOTO_KOME };
 const CORVID = { id: 'corvid-coffee', name: 'Corvid Coffee', type: 'Cafe', category: 'Food', photo_url: PHOTO_CORVID };
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   The flock chat
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 function chatProps(over = {}) {
   const fn = () => jest.fn();
@@ -259,9 +241,6 @@ function chatProps(over = {}) {
   return props;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   The DM
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 const COLORS = {
   navy: '#0d2847', navyBg: '#0d2847', navyMid: '#1b4a7a', navyMidBg: '#1b4a7a',
@@ -390,17 +369,12 @@ describe('the harnesses cover the screens they render', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   The rule, sheet by sheet
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 // The open sheet, found by its title.
 const sheetTitled = (title) => screen.getByText(title).closest('.modal-content');
 
-// Kome draws its photo and a door to its sheet, which opens on Kome's place
-// id once the chat has stepped aside; Corvid Coffee, with no place id, draws
-// neither. Every row's own tap starts with confirmClick, so a door that leaked
-// into its row would show there.
+// Kome draws its photo and a door to its sheet, which opens on Kome's place id once the
+// chat has stepped aside; Corvid Coffee, with no place id, draws neither.
 function expectTheRule(sheet, props) {
   expect(sheet.querySelector(`img[src="${PHOTO_KOME}"]`)).not.toBeNull();
   expect(sheet.querySelector(`img[src="${PHOTO_CORVID}"]`)).toBeNull();

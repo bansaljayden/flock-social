@@ -1,14 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE LABEL QUARANTINE (services/labelQuarantine.js, 2026-11-27).
-//
-// From 23 October 2026 the provider's live endpoint answered with values made
-// from its own forecast, stored as label_source 'live'. Serving must not
-// steer a number with them: the per-venue offset and the nowcast read their
-// readings from ml_venue_recent_deviation, which the builder filled from those
-// rows until collection stopped on 25 November.
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// From 23 October 2026 the provider's live endpoint answered with values made from its
+// own forecast, stored as label_source 'live'.
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-label-quarantine';
@@ -79,9 +70,6 @@ test('a span touches the window by calendar day, widened a day each way for the 
   assert.equal(Q.overlapsQuarantine(at('2026-11-27'), at('2026-12-25')), false);
 });
 
-// recentDeviationEntry on a fixed clock: the stored single offset's refusal
-// depends on when the builder ran relative to the window, so these tests
-// name the date instead of reading the wall clock.
 async function entryAt(nowIso, row, env) {
   const { mock } = require('node:test');
   mock.timers.enable({ apis: ['Date'], now: Date.parse(nowIso) });

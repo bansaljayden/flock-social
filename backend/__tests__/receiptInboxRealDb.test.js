@@ -1,39 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// RECEIPTS FROM THE OWNER'S GMAIL, ON A REAL DATABASE (2026-11-05).
-//
-// A Gmail filter forwards the receipts of the companies Flock pays to a
-// receiving address at Resend, Resend posts email.received to the signed
-// webhook, and services/receiptInbox.js reads each receipt back and records
-// the bill. Every rule that decides what a receipt does is SQL or rides on it
-// (the reconciled upsert, the expense list's bill key, the one-email-once
-// key), so it is walked here through the real webhook route and admin routes
-// on an embedded Postgres with every migration applied:
-//
-//   - the signature is checked before anything else, and Resend is not asked
-//     about an event nobody signed;
-//   - mail that is not the owner's forwarded receipt (not forwarded, forwarded
-//     by another account or to another address, not handed over by Gmail, from
-//     a sender off the list or with a failed signature, never addressed to the
-//     owner, not sent to the receipts address) stores nothing and says why;
-//   - one email is read once, however often it is delivered or forwarded;
-//   - a Railway or Google Cloud receipt sets that line the way the dashboard's
-//     form does, with the figure it replaces kept beside it, and never over a
-//     newer figure; a second Google payment in a month waits for a person;
-//   - each sender changes only what its list entry binds it to: no email's
-//     words can set the Railway figure unless Railway's own account sent it;
-//   - a receipt for a bill on the list moves that bill's last charge and
-//     amount; a one-time charge from a vendor on the list is its own bill,
-//     except a shop's order and an App Store purchase, which wait;
-//   - the App Store's other purchases, a family's included, are never stored;
-//   - a vendor the list has never seen waits, counted nowhere, until the
-//     owner adds it or says it is not the company's;
-//   - a receipt that cannot be read, or cannot be recorded, is kept by its
-//     sender and subject alone, and the subject goes once it is checked.
-//
-// The Resend API is a stand-in that serves fixtures (__tests__/fixtures/
-// receipts, real receipts with every personal detail replaced), with the
-// headers Gmail puts on a filter's forward added here.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -44,9 +9,8 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 
-// "Today" is a fixed day after every fixture's date: a receipt dated after
-// today is held back for a person, and the fixtures run from February to
-// November 2026.
+// "Today" is a fixed day after every fixture's date: a receipt dated after today is held
+// back for a person, and the fixtures run from February to November 2026.
 const { pinClock } = require('./helpers/pinnedClock');
 pinClock(Date.parse('2026-11-20T17:00:00Z'));
 
@@ -74,10 +38,6 @@ process.env.RECEIPTS_FORWARDED_BY = 'owneraccount@gmail.com';
 delete process.env.RECEIPT_SENDERS;
 delete process.env.RECEIPTS_INBOX_ADDRESS;
 
-// The fixtures' Stripe senders stand in for the real ones the code lists, and
-// are bound the same way: Railway's account sets the Railway line and nothing
-// else, Codemagic's touches Codemagic's bills, the development tool's own
-// billing address is matched by its merchant name.
 const FIXTURE_SENDERS = [
   { address: 'invoice+statements+acct_1fixturerailway0@stripe.com', format: 'stripe', line: 'railway', label: 'Railway, through Stripe (fixture)' },
   { address: 'invoice+statements+acct_1fixturecodemag0@stripe.com', format: 'stripe', vendors: ['Codemagic', 'Nevercode'], label: 'Codemagic, through Stripe (fixture)' },
@@ -92,10 +52,8 @@ const DIR = path.join(__dirname, 'fixtures', 'receipts');
 const INDEX = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
 const readFixture = (file) => fs.readFileSync(path.join(DIR, file), 'utf8');
 
-// ---------------------------------------------------------------------------
-// The Resend API, standing in: received emails by id, a count of the reads
-// and the key each one carried, and a switch that makes the next reads fail.
-// ---------------------------------------------------------------------------
+// The Resend API, standing in: received emails by id, a count of the reads and the key
+// each one carried, and a switch that makes the next reads fail.
 const realFetch = global.fetch;
 const resendStore = new Map();
 let resendCalls = [];
@@ -172,14 +130,10 @@ test.beforeEach(async () => {
   receiptInbox.__testing.resetIgnored();
 });
 
-// ---------------------------------------------------------------------------
-// Building and posting
-// ---------------------------------------------------------------------------
 let seq = 0;
 
-// A fixture as Resend serves it after Gmail forwarded it: the original From,
-// To, Subject, Date and Message-ID, and the headers a filter's forward adds.
-// `headers` entries replace those, and undefined removes one.
+// A fixture as Resend serves it after Gmail forwarded it: the original From, To, Subject,
+// Date and Message-ID, and the headers a filter's forward adds.
 function forwarded(name, over = {}) {
   const f = INDEX[name];
   assert.ok(f, `no fixture named ${name}`);
@@ -288,9 +242,6 @@ async function bill(fields) {
 
 const okay = (res, what) => assert.equal(res.status, 200, `${what || 'the delivery'} answered ${res.status} ${JSON.stringify(res.json)}`);
 
-// ---------------------------------------------------------------------------
-// The signature comes first
-// ---------------------------------------------------------------------------
 
 test('an unsigned or badly signed received event is refused before Resend is asked anything', async () => {
   const email = forwarded('stripe-railway');
@@ -304,9 +255,6 @@ test('an unsigned or badly signed received event is refused before Resend is ask
   assert.deepEqual(await receipts(), []);
 });
 
-// ---------------------------------------------------------------------------
-// The reconciled lines
-// ---------------------------------------------------------------------------
 
 test('a Railway receipt sets the Railway figure the way the dashboard form does, keeping the one it replaces', async () => {
   await setReconciled('railway', 30.0, '2026-10-01', 'an estimate for the period');
@@ -347,9 +295,8 @@ test('a Railway receipt sets the Railway figure the way the dashboard form does,
 });
 
 test('the first save of a line keeps the code\'s figure as the one it replaced', async () => {
-  // No saved row: a receipt newer than the code's figure is recorded over
-  // it, and the code's figure becomes the one before, as on the form's first
-  // save. November's bill, paid on the 15th.
+  // No saved row: a receipt newer than the code's figure is recorded over it, and the
+  // code's figure becomes the one before, as on the form's first save.
   const code = costModel.RECONCILED.lines.find((l) => l.id === 'railway');
   const html = readFixture('stripe-railway.html').replace('October 15, 2026', 'November 15, 2026')
     .replace('Sep 15\u2013Oct 15, 2026', 'Oct 15\u2013Nov 15, 2026').replace(/1000-2001/g, '1000-2002');
@@ -435,9 +382,6 @@ test('only Railway\'s own account sets the Railway figure, and only with a month
   assert.equal((await reconciled('railway')).usd, '30.00');
 });
 
-// ---------------------------------------------------------------------------
-// The expense list
-// ---------------------------------------------------------------------------
 
 test('a receipt for a bill on the list moves its last charge and amount, and nothing else on the row', async () => {
   const monthly = await bill({ vendor: 'Example Labs', product: 'Max (20x)', category: 'ai_tools', cadence: 'monthly', amountCents: 20000, lastChargedOn: '2026-09-13', renewsOn: '2026-10-13', note: 'typed by hand', verified: false });
@@ -503,10 +447,8 @@ test('a one-time charge from a vendor on the list is its own one-time bill, and 
 });
 
 test('a charge with no period from a vendor whose only bills recur is for a person, not added beside them', async () => {
-  // Stripe prints a subscription's period, so a receipt without one is a
-  // one-time charge, unless the period was printed in words this could not
-  // read. Where the vendor has only a monthly bill, adding a one-time copy
-  // would count that bill twice.
+  // Where the vendor has only a monthly bill, adding a one-time copy would count that
+  // bill twice.
   const monthly = await bill({ vendor: 'Example Labs', product: 'Max (20x)', category: 'ai_tools', cadence: 'monthly', amountCents: 21200, lastChargedOn: '2026-10-13' });
   okay(await deliver(forwarded('stripe-one-time')));
   const [r] = await receipts();
@@ -593,9 +535,6 @@ test('an App Store item matches a bill only by a name that says which product it
   assert.equal(appStoreItemIs({ product: 'Example Chat Plus' }, item('Example Chat Pro')), false);
 });
 
-// ---------------------------------------------------------------------------
-// New bills, and the owner's answers
-// ---------------------------------------------------------------------------
 
 test('a vendor the list has never seen waits, counted nowhere, until the owner adds it', async () => {
   okay(await deliver(forwarded('shop-order')));
@@ -729,9 +668,8 @@ test('a receipt that cannot be read is kept by its sender and subject alone, and
 });
 
 test('a receipt the database will not take is kept for a person, not asked for again forever', async () => {
-  // $20,000,000.00 is past the ten million dollar ceiling migration 134 holds
-  // every amount to. The same email would fail the same way on every
-  // delivery, so it is answered, and a person gets it.
+  // $20,000,000.00 is past the ten million dollar ceiling migration 134 holds every
+  // amount to.
   const html = readFixture('stripe-one-time.html').replace(/\$95\.40/g, '$20,000,000.00');
   const res = await deliver(forwarded('stripe-one-time', { html }));
   okay(res);
@@ -773,9 +711,6 @@ test('the table keeps no part of an email\'s body', async () => {
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// Once, and only the owner's forwarded receipts
-// ---------------------------------------------------------------------------
 
 test('the same receipt delivered twice, or forwarded twice, is read once', async () => {
   await setReconciled('railway', 30.0, '2026-10-01');

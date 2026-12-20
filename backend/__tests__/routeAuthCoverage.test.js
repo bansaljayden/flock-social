@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// EVERY ROUTE IS EITHER GUARDED OR ON THE LIST. THERE IS NO THIRD CATEGORY.
-// ---------------------------------------------------------------------------
-// The question this answers is not "are the public routes safe". Several of
-// them are public on purpose and each has a reason. It is "did anything become
-// public by ACCIDENT". A route file gains an endpoint in a hurry, the
-// authenticate middleware is left off, nothing fails, and it ships. Nothing in
-// the suite could have told you.
-//
-// So the shape here is an expected-set check rather than a scan. Every router
-// that serves an endpoint without auth middleware must be named in
-// EXPECTED_PUBLIC with the reason it is public. A new unguarded router fails
-// this test with its own name in the message. Adding it to the list is a
-// deliberate act that leaves a written reason behind, which is the point: the
-// failure is not "you did something wrong", it is "say why".
-//
-// TWO THINGS THIS HAS TO GET RIGHT, AND THE FIRST DRAFT GOT ONE WRONG.
-//
-// Comments and string literals are stripped before anything is matched. The
-// first version of this audit declared routes/sensors.js fully guarded because
-// the word "authenticate" appears in a COMMENT above POST /data ("Authenticate
-// before reporting validation errors"). That route takes an x-api-key inside
-// the handler and has no middleware at all. A scanner that cannot tell code
-// from prose reports whatever the prose says, and on these files the prose is
-// about auth on almost every route. It read as full coverage. It was the same
-// blind spot the em dash sweep and the story purge guard both had to fix.
-//
-// In-handler auth is counted SEPARATELY rather than folded into "guarded".
-// POST /api/sensors/data really is authenticated, by a device key checked in
-// the body, and calling that "guarded" would hide the distinction that matters:
-// middleware is uniform and auditable, an in-body check is bespoke and has to
-// be read. It is allowed, it is counted, and it is visible.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -40,8 +7,6 @@ const path = require('node:path');
 const ROUTES_DIR = path.join(__dirname, '..', 'routes');
 
 // Routers that serve at least one endpoint with no auth middleware, ON PURPOSE.
-// The value is the reason, and an entry without one is useless to the next
-// reader, so the test asserts they are all non-empty.
 const EXPECTED_PUBLIC = {
   auth: 'login, signup and password reset cannot require a session',
   waitlist: 'landing page signup form, public by design',
@@ -64,14 +29,7 @@ const EXPECTED_PUBLIC = {
 const AUTH_MW = /\b(authenticate|authenticateAllowBanned|authenticateAllowExpired|requireVerified)\b/;
 const IN_BODY_AUTH = /\b(x-api-key|findDeviceByApiKey|verifyGuestToken|requireSharedSecret|timingSafeEqual)\b/i;
 
-/** Remove comments only, keeping string literals.
- *
- * The survey below blanks strings as well, because a route path or an error
- * message containing the word "authenticate" would fool it exactly the way a
- * comment did. But a check that needs to see WHICH header is read cannot use
- * that output: `req.headers['x-api-key']` comes back as `req.headers[ ]`. So
- * the two strippers exist for two different questions, and neither one is
- * usable for the other's. */
+/** Remove comments only, keeping string literals. */
 function stripComments(srcRaw) {
   const src = srcRaw.split('\r').join('');
   let out = '';
@@ -184,9 +142,6 @@ const audited = fs.readdirSync(ROUTES_DIR)
 // ---------------------------------------------------------------------------
 
 test('the scanner can still see an unguarded route (canary)', () => {
-  // An empty finding list is indistinguishable from a broken scanner unless the
-  // scanner is known to fire on something it must catch. This is the exact
-  // input the first draft got wrong: auth named only in a comment.
   const guardedOnlyByProse = stripCommentsAndStrings(
     "// authenticate is handled elsewhere\nrouter.post('/open', async (req, res) => { res.json({}); });"
   );
@@ -227,9 +182,7 @@ test('every reason on the public list is a real sentence', () => {
 });
 
 test('no reason on the public list has gone stale', () => {
-  // A router listed as public that is now fully guarded means the reason is
-  // describing something that is no longer true. Stale reasons are how a real
-  // one gets waved through later.
+  // Stale reasons are how a real one gets waved through later.
   const stale = audited
     .filter((r) => r.open === 0 && r.inBody === 0 && r.name in EXPECTED_PUBLIC)
     .map((r) => r.name);
@@ -247,9 +200,8 @@ test('every router named on the public list still exists', () => {
 });
 
 test('the sensor ingest is authenticated in the handler, not by middleware', () => {
-  // The one in-handler case, pinned so that a change of mechanism is a visible
-  // decision rather than a silent one. A Pi has no session; it holds a device
-  // key. If this ever moves to middleware, this test says so.
+  // The one in-handler case, pinned so that a change of mechanism is a visible decision
+  // rather than a silent one.
   const sensors = audited.find((r) => r.name === 'sensors');
   assert.ok(sensors, 'routes/sensors.js is gone');
   assert.strictEqual(sensors.open, 0,
@@ -259,14 +211,8 @@ test('the sensor ingest is authenticated in the handler, not by middleware', () 
 });
 
 test('the sensor ingest still reads the key AND resolves it to a device', () => {
-  // IN_BODY_AUTH is deliberately a coarse net: it answers "does this handler do
-  // auth of its own", and it is satisfied by any one of several tokens. That is
-  // the right shape for the survey above and the wrong shape for proving THIS
-  // route is safe, which the mutation check showed directly: blanking the
-  // header read left findDeviceByApiKey in the file and the survey never
-  // noticed. Both halves are named here, because either one alone is not
-  // authentication: a key nobody looks up, or a lookup with nothing to look up.
-  // Comments stripped, strings KEPT: this check is about which header is read.
+  // IN_BODY_AUTH is deliberately a coarse net: it answers "does this handler do auth of
+  // its own", and it is satisfied by any one of several tokens.
   const code = stripComments(
     fs.readFileSync(path.join(ROUTES_DIR, 'sensors.js'), 'utf8')
   );

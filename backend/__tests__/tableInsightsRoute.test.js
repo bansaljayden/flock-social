@@ -1,9 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE OWNER'S TABLE READ (routes/tableInsights.js, /api/venue/tables): last
-// night at the tables and the free forecast. The verified owner only, then
-// Roost; anyone else is told only that the route is for the owner. The
-// forecast has no public twin.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

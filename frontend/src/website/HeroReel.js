@@ -1,21 +1,8 @@
 import React, { useRef, useState } from 'react';
 import PhoneDevice from './PhoneDevice';
 
-/* The hero's reel: real screens of the web app (and the Flux sensor's own
-   screen) drifting past under the headline, the way you would flick through
-   them on a phone.
-
-   It is one strip drawn twice and moved by exactly one strip's width, so the
-   loop has no seam; the second copy is hidden from screen readers. Hovering
-   the strip stops it and lifts the screen under the pointer. Moving content
-   that starts on its own needs a way to stop it (WCAG 2.2.2), so the Pause
-   button does that for a keyboard or a finger; with "reduce motion" on nothing
-   moves at all and the strip simply scrolls sideways.
-
-   The first screen is the home screen, from the same files the / preload
-   names, so the browser that took the preload paints it from cache; every
-   other screen loads lazily, at the 480px cut, which is 2x at the strip's
-   widest card. */
+/* It is one strip drawn twice and moved by exactly one strip's width, so the loop has no
+   seam; the second copy is hidden from screen readers. */
 
 export const HOME_ALT = 'The Flock home screen: tonight’s trivia night at The Copper Finch, locked in for 9 PM, a budget and a vote that still need an answer, and two friends down for tonight.';
 
@@ -48,30 +35,11 @@ function Screen({ shot, first, copy }) {
   );
 }
 
-/* Each screen sits in a drawn device: a phone's frame and black glass, with
-   the status row and the island above the capture, since the web app's
-   captures carry no status bar of their own. Behind the front, the phone's
-   outline is drawn again in ten slices through its depth (.lp-reel-rim), so a
-   tilted phone shows one solid rounded rim, corners, top and bottom included,
-   where two flat side faces left gaps.
-
-   The Flux screen sits in the sensor itself, in two photographs of the box:
-   straight on, and turned to show its right side and top. Both are generated
-   from the CAD's own renders of the assembled box (fluxData.js BOX: 182.9
-   wide, 175.2 tall, 74.4 deep, in mm), remade on 2026-10-29 for the case with
-   the table camera, so every edge, the pill's two eyes (the heat camera's
-   round lens and the table camera's square window) with the light between
-   them, and the door counter's slot at the right sit where the CAD has them,
-   in printed navy plastic with its layer lines, and the turned one has the rounded
-   corners and bottom edge a box folded from flat photographs could not.
-   Straight on, the Flock mark beside the wordmark is the logo file itself,
-   laid over the badge, and the screen is the capture reelShots.js names, set
-   into the photo's glass; the turned photograph carries the same capture,
-   set into its glass in perspective when it was made. */
+/* The Flux screen sits in the sensor itself, in two photographs of the box: straight on,
+   and turned to show its right side and top. */
 const FLUX_SIZES = '(min-width: 600px) 380px, 320px';
-// The photographs keep their names when they are remade, and /sensor/ is
-// cached for a day, so the query sends every cache to the new ones. 2: the
-// case with the table camera, 2026-10-29.
+// The photographs keep their names when they are remade, and /sensor/ is cached for a
+// day, so the query sends every cache to the new ones.
 const FLUX_PHOTO_Q = '?v=2';
 
 function Device({ landscape, children }) {
@@ -103,12 +71,7 @@ function Device({ landscape, children }) {
   return <PhoneDevice rim>{children}</PhoneDevice>;
 }
 
-/* The devices are solid in 3D. Under a mouse the phone you are over tilts
-   toward the pointer, showing its edge; a click or a tap turns it to its
-   side, and another turns it back. The tilt is written as two custom
-   properties on the card, so nothing re-renders as the pointer moves. The
-   Flux box turns to its second photograph instead (LandingPage.css).
-   "Reduce motion" keeps the phones flat. */
+/* The devices are solid in 3D. */
 const tilt = (e) => {
   if (e.pointerType !== 'mouse') return;
   const card = e.currentTarget;
@@ -124,12 +87,6 @@ const untilt = (e) => {
 };
 const turn = (e) => e.currentTarget.classList.toggle('is-turned');
 
-/* THE ARROWS. A tap stops the drift where it is and slides the strip
-   one screen, to the next card's left edge (or the previous one's); the strip
-   is drawn twice, so stepping past either end moves to the same place in the
-   other copy first, unseen, and the loop has no end either way. Play picks the
-   drift up from wherever the arrows left it. With "reduce motion" on the strip
-   already scrolls by hand, so the arrows scroll it one screen, no slide. */
 const SLIDE = 'transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1)';
 
 function currentX(track) {

@@ -1,34 +1,5 @@
 'use strict';
-// Run: node --test __tests__/deviceTokenClaims.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// WHO A PHONE'S PUSH TOKEN BELONGS TO, AND WHICH DEVICES A PUSH IS OWED TO,
-// ON A REAL POSTGRES (migration 085)
-// ---------------------------------------------------------------------------
-//
-//   1. THE NEWER SESSION KEEPS THE TOKEN. A registration is sent with the bearer
-//      token its request started with, and a plain sign-out revokes nothing, so
-//      one still in flight when its account signed out could commit after the
-//      next account on the same phone had registered and point the phone back
-//      at the account that left: every later push for that account then landed
-//      on the phone somebody else was holding. The race is run with the older
-//      request committing LAST, and the statement this replaced is run on the
-//      same interleaving to show the race was real.
-//   2. SIGN-OUT DELETES THIS DEVICE'S ROW, and only while it is still the
-//      caller's. A token that has moved to the next account on the phone is not
-//      the signed-out account's to delete.
-//   3. QUIET HOURS READ THE CLOCK THE ACCOUNT REPORTED LAST, whatever a clean
-//      send's liveness stamp did to updated_at.
-//   4. THE ICON BADGE DOES NOT COUNT A BANNED SENDER, whose messages no screen
-//      shows and nothing can mark read.
-//   5. A PUSH IS OWED TO DEVICES, NOT ONLY TO ACCOUNTS. A batch where one device
-//      took it and another got a 5xx is retried to the one that failed and no
-//      other, and the retry row names it; a quiet-hours hold keeps one row per
-//      person for the types that name a person rather than a plan.
-//
-// Interleavings are made with locks held on the test's own connections, never
-// with timers (the house style of planFlowLocks.test.js).
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/deviceTokenClaims.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -45,9 +16,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('deviceTokenClaims');
 const DB_NAME = 'flock_device_token_claims';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -107,9 +75,7 @@ test.after(async () => {
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
-// A user and a session that signed in `signedInSecondsAgo` seconds ago. The iat
-// is set by hand because the whole question is which of two sessions is newer;
-// the token is otherwise exactly what signUserToken mints.
+// A user and a session that signed in `signedInSecondsAgo` seconds ago.
 async function mkUser(name, signedInSecondsAgo = 60) {
   seq += 1;
   const { rows } = await pool.query(
@@ -258,10 +224,6 @@ test('a row from before migration 085, with no claim on it, can still be taken',
   assert.equal(await ownerOf(phone), cal.id);
 });
 
-// THE RACE. Ava's registration was in flight when she signed out and Ben signed
-// in on the same phone. Both requests reach the row; a lock the test holds
-// queues them, Ben's first, so Ava's commits LAST, which is the order the old
-// statement lost.
 test('the older session\'s registration committing last still does not take the phone back', async () => {
   const phone = deviceToken();
   const ava = await mkUser('Ava', 3600);
@@ -418,11 +380,7 @@ test('the icon badge does not count unread messages from a banned sender, in DMs
 });
 
 test('a badge sync goes to the phones and never to a browser, while an alert still reaches both', async () => {
-  // A browser has no icon badge, and the web service worker shows nothing for
-  // badge_sync. So every read on the phone was a silent push to the laptop:
-  // Chrome's "updated in the background" notice once the allowance ran out,
-  // and on Safari a revoked subscription. Run on the real statement, because
-  // it is the one every push in the product goes through.
+  // A browser has no icon badge, and the web service worker shows nothing for badge_sync.
   const rae = await mkUser('Rae');
   const iphone = deviceToken();
   const pixel = deviceToken();

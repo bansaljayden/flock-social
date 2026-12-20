@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// REPLYING TO A MESSAGE IN A FLOCK (migration 066).
-//
-// direct_messages has carried reply_to_id since the bootstrap schema and
-// `messages` never had the column, so the one chat surface where several
-// conversations are actually braided together was the one that could not
-// quote a specific line. This file pins the column, both transports, and the
-// three ways a quote can leak something it should not.
-//
-// THE LEAK THAT MATTERS MOST IS THE THIRD ONE. A quote is a SECOND PATH TO
-// SOMEBODY'S WORDS: the history query drops a blocked member's own rows and
-// the reactions loop drops their reactions, but a reply carries their
-// sentence inside somebody else's message. On the REST path that is filtered
-// per viewer. On the socket path it cannot be, because one payload object
-// fans out to every member, so the quote is stripped for exactly the members
-// who cannot see its author. Both halves are asserted below.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -114,11 +98,6 @@ const blockQueries = () => calls.filter((c) => /FROM user_blocks/.test(c.sql));
 const QUOTED_SENDER = 9; // Bo, whose message gets quoted
 const MEMBERS = [{ user_id: 2 }, { user_id: 3 }, { user_id: QUOTED_SENDER }];
 
-/**
- * @param opts.replyRow   what the reply lookup returns ([] means "not there")
- * @param opts.blockedBy  map of userId -> ids invisible to them, for the two
- *                        separate getInvisibleUserIds calls this path can make
- */
 function scriptFlockSend({ replyRow = null, blocks = {} } = {}) {
   routes = [
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 10 }]],
@@ -131,9 +110,8 @@ function scriptFlockSend({ replyRow = null, blocks = {} } = {}) {
     }]],
     [/SELECT name FROM flocks WHERE id = \$1/, [{ name: 'Friday' }]],
     [/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/, MEMBERS],
-    // getInvisibleUserIds, called for the SENDER (who receives at all) and,
-    // when a quote names somebody, for the QUOTED sender (who sees the quote).
-    // Keyed on $1 so one route can answer both.
+    // getInvisibleUserIds, called for the SENDER (who receives at all) and, when a quote
+    // names somebody, for the QUOTED sender (who sees the quote).
     [/FROM user_blocks/, (p) => (blocks[p[0]] || []).map((id) => ({ id }))],
   ];
 }
@@ -141,9 +119,6 @@ function scriptFlockSend({ replyRow = null, blocks = {} } = {}) {
 const flockEmits = (io) => io.emitted.filter((e) => e.event === 'new_message');
 const emitTo = (io, userId) => flockEmits(io).find((e) => e.room === `user:${userId}`);
 
-// ---------------------------------------------------------------------------
-// 1. The column exists and carries the value
-// ---------------------------------------------------------------------------
 
 test('a reply stores reply_to_id on the flock message', async () => {
   const { socket } = connect();
@@ -170,9 +145,6 @@ test('an ordinary message stores a null reply_to_id and asks nothing extra', asy
   assert.strictEqual(blockQueries().length, 1, 'only the sender-side block read');
 });
 
-// ---------------------------------------------------------------------------
-// 2. Scope: a quote may only reach inside this flock
-// ---------------------------------------------------------------------------
 
 test('a reply to a message in ANOTHER flock is refused, and nothing is stored', async () => {
   const { socket } = connect();
@@ -210,9 +182,6 @@ test('a reply target that is not an id at all says so instead of vanishing', asy
     'a silent drop is defect 4 in the transport-parity suite');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The quote's shape
-// ---------------------------------------------------------------------------
 
 test("the quote carries its display fields and its author's id, and never the ban flag", async () => {
   const { io, socket } = connect();
@@ -224,9 +193,6 @@ test("the quote carries its display fields and its author's id, and never the ba
   // alone, so it is read off the io emits with the members' copies.
   const echo = emitTo(io, 1);
   assert.ok(echo, 'the sender gets their own echo');
-  // The author's id is what lets a client that blocks them take this quote
-  // down when the quoted message was never loaded there. sender_banned was
-  // read for the fan-out and stays off.
   assert.deepStrictEqual(echo.payload.reply_to, {
     id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED_SENDER, sender_name: 'Bo',
   }, 'the five fields the history read and the REST twin ship');
@@ -245,17 +211,13 @@ test('message_type rides along so a reply to a photo is not a blank quote', asyn
   assert.strictEqual(echo.payload.reply_to.message_type, 'image');
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE BLOCK LEAK. A quote must not carry a blocked author's words.
-// ---------------------------------------------------------------------------
+// A quote must not carry a blocked author's words.
 
 test('a member who blocked the quoted author gets the reply WITHOUT the quote', async () => {
   const { io, socket } = connect();
   scriptFlockSend({
     replyRow: { id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED_SENDER, sender_name: 'Bo', sender_banned: false },
     // Ava (the sender, id 1) has blocked nobody, so everyone receives.
-    // Member 3 and Bo are mutually invisible, which is what
-    // getInvisibleUserIds(Bo) returns.
     blocks: { 1: [], [QUOTED_SENDER]: [3] },
   });
 
@@ -283,15 +245,8 @@ test('the "who cannot see the quoted author" question is asked once, not per mem
 
   await fire(socket, 'send_message', { flockId: 3, message_text: 'yes', reply_to_id: 400 });
 
-  // Exactly two, and exactly these two: once for the sender, deciding who
-  // receives the message at all, and once for the quoted author, deciding who
-  // sees the quote. Never once per member, which is what a naive fix looks
-  // like and what would make a busy flock pay a query per recipient.
-  //
-  // Compared as a SET. Which of the two runs first is an implementation
-  // detail that neither the sender nor the recipients can observe, and an
-  // assertion on the order would fail the day somebody reorders two
-  // independent reads without changing any behaviour.
+  // Exactly two, and exactly these two: once for the sender, deciding who receives the
+  // message at all, and once for the quoted author, deciding who sees the quote.
   const asked = blockQueries().map((c) => c.params[0]).sort((a, b) => a - b);
   assert.deepStrictEqual(asked, [1, QUOTED_SENDER],
     `expected one question about the sender and one about the quoted author, got ${asked.join(',')}`);
@@ -314,11 +269,8 @@ test('a quote whose author was deleted asks no block question and still delivers
 });
 
 test('a reply quoting a BANNED member reaches every member with the quote cut out', async () => {
-  // The history read drops this quote for every viewer, because every
-  // viewer's invisible set carries every banned account. The fan-out asked
-  // only the quoted author's OWN set, which names the people they have a block
-  // with, so a banned member's sentence went to the whole room live and
-  // vanished on reload. Nobody here has a block with Bo; the ban alone decides.
+  // The history read drops this quote for every viewer, because every viewer's invisible
+  // set carries every banned account.
   const { io, socket } = connect();
   scriptFlockSend({
     replyRow: { id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED_SENDER, sender_name: 'Bo', sender_banned: true },
@@ -335,10 +287,7 @@ test('a reply quoting a BANNED member reaches every member with the quote cut ou
       `member ${member} received a banned member's words, quoted`);
     assert.strictEqual(copy.payload.message_text, 'yes');
   }
-  // THE SENDER IS NOT EXEMPT. reply_to_id is a number the client sends, and
-  // the lookup above does not ask about bans, so a member who knew a banned
-  // author's message id could reply to it and read the words back out of
-  // their own echo. The history read withholds them from the sender too.
+  // The history read withholds them from the sender too.
   const own = emitTo(io, 1);
   assert.ok(own, 'the sender still gets their echo');
   assert.strictEqual(Object.prototype.hasOwnProperty.call(own.payload, 'reply_to'), false,
@@ -365,9 +314,7 @@ test("a sender with a block against the quoted author gets their echo without th
 });
 
 test("an account that left the plan while its send was screened is echoed on the sending socket only", async () => {
-  // The membership check at the top runs before the image screen, which can
-  // take seconds. It is asked again beside the quote question, just before the
-  // echo, and here the second answer is "gone".
+  // The membership check at the top runs before the image screen, which can take seconds.
   const { io, socket } = connect();
   scriptFlockSend();
   let asked = 0;
@@ -399,10 +346,6 @@ test('the reply lookup reads the quoted author\'s ban in the same statement', as
 });
 
 test('a quote question that cannot be answered costs the live delivery, never the saved message', async () => {
-  // replyCopies used to be asked outside the fan-out's try, so a failed block
-  // read here answered "Failed to send message" about a row that was already
-  // stored, and a client that retried it posted it twice. It is asked inside
-  // the fan-out now, where the REST twin asks it.
   const { io, socket } = connect();
   scriptFlockSend({
     replyRow: { id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED_SENDER, sender_name: 'Bo', sender_banned: false },
@@ -426,9 +369,6 @@ test('a quote question that cannot be answered costs the live delivery, never th
   assert.strictEqual(own.payload.reply_to_id, 400);
 });
 
-// ---------------------------------------------------------------------------
-// 5. The REST twin, and the migration under both
-// ---------------------------------------------------------------------------
 
 const routeSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
 const migrationSrc = fs.readFileSync(

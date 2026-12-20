@@ -1,14 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Google Cloud Vision SafeSearch screens an animated image by its FIRST FRAME
-// ONLY. A GIF with an innocuous frame 1 therefore scored clean, was stored, and
-// was played in full to users of an app whose audience starts at 13. Format
-// allowlists cannot close that: an APNG is served as `image/png` and an animated
-// WebP as `image/webp`. utils/moderation.js now decides frame count from the
-// BYTES and refuses anything multi-frame, for every upload path at once.
-//
-// These tests build the containers by hand rather than shipping binary
-// fixtures, so what is being asserted is legible in the diff.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -19,9 +9,6 @@ process.env.VISION_API_KEY = 'test-key';
 const moderation = require('../utils/moderation');
 const { inspectImageFrames } = moderation.__test;
 
-// ---------------------------------------------------------------------------
-// Fixture builders
-// ---------------------------------------------------------------------------
 
 // GIF: header + logical screen descriptor (no global colour table) + N image
 // descriptors, each with a 1-byte LZW code size and an empty sub-block chain.
@@ -100,9 +87,6 @@ const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(
 
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
 
-// ---------------------------------------------------------------------------
-// 1. Frame detection, from the bytes
-// ---------------------------------------------------------------------------
 
 test('a single-frame GIF is a still image; a two-frame GIF is not', () => {
   assert.strictEqual(inspectImageFrames(gif({ frames: 1 })).animated, false);
@@ -111,9 +95,7 @@ test('a single-frame GIF is a still image; a two-frame GIF is not', () => {
 });
 
 test('GIF parsing survives a global colour table and a leading extension block', () => {
-  // Both shift where the first image descriptor lives. A parser that assumed a
-  // fixed offset would read the wrong byte and mis-count frames in either
-  // direction — the dangerous direction being "animated file reads as still".
+  // Both shift where the first image descriptor lives.
   assert.strictEqual(inspectImageFrames(gif({ frames: 2, globalTable: true })).animated, true);
   assert.strictEqual(inspectImageFrames(gif({ frames: 2, extensionFirst: true })).animated, true);
   assert.strictEqual(inspectImageFrames(gif({ frames: 1, globalTable: true, extensionFirst: true })).animated, false);
@@ -132,10 +114,7 @@ test('APNG is caught even though it is served as image/png', () => {
 });
 
 test('the acTL string inside PNG pixel data is not mistaken for an APNG', () => {
-  // An indexOf('acTL') scan would fire here. The payload of a still PNG is
-  // fully attacker-controlled, so that scan would let anyone get any still
-  // image refused — and, worse, teaches whoever fixes the false positive to
-  // weaken the check. Chunks are walked by their length prefixes instead.
+  // An indexOf('acTL') scan would fire here.
   const decoy = png({ animated: false, idatPayload: Buffer.from('....acTL....', 'latin1') });
   assert.strictEqual(inspectImageFrames(decoy).animated, false);
 });
@@ -155,9 +134,8 @@ test('the ANMF string inside WebP bitstream data is not mistaken for a frame', (
 });
 
 test('format is decided by bytes, never by the declared MIME type', () => {
-  // Every call site validates a client-supplied `data:image/<type>` prefix, and
-  // browsers sniff content rather than trusting it. A GIF announced as a PNG
-  // must be read as the GIF it is.
+  // Every call site validates a client-supplied `data:image/<type>` prefix, and browsers
+  // sniff content rather than trusting it.
   assert.strictEqual(inspectImageFrames(gif({ frames: 3 })).format, 'gif');
   assert.strictEqual(inspectImageFrames(png({ animated: true })).format, 'png');
   assert.strictEqual(inspectImageFrames(ANIMATED_WEBP).format, 'webp');
@@ -174,8 +152,7 @@ test('a multi-image ICO and a multi-page TIFF are multi-frame too', () => {
 
 test('unrecognised bytes are left to the provider rather than guessed at', () => {
   // The provider refuses what it cannot decode, which fails closed through
-  // moderateImage's catch. Rejecting here instead would silently start
-  // refusing images the call sites already vetted.
+  // moderateImage's catch.
   assert.deepStrictEqual(inspectImageFrames(Buffer.alloc(64)), { format: 'unknown', animated: false });
   assert.deepStrictEqual(inspectImageFrames(Buffer.alloc(0)), { format: 'unknown', animated: false });
   assert.deepStrictEqual(inspectImageFrames('not a buffer'), { format: 'unknown', animated: false });
@@ -199,9 +176,6 @@ test('hostile length fields cannot spin the parsers', () => {
   assert.ok(typeof inspectImageFrames(neverTerminates).animated === 'boolean');
 });
 
-// ---------------------------------------------------------------------------
-// 2. The gate, through moderateImage
-// ---------------------------------------------------------------------------
 
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };
@@ -258,11 +232,6 @@ test('the refusal explains itself instead of implying the photo looked unsafe', 
   assert.ok(!/—/.test(moderation.ANIMATED_IMAGE_REJECTED_MESSAGE));
 });
 
-// ---------------------------------------------------------------------------
-// 3. Fail-closed re-verification — every error path, re-checked
-// ---------------------------------------------------------------------------
-// A regression in any of these is silent: the upload succeeds and nobody
-// notices until the wrong image is already on a 13-year-old's screen.
 
 const STILL = asDataUrl('image/png', png());
 
@@ -327,10 +296,8 @@ test('fail-closed: bytes that cannot be obtained at all', async () => {
 });
 
 test('what we screen is the only thing the stored data URL can decode to', async () => {
-  // Buffer.from(s, 'base64') discards characters outside the alphabet and stops
-  // at padding; a browser's atob() throws on them instead. Two decoders
-  // disagreeing about one string means we approve one image and the app renders
-  // another, so a payload that is not canonical base64 is refused outright.
+  // Buffer.from(s, 'base64') discards characters outside the alphabet and stops at
+  // padding; a browser's atob() throws on them instead.
   const still = png().toString('base64');
   const animated = gif({ frames: 5 }).toString('base64');
   const ambiguous = [
@@ -368,9 +335,7 @@ test('fail-closed: the strict categories still refuse POSSIBLE, the soft ones st
 });
 
 test('fail-closed: an animated file is refused with no provider configured either', async () => {
-  // The frame count is a property of the file, not of the provider. Without
-  // this, a dev or staging environment without VISION_API_KEY would accept
-  // animated uploads and the gap would only close in production.
+  // The frame count is a property of the file, not of the provider.
   const keys = { v: process.env.VISION_API_KEY, g: process.env.GOOGLE_VISION_API_KEY, r: process.env.IMAGE_MODERATION_REQUIRED };
   delete process.env.VISION_API_KEY;
   delete process.env.GOOGLE_VISION_API_KEY;
@@ -392,14 +357,9 @@ test('fail-closed: an animated file is refused with no provider configured eithe
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. The inspector is total
-// ---------------------------------------------------------------------------
 
 test('frame inspection never throws, whatever bytes it is handed', () => {
-  // It is called OUTSIDE the provider try/catch, it indexes and readUInt*s its
-  // way through bytes an attacker chose, and a throw here would surface as a
-  // 500 rather than a refusal. Seeded so a failure is reproducible.
+  // Seeded so a failure is reproducible.
   let seed = 0x5eed1234;
   const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const seeds = [gif({ frames: 2 }), png({ animated: true }), ANIMATED_WEBP, JPEG, Buffer.alloc(9)];
@@ -420,15 +380,9 @@ test('frame inspection never throws, whatever bytes it is handed', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. The avatar upload types its own files
-// ---------------------------------------------------------------------------
 
 test('the avatar data URL takes its MIME from the bytes, not from the client', () => {
-  // `req.file.mimetype` is a header the client writes, and it used to be copied
-  // verbatim into a string stored forever and rendered as <img src> on every
-  // message row and roster in the app. The fileFilter tests it with a SUBSTRING
-  // regex, so `image/svg+xml;png` passed. The magic bytes are the answer.
+  // The fileFilter tests it with a SUBSTRING regex, so `image/svg+xml;png` passed.
   const { detectImageFormat, DETECTED_MIME } = require('../routes/users').__testing;
 
   assert.strictEqual(detectImageFormat(png()), 'png');
@@ -450,9 +404,6 @@ test('the avatar data URL takes its MIME from the bytes, not from the client', (
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. Every upload path gets it, because they all share one function
-// ---------------------------------------------------------------------------
 
 test('every image upload path screens through the one shared function', () => {
   const fs = require('fs');
@@ -467,9 +418,8 @@ test('every image upload path screens through the one shared function', () => {
   for (const rel of callers) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.match(src, /moderateImage\(/, `${rel} must screen images through utils/moderation`);
-    // A regex allowlist over a data: URL prefix is not an animation check —
-    // an APNG is image/png and an animated WebP is image/webp. If a path ever
-    // starts deciding animation for itself, the two would drift.
+    // A regex allowlist over a data: URL prefix is not an animation check — an APNG is
+    // image/png and an animated WebP is image/webp.
     assert.ok(!/acTL|ANMF|GIF89a/.test(src), `${rel} must not re-implement frame detection`);
   }
 });

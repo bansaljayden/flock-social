@@ -1,11 +1,5 @@
-/*
- * cloudflare/paint-first.js, the one script a prerendered marketing page
- * loads at parse time (scripts/build-cloudflare.js servableSnapshot). It must
- * fetch main.js and the page's chunks once the browser reports the first
- * contentful paint, exactly once, and never leave a browser without the app:
- * no paint timing means load at once, and a paint that is never reported
- * means load a second after the page has.
- */
+/* cloudflare/paint-first.js, the one script a prerendered marketing page loads at parse
+   time (scripts/build-cloudflare.js servableSnapshot). */
 const fs = require('fs');
 const path = require('path');
 
@@ -90,11 +84,8 @@ test('the loader is plain ES5 that any browser parses', () => {
   expect(SOURCE).not.toMatch(/=>|\bconst\b|\blet\b|`|\?\.|\?\?/);
 });
 
-// Until main.js has run, the snapshot is plain HTML: a control that needs
-// JavaScript does nothing. So every way into the app on the six prerendered
-// pages must be an <a> with a real href, which the browser follows on its own.
-// The markup here is the server render of each page, the same tree the build
-// snapshots.
+// Until main.js has run, the snapshot is plain HTML: a control that needs JavaScript does
+// nothing.
 jest.mock('../website/LiveDemo', () => ({ __esModule: true, default: () => null }));
 
 describe('before the app has loaded, every way into it is a plain link', () => {

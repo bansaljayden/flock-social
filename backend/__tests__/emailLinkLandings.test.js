@@ -1,6 +1,4 @@
-// Where a link in an email actually lands. Found by tracing every URL the
-// backend mails against the web entry points in frontend/src/index.js: on
-// the web "/" is the marketing site, and "/app" is the app.
+// Where a link in an email actually lands.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

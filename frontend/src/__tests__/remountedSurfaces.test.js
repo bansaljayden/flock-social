@@ -1,87 +1,3 @@
-/**
- * THREE SURFACES THAT REBUILT THEMSELVES WHILE PEOPLE WERE USING THEM.
- *
- * `EditProfileForm`, `NewDmModal` and `VerifyEmailSheet` were arrow functions
- * declared inside `FlockAppInner`'s render and mounted as elements. A function
- * expression declared in a render is a NEW function object on every render,
- * React compares component TYPES by identity, and a changed type is not
- * reconciled: the old subtree is unmounted and a fresh one is mounted in its
- * place. So an unrelated `setState` anywhere in the shell destroyed all three,
- * along with their state, their DOM and the caret sitting in it.
- *
- * What that was on a phone, in order of how bad it reads to the person holding
- * it:
- *
- *   1. Edit Profile erased itself about a second after you typed, in every
- *      field, because the shell re-rendered and the form was rebuilt from
- *      `profileName` and `profileBio` again. Tapping the photo button at the
- *      top of the same form did it too. Worst of all, SAVING did it: the save
- *      handler calls `setProfileName` and `setProfileBio`, which re-render the
- *      parent, which remounted the form and threw away the `editSuccess`
- *      message the handler had set one line earlier. A correct password
- *      produced a blanked password field and no confirmation of any kind.
- *
- *   2. The New Message sheet kept only the first word you typed and then
- *      moved focus to the Close button, where a space bar closed the sheet.
- *      Two helpers made that visible instantly, and neither was misbehaving.
- *      `SearchInputLocal` debounces its commit upward and clears the pending
- *      timer on unmount, so the search never left the browser and no result
- *      ever arrived. `DialogBehavior` moves focus to the first focusable child
- *      on mount, and the first focusable child of that sheet is Close.
- *
- *   3. The confirm-your-email sheet had the same focus problem for the same
- *      reason.
- *
- * The fix is the one three screens already used on 2026-08-26: bind the
- * component at module scope, where its identity is fixed for the life of the
- * page, and hand it everything it reads as an explicit prop.
- *
- * WHAT THIS FILE ADDS THAT `extractionEquivalence.test.js` DOES NOT. That suite
- * asks the same questions of `screens/`, and sections 1 to 3 below are its
- * checks applied to `components/`. Section 4 is new and is the general one: it
- * finds EVERY component still declared inside `FlockAppInner` and mounted as
- * an element, and holds each to the rule that it may not own anything a
- * remount would destroy. Seven of them are left and all seven are safe today.
- * An eighth that is not goes red here rather than in somebody's hands.
- *
- * WHERE SECTION 4 LOOKS, AND WHY IT IS TWO WALKS. It was one: every JSX tag
- * inside FlockAppInner whose binding is also inside FlockAppInner. Nine
- * screens have left App.js for `src/screens/` and each is handed an explicit
- * props object, so a component declared in the render can now be MOUNTED in
- * another file entirely, where that walk cannot see it. Toggle is the case
- * that forced this: it drew the two switches on the create screen, and when
- * that screen moved out on 2026-09-01 the only mounts of it left App.js with
- * it. The hazard did not move. The binding is still rebuilt on every render
- * of the shell, so the element the screen returns is still a new component
- * type on every render.
- *
- * TOGGLE IS OUT OF THE SET NOW, and so is NavIcon. Both moved to module scope
- * on 2026-09-22: they were the last two that were still MOUNTED as JSX while
- * declared in the render body, which is the hazard in its pure form. Nine
- * switches and the whole bottom nav were being torn out and rebuilt on every
- * App render, and the toggle knob's `transition: left 0.2s` could never play
- * because there was never an old node to animate from. They are still named
- * here because this file's reasoning was built on Toggle, and a reader who
- * comes looking should find out where it went rather than assume the walk
- * stopped seeing it.
- *
- * The second walk reads the props objects instead and
- * takes any capitalised shorthand name whose binding is inside FlockAppInner
- * and whose initialiser is a function, which also pulled in BottomNav,
- * MissingFlockPanel and SafetyButton. Those three had been out of every
- * sweep since the screens that mount them moved.
- *
- * ON THE PARSER. `@babel/parser` and `@babel/traverse` arrive with
- * react-scripts and are required without a fallback, which is the same
- * decision `extractionEquivalence.test.js` records: if an install ever moves
- * them this suite goes red and somebody looks, rather than quietly scanning
- * nothing. Comments are excluded by construction here, because a comment is
- * not any of the node types below.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test remountedSurfaces --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 const parser = require('@babel/parser');
@@ -103,18 +19,8 @@ const PARSE_OPTIONS = {
 };
 const parse = (code) => parser.parse(code, PARSE_OPTIONS);
 
-/* The three, the props object each is handed, the file it moved to, and the
- * file plus function that now HOSTS it: builds its props object and mounts it.
- *
- * Two of the three are still hosted by App.js, where they always were. The
- * third is not. EditProfileForm is the one subscreen of the profile screen, so
- * when the profile and settings screen (the You tab) left App.js for
- * screens/ProfileSettings.js on 2026-08-27, the Edit Profile mount and the
- * editProfileFormProps object went down a level with it. That is not a new
- * remount risk. It is the same guarantee proved against a different host: the
- * object is still built by hand from shorthand names, and those names are now
- * ProfileSettings' own parameters rather than FlockAppInner's bindings, so the
- * scope every check below resolves against is per component, not App.js flat. */
+/* The three, the props object each is handed, the file it moved to, and the file plus
+   function that now HOSTS it: builds its props object and mounts it. */
 const MOVED = [
   { component: 'EditProfileForm', file: 'EditProfileForm.js', props: 'editProfileFormProps',
     host: ['screens', 'ProfileSettings.js'], hostFn: 'ProfileSettings' },
@@ -134,11 +40,8 @@ const FILE_ASTS = Object.fromEntries(
   MOVED.map((m) => [m.component, parse(FILE_SOURCES[m.component])])
 );
 
-/* ── Per host: source, module bindings, the hosting function's scope, and the
- *    props object it builds ─────────────────────────────────────────────────
- *
- * A host file is read and parsed once even when two components share it, which
- * App.js does for NewDmModal and VerifyEmailSheet. */
+/* A host file is read and parsed once even when two components share it, which App.js
+   does for NewDmModal and VerifyEmailSheet. */
 
 const HOST_CACHE = {};
 function hostData(hostPath) {
@@ -152,9 +55,7 @@ function hostData(hostPath) {
   return HOST_CACHE[key];
 }
 
-/** The scope of the named hosting function inside a host AST. FlockAppInner is
- *  `const FlockAppInner = (...) => {...}`; ProfileSettings is
- *  `export default function ProfileSettings({...}) {...}`. Both are covered. */
+/** The scope of the named hosting function inside a host AST. */
 function hostFunctionScope(ast, name) {
   let scope = null;
   traverse(ast, {
@@ -217,11 +118,7 @@ const FLOCK_APP_INNER = (() => {
   return innerPath;
 })();
 
-/**
- * The destructured parameter names of a component file's default export.
- * These files declare the component as a const and export the name, so the
- * export is followed back to its binding rather than read off the export node.
- */
+/** The destructured parameter names of a component file's default export. */
 function componentParameters(ast, name) {
   let out = null;
   traverse(ast, {
@@ -252,12 +149,8 @@ function freeIdentifiers(ast) {
 
 describe('this suite is reading the code it claims to read', () => {
   it('found each hosting function and all three props objects', () => {
-    // An anchor that misses returns undefined, and every loop below a missing
-    // anchor iterates zero times and reports success. This is the assertion
-    // that stops that. FlockAppInner is checked for section 4, which is still
-    // about App.js's render; each component's own host function and props
-    // object are checked here, because they are what sections 1 and 2 resolve
-    // against and one of them is no longer in App.js.
+    // An anchor that misses returns undefined, and every loop below a missing anchor
+    // iterates zero times and reports success.
     expect(FLOCK_APP_INNER).not.toBeNull();
     MOVED.forEach(({ component }) => {
       const H = HOSTED[component];
@@ -280,20 +173,10 @@ describe('this suite is reading the code it claims to read', () => {
 describe('the three are stable component types now', () => {
   MOVED.forEach(({ component, props }) => {
     it(`${component} is imported at its host's module scope, not declared in the render`, () => {
-      // THE FIX ITSELF. A module binding has one identity for the life of the
-      // page. A binding inside the hosting render function is rebuilt on every
-      // render, which is what unmounted these three under people's hands. The
-      // host is App.js for two of them and screens/ProfileSettings.js for
-      // EditProfileForm, and each must import the component at ITS module scope
-      // and not redeclare it in its render.
+      // A module binding has one identity for the life of the page.
       const H = HOSTED[component];
       expect(Object.keys(H.moduleBindings)).toContain(component);
-      // Compared as a list of NAMES, not as the binding object. A Babel
-      // Binding holds the scope graph, so handing one to `expect` and letting
-      // it fail makes jest try to serialise the whole AST, and the run dies
-      // with a heap out of memory instead of printing the failure. That was
-      // measured, not guessed: the first mutation run of this suite OOMed at
-      // 4 GB rather than saying which component had moved back.
+      // Compared as a list of NAMES, not as the binding object.
       expect(Object.keys(H.fnScope.bindings).filter((n) => n === component))
         .toEqual([]);
     });
@@ -313,16 +196,10 @@ describe('what App.js hands over is exactly what the component takes', () => {
       const paramNames = componentParameters(FILE_ASTS[component], component)
         .map((p) => p.name)
         .sort();
-      // Both directions. A parameter with nothing behind it is silently
-      // undefined at runtime; a prop with no parameter is a name kept in one
-      // file after the other stopped reading it.
       expect(paramNames).toEqual(passedNames);
     });
 
     it(`no ${component} parameter carries a default value`, () => {
-      // A default turns "this prop went missing" into "this prop has a
-      // plausible looking wrong value". The closure this replaced had no such
-      // thing.
       const withDefault = componentParameters(FILE_ASTS[component], component)
         .filter((p) => p.hasDefault)
         .map((p) => p.name);
@@ -330,10 +207,6 @@ describe('what App.js hands over is exactly what the component takes', () => {
     });
 
     it(`every property of ${props} is object shorthand`, () => {
-      // Shorthand is what makes the name here and the parameter over there
-      // impossible to drift apart, and it rules out the shapes that CAN go
-      // stale: `foo: someRef.current` freezes a ref read at build time,
-      // `foo: bar.baz` freezes a lookup.
       const notShorthand = HOSTED[component].propsObject
         .filter((p) => !p.shorthand)
         .map((p) => `${p.key} (line ${p.line})`);
@@ -341,12 +214,7 @@ describe('what App.js hands over is exactly what the component takes', () => {
     });
 
     it(`every name in ${props} binds to something that is never reassigned`, () => {
-      // A closure read a live binding. An object literal reads it once, at the
-      // instant the object is built. Those are the same answer for a const and
-      // can differ for anything else, so anything else is refused. The scope
-      // resolved against is the component's own host: FlockAppInner for two of
-      // them, ProfileSettings for EditProfileForm, whose prop values are that
-      // screen's parameters (kind `param`) rather than App.js bindings.
+      // A closure read a live binding.
       const H = HOSTED[component];
       const bad = [];
       for (const prop of H.propsObject) {
@@ -371,13 +239,6 @@ describe('what App.js hands over is exactly what the component takes', () => {
 
 /* ── 3. nothing resolves to a browser global by accident ─────────────────── */
 
-/**
- * The same short list `extractionEquivalence.test.js` keeps, and for the same
- * reason: it OMITS the writable globals that share a name with an ordinary
- * local (name, status, length, top, self, parent, origin, event, closed, open,
- * focus, blur, history, screen, find). Those are exactly the names a missed
- * prop lands on without ever being undefined.
- */
 const PLATFORM_GLOBALS = new Set([
   'Array', 'Blob', 'Boolean', 'Date', 'Error', 'File', 'FileReader', 'Infinity',
   'Intl', 'JSON', 'Map', 'Math', 'NaN', 'Number', 'Object', 'Promise', 'RegExp',
@@ -411,10 +272,8 @@ describe('every name a moved component reads has somewhere to come from', () => 
 /* ── 4. the general rule, over whatever is still declared in the render ──── */
 
 /**
- * Every component whose binding lives inside `FlockAppInner` and which is
- * MOUNTED as a JSX element somewhere in that same component. Names only, found
- * by walking the tree rather than by being listed, so a new one is swept the
- * day it is written.
+ * Every component whose binding lives inside `FlockAppInner` and which is MOUNTED as a
+ * JSX element somewhere in that same component.
  */
 function componentsDeclaredInRenderAndMounted() {
   const names = new Set();
@@ -436,13 +295,8 @@ function componentsDeclaredInRenderAndMounted() {
 }
 
 /**
- * Every component whose binding lives inside `FlockAppInner` and which
- * FlockAppInner HANDS to a screen rather than mounting itself. The screen
- * mounts it, so the walk above cannot see it, and the rule still applies for
- * the reason the header gives. Found by reading the `<name>Props` objects:
- * a capitalised shorthand key, bound inside FlockAppInner, whose initialiser
- * is a function. The initialiser test is what keeps a capitalised constant
- * such as VENUE_MAX_ANCHORS out of a set that is about components.
+ * Every component whose binding lives inside `FlockAppInner` and which FlockAppInner
+ * HANDS to a screen rather than mounting itself.
  */
 function componentsHandedToAScreen() {
   const names = new Set();
@@ -468,10 +322,8 @@ function componentsHandedToAScreen() {
         if (init && ['ArrowFunctionExpression', 'FunctionExpression'].includes(init.type)) {
           names.add(name);
         }
-        // Bound through useCallback: one identity until its dependencies
-        // change, which is the stable type the header asks for by other
-        // means. Still a component handed to a screen, so still in the set,
-        // and the rule below is applied to the function it binds.
+        // Bound through useCallback: one identity until its dependencies change, which is
+        // the stable type the header asks for by other means.
         if (boundFunctionOf(init)) names.add(name);
       }
     },
@@ -502,13 +354,7 @@ function declarationInsideInner(name) {
   return found;
 }
 
-/**
- * Two helpers in App.js own state and effects of their own, and both were a
- * mechanism of this bug rather than a bystander. `SearchInputLocal` holds the
- * typed value and a debounce timer it clears on unmount. `DialogBehavior`
- * moves focus on mount. A component that renders either of them cannot be
- * allowed to remount for free, whatever it holds itself.
- */
+/** `SearchInputLocal` holds the typed value and a debounce timer it clears on unmount. */
 const STATEFUL_CHILDREN = new Set(['SearchInputLocal', 'DialogBehavior']);
 const UNCONTROLLED_FIELDS = new Set(['input', 'textarea', 'select']);
 
@@ -518,23 +364,10 @@ describe('nothing still declared in the render owns anything a remount destroys'
   const mounted = [...new Set([...mountedHere, ...handedOver])].sort();
 
   it('the scan found components, so the rule below is being applied to something', () => {
-    // The trap this closes: a walk that matches nothing reports every rule as
-    // satisfied. App.js has had this shape for its whole life and the count
-    // only ever moves by one or two, so a run that finds none has broken its
-    // traversal rather than fixed the code.
-    // Three handed to screens since 2026-10-03, when the last components
-    // mounted in place became calls; the floor moved with them.
+    // The trap this closes: a walk that matches nothing reports every rule as satisfied.
     expect(mounted.length).toBeGreaterThanOrEqual(3);
-    // Both halves separately, because a union hides a half that has stopped
-    // matching: the count staying above the floor says nothing about which
-    // walk produced it, and each of the two can break on its own.
-    // The JSX walk itself is proven on the tags it CAN see: capitalised
-    // components FlockAppInner mounts that are bound outside it. Since
-    // 2026-10-03 nothing declared inside the render is mounted as a tag any
-    // more (AIBubble, Toast and MissingDmPanel, the last three, are called;
-    // nestedComponentsCalled.test.js holds that), so mountedHere is empty by
-    // design and a non-empty walk over outside tags is what shows the
-    // traversal is still working.
+    // The JSX walk itself is proven on the tags it CAN see: capitalised components
+    // FlockAppInner mounts that are bound outside it.
     let outsideTags = 0;
     FLOCK_APP_INNER.traverse({
       JSXOpeningElement(p) {
@@ -555,9 +388,8 @@ describe('nothing still declared in the render owns anything a remount destroys'
       const decl = declarationInsideInner(name);
       expect(decl).not.toBeNull();
       const findings = [];
-      // For one bound with useCallback, the function it binds: the
-      // useCallback call itself is the binding, not a hook the component
-      // calls when it renders.
+      // For one bound with useCallback, the function it binds: the useCallback call
+      // itself is the binding, not a hook the component calls when it renders.
       const target = boundFunctionOf(decl.node.init) ? decl.get('init.arguments.0') : decl;
       target.traverse({
         CallExpression(p) {
@@ -582,9 +414,8 @@ describe('nothing still declared in the render owns anything a remount destroys'
             return;
           }
           if (!UNCONTROLLED_FIELDS.has(tag.name)) return;
-          // A field the parent drives is safe: its value comes back from state
-          // that outlives the remount. RevenueScreen's simulator is exactly
-          // this, and its own comment says the state was hoisted for it.
+          // A field the parent drives is safe: its value comes back from state that
+          // outlives the remount.
           const controlled = p.node.attributes.some((a) => (
             a.type === 'JSXAttribute'
             && a.name.type === 'JSXIdentifier'
@@ -595,9 +426,7 @@ describe('nothing still declared in the render owns anything a remount destroys'
           }
         },
       });
-      // If this goes red, the fix is not to relax the rule. It is to move the
-      // component to module scope and pass it props, the way the three above
-      // were moved.
+      // If this goes red, the fix is not to relax the rule.
       expect(findings).toEqual([]);
     });
   });
@@ -617,12 +446,7 @@ describe('the helpers whose correct behaviour the remount weaponised', () => {
   });
 
   it('DialogBehavior still moves focus into the sheet on mount, and never onto a text field', () => {
-    // Also right, and also why a remounting sheet stole the caret. Same reason
-    // for pinning it. The one refinement since: when the first focusable
-    // control is a text field, the sheet itself takes focus rather than the
-    // field, because focusing a field on a phone raises the keyboard over the
-    // sheet that was just opened (the venue results list, whose first control
-    // is its search box, opened two-thirds covered every time).
+    // Also right, and also why a remounting sheet stole the caret.
     const at = APP_SOURCE.indexOf('const DialogBehavior = ({ onClose, label, modal = true }) => {');
     expect(at).toBeGreaterThan(-1);
     const body = APP_SOURCE.slice(at, at + 3200);
@@ -654,9 +478,6 @@ describe('the save that could never report itself', () => {
   });
 
   it('the success message is set after the write and rendered from that state', () => {
-    // It was always set. It could never be seen, because setProfileName and
-    // setProfileBio in the same handler remounted the form that was holding
-    // it.
     const at = form.indexOf('const handleSaveProfile = async () => {');
     expect(at).toBeGreaterThan(-1);
     const save = form.slice(at, form.indexOf('const pwFieldStyle', at));

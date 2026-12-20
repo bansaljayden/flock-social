@@ -1,30 +1,4 @@
-/**
- * GOOGLE'S CREDITS ON GOOGLE'S PHOTOS AND DATA (2026-10-21).
- *
- * Google's Places policies require the author's name and profile link with
- * every photo shown, a way to see the photo on Google Maps, and the "Google
- * Maps" attribution on any container that shows Places data off a Google map.
- * The app drew none of them. This file pins the client half; the server half
- * (the credit beside each photo URL) is backend placePhotoCredit.test.js.
- *
- *   - components/ui/GoogleCredit.js draws a credit only from Google links over
- *     https, and the mark to Google's spec;
- *   - the venue sheet credits the photo on screen and carries the mark, and
- *     draws a seed photo only with its credit (2026-11-06);
- *   - each Happening-here card credits the photo it is drawn over, and a card
- *     on the drawn art or over a failed photo credits nobody;
- *   - the plan screen's venue photo is a 72px thumbnail beside the venue's
- *     name, drawn at once as a button to the venue sheet, under a map that
- *     heads the card; with no place id there is no photo (2026-11-06);
- *   - every thumbnail reaches the credited sheet: chat and DM venue cards,
- *     the pinned venue, the Create screen's pick, and a vote or share row's
- *     photo through a button of its own (ThumbToSheet);
- *   - the lists, cards, strips and the map that show Places data carry the
- *     mark, and every Places photo drawn large carries its credit.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=googlePhotoCredit
- */
+/** The app drew none of them. */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -129,9 +103,8 @@ describe('what the credit and the mark look like', () => {
     expect(mark.style.color.toUpperCase().replace(/\s/g, '')).toMatch(/#FFFFFF|RGB\(255,255,255\)/);
     rerender(React.createElement(GoogleMapsMark, { dark: false }));
     expect(screen.getByTestId('google-maps-attribution').style.color.toUpperCase().replace(/\s/g, '')).toMatch(/#5E5E5E|RGB\(94,94,94\)/);
-    // Left to the theme, it reads the theme's token, which index.css sets to
-    // the two colours Google allows. jsdom drops a var() colour, so this half
-    // reads the source.
+    // Left to the theme, it reads the theme's token, which index.css sets to the two
+    // colours Google allows.
     expect(readSrc('components', 'ui', 'GoogleCredit.js')).toMatch(/'var\(--google-maps-attribution, #5E5E5E\)'/);
     const css = readSrc('index.css');
     expect(css).toMatch(/--google-maps-attribution:\s*#5E5E5E/);
@@ -228,9 +201,6 @@ describe('the venue sheet', () => {
   };
 
   test('the header photo carries its own credit, and the next photo carries the next one', async () => {
-    // The next photo replaces the one on screen once it has decoded
-    // (VenueDetailSheet SteadyPhoto; venueSheetSteadyOpen.test.js), and its
-    // credit comes with it, never before it.
     const realDecode = HTMLImageElement.prototype.decode;
     HTMLImageElement.prototype.decode = () => Promise.resolve();
     try {
@@ -389,10 +359,6 @@ describe('every container of Places data off a Google map carries the mark', () 
     [['components', 'venue', 'ConsumerVenueCard.js']],
     [['components', 'birdie', 'BirdiePanel.js']],
     [['website', 'LiveDemo.js']],
-    // 2026-11-06: the plan screen's venue card, the chat list, both chat
-    // screens (vote and share lists, the share sheets' current venue), the
-    // chat venue card, the pinned venue, the Create screen's pick, the
-    // Nest's plan cards, the Discover map and the guest invite's venue list.
     [['screens', 'FlockDetail.js']],
     [['screens', 'ChatListScreen.js']],
     [['screens', 'ChatDetail.js']],
@@ -480,10 +446,8 @@ describe('every list that names Google places ends on the mark', () => {
   });
 
   test('the owner\'s logo, a listing photo, is drawn only on the owner\'s dashboard, where a tap opens the credited picker', () => {
-    // venue_profiles.photo_url reaches the app only through the owner's own
-    // GET /api/venue-profile (backend routes/venueProfile.js); no consumer
-    // screen reads it. The 64px logo is a thumbnail, and its tap opens the
-    // logo picker, whose tiles each carry their photo's credit.
+    // venue_profiles.photo_url reaches the app only through the owner's own GET
+    // /api/venue-profile (backend routes/venueProfile.js); no consumer screen reads it.
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -516,9 +480,8 @@ describe('every Places photo drawn large carries its credit', () => {
 });
 
 describe('every thumbnail reaches the credited sheet', () => {
-  test('the policy names the routes, the chat list\'s one included', () => {
+  test('the policy names the two ways a thumbnail reaches it', () => {
     const policy = readSrc('components', 'ui', 'GoogleCredit.js');
-    expect(policy).toMatch(/chat list's 46px plan tile opens the chat, and from there the route\s*\n\s*\*\s*is the chat, then "Open the plan"/);
     expect(policy).toMatch(/screens\/FlockDetail\.js/);
     expect(policy).toMatch(/ThumbToSheet/);
   });
@@ -602,11 +565,8 @@ describe('every thumbnail reaches the credited sheet', () => {
 });
 
 describe('the plan screen\'s venue photo is a small thumbnail whose tap opens the credited sheet', () => {
-  // Google renames a photo on every answer, so the plan's stored photo cannot
-  // carry its own credit (components/ui/GoogleCredit.js). It is drawn as it
-  // was stored, on the first paint, at thumbnail size beside the venue's
-  // name, and a tap opens the venue's sheet, which draws Google's current
-  // photos credited. Until 2026-11-06 it was the card's 375x170 header.
+  // Google renames a photo on every answer, so the plan's stored photo cannot carry its
+  // own credit (components/ui/GoogleCredit.js).
   const FLOCK_SRC = readSrc('screens', 'FlockDetail.js');
   const PARAMS = (() => {
     const from = FLOCK_SRC.indexOf('export default function FlockDetail({');
@@ -693,10 +653,7 @@ describe('the plan screen\'s venue photo is a small thumbnail whose tap opens th
   });
 
   test('beside the photo the name has its column to itself and the rating sits under it', () => {
-    // On a 320px phone the column beside the photo is 178px. With the rating
-    // in the name's row the name had 120px, and "Mediterranean" broke after
-    // its twelfth letter (rig measurement, 2026-11-06). jsdom has no layout,
-    // so the structure is pinned: nothing shares the name's line.
+    // On a 320px phone the column beside the photo is 178px.
     const { container } = render(React.createElement(FlockDetail, planProps(plan())));
     const door = container.querySelector('.plan-venue-photo');
     const name = screen.getByRole('heading', { level: 3, name: 'Copper Finch' });
@@ -743,24 +700,10 @@ describe('the plan screen\'s venue photo is a small thumbnail whose tap opens th
     const { container } = render(React.createElement(FlockDetail, planProps(plan())));
     const door = container.querySelector(`img[src="${PHOTO_A}"]`).closest('button');
     expect(door.classList.contains('plan-venue-photo')).toBe(true);
-    // The button clips its photo to rounded corners. jsdom has no
-    // :focus-visible, so the rule itself is pinned: the outline 2px inside,
-    // on the photo, and a ring of the same colour 2px outside, on the card,
-    // where its contrast does not depend on the photo.
+    // The button clips its photo to rounded corners.
     expect(door.style.borderRadius).toBe('var(--r-md)');
     expect(door.style.overflow).toBe('hidden');
     const css = readSrc('index.css');
     expect(css).toMatch(/\.plan-venue-photo:focus-visible\s*\{\s*outline-offset:\s*-2px;\s*box-shadow:\s*0 0 0 2px var\(--focus-ring\);\s*\}/);
-  });
-
-  test('the policy puts the plan screen\'s photo under the thumbnail rule, and says why it is small', () => {
-    const policy = readSrc('components', 'ui', 'GoogleCredit.js');
-    expect(policy).toMatch(/the plan screen's venue photo \(screens\/FlockDetail\.js\), a 72px button\s*\n\s*\*\s*beside the venue's name that opens the sheet/);
-    expect(policy).toMatch(/A THUMBNAIL IS SMALL\./);
-    expect(policy).not.toMatch(/header photo \(screens\/FlockDetail/);
-    expect(policy).toMatch(/new resource name on every answer/);
-    expect(policy).toMatch(/\(checked\s*\n\s*\*\s*2026-11-06: 0 of 10 names repeated across two lookups, for each of two\s*\n\s*\*\s*places\)/);
-    // The shared photo-and-credit piece went back to the sheet, its one user.
-    expect(policy).not.toMatch(/CreditedPhoto/);
   });
 });

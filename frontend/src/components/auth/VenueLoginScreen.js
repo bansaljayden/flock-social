@@ -14,102 +14,33 @@ import { asksForAge } from '../../lib/nativeShell';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../ui/SupportAddress';
 
-/* ═══════════════════════════════════════════════════════════════════
-   VENUE PORTAL — the operator's front door.
-
-   Audit 2026-08-14: this screen used to be its own hand-rolled surface
-   (inline "liquid glass" card over a video, labels with no htmlFor, a
-   26px eye button with no accessible name, 14px inputs that make iOS
-   zoom on focus, body text at rgba(148,163,184,0.5) over MOVING
-   footage, and a hardcoded 344px-wide Google button that overflowed a
-   320px viewport). It also silently diverged from the consumer screens
-   on three things that are not cosmetic: no Sign in with Apple beside
-   the Google button (guideline 4.8), no terms/privacy consent on the
-   signup path (1.2), and no handling of the email-verification reply,
-   so a new venue owner landed in the app and met 403s.
-
-   It now renders on the same AuthShell as Login and Signup, so the
-   contrast ratios, focus rings, hit targets and reduced-motion /
-   save-data backdrop rules are the shared ones rather than a second
-   set that has to be audited separately. A venue owner is a customer
-   we are asking for money; their front door gets the same standard.
-   ═══════════════════════════════════════════════════════════════════ */
+/* Venue portal — the operator's front door. */
 
 const TERMS_URL = 'https://www.flockcorp.com/terms';
 const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
-// THE SIGNUP HALF OF THIS FORM NAMES NO MINIMUM AGE AND ENFORCES NONE, for the
-// reasons written out at length in SignupScreen.js. It used to cap its picker
-// at exactly thirteen years ago, print "You have to be 13 or older" above the
-// field, and refuse a younger date locally without ever calling the API, which
-// is the arrangement that shows a child which birthday passes rather than
-// keeping them out. The date now goes to the server and the server answers.
-//
-// MIN_AGE is still imported, and it is used for one thing only: the LOGIN
-// half's read-back panel below, which is a different question about an account
-// that already exists. See the comment on dobConfirmed.
-// backend/utils/age.js is the only authority on what is allowed.
+// The signup half of this form names no minimum age and enforces none, for the reasons
+// written out at length in SignupScreen.js.
 
 const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
-  // AUDIT 2026-08-26. This screen had no way back into a forgotten account.
-  // LoginScreen has carried "Forgot password?" since the reset flow shipped;
-  // the venue portal, which is the front door of the thing Flock charges for,
-  // did not, and the venue account is the one an owner signs into rarely
-  // enough to forget. The only exits were guessing and writing to us.
-  //
-  // Only the REQUEST half hangs off this screen. The emailed link lands on
-  // /reset-password, which index.js routes into the app, which renders
-  // LoginScreen for anyone with no session, and LoginScreen already answers
-  // that path. A second copy of the consume step here would be a second thing
-  // to keep correct for no gain.
+  // Only the REQUEST half hangs off this screen.
   const [view, setView] = useState('form');
   const [isSignup, setIsSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  // THIS FIELD IS TWO DIFFERENT ASKS AND THEY MUST NOT SHARE A SHAPE.
-  //
-  // Creating an account asks for a YEAR, for the reason written out at the top
-  // of SignupScreen.js: guideline 5.1.1(v) allows asking only for what the app
-  // needs, and the only fact needed is whether this person is old enough. The
-  // year is turned into December 31 of itself, the conservative end, so a year
-  // that spans two possible ages always reads as the YOUNGER one and the floor
-  // in backend/utils/age.js can only turn a stranger away rather than let a
-  // child through.
-  //
-  // SIGNING IN STILL ASKS FOR THE FULL DATE, and that asymmetry is the whole
-  // point. This field also appears on the sign-in half, for a legacy account
-  // with no date on file (needsDob). On that path the same conservative
-  // rounding is not cautious, it is destructive: enforceDobOnLogin in
-  // routes/auth.js treats an under-13 answer as actual knowledge, and its
-  // UPDATE is deliberately unguarded — it bumps token_version, revokes every
-  // session and starts a 24-hour lockout, permanently. Round somebody born in
-  // March 2013 down to December and an account holder who is genuinely old
-  // enough, and honest, loses their account for good with no way back. A
-  // stranger refused at signup can come back tomorrow; this cannot be undone.
-  // So the backfill keeps the exact date, and only the signup half rounds.
+  // Signing in still asks for the full date, and that asymmetry is the whole point.
   const [birthYear, setBirthYear] = useState('');
   const [backfillDob, setBackfillDob] = useState('');
-  // The SIGN-IN half creates accounts too: its Google and Apple buttons make
-  // one for anyone who has none, and the server answers that with a 403
-  // carrying dobGranularity:'year'. Without reading that flag this half would
-  // keep showing a full-date picker on a creation path, which is the exact
-  // thing guideline 5.1.1(v) was cited for. The backfill 403 carries no flag,
-  // so an unflagged answer still gets the full date, which is the safe default.
+  // The backfill 403 carries no flag, so an unflagged answer still gets the full date,
+  // which is the safe default.
   const [dobGranularity, setDobGranularity] = useState(null);
   const askYearOnly = isSignup || dobGranularity === 'year';
   const dob = askYearOnly ? birthYearToDob(birthYear) : backfillDob;
-  // THE IPHONE APP ASKS FOR NO DATE OF BIRTH, on either half (App Review,
-  // guideline 5.1.1(v); lib/nativeShell.js). The sign-up half draws no year
-  // field there and sends nothing, and the server creates the account without
-  // one. The server never answers the app needsDob, so the backfill field
-  // cannot open there either. Everything above about the two asks is the
-  // website's.
+  // The iphone app asks for no date of birth, on either half (App Review, guideline
+  // 5.1.1(v); lib/nativeShell.js).
   const askAge = asksForAge();
-  // APPLE, GOOGLE, EMAIL wherever Apple is one of the ways in (the iPhone
-  // app and flockcorp.com): the consumer screens' order, from the same
-  // test, so an owner finds the way they signed up in the same place here.
   const providersFirst = isAppleSignInAvailable();
   // Where the date read-back sits, seen from the provider buttons.
   const dobCheckWhere = providersFirst ? 'below' : 'above';
@@ -121,31 +52,14 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
   const [googleBusy, setGoogleBusy] = useState(false);
   // Legacy accounts with no DOB on file get 403 {needsDob: true} at login.
   const [needsDob, setNeedsDob] = useState(false);
-  // Same read-back as the consumer sign-in screen, and for the same reason: on
-  // the LOGIN half of this form a date is not a question about whether an
-  // account may be created, it is enforceDobOnLogin writing an under-13 date to
-  // an existing row, revoking its live sessions and freezing every later
-  // sign-in, with no undo and no screen that can edit the date afterwards. This
-  // form is the venue portal, so the account it would end is a customer's. The
-  // signup half asks nothing of this panel: creating an account and freezing
-  // one are not the same act, and only the second is irreversible.
+  // This form is the venue portal, so the account it would end is a customer's.
   const [dobConfirmed, setDobConfirmed] = useState('');
-  // Signup sends a confirmation link and the account cannot do much until it
-  // is clicked. The old venue screen ignored that reply and called
-  // onLoginSuccess anyway, dropping the owner into a dashboard that 403s.
+  // Signup sends a confirmation link and the account cannot do much until it is clicked.
   const [awaitingVerification, setAwaitingVerification] = useState(false);
-  // Did the mail actually go out. POST /api/auth/signup answers this in
-  // `verificationSent` and nothing read it, so this screen said "We sent a
-  // link" whatever the server had done. It is false when the provider is
-  // missing or erroring and when the per-IP hourly send budget is spent. Same
-  // fix, same reasoning, as the consumer signup screen.
+  // Did the mail actually go out.
   const [linkSent, setLinkSent] = useState(true);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendNote, setResendNote] = useState('');
-  // The consumer signup screen has branched on this since it was added. This
-  // one never referenced it, so an owner whose address had bounced before was
-  // told "the link is still worth asking for" on the front door of the paid
-  // product, forever, about mail that could not leave.
   const [mailRefused, setMailRefused] = useState(false);
 
   React.useEffect(() => {
@@ -178,35 +92,20 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
     } catch (err) {
-      // The server words this refusal with the real window (backend
-      // utils/retryAfter.js: the resend budget's longest leg is a day, not "a
-      // few minutes"), and api.js carries that sentence as err.message. Render
-      // it rather than a hardcoded guess; fall back to generic copy only when
-      // the body carried no sentence.
+      // Render it rather than a hardcoded guess; fall back to generic copy only when the
+      // body carried no sentence.
       if (err?.status === 429) setResendNote(err?.message || 'That is a lot of emails. Try again later.');
       else setResendNote(err?.message || 'Could not send it just now. Try again shortly.');
     }
   };
 
-  // Live password checklist, identical rules to backend/routes/auth.js, so
-  // nobody submits a password the server will bounce for a rule they were
-  // never shown. Only used on the signup path, where it shows from the
-  // start: the rule is read before it is broken (error prevention), not
-  // learned from a refusal.
   const pwChecks = [
     { label: '8 characters', ok: password.length >= 8 },
     { label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
     { label: 'One number', ok: /[0-9]/.test(password) },
   ];
 
-  // Present, and a date a living person could have been born on. Neither half
-  // is a statement about age: on the signup path the server is the only thing
-  // that decides that. The second half exists because a date in the FUTURE is
-  // not an age claim, it is a typo, and the server reads any date short of the
-  // minimum as knowledge that a child is signing up and remembers the mailbox
-  // for 24 hours. A mistyped year would cost a venue owner their account for a
-  // day. Refusing a birth date nobody alive can have names no threshold and
-  // turns away no truthful date. Same helper, same wording, as SignupScreen.
+  // Present, and a date a living person could have been born on.
   const dobLooksReal = (value) => {
     const years = ageFromDob(value);
     return years !== null && years >= 0;
@@ -222,9 +121,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
   // with the same sign-in.
   const apple = useAppleYearStep({ fieldId: 'venue-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
-  // And the same step for a new Google account, whose creation 403 comes with
-  // the proof from Google's sheet held (makeResume in useGoogleAuth.js). This
-  // half used to drop it too and ask for a second Google sheet.
+  // And the same step for a new Google account, whose creation 403 comes with the proof
+  // from Google's sheet held (makeResume in useGoogleAuth.js).
   const google = useAppleYearStep({ fieldId: 'venue-google-year', provider: 'Google', onSuccess: onLoginSuccess });
   // One step open at a time, so there is only ever one year field on screen.
   const stepOpen = Boolean(appleStep || google.step);
@@ -237,9 +135,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
   const showYearError = (message) => (appleStep
     ? apple.setError(message)
     : google.step ? google.setError(message) : setError(message));
-  // The year field on screen. While a step is open the form's own field
-  // steps aside (one year field at a time), so the sign-up half's checks
-  // point at the step's.
+  // The year field on screen.
   const yearFieldId = appleStep ? 'venue-apple-year' : google.step ? 'venue-google-year' : 'venue-dob';
 
   // Native iOS runs Google's own SDK, everything else the GIS browser flow;
@@ -282,10 +178,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
   };
 
   const venueDobAge = ageFromDob(dob);
-  // Gated on the FULL-DATE field being the one on screen. In year mode `dob`
-  // is a derived December 31 that nobody typed, and reading it back as a date
-  // would be a lie; and the year belongs to a provider's creation ask, which
-  // the panel has nothing to say about.
+  // Gated on the FULL-DATE field being the one on screen.
   const dobNeedsCheck = !isSignup && !askYearOnly && needsDob
     && venueDobAge !== null && venueDobAge < MIN_AGE && dobConfirmed !== dob;
 
@@ -293,10 +186,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     e.preventDefault();
     setError('');
 
-    // The form carries noValidate, so every empty-field case has to be caught
-    // here or the button does nothing at all on iOS. See the <form> comment.
-    // The sign-in half had no checks whatsoever, so an empty form met a button
-    // that refused to submit and said nothing.
+    // The form carries noValidate, so every empty-field case has to be caught here or the
+    // button does nothing at all on iOS.
     if (isSignup && !name.trim()) return fail('venue-name', 'Add your name.');
     if (isSignup && askAge && !birthYear) return fail(yearFieldId, 'Add the year you were born.');
     if (isSignup && askAge && !dob) return fail(yearFieldId, 'Write the year in full, like 2004.');
@@ -341,9 +232,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     } catch (err) {
       if (err.data?.needsDob) {
         setNeedsDob(true);
-        // Clears any 'year' a provider tap left behind: the password matched
-        // an existing account, so this is a backfill and the exact date is
-        // required. The date field is the only one this path may show.
+        // The date field is the only one this path may show.
         setDobGranularity(null);
         leaveSteps();
         setError(needsDob && !askYearOnly && backfillDob
@@ -361,9 +250,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     setIsSignup((v) => !v);
     setError('');
     setNeedsDob(false);
-    // Nothing typed or answered under one half's rules is carried into the
-    // other: a provider's 'year' answer, a confirmed read-back, and both
-    // fields' values all belong to the half that is being left.
     setDobGranularity(null);
     setDobConfirmed('');
     setBirthYear('');
@@ -435,12 +321,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     );
   }
 
-  // Guideline 1.2 / EULA consent, one paragraph drawn in exactly one place:
-  // inside the form where the form comes first (see the comment there), and
-  // beside the providers where they come first (see the return below). Where
-  // the form comes first and a provider's year step is open, the form steps
-  // aside, so the paragraph is drawn under the step instead (the return
-  // below): that step's Continue creates the account.
   const consent = (
     <p className="auth-legal">
       Creating an account means you agree to the{' '}
@@ -452,9 +332,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
 
   const form = (
     <>
-      {/* noValidate: see the signup screen. iOS shows no validation bubble, so
-          `required` here meant the button silently refused to submit. The
-          button is in AuthShell's actions bar and names this form by id. */}
+      {/* noValidate: see the signup screen. */}
       <form id="venue-form" onSubmit={handleSubmit} noValidate>
         <AuthError>{error}</AuthError>
 
@@ -474,19 +352,10 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           </div>
         )}
 
-        {/* Not while a provider's step is open: the step draws its own year
-            field where that provider's button was, and one year field on
-            screen is the rule the consumer screens keep. Not on the iPhone
-            app's sign-up half at all (askAge above). */}
         {((isSignup && askAge) || needsDob) && !stepOpen && (
           askYearOnly ? (
-            /* One field, shared with SignupScreen and LoginScreen, so the three
-               cannot drift apart again. They already did once: signup was moved
-               to a year and this screen was not, which left a full-date field on
-               an account-creation path under the guideline that had just been
-               cited. "Yours, not the venue's" stays, because an operator filling
-               this in for a bar that opened in 1974 is a real mistake, and
-               saying so names no threshold. */
+            /* One field, shared with SignupScreen and LoginScreen, so the three cannot
+               drift apart again. */
             <BirthYearField
               id="venue-dob"
               hintId="venue-dob-hint"
@@ -497,10 +366,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           ) : (
           <div className="auth-field-row">
             <label className="auth-label" htmlFor="venue-dob">Date of birth</label>
-            {/* The BACKFILL keeps the date picker, because this half needs the
-                exact date: rounding it down writes an under-age value onto a
-                row that already exists and locks the owner out for good. See
-                the state comment above, which names no threshold either. */}
+            {/* See the state comment above, which names no threshold either. */}
             <input
               id="venue-dob"
               className="auth-field"
@@ -527,9 +393,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
             tabIndex={-1}
           >
             <h2 id="venue-dob-check-title">Check this date</h2>
-            {/* dobNeedsCheck is gated on !isSignup AND !askYearOnly, so `dob`
-                here is always the date typed into the date field, never a
-                derived December 31. Reading it back is therefore honest. */}
+            {/* dobNeedsCheck is gated on !isSignup AND !askYearOnly, so `dob` here is
+                always the date typed into the date field, never a derived December 31. */}
             <p>You entered {formatDob(dob)}.</p>
             <p>
               If that is right, Flock cannot keep an account for you and you will not be able to
@@ -562,10 +427,9 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            // "email" is right when creating an account and wrong when signing
-            // in: it asks the manager for an address to fill, not for the saved
-            // credential whose username this is. The password field beside it
-            // already switches on the same flag.
+            // "email" is right when creating an account and wrong when signing in: it
+            // asks the manager for an address to fill, not for the saved credential whose
+            // username this is.
             autoComplete={isSignup ? 'email' : 'username'}
             autoCapitalize="none"
             spellCheck="false"
@@ -574,10 +438,9 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
         </div>
 
         <div className="auth-field-row">
-          {/* Beside the password label, which is where people look for it, and
-              only on the sign-in half: an account being created has no
-              password to have forgotten. It carries whatever is already in the
-              email field so the next screen does not ask for it twice. */}
+          {/* Beside the password label, which is where people look for it, and only on
+              the sign-in half: an account being created has no password to have
+              forgotten. */}
           <AuthLabelRow>
             <label className="auth-label" htmlFor="venue-password">Password</label>
             {!isSignup && (
@@ -622,17 +485,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
                     color: c.ok ? AUTH.green : AUTH.cream2,
                   }}
                 >
-                  {/* System glyphs, not a local <svg>. The old pair was drawn
-                      with round caps at strokeWidth 2.4, which is neither of
-                      the two things components/ui/Icons.js allows, so a rule
-                      that renders inches from Icons-drawn UI elsewhere in the
-                      app came from a different drawing system.
-                      Icons.check for met; Icons.minus for not-yet, because the
-                      set has no bare circle and the two circles it does have
-                      say the wrong thing here — alertCircle reads as an error
-                      against a rule the user simply has not reached yet.
-                      Decorative: the rule's own text is right beside it, and
-                      the state is already carried by colour AND by wording. */}
+                  {/* System glyphs, not a local <svg>. */}
                   <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>
                     {(c.ok ? Icons.check : Icons.minus)('currentColor', 14)}
                   </span>
@@ -644,18 +497,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           )}
         </div>
 
-        {/* Guideline 1.2 / EULA consent. The backend stamps terms_accepted_at on
-            every signup path, so the agreement has to be on screen before any
-            of the three buttons is pressed: Google and Apple below, and Create
-            account in the actions bar after the sheet. The sign-in half
-            creates an account too: its Google and Apple buttons make one for
-            anyone who has none, once the server has asked for a date of birth,
-            so the line shows there from the moment needsDob is set. A first
-            tap is always answered needsDob before a row is written, and an
-            existing account signs in without seeing it. That holds on the
-            website. The iPhone app is never answered needsDob, so there a
-            first provider tap creates the account at once and the line shows
-            from the start. */}
+        {/* Guideline 1.2 / EULA consent. */}
         {!providersFirst && (isSignup || needsDob || !askAge) && consent}
       </form>
     </>
@@ -663,11 +505,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
 
   const googleBlock = isGoogleSignInAvailable() && (
     <>
-      {/* Hidden only when a native build carries no iOS Google client id, i.e.
-          when the button could not work by any route. On web it always shows.
-          While a new Google account's year is being asked, the Google step
-          takes the button's place and its Continue is the actions bar's
-          button. */}
+      {/* Hidden only when a native build carries no iOS Google client id, i.e. when the
+          button could not work by any route. */}
       {google.step && (
         <AppleYearStep
           idPrefix="venue"
@@ -698,18 +537,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
             }
             if (isSignup) {
               // The server needs a year to create an account on this path.
-              // Where the providers come first (flockcorp.com; the iPhone app
-              // asks for no year at all, above) an empty one goes through, the
-              // way it does for Apple here and for Google on the consumer
-              // sign-up screen: an account that already exists needs none, so
-              // a returning owner was being stopped for nothing, and a new one
-              // is asked for it after Google's sheet, in this button's place
-              // (the Google step above). With the form on top the field sits
-              // right above this button and is asked for first, as it always
-              // was. A year that is not four digits yet, or one no living
-              // person can have, is stopped either way. What the year says
-              // about age is not decided here, exactly as it is not decided
-              // in handleSubmit.
               if (!dob) {
                 if (!providersFirst) {
                   setError('Add the year you were born above first, then continue with Google.');
@@ -738,15 +565,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
 
   const appleBlock = (
     <>
-      {/* Apple guideline 4.8: the venue portal ships inside the same iOS binary
-          and offers Google, so it must offer Sign in with Apple too. On the
-          web it draws only on flockcorp.com, through Apple's popup. Its
-          absence here was a standing 4.8 rejection risk that the consumer
-          screens had already fixed.
-
-          A new Apple ID's year is asked in this button's place (see THE APPLE
-          STEP above), with the owner's hint rather than the consumer one, and
-          its Continue is the actions bar's button. */}
+      {/* Apple guideline 4.8: the venue portal ships inside the same iOS binary and
+          offers Google, so it must offer Sign in with Apple too. */}
       {appleStep && (
         <AppleYearStep
           idPrefix="venue"
@@ -761,11 +581,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
       <AppleSignInButton
         onSuccess={(user) => { leaveSteps(); onLoginSuccess(user); }}
         onError={(m, err, resume) => {
-          // The structured error is the second argument for exactly this: a
-          // brand-new Apple account on the sign-in half is answered 403
-          // needsDob, and a screen that only read the message told them to
-          // try again with no field to fill, so every retry failed the same
-          // way (audit, 2026-09-05).
           if (err?.data?.needsDob) {
             // Read off the answer, not off screen state, which is the
             // previous render's.
@@ -779,9 +594,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
               apple.hold(resume);
               return;
             }
-            // Nothing held, or the full date a backfill needs: the same
-            // transition the Google path above makes, the field up in the
-            // form and a sentence saying so.
+            // Nothing held, or the full date a backfill needs: the same transition the
+            // Google path above makes, the field up in the form and a sentence saying so.
             leaveSteps();
             setError(needsDob && dob
               ? m
@@ -804,20 +618,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
             document.getElementById('venue-dob-check')?.focus();
             return false;
           }
-          // AN EMPTY YEAR GOES THROUGH ON BOTH HALVES, as it does on the
-          // consumer screens. The sign-up half used to stop it before the
-          // sheet, because Apple hands over the person's name only on the
-          // first sheet that completes and a new account's first tap with no
-          // date was always refused, so that tap spent the one delivery and
-          // the retry named the account after the email's local part. The
-          // refusal now arrives with the sheet's credentials held, the name
-          // among them, and the Apple step sends them again with the year:
-          // one sheet and the real name. An Apple ID that already has an
-          // account needs no year at all.
-          //
-          // What is still stopped is what cannot be an honest answer: a year
-          // that is not four digits yet, which would otherwise go as no year
-          // at all.
+          // An empty year goes through on both halves, as it does on the consumer
+          // screens.
           if (askYearOnly && birthYear && !dob) {
             showAppleError('Write the year in full, like 2004.');
             return false;
@@ -836,10 +638,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     </>
   );
 
-  // THE ONE FILLED BUTTON, in AuthShell's actions bar with every auth
-  // screen's: a held step's Continue, otherwise the form's own button, which
-  // submits it by its id. A step that has lost its hold leaves the bar empty;
-  // the provider's button in the sheet is the way on then.
+  // The one filled button, in AuthShell's actions bar with every auth screen's: a held
+  // step's Continue, otherwise the form's own button, which submits it by its id.
   const busyLabel = isSignup ? 'Creating account…' : 'Signing in…';
   let actions = null;
   if (appleStep === 'resume') {
@@ -856,10 +656,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
 
   return (
     <AuthShell hero={hero} actions={actions}>
-      {/* THE ORDER (providersFirst above): Apple, Google, then the email
-          form wherever Apple is offered; the form on top where it is not.
-          Either way the form steps aside while a provider's year step is
-          open (below). */}
+      {/* The order (providersFirst above): Apple, Google, then the email form wherever
+          Apple is offered; the form on top where it is not. */}
       {!providersFirst && !stepOpen && (
         <>
           {form}
@@ -867,28 +665,15 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
         </>
       )}
 
-      {/* With the form first, the two things in it that are not fields went
-          with it while a step was open: its error box and the agreement. A
-          brand-new Google account on the sign-in half opens the Google step
-          (403 needsDob, the proof held), and the bar's Continue then created
-          the account with no agreement on screen. So while a step is open the
-          box is drawn here, above the step where the form's was, and the
-          agreement under the step (below), between the year and Continue. */}
       {!providersFirst && stepOpen && <AuthError>{error}</AuthError>}
 
-      {/* With the providers first, the agreement goes above them wherever
-          their first tap can create an account: the sign-up half, and the
-          iPhone app, which is never asked for a year first. The website's
-          sign-in half shows it under them once the server has asked for a
-          date, as the consumer sign-in screen does. */}
       {providersFirst && (isSignup || !askAge) && <div style={{ marginBottom: '16px' }}>{consent}</div>}
 
       {providersFirst ? (
         <>
           {appleBlock}
-          {/* Wrapped for its gap: the stylesheet's provider-to-provider rule
-              needs the two buttons to be siblings, and the Apple step puts
-              its field between them. */}
+          {/* Wrapped for its gap: the stylesheet's provider-to-provider rule needs the
+              two buttons to be siblings, and the Apple step puts its field between them. */}
           {googleBlock && <div style={{ marginTop: '10px' }}>{googleBlock}</div>}
         </>
       ) : (
@@ -901,9 +686,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
       {providersFirst && !isSignup && askAge && needsDob && consent}
       {!providersFirst && stepOpen && consent}
 
-      {/* Under the providers, the form; while a provider's year step is
-          open it steps aside, in either order, so there is one year field
-          and one thing to tap, as on the consumer screens. */}
       {stepOpen ? (
         <button
           type="button"

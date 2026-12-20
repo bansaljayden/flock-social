@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// AN EDIT CAN EMPTY A DEAL'S DESCRIPTION.
-//
-// PUT /api/venue-dashboard/promotions/:id bound the description as
-// `description || null` into `COALESCE($2, description)`, so an empty box read
-// as "no change". An owner who cleared the description and pressed Save was
-// answered 200 with the old text still on the row, and on the venue card.
-//
-// It matters more now than it did: the Post a Deal card used to send its one
-// line as both title and description, and those rows are still out there. The
-// venue card and the owner's list hide a description equal to the title, and
-// the edit form opens such a deal with the box empty. If the save could not
-// clear it, the first retitle would leave the old sentence as the description,
-// no longer equal to the new title, and both lists would show it again.
-//
-// Pinned here, through the real route with the database faked:
-//   1. An empty description is bound as '' and the statement turns '' into
-//      NULL, so it clears.
-//   2. An absent or null description is bound as null and the statement keeps
-//      the stored one, as every other field here does.
-//   3. Whitespace or markup that sanitizes to nothing clears too, rather than
-//      storing an empty-looking string.
-// What Postgres makes of the statement (that $2 prepares as one type) is
-// __tests__/sqlParameterTypes.test.js's job; that suite reads this statement
-// out of the route like every other.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

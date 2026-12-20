@@ -1,26 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE STRIPE WEBHOOK'S REFUSALS ARE HEARD, AND CANNOT BE USED TO FLOOD THE LOG
-//
-//   * each kind of refusal says one line that names what to fix, and no line
-//     carries anything from the request: not the header, not the body;
-//   * a burst says one line per kind per ten minutes, and the next line
-//     carries the count since the last one;
-//   * a delivery shaped like Stripe's that fails after deliveries verified
-//     says so, which is how a rolled or re-pasted signing secret shows up,
-//     and deliveries that keep verifying among the refusals say the secret is
-//     right;
-//   * a JSON body without its raw bytes is a 500 the fault counter sees (only
-//     a broken server.js causes one), and a body that is not JSON stays a 400
-//     it does not see;
-//   * a production boot names a Stripe setup that can only refuse.
-//
-// The real stripe package signs and checks every request here, under secrets
-// made up at run time. proWebCheckout.test.js and venueWebCheckout.test.js put
-// a fake stripe in the require cache, which is why this is a file of its own.
-// The event sent is one the route acknowledges without the database or
-// RevenueCat, so nothing leaves the process.
-// ---------------------------------------------------------------------------
+// The real stripe package signs and checks every request here, under secrets made up at
+// run time.
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');

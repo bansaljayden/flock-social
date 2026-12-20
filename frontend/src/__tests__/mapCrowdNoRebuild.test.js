@@ -1,11 +1,4 @@
-/**
- * A crowd reading that changes nothing hands the map the same venue list
- * (app audit 2026-10-03). Every pin tap and venue sheet re-reads the crowd and
- * wrote prev.map(...) whatever came back, so an identical reading still gave
- * MapLibreMapView a new array and it rebuilt every marker mid-ease.
- * FRONTEND test (jest via react-scripts): the helper is lifted out of App.js
- * and run.
- */
+/** Every pin tap and venue sheet re-reads the crowd and wrote prev.map(...) */
 const fs = require('fs');
 const path = require('path');
 

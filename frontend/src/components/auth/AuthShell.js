@@ -1,27 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 
-/* ═══════════════════════════════════════════════════════════════════
-   AUTH SHELL — the shared surface behind Login and Signup.
+/* Auth shell — the shared surface behind Login and Signup. */
 
-   Composition: flat navy with a ledger laid over the bottom of it. The
-   top third carries the mark and the headline; the sheet is opaque navy
-   and carries every piece of text and every control, so every string
-   sits on a known colour (#0b1220) and its contrast is a number we can
-   hold ourselves to. Until 2026-10-21 the top third was stock drone
-   footage of Lower Manhattan (bg-city.mp4); the audit named it a
-   stock-media tell, and the navy is the brand's own ground.
-
-   Type follows the site: Fraunces carries exactly one line per screen
-   (the h1), Hanken Grotesk carries everything else. One display moment,
-   not a display font sprayed over UI labels.
-
-   Both screens share this file so the two never drift apart.
-   ═══════════════════════════════════════════════════════════════════ */
-
-// Text/surface constants. Same values as the website's tokens
-// (src/website/LandingPage.css) — the auth screens are the front door of
-// the same brand, so they use the brand's own navy/cream, not one-off greys.
 export const AUTH = {
   cream: '#f4efe3',      // 16.3:1 on the sheet
   cream2: '#c8c3b2',     // 10.6:1 on the sheet — every secondary line
@@ -36,20 +17,7 @@ export const AUTH = {
    screens' structure (and the hero's stacking above it) is unchanged. */
 const AuthBackdrop = () => <div className="auth-bg" aria-hidden="true" />;
 
-/* Eye toggle for password fields. 44x44 real box (Apple HIG / WCAG 2.5.5)
-   plus .hit44 as the belt-and-braces from index.css; icons inherit
-   currentColor so hover/active states are one colour change.
-
-   The glyphs come from components/ui/Icons.js, not a local <svg>: the old
-   pair was hand-drawn with its own stroke geometry, so the one control that
-   sits inside every password field on every auth screen came from a
-   different drawing system than the rest of the app.
-
-   Toggle semantics: ONE accessible name plus aria-pressed, per the standard
-   toggle-button pattern. The old code changed the label AND flipped
-   aria-pressed, which reads as "Hide password, not pressed" in one state — a
-   double negative the listener has to untangle. The icon is decorative
-   (aria-hidden inside Icons) because the name lives on the button. */
+/* Eye toggle for password fields. */
 export const PasswordEye = ({ shown, onToggle }) => (
   <button
     type="button"
@@ -74,19 +42,12 @@ export const GoogleG = () => (
   </svg>
 );
 
-/* A labelled rule, not a floating "or". The old divider was an 11px 35%-alpha
-   glyph (1.94:1) that told the user nothing; this one names what follows and
-   measures 10.6:1. */
+/* A labelled rule, not a floating "or". */
 export const AuthRule = ({ label }) => (
   <div className="auth-rule"><span>{label}</span></div>
 );
 
-/* role="alert" announces the message the moment it renders. Focus moves there
-   too (tabIndex -1, programmatic only): on a failed submit the keyboard user
-   is otherwise left standing on the submit button with no idea anything
-   happened, and on a small screen the error can render above the fold they
-   are looking at — focus() also scrolls it into view. The div is not in the
-   tab order, so this costs the tab sequence nothing. */
+/* role="alert" announces the message the moment it renders. */
 export const AuthError = ({ children }) => {
   const ref = useRef(null);
   useEffect(() => {
@@ -97,30 +58,13 @@ export const AuthError = ({ children }) => {
     : null;
 };
 
-/* The good-news counterpart to AuthError. Green rather than red, role="status"
-   rather than "alert" so a screen reader announces it politely instead of
-   interrupting: "we sent a link" and "your password is updated" are not
-   emergencies. Same box as the error so the sheet does not jump when one
-   replaces the other. */
+/* The good-news counterpart to AuthError. */
 export const AuthNotice = ({ children }) => (
   children ? <div className="auth-notice" role="status">{children}</div> : null
 );
 
-/* ---------------------------------------------------------------------------
-   MIN_AGE IS NOT A GATE, AND NO SCREEN MAY USE IT AS ONE.
-
-   `backend/utils/age.js` is the only authority: it recomputes the age from the
-   stored date on every path, and no client can talk it out of an answer. The
-   signup doors decide nothing about age at all any more, and neither prints
-   this number. What is left is one job: the SIGN-IN read-back, on LoginScreen
-   and on the venue portal's sign-in half. A date typed there is written to an
-   existing account and freezes it, so those two screens use this number to know
-   when to show the date back and ask "is that right?" before an irreversible
-   refusal. The panel itself names no age.
-
-   If a new use of MIN_AGE appears that is not that panel, it is a gate, and the
-   reasoning against it is written out on the age comment in SignupScreen.js.
-   --------------------------------------------------------------------------- */
+/* `backend/utils/age.js` is the only authority: it recomputes the age from the stored
+   date on every path, and no client can talk it out of an answer. */
 export const MIN_AGE = 13;
 
 export const ageFromDob = (value) => {
@@ -134,13 +78,8 @@ export const ageFromDob = (value) => {
   return age;
 };
 
-/* "2015-03-04" -> "March 4, 2015", for reading a date back to the person who
-   typed it. Split field by field rather than handed to `new Date(value)`: an
-   ISO date string is parsed as UTC midnight, so anywhere west of Greenwich
-   toLocaleDateString prints the day BEFORE. On a panel whose whole job is
-   "check this date", showing a different date than the field holds is the one
-   failure it cannot have. Returns the raw string if the shape is unfamiliar,
-   which is still the value the field is carrying. */
+/* On a panel whose whole job is "check this date", showing a different date than the
+   field holds is the one failure it cannot have. */
 export const formatDob = (value) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
   if (!m) return String(value || '');
@@ -151,36 +90,15 @@ export const formatDob = (value) => {
   return `${month} ${Number(m[3])}, ${m[1]}`;
 };
 
-/* A label with a link on the same line, for "Password ... Forgot password?".
-   The link is the smaller, quieter half: it is a way out of the screen, not the
-   thing the screen is for. */
+/* The link is the smaller, quieter half: it is a way out of the screen, not the thing the
+   screen is for. */
 export const AuthLabelRow = ({ children }) => (
   <div className="auth-label-row">{children}</div>
 );
 
-/* One stylesheet for both screens. Kept in JS (not index.css) because the auth
-   surface is owned here and index.css is shared with the whole app.
-
-   The !important flags are deliberate: index.css force-sets background,
-   colour and caret on `input:not([type=...])` nine times over, which scores a
-   (0,9,1) specificity that no single class can outrank. Inline styles were the
-   old workaround; a documented flag keeps the styling in one readable place. */
-/* THE NOTES ON AUTH_CSS BELOW. They were CSS comments inside the template, and
-   a template literal ships exactly as written, so they reached every phone as
-   text. Each is headed by the rule it sits in or in front of.
-
-   .auth-bg: Flat launch navy (#0b1a2e, the website's --navy). Extends 64px
-   past the hero so the sheet's rounded top corners sit ON the navy rather
-   than on a seam. The headline and its line sit on it directly: cream on this
-   navy is 15.9:1 and the second line 10.3:1.
-
-   .auth-root: scroll-padding-bottom is the room the actions bar takes at the
-   bottom of the scroller (more while the keyboard is up). A field or an error
-   that a screen focuses scrolls into view above the bar instead of under it.
-   scroll-padding-top is the same thing at the other end: the notice bar that
-   App.js fixes across the top publishes its height as --notice-h while it is
-   up (components/NoticeBar.js), and an error brought into view stops below
-   that bar. With no notice it is 0px.
+/* One stylesheet for both screens. */
+/*
+   Each is headed by the rule it sits in or in front of.
 
    .auth-col: The analytics bar publishes its footprint as --cb-height while it
    is open and removes it when answered. Padding by it keeps "Create an account"
@@ -188,94 +106,10 @@ export const AuthLabelRow = ({ children }) => (
    own footprint, quantized so the QuickType bar cannot move it (see
    useKeyboardPad). Both are zero most of the time.
 
-   .auth-sheet: its bottom padding leaves out the home indicator strip, because
-   the actions bar under it carries that inset. A screen with no actions bar
-   (the reset link being checked) ends on the sheet, so :last-child puts the
-   inset back.
-
-   .auth-actions: THE PRIMARY BUTTON IS IN THE SAME PLACE ON EVERY SCREEN. Each
-   screen hands AuthShell its one filled button as `actions`, and it is drawn
-   here, after the sheet, stuck to the bottom of the scroller: on a short screen
-   it sits under the sheet, on a long one it stays on screen while the sheet
-   scrolls under it. Before this the button sat wherever each screen's content
-   ended: under consent, Apple, Google, a divider and two fields on Sign in;
-   under a password checklist on Create account, below the fold; above the
-   keyboard only after a scroll. Errors and links stay in the sheet, so a
-   message appearing cannot push the button down. It rides the keyboard by
-   --kb-pad. That number is rounded DOWN to an 80px step (KB_STEP), so the top
-   of the keys can sit up to 79px above the bar's bottom edge; while the
-   keyboard is up --kb-slack is that step, and the padding under the button
-   grows by it so the whole button stays above the keys. The keys cover the
-   home indicator strip, so the safe inset is not added then. ::before fades the
-   sheet into the bar, so text scrolling under it does not end on a hard cut.
-
-   .auth-sub: 13.5em holds the line to its own sentence, so it breaks after the
-   full stop instead of orphaning two words onto line two.
-
-   .auth-field: Field boundary at 3.2:1 against the sheet (1.4.11 non-text
-   minimum is 3:1). The old 0.16 alpha composited to 1.8:1, which left the
-   extent of the field to be guessed from the placeholder alone.
-
-   .auth-field: 16px: anything smaller makes iOS zoom the page on focus.
-
-   .auth-root button:focus-visible, .auth-root a:focus-visible: Keyboard focus
-   ring for the controls on the sheet. index.css ships a global :focus-visible,
-   but its blue composites to ~2.6:1 on this navy sheet (#0b1220), under the 3:1
-   WCAG 1.4.11 minimum for a non-text indicator. Steel is 6.3:1 here, so
-   keyboard users get a ring that actually reads against the surface. Outline
-   follows each control's own radius in modern browsers, so no radius is set
-   here.
-
    .auth-field[type="date"]: An empty date field prints mm/dd/yyyy in the value
    colour, which reads as already answered. Required + empty is :invalid, so it
    can be dimmed to the placeholder colour like every other empty field.
-
-   .auth-provider: The two providers are one control group: identical geometry,
-   identical type, only the mark changes. Both use their owner's approved light
-   button (Google: #fff / #1f1f1f; Apple: white style, which is the one Apple
-   asks for on a dark background), which is also what guideline 4.8 means by
-   equal prominence.
-
-   .auth-check: The read-back panel on the sign-in screen's date-of-birth field.
-   Not an error and not styled as one: at this point nothing has gone wrong and
-   nothing has been sent. It is the field's own value, in words, with the
-   consequence of sending it written out.
-
-   The two buttons carry IDENTICAL weight on purpose. Making "change the date"
-   the filled one would read as the screen telling a child to type a different
-   birthday, and making the confirm the filled one would push a teenager through
-   their own typo. Neither button is the recommended one, because the screen has
-   no business having an opinion about which is true.
-
-   .auth-check-primary: the sign-in screen's "No Flock account yet" panel
-   (LoginScreen.js) uses the same box, and there the screen does have an
-   opinion: Create account is what the tap that found no account was for, so
-   it is filled, and Not now beside it is outlined. Nothing about a date of
-   birth is ever asked in that panel, so the rule above is not bent by it.
-
-   .auth-label-row: baseline alignment so the 13px label and the 13px link sit
-   on one line, and the link keeps its 44px finger target through .hit44 without
-   pushing the field down (the pseudo-element does not affect layout).
-
-   .auth-apple-step: The Apple step (AppleYearStep.js, on the sign-in and
-   sign-up screens): the year field in the place the Apple button was, after
-   Apple's sheet has already been done once, with its Continue in the actions
-   bar. It sits among the provider buttons, so it gets the same gap they have
-   from each other, and a line that says what is being asked.
-
-   .auth-secondary: the outlined button for the second thing a screen offers
-   ("Send the link again" on the confirm screen), so it never reads as a second
-   primary next to the filled one in the actions bar.
-
-   .auth-legal a: nowrap so "Privacy Policy" and "Community Guidelines" never
-   split across two lines: a half-underlined document name reads like two links.
-
-   .auth-venue span: Quieter than the signup link on purpose: same 10.6:1 colour
-   as the label around it, with the underline doing the work of saying "link".
-   Venue owners are a fraction of the traffic and they know they are one.
-
-   @keyframes authRise: Single-run entrance, ~200ms, no stagger and no scroll
-   trigger. index.css's reduced-motion block collapses it to nothing. */
+*/
 const AUTH_CSS = `
 .auth-root {
   position: relative;
@@ -546,22 +380,8 @@ const AUTH_CSS = `
 }
 `;
 
-/* THE KEYBOARD, WITHOUT THE FLASHING.
- *
- * The WebView no longer resizes for the keyboard (capacitor.config.ts sets
- * `resize: none` app-wide, and the reason is written there), so this screen
- * pads for it instead. The measurement comes from the visual viewport, which
- * is the one number that reflects what is actually covering the page.
- *
- * IT IS QUANTIZED ON PURPOSE. iOS shows and hides the QuickType / Passwords
- * accessory bar as it re-scores autofill candidates against each letter typed,
- * and that bar is about 45px tall. Re-padding on every one of those toggles is
- * exactly the per-keystroke relayout this screen is being fixed for, so a
- * change has to clear STEP px to be worth a commit — a real keyboard show or
- * hide is 250px or more and clears it easily, an accessory bar toggle never
- * does. Rounding down to the step also means the committed value is stable
- * across the small height differences between keyboard layouts.
- */
+/* The measurement comes from the visual viewport, which is the one number that reflects
+   what is actually covering the page. */
 const KB_STEP = 80;
 
 const useKeyboardPad = () => {
@@ -593,13 +413,7 @@ const useKeyboardPad = () => {
 };
 
 /* `actions` is the screen's one filled button, drawn in the bar at the bottom
-   (.auth-actions in the notes above AUTH_CSS). A submit button there names its
-   form with form="...", which also keeps Enter in a field submitting it. A
-   screen with nothing to press passes none and ends on the sheet. The bar sits
-   inside <main> with the sheet, so the landmark holds the form and the button
-   that sends it. The keyboard's two numbers go on the scroller, which reads
-   one of them itself (scroll-padding-bottom); the column and the bar inherit
-   them. */
+   (.auth-actions in the notes above AUTH_CSS). */
 const AuthShell = ({ hero, children, actions }) => {
   const keyboardPad = useKeyboardPad();
   return (
@@ -608,11 +422,7 @@ const AuthShell = ({ hero, children, actions }) => {
     style={{ '--kb-pad': `${keyboardPad}px`, '--kb-slack': keyboardPad ? `${KB_STEP}px` : '0px' }}
   >
     <div className="auth-col">
-      {/* The picture is sized to the hero, not to the window. A full-screen
-          cover of a 16:9 clip on a 19.5:9 phone puts the skyline behind the
-          sheet and leaves nothing but sky on screen, and upscales the source
-          3x. Bounding it to the hero band shows the whole frame, roughly at
-          native resolution. */}
+      {/* The picture is sized to the hero, not to the window. */}
       <header className="auth-hero">
         <AuthBackdrop />
         {hero}

@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Reliability round for the route files the earlier pass did not deeply cover:
-// admin.js and venueDashboard.js. Two failure classes are pinned here, both of
-// which turn a 400/404 into a 500 once a real (non-numeric) id reaches Postgres:
-//
-//   1. admin.js — PUT /api/admin/venues/:profileId/verify and
-//      POST /api/admin/venues/:userId/tier called parseInt() on the path param
-//      with NO validation. A non-digit id became NaN, which node-postgres sends
-//      to an integer column as 'NaN' → "invalid input syntax for type integer"
-//      → 500. In the moderation surface a 500 is indistinguishable from "the
-//      action failed", the one thing an admin must never be unsure about.
-//   2. venueDashboard.js — DELETE /promotions/:id and DELETE /events/:id
-//      DECLARED `param('id').isInt()` but never read validationResult, so the
-//      validator did nothing and a string id reached Postgres as a 500 (the
-//      exact bug moderation.js/blocks documented and the sibling PUT routes
-//      already guard).
-//
-// No database: pool.query is a fixture dispatcher. The mutation queries throw a
-// Postgres 22P02 the way the real column would, so a passing test proves the
-// guard returned BEFORE the query ran (404), not merely that the harness
-// tolerated a bad value.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -64,9 +43,8 @@ pool.query = async (text, params = []) => {
     return { rows: [{ id: 9, google_place_id: 'ChIJtest', verified: true }], rowCount: 1 };
   }
 
-  // The mutations. If the param guards work, a bad id never reaches here; a good
-  // id does and gets the modelled result. A bad id that DID reach here would
-  // throw 22P02 → 500, which is exactly the regression we are pinning.
+  // If the param guards work, a bad id never reaches here; a good id does and gets the
+  // modelled result.
   if (has('UPDATE venue_profiles SET verified')) {
     if (!Number.isInteger(params[1])) throw invalidIntError();
     return { rows: mutationRows ? [{ id: params[1], business_name: 'V', verified: params[0] }] : [], rowCount: mutationRows };
@@ -75,11 +53,8 @@ pool.query = async (text, params = []) => {
     if (!Number.isInteger(params[1])) throw invalidIntError();
     return { rows: mutationRows ? [{ id: 9, business_name: 'V', tier: params[0] }] : [], rowCount: mutationRows };
   }
-  // the DELETEs are evidence-guarded and RETURN the ids they took
-  // (routes/venueDashboard.js), and a guarded miss falls through to the
-  // owner_deleted_at retirement. Modelled faithfully: the delete returns the
-  // target id on the happy path, and the retirement matches nothing here so a
-  // missing row still answers 404.
+  // Modelled faithfully: the delete returns the target id on the happy path, and the
+  // retirement matches nothing here so a missing row still answers 404.
   if (has('DELETE FROM venue_promotions')) {
     if (!/^\d+$/.test(String(params[0]))) throw invalidIntError();
     return { rows: mutationRows ? [{ id: Number(params[0]) }] : [], rowCount: mutationRows };

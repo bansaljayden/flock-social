@@ -1,42 +1,7 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// TWO CANDIDATES, ONE DATABASE MOMENT: RULE (b) OF THE HARVEST-INCLUSIVE RUN.
-//
-// The November retrain trains two candidates on two exports of the same
-// database moment: the registered one (the default export, harvested venues
-// left out) and a harvest-inclusive one (export_training_data.js
-// --include-harvested). Written before either was trained, the harvest-inclusive
-// candidate replaces the registered one only if
-//
-//   (a) it passes all eight band-gate criteria on its own: its own
-//       `bandEval.js --gate` run, read off ship_gate.band_gate in its
-//       model_metadata.json. This file does not judge (a).
-//   (b) its within-10 (|served - y| <= 10) on the gate's live readings is
-//       higher than the registered candidate's, with the lower bound of the
-//       95% date-paired bootstrap interval above zero, on the same rows.
-//
-// One bandEval run cannot score both: each candidate is scored on its OWN
-// export, whose neighbour features differ. So each candidate's gate run writes
-// --rows-out=<csv>, and this file pairs the two files' rows and runs the
-// gate's own bootstrap (bandEval.pairedDateBootstrap, its default resamples
-// and seed) on them.
-//
-// THE POPULATION is the gate's: section live_time_holdout (the window each run
-// read from its candidate's time_holdout.from_date), ml = 1 (the model path;
-// scoreArtifact sets it only where the served baseline is positive, so it is
-// the gate's `smoothed > 0 && ml`), city in bandEval.BAND_GATE_CITIES. Rows are
-// paired by (venue_id, date, hour). The labels are the same live readings in
-// both exports, so the comparison is refused when the windows differ, when
-// the populations do not pair, or when paired rows disagree on y.
-//
-// Reads only the columns it needs, one line at a time (a rows file runs past
-// 100 MB). Never opens a database or the network.
-//
-// Run (from backend/scripts/ml/train):
-//   node compareCandidates.js --registered=<rows-out csv> --challenger=<rows-out csv> [--out=<json>]
-// Exit 0 with a verdict line; exit 1 when the comparison is refused or the
-// arguments are wrong.
-// ---------------------------------------------------------------------------
+// Pairs two candidates' gate rows and bootstraps the difference. The harvest-inclusive candidate
+// wins only if it passes the band gate by itself and its within-10 is higher with the interval
+// above zero. The rule was written before either was trained.
 
 const fs = require('fs');
 const readline = require('readline');
@@ -53,16 +18,6 @@ const NEEDED_COLUMNS = ['section', 'venue_id', 'city', 'date', 'hour', 'y', 'ml'
 // Within 10, as bandGate's w10hits counts it.
 const WITHIN = 10;
 
-// THE REFUSAL THRESHOLDS. Both files hold the same live readings taken in the
-// same window, so on a clean pair of runs each number below is exactly zero;
-// the slack is for a reading the database recorded between the two exports,
-// not for a different population.
-//   * More than 0.1% of paired rows with different labels means the rows are
-//     not the same readings, and a within-10 difference on them would partly
-//     be a difference in what was scored against.
-//   * Fewer than 99% of either file's population pairing means the two runs
-//     scored different readings (a different window, city set or export), and
-//     a paired interval on the overlap would not be the gate's population.
 const MAX_Y_MISMATCH_SHARE = 0.001;
 const MIN_PAIRED_SHARE = 0.99;
 
@@ -93,9 +48,6 @@ function extendRange(range, date) {
   if (range.to === null || date > range.to) range.to = date;
 }
 
-// One rows file, streamed: the gate population, plus the counts of what was
-// left out and the window the run scored (every live_time_holdout row's date,
-// whatever its city or path, since that is the window bandEval read).
 async function readPopulation(file) {
   if (!file) throw new Refusal('no file given');
   if (!fs.existsSync(file)) throw new Refusal(`${file} does not exist`);
@@ -289,10 +241,7 @@ async function compareFiles(registeredFile, challengerFile) {
   };
 
   const problems = [];
-  // One live reading per venue, local date and hour is what the corpus holds
-  // (migration 024's realtime key drops a second read in the same hour), so a
-  // key held twice means the two files are not the gate's rows. Pairing such
-  // a slot in any order can meet the wrong readings and print a verdict the
+  // Pairing such a slot in any order can meet the wrong readings and print a verdict the
   // data does not support, so it is refused rather than guessed at.
   if (duplicateKeys > 0) {
     problems.push(`${duplicateKeys} (venue, date, hour) keys are held more than once across the two files; `
@@ -330,10 +279,8 @@ async function compareFiles(registeredFile, challengerFile) {
     challenger_hits: count(chalHits),
     n: paired.length,
   };
-  // The gate's bootstrap with the gate's defaults (BAND_GATE.bootstrapResamples
-  // and pairedDateBootstrap's own seed): challenger minus registered, in points.
-  // The pairs are in the registered file's row order, so the date blocks enter
-  // the seeded draw in the order the registered gate run's own bootstrap used.
+  // The gate's bootstrap with the gate's defaults (BAND_GATE.bootstrapResamples and
+  // pairedDateBootstrap's own seed): challenger minus registered, in points.
   const boot = pairedDateBootstrap(rows, chalHits, regHits);
   result.bootstrap = {
     metric: 'within_10',

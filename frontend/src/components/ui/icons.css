@@ -1,10 +1,4 @@
-/* Flock icon system — Tier C (the 24x24 UI glyphs).
-   Geometry lives in Icons.js. This file carries only two things:
-   1. non-scaling-stroke, which must sit on the shapes (it is not inherited
-      from the <svg>), so stroke-width resolves in rendered pixels.
-   2. The complete Tier C motion vocabulary: fill-on-select, rotate-on-state,
-      and the single birdie nod. Nothing else. All of it is authored
-      no-motion-first, so a reduced-motion user gets the finished mark. */
+/* Flock icon system — Tier C (the 24x24 UI glyphs). */
 
 .flock-icon path,
 .flock-icon circle,

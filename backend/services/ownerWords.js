@@ -1,17 +1,4 @@
 // How owners actually type, put back into the words Roost's cues are written in.
-//
-// Owners type on a phone between tickets: "how do i get more cusotmers",
-// "is doordash worht it", "how to upsel desert". Every cue in the playbook and
-// every offline route is written in plain spelling, so one transposed letter
-// used to cost the whole answer (2026-10-28 stress test: 4 of 20 phone-typed
-// questions found nothing, and "happy hr" was answered with mocktails).
-//
-// This is a table, not a fuzzy matcher, on purpose. A matcher one edit away
-// would read "full" as "fill" and "stuff" as "staff", and both are words owners
-// use. Every entry here is a misspelling, a shorthand, or a British form of a
-// word a cue or a route depends on, and none of them is a word an owner would
-// mean as written. The result is only ever matched against; the owner's own
-// words are what the model and the answer see.
 
 const SPELLING = Object.freeze({
   // The room and the people in it
@@ -108,17 +95,9 @@ const SPELLED = /[a-z]+/g;
 const own = (w) => Object.prototype.hasOwnProperty.call(SPELLING, w);
 
 // "Quite" is a real word ("quite busy"), and it is also how "quiet" gets typed.
-// At the end of a clause, or before when and where, nobody means "quite":
-// "Mondays are quite", "it's quite on Sundays".
 const QUITE_AS_QUIET = /\bquite\b(?=\s*(?:[.,!?;:]|$|\s+(?:on|in|at|during|lately|today|tonight|this|these|and|but|so|after|before|until|til|till|between|from|all|every|most|when|now|recently|again|mid\w*)\b))/g;
 
-/**
- * The owner's question in the spelling Roost's cues use. Lowercase, straight
- * apostrophes, and every misspelling in the table above put right. Running it
- * twice changes nothing.
- * @param {string} text
- * @returns {string}
- */
+/** The owner's question in the spelling Roost's cues use. */
 function normalizeOwnerText(text) {
   if (typeof text !== 'string' || !text) return '';
   return text

@@ -1,16 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE PHOTO PROXY TELLS THE PLACES ALARM WHAT HAPPENED, ON ITS OWN LEG.
-// ---------------------------------------------------------------------------
-// Place Photos runs on its own per-day Google quota, so photos can be refused
-// while every search works. The photo proxy used to record nothing, and even
-// if it had, working search calls between its failures would have reset one
-// shared streak. Now it records to a 'photos' leg of utils/placesHealth.js,
-// the money watch alerts on that leg under its own ledger key, and a refusal
-// Google does not bill (429, 403) hands the photo budget its charge back.
-//
-// Driven through the real route over HTTP, with Google and Postgres stood in
-// for, because which outcome counts as healthy is decided inside the route.
+// Place Photos runs on its own per-day Google quota, so photos can be refused while every
+// search works.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -148,9 +138,6 @@ test('a photo that arrives is a success; a CDN that fails is a failure', async (
   assert.deepEqual(p.reasons, ['photo CDN HTTP 503']);
 });
 
-// ---------------------------------------------------------------------------
-// The alert for the leg
-// ---------------------------------------------------------------------------
 test('the photos alert goes out under its own key and names the quota to check', async () => {
   const opsAlertModule = require('../services/opsAlert');
   const saved = opsAlertModule.opsAlert;

@@ -1,24 +1,4 @@
 // The link card for a marketing page that is served as prerendered HTML.
-//
-// iMessage, LinkedIn, Slack, Discord and the other preview bots run no
-// JavaScript, so a route answered with index.html gets index.html's generic
-// card (its SHARE PREVIEW block, which is why that block stays generic). The
-// routes scripts/build-cloudflare.js prerenders are answered with a snapshot
-// taken after the page's effects have run, so a card written here is in the
-// HTML those bots read. Each of those pages calls shareThisPage at the end of
-// the effect that writes its title and description. The card then carries the
-// same title and description as the search result, the values
-// api/marketing-page.js already gives the AI crawlers, and og:url names the
-// page's canonical address whatever URL was pasted.
-//
-// Since 2026-11-29 the card also carries the page's own picture
-// (public/cards/<page>.png, made with its ?v= hash in shareCards.json by
-// scripts/make-page-cards.mjs). Before that every page showed og-image.png, the
-// homepage's tagline card, so a link to /research looked like the homepage.
-//
-// The returned cleanup puts index.html's card back and removes og:url, so a
-// page reached by navigating inside the app never carries the previous page's
-// card. index.html explains why it ships no og:url of its own.
 
 import CARDS from './shareCards.json';
 
@@ -61,9 +41,8 @@ function writeCard({ title, description, url, image, imageAlt }) {
   setMeta('name', 'twitter:image:alt', imageAlt);
 }
 
-// Copies the title and description the page has just written into the card,
-// with the page's canonical URL and its own picture, and returns the effect's
-// cleanup.
+// Copies the title and description the page has just written into the card, with the
+// page's canonical URL and its own picture, and returns the effect's cleanup.
 export function shareThisPage(path) {
   const meta = document.querySelector('meta[name="description"]');
   const own = CARDS[path];

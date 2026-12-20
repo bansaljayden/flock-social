@@ -1,20 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// A stateful model of routes/sensors.js INGEST_SQL, for the two suites that pin
-// the ingest contract without a database: sensorIngest.test.js and
-// sensorIngestionIntegrity.test.js.
-//
-// The ingest is ONE statement (the key lookup, the duplicate check, the flood
-// guard, the liveness touch and the insert, as CTEs), so a fake that scripted
-// one reply per statement would now be scripting the whole route. This models
-// what the statement DOES instead, against the suites' own arrays, so the flood
-// guard and the dedupe are actually enforced rather than assumed.
-//
-// A model is only as good as its agreement with Postgres, which is why it lives
-// in one place: __tests__/sensorIngestStatement.test.js drives the real
-// statement against a real, migrated schema, and any rule changed there has to
-// be changed here in the same commit.
-// ---------------------------------------------------------------------------
+// This models what the statement DOES instead, against the suites' own arrays, so the
+// flood guard and the dedupe are actually enforced rather than assumed.
 
 // The statement, recognised by its key lookup (whitespace already collapsed).
 const INGEST_STATEMENT =
@@ -30,20 +16,8 @@ const sameReading = (r, deviceId, at) => r.sensor_device_id === deviceId
   && r.recorded_at instanceof Date && at instanceof Date && r.recorded_at.getTime() === at.getTime();
 
 /**
- * Run INGEST_SQL against `store` ({ devices, readings }, read at call time so a
- * suite may reassign its arrays between tests). Parameters in INGEST_SQL order:
- *   $1 digest, $2 legacy key, $3 may write, $4 claimed device_id, $5 client
- *   stamped, $6 recorded_at, $7 affects the live figure, $8 guard interval,
- *   $9-$11 the reading, $12-$15 the occupancy estimate (occupancy, its low
- *   and high band, dwell minutes), each null when the device sent none,
- *   $16-$19 the table counts (total, occupied, waiting, to clear; migration
- *   130), each null when the reading carried no usable tables string.
- *
- * `store.snapshot`, when a suite sets it, is the readings this statement's
- * snapshot can see, for modelling two deliveries that raced: the duplicate
- * check reads the snapshot, while the unique key on (sensor_device_id,
- * recorded_at), migration 082, is checked against every row committed, as
- * Postgres checks an ON CONFLICT arbiter.
+ * Run INGEST_SQL against `store` ({ devices, readings }, read at call time so a suite may
+ * reassign its arrays between tests).
  */
 function runIngest(store, params) {
   const [digest, legacy, mayWrite, claim, clientSupplied, recordedAt, affectsLive, gap, ir, thermal, noise,
@@ -78,11 +52,7 @@ function runIngest(store, params) {
     }
   }
 
-  // ins: never for a duplicate, and on the live figure only once touched. ON
-  // CONFLICT DO NOTHING on the unique key: a row already committed for this
-  // device and instant, whether or not the snapshot saw it, means nothing is
-  // stored. raced: an insert that was allowed to run and stored nothing is
-  // reported as a duplicate of the stamp it carried.
+  // ins: never for a duplicate, and on the live figure only once touched.
   let inserted = null;
   let raced = null;
   if (writer && !dup && (!affectsLive || touched)) {
@@ -134,26 +104,14 @@ function runIngest(store, params) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The table-state writer, services/sensorTables.js TABLE_STATES_SQL, modelled
-// the same way and for the same suites (sensorTables.test.js). The real
-// statement runs against Postgres in sensorIngestStatement.test.js, and a rule
-// changed in one has to be changed in the other in the same commit.
-// ---------------------------------------------------------------------------
+// The table-state writer, services/sensorTables.js TABLE_STATES_SQL, modelled the same
+// way and for the same suites (sensorTables.test.js).
 
-// Recognised by its first two CTEs (whitespace already collapsed): the history
-// statement below opens with the same `reading` CTE, so the shape of
-// `incoming` is what tells them apart.
 const TABLE_STATES_STATEMENT = /WITH reading AS \( SELECT LEAST\(\$3::timestamptz, NOW\(\)\) AS as_of \), incoming AS \( SELECT t\.table_no, t\.people, t\.state, t\.seconds, t\.seats/;
 
 /**
- * Run TABLE_STATES_SQL against `store.tableStates` (an array of rows shaped
- * like sensor_table_states, mutated in place). Parameters in statement order:
- *   $1 device_id, $2 venue place id, $3 the reading's recorded_at, then five
- *   parallel arrays: $4 table numbers, $5 people, $6 states, $7 seconds, $8
- *   seat counts (null where the entry carried none).
- * Returns the written tables as the statement does: { table_no, state,
- * prior_state, minutes }, in table order.
+ * Run TABLE_STATES_SQL against `store.tableStates` (an array of rows shaped like
+ * sensor_table_states, mutated in place).
  */
 function runTableStates(store, params) {
   const [deviceId, placeId, recordedAt, numbers, people, states, seconds, seats] = params;
@@ -200,13 +158,8 @@ function runTableStates(store, params) {
   return { rows, rowCount: rows.length };
 }
 
-// ---------------------------------------------------------------------------
-// The history writer, services/sensorTables.js TABLE_SEATINGS_SQL (migration
-// 131), modelled the same way: one seating row per party at a table, opened,
-// continued, closed and cleared from the change each table made with the
-// reading. The real statement runs in sensorTableHistoryStatement.test.js,
-// and a rule changed in one has to be changed in the other in the same commit.
-// ---------------------------------------------------------------------------
+// The real statement runs in sensorTableHistoryStatement.test.js, and a rule changed in
+// one has to be changed in the other in the same commit.
 
 // Recognised by the shape of its `incoming` CTE (see TABLE_STATES_STATEMENT).
 const TABLE_SEATINGS_STATEMENT = /WITH reading AS \( SELECT LEAST\(\$3::timestamptz, NOW\(\)\) AS as_of \), incoming AS \( SELECT t\.table_no, t\.prior_state, t\.state, t\.people, t\.seconds/;
@@ -214,15 +167,8 @@ const TABLE_SEATINGS_STATEMENT = /WITH reading AS \( SELECT LEAST\(\$3::timestam
 let nextSeatingId = 1;
 
 /**
- * Run TABLE_SEATINGS_SQL against `store.seatings` (an array of rows shaped
- * like sensor_table_seatings, mutated in place; created when absent).
- * Parameters in statement order: $1 device_id, $2 venue place id, $3 the
- * reading's recorded_at, then six parallel arrays: $4 table numbers, $5 the
- * state each table had before the reading (null for none), $6 its state now,
- * $7 people, $8 the seconds its state has held, $9 when its previous row was
- * written (null for none). Open seatings at another venue close (moved).
- * Returns the five counts the
- * statement does.
+ * Run TABLE_SEATINGS_SQL against `store.seatings` (an array of rows shaped like
+ * sensor_table_seatings, mutated in place; created when absent).
  */
 function runTableSeatings(store, params) {
   const [deviceId, placeId, recordedAt, numbers, priors, states, people, seconds, priorAts = []] = params;
@@ -299,20 +245,10 @@ function runTableSeatings(store, params) {
   return { rows: [counts], rowCount: 1 };
 }
 
-// ---------------------------------------------------------------------------
-// The silence rule, services/sensorTables.js SILENT_UNIT_SQL: a device's table
-// rows older than the window before the reading's time (capped at the server
-// clock) are deleted, and the open seating of each table so forgotten is
-// closed at that time. Modelled and real-run under the same agreement as
-// above.
-// ---------------------------------------------------------------------------
+// Modelled and real-run under the same agreement as above.
 const SILENT_UNIT_STATEMENT = /^WITH gone AS \( DELETE FROM sensor_table_states s WHERE s\.sensor_device_id = \$1::varchar AND s\.updated_at < LEAST\(\$2::timestamptz, NOW\(\)\) - \(\$3::int \* INTERVAL '1 minute'\) RETURNING s\.table_no, s\.updated_at \) UPDATE sensor_table_seatings g SET left_at = GREATEST\(g\.seated_at, LEAST\(\$2::timestamptz, NOW\(\), gone\.updated_at \+ INTERVAL '2 minutes'\)\) FROM gone WHERE g\.sensor_device_id = \$1::varchar AND g\.table_no = gone\.table_no AND g\.left_at IS NULL$/;
 
-/**
- * Run SILENT_UNIT_SQL against `store.tableStates` and `store.seatings`.
- * Parameters: $1 device_id, $2 the reading's recorded_at, $3 the window in
- * minutes.
- */
+/** Run SILENT_UNIT_SQL against `store.tableStates` and `store.seatings`. */
 function runSilentUnit(store, params) {
   const [deviceId, recordedAt, minutes] = params;
   const asOf = Math.min(new Date(recordedAt).getTime(), Date.now());

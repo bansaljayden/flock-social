@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE GROUP'S PLAN (routes/ai.js, services/birdiePlan.js).
-//
-// Filming the LionCage demo on 2026-11-03, Alex asked Birdie "Where's good
-// tonight for 6 of us?" from inside the "Friday night" flock, which was voting
-// on its own picks, and Birdie recommended a place none of them had picked: it
-// was told the flock's name and nothing about its vote. The app now names the
-// flock (frontend App.js toAiWireContext sends its id) and the route reads its
-// plan for a member of it, as facts in the user turn and a rule in the system
-// instruction. This pins who gets it (an accepted member, nobody else, and no
-// word about why), what it carries (counts and venues, the screen's own
-// figures, never who voted), the locked and voting rules, a flock with nothing
-// picked, and the cards inside a plan.
-//
-// Driven through the real route with Gemini, Places and the database faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -286,11 +271,7 @@ test('a pick supports no detail about the place: its votes are about the group',
   assert.strictEqual(r.body.text, 'Wren & Barrel. It has a vote.');
 });
 
-// The live V02 answer, 2026-11-04 (Birdie eval, a plan locked in at an
-// arcade): the grounding check took "tell me what vibe you want instead" for
-// a claim about the venue and sent "You're already locked in for Pixel Pier
-// Arcade tonight. If you're looking to switch it up." Asking what they want
-// claims nothing, and it goes out whole.
+// Asking what they want claims nothing, and it goes out whole.
 test('a reply that asks what they want goes out whole inside a locked plan: the live V02 answer', async () => {
   db.planRow = { status: 'confirmed', venue_name: 'Pixel Pier Arcade', venue_id: 'ChIJevalPixelPier0001', going_member_ids: [7, 11, 12, 13, 14], guests_going: 0 };
   finalText = "You're already locked in for Pixel Pier Arcade tonight. If you're looking to switch it up, tell me what vibe you want instead.";

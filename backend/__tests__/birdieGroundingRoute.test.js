@@ -1,12 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// WHAT BIRDIE MAY SAY ABOUT A VENUE, through the real route (routes/ai.js,
-// utils/birdieGrounding.js). The check itself is pinned rule by rule in
-// __tests__/birdieGrounding.test.js; this pins that the route runs it on the
-// model's words with the facts its own tools returned, leaves the cards and
-// the server's own lines alone, and logs fixed words only.
-//
-// Driven through the real route with Gemini and Places faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

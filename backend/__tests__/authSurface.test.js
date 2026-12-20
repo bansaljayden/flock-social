@@ -1,21 +1,5 @@
-// Run: node --test  (from backend/)
-//
-// The auth-surface audit. Every test here is a regression test for a
-// finding, and the comment above each one is the exploit it closes.
-//
-// No database is touched: pool.query is replaced with a dispatcher over a
-// small in-memory users table (same technique as authMiddleware.test.js). The
-// canonical-email SQL is the one piece that cannot run here; it is covered by
-// unit-testing its JavaScript twin, canonicalEmail(), plus a structural
-// assertion that the SQL applies the same Gmail rule to the stored column. The
-// expression itself was executed once against Postgres 18 (embedded-postgres)
-// during the round-15 audit: `john.doe@gmail.com`, `johndoe@googlemail.com`
-// and `j.o.h.n.doe+tag@GMAIL.com` all resolve to one another, `fastmail.com`
-// addresses keep their dots, and nothing else matches.
+// Run: node --test (from backend/)
 
-// Env must be set before ANY require: routes/auth.js refuses Google sign-in
-// outright when GOOGLE_CLIENT_ID is unset, and the Apple branch's refresh-token
-// requirement is gated on the APPLE_* signing env being absent here.
 process.env.JWT_SECRET = 'test-secret-for-auth-surface-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-test.apps.googleusercontent.com';
 delete process.env.APPLE_TEAM_ID;
@@ -29,10 +13,8 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
-// Apple JWKS stub — installed in the require cache BEFORE routes/auth.js is
-// loaded, so its module-level jwksClient() resolves to our local key pair.
-// ---------------------------------------------------------------------------
+// Apple JWKS stub — installed in the require cache BEFORE routes/auth.js is loaded, so
+// its module-level jwksClient() resolves to our local key pair.
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -59,9 +41,6 @@ const authRouter = require('../routes/auth');
 const { authenticateSocket, signUserToken, revokeUserSessions } = require('../middleware/auth');
 const { canonicalEmail, EMAIL_MATCH_SQL, LOGIN_FAIL_LIMIT } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// In-memory users table
-// ---------------------------------------------------------------------------
 let users = [];
 let verifications = [];
 let nextId = 1;
@@ -73,16 +52,6 @@ const byCanonical = (email) => {
   return users.find((u) => canonicalEmail(u.email) === canonicalEmail(email)) || null;
 };
 
-// The UPDATE handlers below used to apply their row
-// change unconditionally: they matched a PREFIX of the statement and then
-// re-implemented the effect in JavaScript. A clause deleted from
-// routes/auth.js was therefore still applied HERE, and every assertion about
-// that clause passed against this file rather than against the route.
-//
-// `clause` is the fix. Each column is now written only if the statement that
-// arrived actually says to write it, so deleting the clause from the source
-// deletes the effect from the fake too — which is what makes the assertions
-// downstream load-bearing on routes/auth.js.
 const clause = (sql, re) => re.test(sql);
 
 const realQuery = pool.query;
@@ -121,11 +90,6 @@ pool.query = async (text, params = []) => {
       id: nextId++, token_version: 0, is_banned: false, password: null,
       oauth_provider: null, oauth_id: null, date_of_birth: null,
     };
-    // the VALUES list now carries literals (TRUE / FALSE) as well as
-    // placeholders, so columns and values are walked in parallel instead of
-    // assuming every column consumes the next parameter.
-    // NOW() is flattened first: its own ')' would otherwise terminate the
-    // VALUES scan early, silently dropping every column after it.
     const flat = sql.replace(/NOW\(\)/gi, 'NOW');
     const cols = flat.slice(flat.indexOf('(') + 1, flat.indexOf(')')).split(',').map((c) => c.trim());
     const valsStart = flat.indexOf('(', flat.indexOf('VALUES'));
@@ -240,9 +204,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql}`);
 };
 
-// ---------------------------------------------------------------------------
-// App + fake Socket.io server
-// ---------------------------------------------------------------------------
 let disconnectedRooms = [];
 const fakeIo = {
   in: (room) => ({ disconnectSockets: (close) => disconnectedRooms.push(`${room}|${close}`) }),
@@ -275,19 +236,12 @@ const post = (path, body, token) => fetch(base + path, {
 
 const reset = () => {
   users = []; verifications = []; nextId = 1; disconnectedRooms = [];
-  // The under-13 retry lockout (minors-compliance audit 2026-08-14) keys on
-  // the client IP, and every test here shares 127.0.0.1 — one under-13 test
-  // would otherwise block every later account creation in the file.
   authRouter.__testing.clearUnderageAttempts();
-  // the Google access_token branch is single-use now, and
-  // several tests here present the same short literal. Independent tests must
-  // not inherit each other's spent credentials.
+  // Independent tests must not inherit each other's spent credentials.
   authRouter.__testing.clearOauthIdentityClaims();
 };
 
-// Google's tokeninfo + userinfo endpoints, stubbed for the duration of one
-// call. Only the googleapis.com hosts are intercepted — the test client's own
-// fetch to `base` has to keep working.
+// Google's tokeninfo + userinfo endpoints, stubbed for the duration of one call.
 async function withGoogle(profile, fn) {
   const saved = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -301,14 +255,7 @@ async function withGoogle(profile, fn) {
   try { return await fn(); } finally { globalThis.fetch = saved; }
 }
 
-// ---------------------------------------------------------------------------
-// FINDING 1 (HIGH): a token_version bump never reached a LIVE Socket.io
-// connection. Sockets authenticate ONCE, at the handshake, then sit in
-// `user:{id}` — the room every DM, flock message, invite and location_update
-// is delivered to. So the round-13 OAuth account-claim revoked the squatter's
-// REST session and left their websocket streaming the real owner's private
-// traffic for as long as they kept the TCP connection open.
-// ---------------------------------------------------------------------------
+// A token_version bump never reached a LIVE Socket.io connection.
 test('Google account claim disconnects the squatter\'s live sockets, not just their REST token', async () => {
   reset();
   users.push({
@@ -348,14 +295,7 @@ test('Apple account claim disconnects the squatter\'s live sockets too', async (
   assert.deepStrictEqual(disconnectedRooms, ['user:77|true']);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 1b: revokeUserSessions is the IMMEDIATE half of the fix. The socket
-// layer also revalidates every live connection on a timer
-// (sockets/handlers.js, SESSION_RECHECK_MS), which catches bumps made by code
-// that never calls this — but only after up to a minute, during which the
-// intruder is still reading. The contract below is what the timer cannot
-// provide, so it must not silently become a no-op.
-// ---------------------------------------------------------------------------
+// FINDING 1b: revokeUserSessions is the IMMEDIATE half of the fix.
 test('revokeUserSessions targets the user room and force-closes, and survives a missing io', () => {
   const calls = [];
   const io = { in: (room) => ({ disconnectSockets: (close) => calls.push([room, close]) }) };
@@ -392,15 +332,7 @@ test('the socket handshake still refuses a revoked or banned session outright', 
   assert.match((await connect()).message, /Account suspended/);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 2 (MEDIUM): the round-8 account claim handed a BANNED row to the
-// address's verified owner. Squat victim@gmail.com with a password, get that
-// row banned for abuse, and the victim's first Google sign-in welds their
-// Google identity onto a suspended account: HTTP 403 on every request
-// afterwards with no way back. Refusing the claim is the fix; lifting the ban
-// would instead make "sign in with Google on the same address" a one-click
-// ban evasion.
-// ---------------------------------------------------------------------------
+// The round-8 account claim handed a BANNED row to the address's verified owner.
 test('Google will not claim a banned account, and will not silently unban it', async () => {
   reset();
   users.push({
@@ -437,12 +369,8 @@ test('Apple will not claim a banned account either', async () => {
   assert.strictEqual(users[0].oauth_provider, null);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 3 (MEDIUM): signup/login run normalizeEmail() (Gmail dots and
-// +subaddresses stripped); OAuth addresses are stored verbatim. Every
-// "does this email exist?" check compared the two with LOWER(email) = LOWER($1),
-// which cannot see across that gap.
-// ---------------------------------------------------------------------------
+// Signup/login run normalizeEmail() (Gmail dots and +subaddresses stripped); OAuth
+// addresses are stored verbatim.
 test('canonicalEmail collapses exactly the variants normalizeEmail() does', () => {
   assert.strictEqual(canonicalEmail('John.Doe+flock@GMail.com'), 'johndoe@gmail.com');
   assert.strictEqual(canonicalEmail('j.o.h.n.d.o.e@googlemail.com'), 'johndoe@gmail.com');
@@ -503,13 +431,7 @@ test('the anti-squat claim still fires when the squatted row was normalized and 
   assert.deepStrictEqual(disconnectedRooms, ['user:11|true']);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 4 (MEDIUM): nothing a user could reach revoked a token. /logout was
-// advisory only, so a token lifted off a shared or lost phone stayed good for
-// the rest of its 24 hours no matter what its owner did — and an OAuth account
-// has no password to change, which was the only other thing that bumped
-// token_version.
-// ---------------------------------------------------------------------------
+// Nothing a user could reach revoked a token.
 test('logout-all revokes every outstanding token and drops the live sockets holding them', async () => {
   reset();
   users.push({ id: 21, email: 'g@h.com', name: 'G', role: 'user', is_banned: false, token_version: 2 });
@@ -535,12 +457,6 @@ test('plain /logout stays advisory so signing out one device does not sign out t
   assert.deepStrictEqual(disconnectedRooms, []);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 6 (LOW): only /signup validates date_of_birth. The legacy-DOB
-// backfill on /login and both OAuth paths read it straight off the body, so
-// anything Date() could parse cleared the age gate and then hit a DATE column,
-// where pg rejected it and the sign-in 500'd.
-// ---------------------------------------------------------------------------
 test('the legacy DOB backfill only persists a real date, and never 500s on junk', async () => {
   reset();
   const bcrypt = require('bcryptjs');
@@ -566,11 +482,7 @@ test('the legacy DOB backfill only persists a real date, and never 500s on junk'
   assert.strictEqual(ok.status, 200);
   assert.strictEqual(users[1].date_of_birth, '2000-05-04');
 
-  // And the under-13 gate still bites on a well-formed date. Since the
-  // minors-compliance audit (2026-08-14) the refusal is the neutral sentence
-  // and the date IS persisted: "I am under 13" is COPPA actual knowledge, so
-  // the account freezes on it instead of staying retryable with an older
-  // date. minorsCompliance.test.js owns the freeze/retry assertions.
+  // And the under-13 gate still bites on a well-formed date.
   mk(43, 'legacy3@example.com');
   const kid = await post('/api/auth/login', {
     email: 'legacy3@example.com', password: 'Password1',
@@ -581,12 +493,7 @@ test('the legacy DOB backfill only persists a real date, and never 500s on junk'
   assert.strictEqual(users[2].date_of_birth, `${new Date().getFullYear() - 9}-01-01`);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 5 (MEDIUM): the only limit on login was 10/min PER IP. That caps one
-// attacker's connection, not attempts against one account, so a credential
-// stuffing run spread over a botnet had unlimited guesses at a single
-// password. Nothing counted failures per account.
-// ---------------------------------------------------------------------------
+// Nothing counted failures per account.
 test('an account locks out after repeated failures no matter how many IPs are used', async () => {
   reset();
   const email = 'stuffing-target@gmail.com';
@@ -635,11 +542,8 @@ test('a successful sign-in clears the failure counter', async () => {
 });
 
 test('a parallel burst gets no more guesses than the lockout allows', async () => {
-  // THE RACE THIS PINS. /login read the lock, then awaited the user lookup and
-  // the bcrypt compare, and only then recorded the failure. Every request of a
-  // burst read the same unlocked counter, so thirty guesses fired together were
-  // thirty guesses checked against the password. The attempt is reserved in
-  // the same synchronous step as the check now.
+  // /login read the lock, then awaited the user lookup and the bcrypt compare, and only
+  // then recorded the failure.
   reset();
   const email = 'burst.target@example.com';
   const key = canonicalEmail(email);
@@ -654,9 +558,8 @@ test('a parallel burst gets no more guesses than the lockout allows', async () =
 });
 
 test('a failure whose reserved slot a concurrent success cleared is still counted', () => {
-  // The owner signing in halfway through somebody else's burst clears the
-  // counter, as a success always has. The burst's guesses that were still in
-  // flight must not vanish with it.
+  // The owner signing in halfway through somebody else's burst clears the counter, as a
+  // success always has.
   const { reserveLoginAttempt, settleLoginFailure, clearLoginFailures, loginLockedFor } = authRouter.__testing;
   const key = canonicalEmail('settle.check@example.com');
   clearLoginFailures(key);

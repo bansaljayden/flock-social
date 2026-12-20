@@ -1,49 +1,9 @@
 /**
- * OUT TONIGHT?: the reader's own answer, then the friends who said down.
- *
- * One segmented control, Down / Maybe / Not: the most tapped control in the
- * app, so it keeps its 44px segments, its spoken names ("Tonight: Down"), its
- * pressed state, the optimistic write with a rollback (handleSetPulse in
- * App.js) and a 160 ms change.
- *
- * The track is a white group like every other group on the Nest, with a
- * hairline between two segments neither of which is chosen, and the labels
- * in the primary ink. With nothing chosen it was three grey words on a well
- * 1.1:1 from the page, which read as a strip of labels, not three buttons; an
- * iOS segmented control always has a choice, so an empty one needs its own
- * sign of being tappable.
- *
- * Your chosen Down is blush under navy words (index.css --accent-blush,
- * 9.63:1), the app's second accent, which goes only where a plan comes
- * together and on the people in it: saying you are down tonight is the first
- * step of that. A chosen Maybe or Not is a tint of its hue with ink of the
- * same hue (--pulse-{maybe,not}-{bg,ink}). Every ink clears 4.5:1 on its fill
- * and every fill stands apart from the track (nestOutTonight.test.js). Down
- * was a green tint before blush, and before that it filled its segment solid
- * green under white, the loudest block on the page after the hero and SOS.
- *
- * The keyboard ring is the app's own (index.css :focus-visible), 2px outside
- * the segment, so a strip of the track always lies between the ring and the
- * blush. The dark theme's cream ring measures 1.08:1 against blush and would
- * melt into it; against the track it is 10.39:1 (the light ring 5.62:1).
- *
- * From midnight to 4 AM the heading is a statement, "Your answer for
- * tonight", not the question "Out tonight?": the Nest asks nobody to go out
- * after midnight (lib/pulse.js pulseHeading). The control stays, so an answer
- * can still be changed or cleared.
+ * Out tonight?: the reader's own answer, then the friends who said down.
  *
  * Add friends is a steel text link at the end of the heading, so a returning
  * person with friends has it on the first screen and not only in the footer:
  * friends are what make the rest of the page work.
- *
- * Under that, the friends who are out tonight by name with their faces,
- * because what the people closest to you are doing is what moves you, and
- * a "Plan with them" that starts a plan with those friends already picked.
- * It adds to whoever is already picked, never replaces a draft, and sends
- * nothing until the person does. A friend who said Not is never shown, and
- * from midnight to 4 AM the line is not drawn at all (lib/pulse.js
- * friendsDownLine). The button belongs to the names: beside them when they
- * fit on one line, and under their first letter when they do not.
  */
 import React from 'react';
 import Icons from '../ui/Icons';
@@ -75,11 +35,6 @@ const textLink = {
   whiteSpace: 'nowrap',
 };
 
-// Plan with them is a blush pill under navy words (index.css --accent-blush):
-// it starts a plan with the friends who are down, the moment a plan begins to
-// come together. Its padding is given back on both sides (it hangs 9px past
-// the end of its line and 11px into the gap before it), so the names beside
-// it and the line under it lay out as they would without it.
 const PLAN_PILL = {
   gap: '2px',
   backgroundColor: 'var(--accent-blush)',
@@ -142,9 +97,6 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
         })}
       </div>
       {friends && (
-        // The faces, then one wrapping line that holds the names and the
-        // button: beside the names while they fit, and at the start of its
-        // own line, under the names' first letter, when they do not.
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '10px' }}>
           <span style={{ display: 'flex', alignItems: 'center', minHeight: '36px', flexShrink: 0 }}>
             <FaceRow people={friends.people.slice(0, 3).map((p) => ({ key: p.id, name: p.name, image: p.profile_image_url }))} total={Math.min(3, friends.people.length)} size={28} max={3} ring="var(--bg-primary)" />

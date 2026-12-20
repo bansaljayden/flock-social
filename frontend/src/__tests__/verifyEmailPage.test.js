@@ -1,19 +1,7 @@
 /**
  * The confirmation link in the signup email lands on
- * src/components/auth/VerifyEmailPage.js, and the page must not confirm
- * anything until a person presses its button.
- *
- * The link used to point at the API, whose GET confirmed the address on
- * arrival. School and work mail gateways fetch every link in a message as it
- * arrives, so a squatter who signed up on somebody's school address had it
- * confirmed by the gateway with nobody clicking. The server half of the fix is
- * pinned by backend/__tests__/emailVerification.test.js (the GET spends
- * nothing); this is the page half: rendering the page, which is as far as a
- * scanner that runs scripts gets, sends nothing, and the button sends exactly
- * the one POST that spends the token.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * src/components/auth/VerifyEmailPage.js, and the page must not confirm anything until a
+ * person presses its button.
  */
 
 const React = require('react');

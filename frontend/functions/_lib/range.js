@@ -1,10 +1,5 @@
-// Pages answers a Range request with 200 and the whole file
-// (developers.cloudflare.com/pages/configuration/serving-pages/), and Safari
-// on iOS does not play a video from a server that does that. The site has one
-// video, public/bg-city.mp4 (388 KB), and _routes.json sends only that path
-// here. A single "bytes=a-b", "bytes=a-" or "bytes=-n" range becomes a 206 cut
-// from the file Pages returned; anything else gets the file unchanged. If Pages
-// starts answering 206 itself, its answer passes straight through.
+// The site has one video, public/bg-city.mp4 (388 KB), and _routes.json sends only that
+// path here.
 const SINGLE_RANGE = /^bytes=(\d*)-(\d*)$/;
 
 export async function withByteRanges(request, response) {

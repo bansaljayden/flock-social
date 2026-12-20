@@ -1,20 +1,6 @@
 /**
- * "SIGNING IN…" GOES ON THE BUTTON THAT WAS TAPPED.
- *
- * The three auth screens handed useGoogleAuth the email form's own `loading`
- * setter as its busy flag. So while Google's sign-in ran, the form's button
- * (Sign in, or Create account) changed to its busy label, and the Google
- * button the person had just tapped went on saying Continue with Google, on
- * the sign-in screen, the sign-up screen and the venue portal alike.
- *
- * Each screen now keeps Google's round trip in a state of its own. Pinned
- * here, rendered, on all three: while Google's exchange is in flight the
- * Google button says "Signing in…" and is disabled, the form's button keeps
- * its own words and is disabled too (one sign-in at a time), and both come
- * back when the answer lands.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=googleBusyLabel
+ * The three auth screens handed useGoogleAuth the email form's own `loading` setter as
+ * its busy flag.
  */
 
 const React = require('react');

@@ -1,14 +1,6 @@
 /**
- * Section links on the website (2026-10-03 site audit). Every site page is a
- * lazy chunk, so /#pricing, /privacy#ai and the /research menu's links to the
- * landing page's sections opened at the TOP of the page: the browser looked
- * for the id while #root was still empty. And the live demo's reserved box was
- * 195-414px shorter than the loaded demo, so links to sections below it landed
- * short once it arrived.
- *
- * website/hashLanding.js scrolls to the target once the page has rendered and
- * keeps it there while the page settles; the demo's box is reserved from
- * measurements. FRONTEND test (jest via react-scripts).
+ * website/hashLanding.js scrolls to the target once the page has rendered and keeps it
+ * there while the page settles; the demo's box is reserved from measurements.
  */
 import React from 'react';
 import { render, act } from '@testing-library/react';

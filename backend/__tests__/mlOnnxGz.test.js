@@ -1,24 +1,4 @@
-// ---------------------------------------------------------------------------
-// A MODELS DIRECTORY THAT SHIPS ONLY crowd_model.onnx.gz.
-//
-// A 2,000-tree model is over GitHub's 100 MB per-file limit as a plain .onnx,
-// so the repo Railway builds from can carry it only gzipped. mlPredictor.js
-// (onnxSource) reads crowd_model.onnx when it exists and otherwise gunzips
-// crowd_model.onnx.gz in memory; bandEval.loadArtifact points both names at
-// the directory it is given. These tests copy the tracked artifact into a temp
-// directory as .gz only and prove:
-//   a. mlPredictor's own loader and bandEval.loadArtifact both load it;
-//   b. the graph's outputs on a fixed batch, and predictBusyness's answers,
-//      are identical to the plain file's;
-//   c. with both files present the plain .onnx is the one read;
-//   d. a corrupt or truncated .gz is refused loudly, never served.
-// It also runs scripts/ml/train/test_onnx_gz.py, which pins the export's
-// writer (model_files.gzip_bytes: deterministic, level 9, mtime 0, no name)
-// and the Python readers' rule. Skipped, not failed, without Python.
-// The tracked models/ directory is never written.
-//
-// Run: node --test __tests__/mlOnnxGz.test.js  (from backend/)
-// ---------------------------------------------------------------------------
+// A models directory that ships only crowd_model.onnx.gz.
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -76,9 +56,6 @@ after(() => {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-// A fresh mlPredictor whose fixed models/ paths are pointed at `dir` at the fs
-// boundary, the way mlTwoHeadReconstruction.test.js patches it: the served
-// crowd_model.onnx exists only if `dir` has one, the served .gz reads `dir`'s.
 // Console output is captured so a refusal's reason can be asserted.
 async function withPredictorOn(dir, fn) {
   const real = { existsSync: fs.existsSync, readFileSync: fs.readFileSync };

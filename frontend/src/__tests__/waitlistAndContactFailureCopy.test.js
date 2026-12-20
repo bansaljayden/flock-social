@@ -1,24 +1,4 @@
-/**
- * Two failure paths where the words shown were not written for a person.
- *
- *   1. THE HOMEPAGE WAITLIST FORM, RETIRED. It printed whatever its Error
- *      carried until this file pinned it: the browser's own "Load failed",
- *      the backend's literal "Server error", and a repeat signup welcomed as
- *      new. It collected emails "to hear the moment the iPhone app is out",
- *      and on 2026-11-04 Apple released the app, so on 2026-11-05 the form
- *      left the page and #get became Apple's badge and the web sign-up. What
- *      is pinned now is that it stays gone, and that the backend route it
- *      posted to stays, because the addresses it holds and their unsubscribe
- *      links still depend on it.
- *
- *   2. REMOVING A TRUSTED CONTACT that is already gone. The server answers 404
- *      "Contact not found" when it was removed on another device, and the app
- *      answered every failure with "Could not remove that contact. Try again."
- *      The row stayed and no retry could ever work.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Removing a trusted contact that is already gone. */
 
 const fs = require('fs');
 const path = require('path');

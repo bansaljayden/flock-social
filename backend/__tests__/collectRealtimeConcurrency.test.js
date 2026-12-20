@@ -1,46 +1,8 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// The realtime sweep's scheduler, on a SIMULATED clock. No database, no network.
-//
-// WHY THIS EXISTS. Until 2026-09-25 the hourly collector slept a second after
-// every call finished, so each call's latency was added to the pace. BestTime's
-// slow answers and our own twenty second timeouts therefore stalled the whole
-// sweep: production runs ended "Time budget reached after 255-277 calls" with
-// about a thousand of 1,365 venues left over, every hour. The sweep now limits
-// STARTS to one a second and lets up to eight calls wait on BestTime at once.
-//
-// What must not change is what BestTime sees at the front door, and every
-// guard that made the old loop safe. So this file pins, by running the real
-// scheduling code (createCallGate and sweepVenues from collectRealtime.js)
-// against a fake BestTime on simulated time:
-//   * starts are at least one second apart, always, including through holds;
-//   * no more than the allowed number of calls is ever in flight;
-//   * a burst of timeouts no longer eats the time budget one timeout at a time,
-//     and a production-shaped hour now covers the whole scope;
-//   * every breaker still trips, counts in completion order, stops new starts
-//     at once, and cannot be renamed by a call that lands afterwards;
-//   * the fifty-minute budget stops new starts and the calls in flight are
-//     still counted before the sweep returns;
-//   * a row carries the weather and clock of the moment its call STARTED, even
-//     when the answer lands in the next hour or after the next city began.
-//
-// The simulated clock only moves when nothing else can: every pending promise
-// chain is drained first, then time jumps to the next timer. So a fifty-minute
-// sweep runs in well under a second and the numbers below are exact.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/collectRealtimeConcurrency.test.js
-// ---------------------------------------------------------------------------
+// The realtime sweep's scheduler, on a SIMULATED clock.
 const test = require('node:test');
 const assert = require('node:assert');
 
-// NOTHING HERE MAY REACH A REAL SERVICE. collectRealtime.js builds a pg Pool at
-// load and loads backend/.env, whose PG* variables name the live database, and
-// dotenv never overwrites a variable that is already set. So: a database URL
-// on a port nothing listens on, and an EMPTY BestTime key (set, so dotenv leaves
-// it alone; empty, so bestTimeService returns null without calling out). The
-// three services are also replaced outright, so a fake that was forgotten fails
-// loudly instead of calling out.
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
 process.env.PGSSLMODE = 'disable';
 process.env.BESTTIME_API_KEY = '';
@@ -93,9 +55,7 @@ async function captured(clock, fn) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // A fake BestTime and a fake write.
-// ---------------------------------------------------------------------------
 const LIVE = { forecastedBusyness: 40, liveBusyness: 70, liveAvailable: true, hour: null, venueOpen: true };
 // The same shapes bestTimeService throws: our own AbortController, a 503, a
 // key-level 403, a 5xx that is neither.
@@ -154,9 +114,6 @@ function gaps(calls) {
   return out;
 }
 
-// ===========================================================================
-// 1. The gate on its own
-// ===========================================================================
 
 test('the defaults are the ones the collector ships: one start a second, eight in flight, ten at most', () => {
   assert.strictEqual(START_INTERVAL_MS, 1000);
@@ -308,9 +265,6 @@ test('a call that throws what it should have handled stops the gate, and drain r
   assert.strictEqual(otherFinishedAt, 5000, 'drain rethrew before the call still in flight had finished');
 });
 
-// ===========================================================================
-// 2. The sweep: pace, bound, order, and what overlapping buys
-// ===========================================================================
 
 test('the sweep starts venues in list order, one a second, and stores every answer', async () => {
   // The served-first order is decided in collectRealtime before the sweep; the
@@ -396,11 +350,8 @@ test('a burst of timeouts overlaps instead of spending the budget one timeout at
 });
 
 test('a production-shaped hour covers the whole 1,365 venue scope; the serial loop managed about 270', async () => {
-  // The shape of a slow hour, calibrated so the SERIAL reference lands where
-  // production did (255-277 calls, 2026-09-25): four in ten calls run into the
-  // twenty second timeout, one in ten answers in fifteen seconds, the rest in
-  // two. The overlapped sweep must reach every venue inside the same fifty
-  // minutes, at the same one start a second.
+  // The overlapped sweep must reach every venue inside the same fifty minutes, at the
+  // same one start a second.
   const plan = (id, i) => {
     const slot = i % 10;
     if (slot < 4) return { latencyMs: 20000, error: timeoutError() };
@@ -447,9 +398,6 @@ test('a venue the open-hours filter calls shut is not called and costs no pace t
   assert.strictEqual(result.called, 2);
 });
 
-// ===========================================================================
-// 3. The breakers, in completion order
-// ===========================================================================
 
 function lineAt(lines, re) {
   const hit = lines.find((l) => re.test(l.text));
@@ -483,9 +431,7 @@ test('a success resets the count: twenty-four timeouts, one answer, twenty-four 
 });
 
 test('the breakers count COMPLETIONS: a fast answer that lands inside a run of timeouts resets it', async () => {
-  // In START order this is thirty timeouts with a fast answer after every
-  // sixth. Overlapped, each fast answer lands before the timeouts started ahead
-  // of it, so no twenty-five failures are ever consecutive as answers arrive.
+  // In START order this is thirty timeouts with a fast answer after every sixth.
   const plan = (id, i) => ((i + 1) % 7 === 0 ? { latencyMs: 800 } : { latencyMs: 20000, error: timeoutError() });
   const h = harness({ answer: plan });
   const { result } = await h.sweep([['philly', venuesFor('philly', 35)]]);
@@ -495,9 +441,7 @@ test('the breakers count COMPLETIONS: a fast answer that lands inside a run of t
 });
 
 test('a 403 stops the run at once; calls still in flight land afterwards and cannot rename the abort', async () => {
-  // The 403 takes 2.5 s, so two more calls start before it lands; both then
-  // time out. They must be logged as failing after the stop, and the reason
-  // stays 'fatal', which is what sends the reader to the subscription.
+  // The 403 takes 2.5 s, so two more calls start before it lands; both then time out.
   const plan = (id, i) => (i === 0 ? { latencyMs: 2500, error: fatalError() } : { latencyMs: 20000, error: timeoutError() });
   const h = harness({ answer: plan });
   const { result, lines } = await h.sweep([['philly', venuesFor('philly', 50)]]);
@@ -532,14 +476,10 @@ test('ten upstream errors in a row stop the run as upstream, not as a network or
   assert.ok(gaps(h.calls).every((g) => g >= 2000), `gaps ${gaps(h.calls).slice(0, 3)}`);
 });
 
-// ===========================================================================
-// 4. The time budget
-// ===========================================================================
 
 test('the fifty-minute budget stops new starts, and the calls in flight are still counted', async () => {
-  // Slow but successful answers: nineteen seconds each, so eight in flight
-  // manage about one call every two and a half seconds and 3,000 venues
-  // cannot fit.
+  // Slow but successful answers: nineteen seconds each, so eight in flight manage about
+  // one call every two and a half seconds and 3,000 venues cannot fit.
   const h = harness({ answer: () => ({ latencyMs: 19000 }) });
   const venues = venuesFor('philly', 3000);
   const { result, lines } = await h.sweep([['philly', venues]]);
@@ -561,10 +501,8 @@ test('the fifty-minute budget stops new starts, and the calls in flight are stil
 });
 
 test('a 503 hold that would run past the budget is cut at the budget, so the sweep still ends within a timeout of it', async () => {
-  // Answers take half a second, so the sweep starts one venue a second right up
-  // to the budget. The call started at 49:57 answers 503 at 49:57.5 and asks
-  // for a sixty second hold. Waiting that out would keep the sweep in the gate
-  // until 50:57.5 before it looked at the budget at all.
+  // Answers take half a second, so the sweep starts one venue a second right up to the
+  // budget.
   const throttledIndex = BUDGET_MS / 1000 - 3;
   const h = harness({
     answer: (id, i) => (i === throttledIndex ? { latencyMs: 500, error: throttleError() } : { latencyMs: 500 }),
@@ -581,15 +519,9 @@ test('a 503 hold that would run past the budget is cut at the budget, so the swe
   assert.strictEqual(result.called, throttledIndex + 1);
 });
 
-// ===========================================================================
-// 4b. A sweep that throws still waits for the calls it started
-// ===========================================================================
 
 test('a venue whose clock cannot be read fails the sweep only after every call in flight has landed', async () => {
-  // getLocalTime throws RangeError on a time zone Intl does not know. Four
-  // venues ahead of this one are still waiting on BestTime when the sweep
-  // reaches it. If the error left the sweep at once, run() would end the pg
-  // pool while those four answers were still on their way back to a write.
+  // getLocalTime throws RangeError on a time zone Intl does not know.
   const venues = venuesFor('philly', 8);
   venues[4] = { ...venues[4], timezone: 'Gotham/Nowhere' };
   const h = harness({ answer: () => ({ latencyMs: 10000 }) });
@@ -629,15 +561,10 @@ test('if a call also fails while the sweep is stopping, the sweep\'s own error s
   assert.strictEqual(writes, 4, 'the other answers in flight were not written');
 });
 
-// ===========================================================================
-// 5. The row carries its own moment
-// ===========================================================================
 
 test('a row gets the weather current when its call STARTED, across an hour turn and a city change', async () => {
-  // 21:59:50 UTC. Calls take fifteen seconds, so the first calls of the hour
-  // are answered after 22:00, and philly's last calls are still in flight when
-  // lehigh's block starts. Each weather reading is tagged with the city it was
-  // fetched for and the simulated hour it was fetched in.
+  // Calls take fifteen seconds, so the first calls of the hour are answered after 22:00,
+  // and philly's last calls are still in flight when lehigh's block starts.
   const start = Date.UTC(2026, 8, 25, 21, 59, 50);
   let clockRef = null;
   const weatherFor = async (lat) => {

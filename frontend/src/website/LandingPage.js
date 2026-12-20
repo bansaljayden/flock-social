@@ -10,25 +10,12 @@ import { NAV_LINKS, MENU_LINKS } from './SiteNav';
 import AppStoreBadge from './AppStoreBadge';
 import AppStoreListing from './AppStoreListing';
 
-/* The live demo is code-split, and this is load-bearing rather than tidiness.
-   LiveDemo pulls in maplibre-gl, which webpack emits as a 1.06 MB chunk. As a
-   static import it landed in this page's chunk GROUP, and React.lazy does not
-   resolve until every chunk in the group has arrived, so the marketing page
-   rendered nothing at all until a map engine nobody had scrolled to yet had
-   finished downloading. Split out and mounted on approach, the hero's critical
-   path stays small and the map does not touch the network until you are within
-   a screen of it. */
+/* The live demo is code-split, and this is load-bearing rather than tidiness. */
 const LiveDemo = React.lazy(() => import('./LiveDemo'));
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
-/* Fraunces sets the h1, this page's largest contentful element. It is the
-   same file src/index.css declares for the app, so webpack emits it once and
-   this preload is a hit for that @font-face. The Pages build already sends it
-   as a preload with the HTML (build-cloudflare.js routePreloads); this covers
-   every other host and a local build. `crossorigin` is not optional: fonts
-   are fetched in CORS mode even same-origin, and a preload without it is a
-   second, wasted download rather than a hit. */
+/* Fraunces sets the h1, this page's largest contentful element. */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-lp-font]')) {
   const l = document.createElement('link');
   l.rel = 'preload';
@@ -48,9 +35,7 @@ const CONTACT_EMAIL = 'social@flockcorp.com';
 const GITHUB_URL = 'https://github.com/bansaljayden/flock-social';
 
 
-/* The Flock mark: the actual logo, served from a 64px derivative. The nav mark
-   renders at 32 CSS px and the footer one at 24, so 64 covers both at 2x;
-   /logo192.png stays for index.html's icon link and the manifest. */
+/* The Flock mark: the actual logo, served from a 64px derivative. */
 const Mark = ({ size = 32, lazy = false }) => (
   <img
     src="/marks/logo-64.png?v=2"
@@ -62,30 +47,12 @@ const Mark = ({ size = 32, lazy = false }) => (
   />
 );
 
-/* FLOCK IS ON THE APP STORE. Apple released 1.0 for iPhone on 2026-11-04, and
-   the page carries Apple's own badge twice, never on the same screen: in the
-   hero beside the "Now on the App Store" pill, and as the first thing in #get.
-   AppStoreBadge.js holds the artwork, the link and Apple's rules. The homemade
-   "Coming soon to the App Store" badge that came before it (a standalone Apple
-   logo and a modifier Apple does not provide) left the page on 2026-10-21 and
-   stays gone. */
+/* AppStoreBadge.js holds the artwork, the link and Apple's rules. */
 
-/* No scroll-reveal animation on this page, deliberately. Sections sliding in
-   as you scroll is the most recognizable AI-built-site tell (DESIGN-STANDARD.md
-   A10), and the content is better off just being there. */
+/* No scroll-reveal animation on this page, deliberately. */
 
-/* Holds a below-the-fold thing's space and only mounts it once you are within
-   a screen of it. This is NOT a reveal: nothing fades, nothing moves, and the
-   box is the same size before and after, so the page does not shift. It exists
-   because the live demo's map engine is expensive at load and useless at the
-   top of the page. No IntersectionObserver (old Safari, any prerender) means
-   render now. A first Tab press mounts everything, so the keyboard order never
-   steps over an unmounted control. */
-/* `settle` keeps it unmounted through the page's first seconds even when it
-   starts inside the margin: until the visitor scrolls, or the browser has had
-   an idle moment well after load. On a slow phone the map engine's start-up
-   was the longest freeze of the first load (about 0.3 s, measured at 4x CPU,
-   2026-10-21), landing while the hero film and the app script also started. */
+/* Holds a below-the-fold thing's space and only mounts it once you are within a screen of
+   it. */
 function WhenNear({ margin = '700px', settle = false, className, hold, id, children }) {
   const ref = useRef(null);
   const [near, setNear] = useState(typeof IntersectionObserver !== 'function');
@@ -141,15 +108,8 @@ function WhenNear({ margin = '700px', settle = false, className, hold, id, child
   );
 }
 
-/* THE FLOCK PRO LINE EXISTS ONLY WHILE PRO IS ON SALE. It asks the public
-   /api/pro-offer endpoint, which answers available only when web checkout is
-   switched on and every part of it is configured, and carries the prices
-   Stripe will charge. Until then nothing renders, so the homepage never
-   advertises something nobody can buy and never prints a price the checkout
-   would not charge. A failed request is the same as "not on sale". The limits
-   are the ones the backend enforces with the paywall on:
-   services/birdieUsage.js (10 a day free, 150 with Pro) and
-   services/forecastUsage.js (30 a month free). */
+/* Until then nothing renders, so the homepage never advertises something nobody can buy
+   and never prints a price the checkout would not charge. */
 function useProOffer() {
   const [offer, setOffer] = useState(null);
   useEffect(() => {
@@ -196,24 +156,8 @@ export const HERO_VIDEO = '/bg-city.mp4';
 // poster, so the city is in the hero from the first paint.
 export const HERO_STILL = '/hero-city-still.webp';
 
-// No waitlist form since 2026-11-05. It collected emails "to hear the moment
-// the iPhone app is out", and the app is out, so #get offers the App Store and
-// the web sign-up instead. backend/routes/waitlist.js stays: the addresses it
-// holds, their unsubscribe links, and any copy of the old page still open in a
-// browser all depend on it.
 
-/* One Friday plan, the way it actually runs in the app. It replaced a
-   numbered 01-04 grid and three feature spreads that each restated the
-   product; the order is the order a group meets the features in. Every claim
-   is checked against the code that does it:
-     guests answer, vote and add a budget from a link   routes/guest.js, migration 071
-     one rounded-down ceiling, published once           routes/budget.js bandCeiling + settledCeiling
-     "Still in?" with a deadline                        ChatDetail.js, migration 072
-     events show only on a verified venue's card        GET /public-events (venueDashboard.js)
-     Venmo and Cash App links, Zelle instructions       the bill split sheet
-   The plates beside the beats are real captures in <figure>s, which the
-   crawler copy excludes (aiCrawlerSurface.test.js); the dead chat above them
-   is the only mock, and it is a mock of a group chat, not of Flock. */
+/* One Friday plan, the way it actually runs in the app. */
 
 export default function LandingPage() {
   const proOffer = useProOffer();
@@ -223,14 +167,8 @@ export default function LandingPage() {
   const wasMenuOpen = useRef(false);
   const heroVideoRef = useRef(null);
 
-  // The city behind the hero (2026-10-21: "make the background of this the
-  // animated video of the city"). The markup carries no source, so the film
-  // never competes with the first paint: the file is attached only once the
-  // page has loaded and the browser is idle, and not at all with "reduce
-  // motion" on or a data saver. Until it plays, and in those cases instead,
-  // the hero shows the film's first frame as a still (its poster). Without
-  // the still, that frame, painted seconds after load, was the page's largest
-  // paint: LCP 5.4 s on a throttled phone (Lighthouse, 2026-10-29).
+  // Until it plays, and in those cases instead, the hero shows the film's first frame as
+  // a still (its poster).
   useEffect(() => {
     const video = heroVideoRef.current;
     if (!video) return undefined;
@@ -265,10 +203,6 @@ export default function LandingPage() {
     };
   }, []);
 
-  // While the panel is open: page scroll is locked on the ROOT element (a lock
-  // on <body> makes <body> the scroll container and the sticky bar sticks to
-  // the document instead of the screen), Escape closes, and Tab cycles inside
-  // the panel and the menu button.
   useEffect(() => {
     if (!menuOpen) return undefined;
     const panel = menuRef.current;
@@ -328,10 +262,8 @@ export default function LandingPage() {
     if (d) d.setAttribute('content', 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life.');
   }, []);
 
-  /* While the panel is open the rest of the document is inert, so a screen
-     reader's virtual cursor cannot walk into the page behind it. Not
-     aria-modal: the close control is the menu button in the header, outside
-     the panel. `inert: true`, a real boolean (React 19 treats '' as false). */
+  /* While the panel is open the rest of the document is inert, so a screen reader's
+     virtual cursor cannot walk into the page behind it. */
   const pageInert = menuOpen ? { inert: true } : {};
 
   return (
@@ -399,21 +331,11 @@ export default function LandingPage() {
 
       <main id="lp-main" tabIndex={-1} {...pageInert}>
 
-      {/* ---------------- hero ----------------
-          The tagline, then what Flock is for in plain words, and one row of
-          actions: start a plan, or Apple's badge (on the App Store since
-          2026-11-04). The code on GitHub is a plain link under
-          the row (2026-11-06), so the two real ways in lead. The old status line there (browser
-          today, iPhone app in review, the DECA award) came out on 2026-10-21,
-          and the award is on /about. Flat navy: the soft glow at the top of a
-          dark hero is the stock generated-site hero, and nothing in a printed
-          field guide glows. The phone is a plate in the margin with a caption,
-          the field guide's own device and the honest way to say the screen is
-          real. */}
+      {/* Flat navy: the soft glow at the top of a dark hero is the stock generated-site
+          hero, and nothing in a printed field guide glows. */}
       <section className="lp-hero lp-on-navy" aria-labelledby="lp-h-hero">
-        {/* Decoration: muted, looping, out of the tab order and hidden from
-            screen readers. Its source is attached after load (the effect
-            above); functions/_lib/range.js answers Safari's byte ranges. */}
+        {/* Decoration: muted, looping, out of the tab order and hidden from screen
+            readers. */}
         <video
           ref={heroVideoRef}
           className="lp-hero-video"
@@ -435,11 +357,8 @@ export default function LandingPage() {
             </p>
           </div>
 
-          {/* One row of actions: start a plan on the web, or get the iPhone
-              app (Apple's badge). A sibling of .lp-hero-copy, not a child, on
-              purpose: everything in there rises on arrival, and Apple's badge
-              never moves, so this row stays still too. Now on the App Store
-              is a blush pill, the second accent, under navy words. */}
+          {/* One row of actions: start a plan on the web, or get the iPhone app (Apple's
+              badge). */}
           <div className="lp-hero-actions">
             <a className="lp-btn lp-btn-cream lp-btn-lg" href="/signup">Start a plan</a>
             <div className="lp-hero-store">
@@ -455,40 +374,19 @@ export default function LandingPage() {
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">Want to know the code?</a>
           </p>
         </div>
-        {/* The screens, full width under the words:
-            a strip that drifts, stops under the pointer and lifts the screen
-            it is on. HeroReel.js has the reasoning; the shots are REEL. */}
+        {/* HeroReel.js has the reasoning; the shots are REEL. */}
         <HeroReel shots={REEL} />
       </section>
 
-      {/* ---------------- crowd levels and the demo ----------------
-          The one thing on the page a generator cannot fake, so it comes second,
-          straight after the hero. #crowds stays on the section and #try on the
-          demo, so the footer link and the menu link each land somewhere. */}
+      {/* crowd levels and the demo The one thing on the page a generator cannot fake, so
+          it comes second, straight after the hero. */}
       <section className="lp-sec lp-sec-paper lp-live" id="crowds" aria-labelledby="lp-h-crowds">
         <div className="lp-wrap">
           <div className="lp-live-top">
           <div className="lp-live-head">
             <h2 id="lp-h-crowds">See how busy it will be before anyone leaves.</h2>
-            {/* What the number is since 2026-11-01 (CROWD_SERVE_MODE=model;
-                research paper 5.1 and 5.2): where a venue has a weekly curve,
-                that curve plus Starling's forecast of how far the hour departs
-                from it (2.8.0-starling since the ship of 2026-11-26,
-                v2.6.0-starling before it; a delta model whose inputs include
-                the weather and the venues around it, model_metadata.json
-                feature_names). A venue with no curve gets the category table
-                or the rule engine, what is typical for its kind of place
-                (lib/crowd.js), never the model.
-                No live reading has come in since 2026-11-25 15:59 UTC (the
-                provider's subscription was cancelled at 11:08 EST, 16:08 UTC,
-                that day), so the copy names none. The trailing offset is one
-                of 2.8.0's inputs (recent_offset; v2.6.0 added it after the
-                model at weight 0.5), and it is empty too: every reading in its
-                28-day window (mlPredictor.js OFFSET_WINDOW_HOURS) is one the
-                provider generated, and the label quarantine
-                (backend/services/labelQuarantine.json, 2026-11-28) keeps those
-                out of serving. "Will be": every number is
-                a forecast. The quieter pick is the venue card's own suggestion. */}
+            {/* A venue with no curve gets the category table or the rule engine, what is
+                typical for its kind of place (lib/crowd.js), never the model. */}
             <p className="lp-lead">
               Search any place below. Where Flock knows a place’s usual week,
               its crowd model, Starling, forecasts how far each hour will run
@@ -507,23 +405,13 @@ export default function LandingPage() {
             alt=""
           />
           </div>
-          {/* 800px of lead: the demo is loading and drawing before it reaches
-              the screen. The holder is the demo's own height, so nothing shifts
-              when it mounts. It is #try, the menu's "Try the demo". */}
+          {/* The holder is the demo's own height, so nothing shifts when it mounts. */}
           <WhenNear id="try" className="lpd-hold" margin="300px" settle>
             <Suspense fallback={null}><LiveDemo /></Suspense>
           </WhenNear>
         </div>
       </section>
 
-      {/* ---------------- one Friday plan ----------------
-          The Friday is the one in the captures: the Friday Night Crew flock,
-          The Copper Finch, Asad's bill. Each plate is a real screen of the
-          web app (scripts/capture-screenshots.mjs, seeded demo data, venue
-          pictures drawn rather than photographed), so the story and the
-          pictures are the same night. The dead chat that opens it sits on
-          navy, so its bird is a beige sparrow: the
-          navy wrens vanish on a navy band. */}
       <section className="lp-sec lp-sec-navy lp-on-navy" id="how" aria-labelledby="lp-h-how">
         <div className="lp-wrap">
           <h2 id="lp-h-how" className="lp-friday-title">Everyone said yes. Then the chat went quiet.</h2>
@@ -531,13 +419,7 @@ export default function LandingPage() {
             The same Friday in Flock takes five steps, and nobody has to carry it.
           </p>
 
-          {/* The dead plan as it goes today: a group chat on an iPad. Everyone is in, nobody picks, and two days later it starts
-              over. Drawn in HTML, not a capture, so it is sharp at every size
-              and costs no image; a generic messages look, no product name or
-              logo. Landscape with the conversation list where there is room,
-              the conversation alone on a phone. `lp-chat` keeps it out of the
-              crawler copy, like the chat it replaced. The sparrow still takes
-              off beside it. */}
+          {/* Everyone is in, nobody picks, and two days later it starts over. */}
           <div className="lp-friday-open">
           <figure className="lp-chat lp-tablet">
             <div className="lp-tablet-screen">
@@ -586,24 +468,13 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ---------------- the five beats ----------------
-          Each beat is its own full-width band, paper and navy in turn, so each
-          step of the night reads as its own. Each beat is its time, headline and line
-          beside the capture of that moment with its parts named
-          (AnnotatedShot), or, where the beat has no screen, a painted scene.
-          From 960px the words sit to the SIDE, the sides alternating down the
-          page, and every note is on the phone's far side from the words
-          (his third look: "text to the side not on top ... both text boxes on
-          the other side"); on a phone the words come first, at the content
-          edge, over the picture. Flat grounds, no gradients and no shadows. Every capture on
-          the site is the dark theme, the hero's own. #birdie and #money stay
-          on the beats they always named, for old links. The notes, and the
-          measured box of each thing they name, are in landingAnnotations.js. */}
+      {/* Each beat is its time, headline and line beside the capture of that moment with
+          its parts named (AnnotatedShot), or, where the beat has no screen, a painted
+          scene. */}
       <section className="lp-sec lp-sec-paper lp-beat-band" aria-labelledby="lp-h-beat-1">
         <div className="lp-wrap lp-beat-row">
-          {/* The invitation: a wren holding the folded note while a sparrow
-              and a robin lean in. Over its words on a phone, left of them
-              from 960px. */}
+          {/* The invitation: a wren holding the folded note while a sparrow and a robin
+              lean in. */}
           <img
             className="lp-art lp-beat-scene is-invite"
             src="/art/step-start-480.webp"
@@ -628,10 +499,8 @@ export default function LandingPage() {
           <div className="lp-beat">
             <p className="lp-beat-when">Thursday, 6:30 PM</p>
             <h3 id="lp-h-beat-2">Three places go to a vote.</h3>
-            {/* FTC AI disclosure, in the same paragraph as the "friend who
-                knows the city" line, so nobody reads one without the other.
-                MIRRORED in api/marketing-page.js PAGE_BLOCKS.home;
-                aiCrawlerSurface.test.js requires the two to match. */}
+            {/* FTC AI disclosure, in the same paragraph as the "friend who knows the
+                city" line, so nobody reads one without the other. */}
             <p>
               Nick asks Birdie for somewhere cheaper, the way you’d ask a friend
               who knows the city, and drops its pick in the chat. Birdie is AI,
@@ -673,11 +542,8 @@ export default function LandingPage() {
               <span className="lp-blush-mark">yes</span>, and one last crowd check shows The Copper Finch filling up.
             </p>
           </div>
-          {/* All five said yes, so the flock heads out together, flying off
-              to the right: under the words on a phone, beside them from
-              960px. Three beige sparrows, two robins
-              and two wrens: on navy the wrens hold by their white breasts and
-              the pale edges of their wings, the robins by their orange ones. */}
+          {/* All five said yes, so the flock heads out together, flying off to the right:
+              under the words on a phone, beside them from 960px. */}
           <img
             className="lp-art lp-beat-scene is-flight"
             src="/art/step-go-480.webp"
@@ -706,19 +572,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ---------------- safety ----------------
-          What SOS does, in the order a person needs it, beside the two real
-          things: the sheet the app shows and the email it sends. Every line
-          below is checked against the code that does it:
-            two taps, armed then sent                 EmergencySheet.js (4 s arm)
-            email to the trusted contacts             routes/safety.js POST /alert
-            in-app alert to a confirmed plan's people  SOS_FLOCK_WINDOW_HOURS = 12
-            an update when a fix comes in later       updateKind 'location' | 'moved'
-            "Tell them I'm OK", the all clear          POST /alert/cancel, safety_alert_cancelled
-            Flock does not call 911                   the sheet's own line
-          On the light stone band, where the watcher-bird painting reads. The
-          email is set as a document, exactly the lines the backend sends
-          (landingPageClaims.test.js checks each one), with no decoration. */}
+      {/* safety What SOS does, in the order a person needs it, beside the two real
+          things: the sheet the app shows and the email it sends. */}
       <section className="lp-sec lp-sec-sand" id="safety" aria-labelledby="lp-h-safety">
         <div className="lp-wrap lp-safety">
           <div className="lp-safety-head">
@@ -772,17 +627,12 @@ export default function LandingPage() {
               <li>Report and block on any message or profile</li>
             </ul>
           </div>
-          {/* The sheet with its three buttons named, and beside it the email
-              the second button sends. Share Location emails the same
-              contacts your location alone (POST /api/safety/share-location). */}
+          {/* The sheet with its three buttons named, and beside it the email the second
+              button sends. */}
           <div className="lp-safety-exhibits">
             <AnnotatedShot id="sos" {...ANNOTATIONS.sos} />
-            {/* The real SOS email as one of the contacts opens it: a mail
-                app's header, then the body the backend sends, laid out and
-                coloured as the template in routes/safety.js lays it out (the
-                pink alert box, the red map button, Arial). Every line is the
-                template's, and landingPageClaims.test.js checks each one. The
-                coordinates are a spot in Old City, where the Friday plan is. */}
+            {/* Every line is the template's, and landingPageClaims.test.js checks each
+                one. */}
             <div className="lp-sos-mail">
               <div className="lp-mail-head">
                 <p className="lp-mail-subject">🚨 Emergency Alert from Jayden</p>
@@ -821,10 +671,7 @@ export default function LandingPage() {
           GET /intelligence and the advisor (requirePro); nothing is charged
           while VENUE_BILLING_ENABLED is off. There is no promoted placement and
           no slow-night push: do not add either until a route does it.
-          Deals, like events, are served only for a verified venue
-          (GET /public-promotions joins vp.verified = true).
-          On navy since 2026-10-21, one paragraph and one button; the
-          rest of the venue offer is the venue column under Pricing. */}
+      */}
       <section className="lp-sec lp-sec-navy lp-on-navy lp-venues" id="venues" aria-labelledby="lp-h-venues">
         <div className="lp-wrap lp-venues-in">
           <div className="lp-venues-copy">
@@ -840,22 +687,16 @@ export default function LandingPage() {
               </a>
             </div>
           </div>
-          {/* The dashboard with four of its parts named: Create Event, the
-              Flocks With You in Their Vote panel, each flock's status chip,
-              and an event's edit and remove buttons. Events show on the card
-              only for a verified venue, and the first note says so. */}
+          {/* The dashboard with four of its parts named: Create Event, the Flocks With
+              You in Their Vote panel, each flock's status chip, and an event's edit and
+              remove buttons. */}
           <AnnotatedShot id="venue" {...ANNOTATIONS.venue} />
         </div>
       </section>
 
-      {/* ---------------- pricing ----------------
-          A rate sheet, not a SaaS table: free for the people planning, Pro only
-          while it is really on sale (useProOffer), and the venue plan named
-          for what it is. The words shown before the offer answers, or when
-          it cannot, are also what crawlers get (api/marketing-page.js never
-          asks), so they hold whether Pro is on sale or not: planning is free,
-          and the free crowd line names no allowance. They said "you and your
-          friends don’t pay" until 2026-11-13, false once Pro went on sale. */}
+      {/* pricing A rate sheet, not a SaaS table: free for the people planning, Pro only
+          while it is really on sale (useProOffer), and the venue plan named for what it
+          is. */}
       <section className="lp-sec lp-sec-sand" id="pricing" aria-labelledby="lp-h-pricing">
         <div className="lp-wrap">
           <div className="lp-pricing-head">
@@ -885,12 +726,10 @@ export default function LandingPage() {
               <ul className="lp-list">
                 <li>Unlimited flocks and friends</li>
                 <li>Venue voting and group chat</li>
-                {/* With Pro on sale the free tier is 30 venues a month
-                    (services/forecastUsage.js); before that it is every venue.
-                    The line without an offer says neither, since it is also
-                    what shows while the offer loads (see the pricing note).
-                    "Before that" is the global switch, PAYWALL_ENABLED, and this
-                    page speaks to the public, for whom it is the only switch.
+                {/*
+                   With Pro on sale the free tier is 30 venues a month
+                   (services/forecastUsage.js); before that it is every venue.
+
                     The review list (PAYWALL_PREVIEW_USER_IDS) meters a few named
                     accounts, App Review's demo account among them, while the
                     switch is off; /api/pro-offer is asked without an account and answers for
@@ -905,12 +744,8 @@ export default function LandingPage() {
             {proOffer && <ProOfferCard offer={proOffer} />}
 
             <div className="lp-plan">
-              {/* "Verified" is the condition on every item in the list (deals
-                  and events are served only for a verified venue), so it is
-                  in the card's name, which the crawler copy carries too.
-                  Roost, the paid plan, is sold in the venue dashboard and
-                  named on /how-it-works; no price here
-                  (venuePricingDecision.test.js). */}
+              {/* Roost, the paid plan, is sold in the venue dashboard and named on
+                  /how-it-works; no price here (venuePricingDecision.test.js). */}
               <h3>For verified venues</h3>
               <div className="lp-plan-price">Free</div>
               <ul className="lp-list">
@@ -930,13 +765,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ---------------- get the app ----------------
-          The waitlist's band until 2026-11-05, the day after Flock went on the
-          App Store. Apple's badge comes first; the line under it is for anyone
-          without an iPhone, and /signup takes them on the web today. Then the
-          listing itself, a picture of Apple's page linked to it
-          (AppStoreListing.js): beside the words from 1100px, under them on
-          anything narrower. #get stays the id, for old links. */}
+      {/* Apple's badge comes first; the line under it is for anyone without an iPhone,
+          and /signup takes them on the web today. */}
       <section className="lp-cta lp-on-navy" id="get" aria-labelledby="lp-h-get">
         <div className="lp-wrap lp-cta-in lp-get-in">
           <div>
@@ -957,11 +787,7 @@ export default function LandingPage() {
       </section>
       </main>
 
-      {/* ---------------- footer ----------------
-          The shared SiteFooter, landing variant. The class stays lp-footer: the
-          crawler-surface extraction excludes `footer.lp-footer` by that exact
-          selector. pageInert is spread through so the footer goes inert behind
-          the open menu. */}
+      {/* footer The shared SiteFooter, landing variant. */}
       <SiteFooter
         variant="landing"
         className="lp-footer"

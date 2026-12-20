@@ -1,52 +1,4 @@
-// ---------------------------------------------------------------------------
 // Set the harvested venues' curves aside, and put them back for the ship step.
-//
-//   node scripts/ml/setAsideHarvestedCurves.js            dry run: counts and checks, writes nothing
-//   node scripts/ml/setAsideHarvestedCurves.js --commit   the swap
-//   node scripts/ml/setAsideHarvestedCurves.js --restore  copy them back (the ship step, before the status change)
-//
-// WHY (2026-11-21). ml_venue_baselines had grown to 27.2 million rows, about 24
-// million of them the curves of venues the harvest added ('harvested',
-// inactive: no hourly sweep calls them, no neighbour box counts them, and
-// nothing served reads them but a direct lookup of that place). The hourly
-// collector's recent-deviation rebuild (buildRecentDeviation.js) joins every
-// live reading of 28 days with this table, so its cost followed the table:
-// 90 s on 2026-11-18, 240 s on 2026-11-21, and from 17:01 UTC that day its
-// first statement passed its two-minute cap every hour. the brief chose to move
-// the curves aside until the harvest-inclusive candidate ships (or does not),
-// rather than delete them; the hourly rebuilds stopped averaging harvested
-// venues the same day (buildBaselines includeHarvested, collectRealtime).
-//
-// HOW. The kept rows are COPIED and the table is SWAPPED, rather than 24 million
-// rows deleted: the copy writes about a tenth as much, and leaves a table whose
-// pages hold only what the readers need (a DELETE leaves the heap at its size
-// until a VACUUM FULL, and every sequential scan reads it). In one transaction:
-// lock ml_venues and then ml_venue_baselines in SHARE mode (their writers wait,
-// so no venue changes status and no curve changes under the copy; their
-// readers do not, and the hourly sweep, which writes neither, does not), copy
-// every row of a place that is not a harvested venue's into a new table, build
-// the same indexes and the same primary key, then take the curve table's
-// exclusive lock and swap the names. LOCK_TIMEOUT_MS bounds each WAIT for a
-// lock, not how long one is held, so the exclusive lock, the renames, the
-// check and the COMMIT go to the server as one message, and the session's
-// idle-in-transaction timeout ends it, and every lock with it, if this client
-// stops answering partway. Past any timeout the transaction rolls back and
-// nothing has changed. The old table, all 27 million rows, becomes
-// ml_venue_baselines_set_aside, with its indexes renamed to match; the new one
-// takes the old table's name and its indexes the old names, so migrations 006
-// and 138 (CREATE INDEX IF NOT EXISTS by name) find what they expect. Run it at
-// :20 to :45 past an hour: the collector's recent-deviation rebuild reads this
-// table for minutes from about :59, and the exclusive lock would wait for it.
-//
-// RESTORE. Every place with no curve in the live table gets its set-aside curve
-// back, whole (a place the live table has any slot for keeps the live curve),
-// a chunk of places per transaction, each under the corpus write lock the
-// rebuilds take and the curve table's SHARE ROW EXCLUSIVE lock, so no rebuild
-// or other writer can add a slot between the check and the copy. The ship step
-// runs it, then `node scripts/ml/buildBaselines.js --targeted` for the venues
-// harvested after the set-aside, then the status change. The set-aside table is
-// never dropped here: removing it is a product decision once a model has shipped.
-// ---------------------------------------------------------------------------
 require('dotenv').config();
 const { Pool } = require('pg');
 const { withCorpusWriteLock } = require('./config');
@@ -61,17 +13,12 @@ const IDLE_TIMEOUT_MS = 15000;
 // The swap message itself is catalog renames and one check.
 const SWAP_STATEMENT_TIMEOUT_MS = 10000;
 const RESTORE_CHUNK_PLACES = 2000;
-// A place is set aside only when its venue is a harvested one. ml_venues'
-// google_place_id is unique (migration 006), so a place has one status; a slot
-// whose place has no venue row at all stays live, as everything did before.
+// A place is set aside only when its venue is a harvested one.
 const HARVESTED_PLACE = (alias) => `EXISTS (
     SELECT 1 FROM ml_venues hv
      WHERE hv.google_place_id = ${alias}.google_place_id
        AND hv.besttime_status = 'harvested')`;
 
-// What would stop a rename from being the whole story: anything that refers to
-// the table by its identity (views, rules, triggers, foreign keys either way,
-// row security, publications) would follow the old table to its new name.
 const DEPENDENTS_SQL = `
   SELECT 'view or rule ' || r.ev_class::regclass::text AS what
     FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid
@@ -184,11 +131,8 @@ async function setAside(pool, { commit = false, log = console.log } = {}) {
     const { rows: [oids] } = await client.query(
       'SELECT $1::regclass::oid::text AS old_oid, $2::regclass::oid::text AS new_oid', [LIVE, BUILDING]);
     if (!/^\d+$/.test(oids.old_oid) || !/^\d+$/.test(oids.new_oid)) throw new Error('unexpected table identities');
-    // The swap, as ONE message: the exclusive lock (readers queue behind it
-    // while its request waits and until the transaction ends), the renames, a check that each name now
-    // names the other table (by identity, not by a count that would hold every
-    // reader while it scanned), and the COMMIT. A failure anywhere skips the
-    // rest of the message and leaves the transaction to roll back below.
+    // A failure anywhere skips the rest of the message and leaves the transaction to roll
+    // back below.
     const swap = [
       `SET LOCAL statement_timeout = ${SWAP_STATEMENT_TIMEOUT_MS}`,
       `LOCK TABLE ${LIVE} IN ACCESS EXCLUSIVE MODE`,
@@ -226,9 +170,6 @@ async function restore(pool, { chunkPlaces = RESTORE_CHUNK_PLACES, log = console
   let restored = 0;
   for (let i = 0; i < places.length; i += chunkPlaces) {
     const chunk = places.slice(i, i + chunkPlaces).map((r) => r.google_place_id);
-    // The rebuilds write under the corpus lock, and every other writer of the
-    // table waits on SHARE ROW EXCLUSIVE, so the absence checked here is the
-    // absence the INSERT meets, and a place comes back whole or not at all.
     const res = await withCorpusWriteLock(pool, async (client) => {
       await client.query(`LOCK TABLE ${LIVE} IN SHARE ROW EXCLUSIVE MODE`);
       return client.query(`

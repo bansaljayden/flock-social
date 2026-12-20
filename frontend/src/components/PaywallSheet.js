@@ -13,21 +13,6 @@ import Icons from './ui/Icons';
 // (overlay, 440px max, 20px top radius, a grabber that pulls it closed,
 // sheetRise).
 //
-// Props: { open, onClose, showToast, onUpgraded, onAlreadyPro, accountIsPro, trigger, birdieResetsAt, place }
-//   onUpgraded(kind): a 'purchase' went through (Pro came back with it or
-//          not), or a 'restore' found Pro. App.js polls until the server
-//          agrees (confirmUpgrade), and only after a purchase does it say so
-//          when the server never does.
-//   onAlreadyPro: the server already counts this account as Pro. App.js
-//          re-reads its own copy (refreshEntitlements), with no poll and no
-//          message, because nothing was bought here.
-//   accountIsPro: App.js's copy of whether this account has Pro, so a
-//          purchase that went through without Pro can be told when it lands.
-//   trigger ∈ 'birdie' | 'forecast' | 'settings' | null: which limit opened it.
-//   birdieResetsAt: the reset time the server sent with Birdie's refusal.
-//   place: the venue a forecast was locked on, so the trip back from Stripe
-//          reopens it.
-//
 // TWO STORES, ONE SHEET. Inside the iOS app Pro is Apple's in-app purchase,
 // through RevenueCat, and the CTA only renders when an offering actually
 // loaded (Apple 2.1). On the web the same sheet sells through Stripe: the
@@ -36,27 +21,6 @@ import Icons from './ui/Icons';
 // (REACT_APP_PURCHASES=iap) is the app whatever its bridge says, so `native`
 // below is the constant true there and the Stripe half is compiled out of it
 // (lib/purchasesBuild.js).
-//
-// WHAT THE SCREEN DOES, AND THE EVIDENCE FOR EACH (the 2026-09-24 research
-// pass; sources in the paywall research notes):
-//   * The headline names the limit that was just hit and when it comes back,
-//     then what Pro changes. A paywall at the moment of need converts better
-//     than a generic upgrade screen, and the reset time keeps it honest.
-//   * Three benefit lines at most, the one just hit first. Static: no video or
-//     animation, which the data does not support for a screen this small.
-//   * The billed price is the biggest price on each plan (Apple 3.1.2 wants
-//     the amount charged most prominent). The yearly plan shows what it comes
-//     to a month and the saving, both computed from the prices on screen, and
-//     is labelled "Best value", never "Most popular", a claim nothing backs.
-//   * Monthly stays preselected: the smaller commitment for an audience that
-//     is often a teenager asking a parent. The first A/B test to run once real
-//     buyers exist is which plan is preselected.
-//   * The CTA states the charge, and one line under it says it renews, how to
-//     cancel, and the refund window. Clear renewal terms raised conversion and
-//     cut complaints in the published tests; California requires them anyway.
-//   * No trial and no toggle at launch: the unmetered first week is the free
-//     taste, and Apple has rejected trial toggles since January 2026. No
-//     reviews, user counts or countdowns until any of them would be real.
 //
 // Never a dead button, never an Alert, never "coming soon". Natively the
 // sheet never names the website: outside the US storefront that is steering
@@ -88,9 +52,8 @@ function headlineFor(trigger, birdieResetsAt, now = new Date()) {
   return { title: GENERIC_HEADLINE, sub: null };
 }
 
-// services/purchases.js refuses to send a buy or a restore to the App Store
-// until it has confirmed the store has the signed-in account (reason:
-// 'account'). Nothing was charged when it refuses, and saying so is the point.
+// services/purchases.js refuses to send a buy or a restore to the App Store until it has
+// confirmed the store has the signed-in account (reason: 'account').
 const ACCOUNT_UNCONFIRMED_BUY = 'Nothing was charged. Flock could not confirm your account with the App Store. Check your connection and try again.';
 const ACCOUNT_UNCONFIRMED_RESTORE = 'Flock could not confirm your account with the App Store. Check your connection and try again.';
 
@@ -98,20 +61,13 @@ const TERMS_URL = 'https://www.flockcorp.com/terms';
 const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
-// The App Store finished the purchase and RevenueCat's answer did not carry Pro
-// (reason: 'not_granted' from services/purchases.js). That person has paid, so
-// the sheet says so and names the two things that can fix it: Restore, which
-// sits under this line, and us. The support address is for help with this
-// purchase and names no other place to buy.
+// The support address is for help with this purchase and names no other place to buy.
 const PAID_NOT_ON_YET = `Your payment went through, but Flock Pro isn't on yet. Tap Restore purchases or try again in a minute. If it still isn't on, write to ${CONTACT_EMAIL}.`;
 
 const FONT = "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif";
 
-// Each benefit's mark, from the app's own set (components/ui/Icons.js), in
-// place of a stock chat bubble, pulse line and bell: Birdie's head for the
-// Birdie messages, the hour bars the venue sheet draws its forecast with, and
-// the bell. Birdie is the one solid glyph, so it draws a size under the
-// outlines (as everywhere it sits beside them).
+// Birdie is the one solid glyph, so it draws a size under the outlines (as everywhere it
+// sits beside them).
 const BENEFIT_GLYPH = {
   birdie: [Icons.birdie, 16],
   forecast: [Icons.barChart, 18],
@@ -124,8 +80,6 @@ const BenefitIcon = ({ name, color }) => {
   return <span data-benefit-icon="" style={{ display: 'inline-flex', flexShrink: 0, width: '18px', justifyContent: 'center' }}>{glyph(color, size)}</span>;
 };
 
-// Every line here must name something that actually ships (DESIGN-STANDARD.md C1).
-// Birdie cap: backend/services/birdieUsage.js. Crowd levels: forecastUsage.js.
 // Alerts: crowdAlerts.js cron sends to Pro users when the flag is on.
 const BENEFIT = {
   forecast: { icon: 'forecast', label: 'Crowd levels and forecasts for every venue' },
@@ -151,14 +105,7 @@ const pickPackage = (packages, kind) => {
   );
 };
 
-// A free trial is only named when the store product really carries one. This
-// sheet used to promise "7-day free trial" on the yearly plan in three places
-// whatever the product said, and the App Store products are created without
-// an introductory offer (PAYWALL.md 1c), so the promise would have been false
-// on the day it could first be read. The product carrying one is not enough
-// either: an Apple ID that has used its trial is charged at once, so the
-// label also needs the store to say this customer is eligible (eligible, a
-// Set of product ids from introEligibleProducts).
+// A free trial is only named when the store product really carries one.
 const UNIT_WORDS = { DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' };
 function freeTrialLabel(pkg, eligible) {
   if (eligible && !eligible.has(pkg?.product?.identifier)) return null;
@@ -173,9 +120,8 @@ function freeTrialLabel(pkg, eligible) {
 const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, accountIsPro, trigger, birdieResetsAt, place }) => {
   const { isDark } = useTheme();
   const accent = isDark ? '#6d9ac3' : '#2d5a87';
-  // lib/nativeShell.js's answer, the one index.js boots on, so a shell booted
-  // as the app can never be shown the Stripe half below. Always the App Store
-  // half in the App Store build, spelled out so that build carries no other.
+  // lib/nativeShell.js's answer, the one index.js boots on, so a shell booted as the app
+  // can never be shown the Stripe half below.
   const native = process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell();
 
   // Monthly first: it is the smaller commitment, and the web checkout
@@ -192,15 +138,10 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const [trialEligible, setTrialEligible] = useState(() => new Set());
   const [webStatus, setWebStatus] = useState(null);
   const [actionError, setActionError] = useState('');
-  // True from a purchase that went through without Pro (reason 'not_granted')
-  // until Pro lands, for this opening of the sheet. While it is, a restore
-  // that finds nothing keeps PAID_NOT_ON_YET on screen instead of saying "No
-  // previous purchases found" about an Apple ID that was charged a moment ago.
   const paidNotOnRef = useRef(false);
 
-  // One paywall_shown per opening, and what opened it (services/api.js, THE
-  // PAYWALL FUNNEL). Its own effect so a change of trigger while open counts
-  // as the new reason it is on screen.
+  // One paywall_shown per opening, and what opened it (services/api.js, THE PAYWALL
+  // FUNNEL).
   useEffect(() => {
     if (open) trackPaywallShown(trigger);
   }, [open, trigger]);
@@ -220,9 +161,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         const plans = Array.isArray(data?.plans) ? data.plans : [];
         if (data?.isPremium) {
           setLoadState('web-pro');
-          // The rest of the app catches up now, as the iPhone half does:
-          // without it the limit that opened this sheet still applied after
-          // the sheet had said the account already has Pro.
           onAlreadyProRef.current?.();
         } else if (data?.checkoutAvailable && plans.length) {
           if (!plans.some((p) => p.id === 'monthly')) setSelected(plans[0].id);
@@ -249,13 +187,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     }
     setLoadState('loading');
     setTrialEligible(new Set());
-    // ALREADY PRO, ASKED AS THE SHEET OPENS. The app's own copy of Pro can be
-    // half a minute behind (App.js re-reads it on the way back to the
-    // foreground at most that often), so somebody who had just subscribed on
-    // the web and switched back was offered the App Store plans, and could
-    // pay twice. The server is asked beside the store's plans, and an account
-    // it says has Pro is told so instead of being sold to. A failed read
-    // shows the plans as before: it says nothing about Pro either way.
+    // The server is asked beside the store's plans, and an account it says has Pro is
+    // told so instead of being sold to.
     const alreadyPro = (async () => {
       try {
         return (await getEntitlements())?.isPremium === true;
@@ -269,9 +202,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         setPackages(null);
         setLoadState('pro');
         // The rest of the app catches up now rather than on its next read.
-        // A plain re-read: this used to start the purchase poll, whose
-        // give-up line says a payment has not switched Pro on, under a sheet
-        // saying the account already has it, when nothing was bought here.
         onAlreadyPro?.();
         return;
       }
@@ -281,9 +211,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         const offered = pkgs.filter((p) => freeTrialLabel(p)).map((p) => p?.product?.identifier).filter(Boolean);
         const eligible = offered.length ? await introEligibleProducts(offered) : new Set();
         if (cancelled) return;
-        // Only a plan that loaded can be the one selected, as on the web
-        // (loadWeb). With the yearly product alone, monthly stayed selected
-        // and the button read "Get Pro, /month" and could not be pressed.
+        // Only a plan that loaded can be the one selected, as on the web (loadWeb).
         if (!pickPackage(pkgs, 'monthly')) setSelected('yearly');
         setTrialEligible(eligible);
         setPackages(pkgs);
@@ -307,10 +235,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     return () => window.removeEventListener('pageshow', back);
   }, []);
 
-  // PRO LANDED AFTER A PURCHASE THAT WENT THROUGH WITHOUT IT. The poll App.js
-  // started for that purchase (onUpgraded('purchase')) found it, so the sheet
-  // says so and closes, rather than leave "isn't on yet" over an account that
-  // has Pro now. Nothing happens on any other change of accountIsPro.
+  // Nothing happens on any other change of accountIsPro.
   useEffect(() => {
     if (!open || !accountIsPro || !paidNotOnRef.current) return;
     paidNotOnRef.current = false;
@@ -319,34 +244,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     onClose?.();
   }, [open, accountIsPro, showToast, onClose]);
 
-  // Dialog behavior. This sheet had none of it: no role, no label, no focus
-  // move, no Escape, and no close control of any kind. The only way out was a
-  // tap on the backdrop, which is a div, so on a keyboard or with VoiceOver
-  // there was no way out at all. It is also `position: absolute; inset: 0` over
-  // the app, so a screen reader landing behind it read the screen underneath a
-  // sheet the user could not see and could not leave.
-  //
-  // Third copy of this block in components/. ModerationSheet.js and
-  // safety/EmergencySheet.js carry the same one for the same stated reason:
-  // App.js's DialogBehavior is defined inside App.js and is not exported.
-  // stopImmediatePropagation matches those two, so Escape here does not also
-  // dismiss whatever opened this.
-  //
-  // MOUNT AND UNMOUNT ONLY, which this block was not. The dep array read
-  // [open, busy, restoring, onClose], and onClose arrives from the mount site
-  // as an inline arrow (onClose={() => setPaywallTrigger(null)}), so it is a
-  // new function on every render of the host. The effect therefore tore down
-  // and re-added the document capture listener and re-armed the 0 ms focus
-  // timer on every one of those renders, and that timer moves focus to the
-  // sheet's first button: somebody reading the plan cards, or sitting on
-  // Monthly with the keyboard, loses their place for a reason that has nothing
-  // to do with this sheet. busy and restoring did the same thing twice per
-  // purchase attempt. The live values reach the handler through refs instead,
-  // which is how the other two copies of this block already hold it
-  // (FlockProfileSheet's useSheetDialog says it outright: re-running the trap
-  // on every prop change is how DialogBehavior once grabbed focus back on each
-  // render). Dep array is [open], so the listener and the timer belong to the
-  // open, not to the render.
+  // Third copy of this block in components/.
   const sheetRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
@@ -360,9 +258,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      // Read at event time rather than closure time. The three locals keep the
-      // names of the props and state they mirror, so the rule below still says
-      // exactly what it said when the handler closed over them.
+      // Read at event time rather than closure time.
       const busy = busyRef.current;
       const restoring = restoringRef.current;
       const onClose = onCloseRef.current;
@@ -372,9 +268,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     };
     document.addEventListener('keydown', onKeyDown, true);
     const t = setTimeout(() => {
-      // Focus already inside the sheet stays where the user put it. The same
-      // guard sits ahead of EmergencySheet's focus move, for the same reason:
-      // a focus() on a re-run is a focus() the user did not ask for.
+      // Focus already inside the sheet stays where the user put it.
       if (sheetRef.current?.contains(document.activeElement) && document.activeElement !== document.body) return;
       const first = sheetRef.current?.querySelector('button');
       try { first?.focus({ preventScroll: true }); } catch { /* detached */ }
@@ -427,17 +321,10 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         onUpgraded?.('purchase');
         onClose?.();
       } else if (reason === 'account') {
-        // services/purchases.js would not send the buy to the App Store
-        // because it could not confirm the store has this account signed in,
-        // so the purchase could not land on anybody else's. The tap would
-        // otherwise look dead.
+        // The tap would otherwise look dead.
         setActionError(ACCOUNT_UNCONFIRMED_BUY);
       } else if (reason === 'not_granted') {
-        // Charged, and Pro did not come back with the receipt. The sheet
-        // stays open so Restore is right there, and App.js starts the same
-        // sync a purchase gets (the server asks RevenueCat, then the
-        // entitlements are read again), so Pro can still arrive without the
-        // person doing anything. The effect above says so if it does.
+        // The effect above says so if it does.
         paidNotOnRef.current = true;
         setActionError(PAID_NOT_ON_YET);
         onUpgraded?.('purchase');
@@ -457,9 +344,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     try {
       const { success, isPro, reason } = await restore();
       if (success && isPro) {
-        // Still a purchase for App.js when this sheet took the payment that
-        // the restore has now matched to Pro: if the server never agrees,
-        // that person has paid and is owed the sentence that says so.
         const paid = paidNotOnRef.current;
         paidNotOnRef.current = false;
         setActionError('');
@@ -517,10 +401,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     </button>
   );
 
-  // One plan. The billed price is the biggest thing on it; the yearly plan
-  // adds what it comes to a month and the saving, smaller, underneath. A free
-  // trial is named on the card of the plan that carries one (there is none at
-  // launch; freeTrialLabel says when there would be).
+  // The billed price is the biggest thing on it; the yearly plan adds what it comes to a
+  // month and the saving, smaller, underneath.
   const planCard = ({ kind, price, perMonth, trial }) => {
     const active = selected === kind;
     const yearly = kind === 'yearly';
@@ -570,9 +452,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const quiet = { fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)', textAlign: 'center', margin: '4px 0', lineHeight: 1.45 };
   const smallPrint = { fontSize: 'var(--t-micro)', fontWeight: '500', color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.5, margin: '10px 0 0' };
   const linkButton = { border: 'none', background: 'none', padding: 0, fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-secondary)', textDecoration: 'underline', cursor: 'pointer', fontFamily: FONT };
-  // hit44 (index.css) lays a 44 by 44 target over these 11px words without
-  // moving a pixel of the fine print, the same for Restore below. Restore
-  // comes later in the page, so where the two targets meet, Restore's wins.
+  // hit44 (index.css) lays a 44 by 44 target over these 11px words without moving a pixel
+  // of the fine print, the same for Restore below.
   const legalLinks = (
     <>
       <button type="button" className="hit44" onClick={() => window.open(TERMS_URL, '_blank', 'noopener,noreferrer')} style={linkButton}>Terms</button>
@@ -582,12 +463,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   );
   const cta = { width: '100%', padding: '15px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-body)', fontWeight: '700', fontFamily: FONT };
 
-  // WHILE THE STORE OR STRIPE ANSWERS: the two plan cards and the button, in
-  // planCard's and cta's own sizes, with no price in them, because none has
-  // been read. "Loading plans..." used to sit alone where both go, and the
-  // sheet grew by their height when they landed. The sentence sits beside the
-  // busy shapes, not inside them (components/ui/Skeleton.js SkeletonStatus
-  // says why).
+  // The two plan cards and the button, in planCard's and cta's own sizes, with no price
+  // in them, because none has been read.
   const plansSkeleton = (
     <>
       <p className="sr-only" role="status">Loading plans</p>
@@ -642,9 +519,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         <div aria-hidden="true" className="sheet-grab" {...grabProps} style={{ padding: '10px 0' }}>
           <div style={{ width: '38px', height: '4px', borderRadius: '2px', backgroundColor: 'var(--border-default)', margin: '0 auto' }} />
         </div>
-        {/* A real exit, visible from the first frame. The grabber above answers
-            a pull, but it is not focusable and not labelled, so this is still
-            the only control that can dismiss the sheet without a pointer. */}
+        {/* A real exit, visible from the first frame. */}
         <button
           type="button"
           className="hit44"
@@ -706,9 +581,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
           {native && loadState === 'unavailable' && (
             <p style={quiet}>Flock Pro can't be bought in the app yet.</p>
           )}
-          {/* Restoring needs the store, not the plans: somebody who already
-              paid must be able to get Pro back on this account even when the
-              plans failed to load (App Store guideline 3.1.1). */}
           {native && loadState === 'unavailable' && isPurchasesAvailable() && restoreButton}
 
           {/* ---------------- web: Stripe ---------------- */}

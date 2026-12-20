@@ -1,17 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// NO LOG LINE IN THE ML COLLECTORS CAN CARRY THE BESTTIME KEY.
-//
-// The key rides in every request's query string. The paths that could carry
-// it into a log, each pinned below: a JSON parse error quoting the body, a
-// native fetch error whose cause holds the URL (or whose own message names
-// it), a Postgres data error quoting a response value, a response field the
-// account read passes on, and every collector line that used to print
-// err.message or a whole error object. scripts/ml/logSafe.js holds the rule.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/mlLogSafe.test.js
-// ---------------------------------------------------------------------------
+// The key rides in every request's query string.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -76,9 +64,7 @@ test('safeText prints a response value only when nothing in it looks like a key'
     assert.strictEqual(safeText(bad), '[withheld]', bad);
   }
   assert.strictEqual(safeText(null), '');
-  // A regression one commit had: a literal pri_ with the body encoded past the
-  // decoder's four passes printed whole. Anything still encoded after every
-  // pass is withheld, by both screens.
+  // Anything still encoded after every pass is withheld, by both screens.
   const { containsKeyMaterial } = require('../services/besttimeAccount');
   let deep = KEY.replace(/^pri_/, '');
   for (let layer = 0; layer < 5; layer++) deep = pct(deep);
@@ -97,9 +83,6 @@ test('labels: only fixed strings come back, whatever the message holds', () => {
 });
 
 test('a 200 that is not JSON is a transient failure, never a venue miss, and its text goes nowhere', async (t) => {
-  // Returned as null it marked the venue 404 and spent the lookup; with
-  // "timeout" in the body it was rethrown as a network error and the collector
-  // printed the parser's quote of the body.
   const lines = [];
   t.mock.method(console, 'error', (...args) => { lines.push(args.join(' ')); });
   global.fetch = async () => ({ ok: true, status: 200, json: async () => JSON.parse('timeout BODY_MARKER') });
@@ -177,9 +160,6 @@ test('the account read withholds a key split across fields, and screens status b
   // Pieces used as field NAMES are screened like values.
   const named = readKeyStatus({ usage: { [body.slice(15, 30)]: 1, [body.slice(0, 15)]: 2 } }, { secrets: [KEY] });
   assert.deepStrictEqual(named.reported, [], JSON.stringify(named.reported));
-  // The final review's cases: a key written as literal \u escapes inside a
-  // parsed string, a piece of the key as the status, and a long all-digit id,
-  // which is not a key and must still show.
   const escaped = KEY.split('').map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
   assert.deepStrictEqual(readKeyStatus({ plan_name: escaped }, { secrets: [KEY] }).reported, [{ name: 'plan_name', withheld: true }]);
   const xEscaped = KEY.split('').map((c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`).join('');
@@ -195,11 +175,8 @@ test('the account read withholds a key split across fields, and screens status b
   assert.deepStrictEqual(fine.reported, [{ name: 'plan_name', value: 'Max 100' }]);
 });
 
-// The sweep walks the parsed source, not lines: a line check missed a
-// multi-line console call, any error variable not named `err`, a whole error
-// passed as a second argument, and process.stderr.write. acorn arrives with
-// @sentry/node, a production dependency; if it ever goes, this test fails
-// loudly rather than skipping.
+// acorn arrives with @sentry/node, a production dependency; if it ever goes, this test
+// fails loudly rather than skipping.
 const acorn = require('acorn');
 // asBoolean() is besttimeAccountStatus.js's: it prints a boolean or a fixed phrase. safeText() is logSafe's.
 const SAFE_CALLS = new Set(['describeError', 'describeDbError', 'labelFor', 'failureReason', 'asBoolean', 'safeText']);
@@ -207,9 +184,6 @@ const SAFE_CALLS = new Set(['describeError', 'describeDbError', 'labelFor', 'fai
 const ERRORISH = /^(err|error|e|callError|cause|ex)$/;
 const RESPONSEISH = /^(data|body|json|answer|response|parsed)$/;
 
-// extraResponseNames: names that hold response data in one file only (in the
-// discovery script `venue` is a row of BestTime's search answer; elsewhere it
-// is our own ml_venues row).
 function unsafeOutput(src, extraResponseNames = []) {
   const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, locations: true });
   const problems = [];
@@ -221,11 +195,8 @@ function unsafeOutput(src, extraResponseNames = []) {
       && c.object.object.name === 'process' && ['stderr', 'stdout'].includes(c.object.property.name);
   };
   const flag = (n, what) => problems.push(`line ${n.loc.start.line}: ${what}`);
-  // Everything an output call is handed, except what passes through a safe
-  // describer first.
-  // An error-like or response-like name anywhere inside an output argument is
-  // flagged (in an object, an array, a || default, a toString or inspect call),
-  // unless all that is read from it is one of these properties.
+  // Everything an output call is handed, except what passes through a safe describer
+  // first.
   const ALLOWED_PROPS = new Set(['code', 'name', 'status', 'httpStatus', 'length', 'kind']);
   const inspect = (n) => {
     if (!n || typeof n.type !== 'string') return;
@@ -233,9 +204,8 @@ function unsafeOutput(src, extraResponseNames = []) {
     if (n.type === 'MemberExpression') {
       const prop = n.computed ? (n.property.type === 'Literal' ? String(n.property.value) : null) : n.property.name;
       if (prop === 'message' || prop === 'stack') { flag(n, '.' + prop); return; }
-      // Allowed only off an error or our own wrappers (`response`'s HTTP
-      // status, `answer` from fetchKeyStatus). Off a parsed body, status and
-      // name are BestTime's text: the harvest once printed String(data.status).
+      // Allowed only off an error or our own wrappers (`response`'s HTTP status, `answer`
+      // from fetchKeyStatus).
       if (prop && ALLOWED_PROPS.has(prop) && n.object.type === 'Identifier'
         && !/^(data|body|json|parsed)$/.test(n.object.name)) return;
       inspect(n.object);

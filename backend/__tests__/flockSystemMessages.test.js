@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SYSTEM MESSAGES: the plan's own events in the stream (migration 067).
-//
-// components/chat/cards/SystemRow.js was built, tested and exported, and its
-// own header says the events it draws "are not in the stream at all". It could
-// not be otherwise: the CHECK on messages.message_type has allowed exactly
-// three values since the bootstrap schema, so a system row was not merely
-// unwired, it was UNSTORABLE. Every read path filtered a value nothing could
-// write. Migration 016 fixed that same shape for content_reports.content_type
-// and its header records the shape having shipped twice before; this was the
-// third instance.
-//
-// The two things this file guards hardest are the ones that are quiet when
-// broken: a client must never be able to author a system row, and a system row
-// must not reach somebody who blocked the person it names.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -125,9 +110,6 @@ function scriptSelectVenue({ currentVenue = null, blocks = [] } = {}) {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// 1. The event reaches the stream at all
-// ---------------------------------------------------------------------------
 
 test('confirming a venue writes a system row naming the actor and the venue', async () => {
   const { io, socket } = connect();
@@ -151,8 +133,6 @@ test('the row carries the KIND and the value, never a finished sentence', async 
   assert.strictEqual(row.payload.system_kind, 'venue_set');
   assert.strictEqual(row.payload.message_text, 'Kome');
   // SystemRow's contract is that it receives pieces and decides the accent.
-  // A server sending prose would be choosing the wording for a component
-  // documented not to receive any.
   assert.ok(!/set the venue/i.test(row.payload.message_text),
     'the server must not assemble the sentence');
 });
@@ -167,9 +147,6 @@ test('re-confirming the SAME venue narrates nothing', async () => {
     'a creator double-tapping, or a client retrying, must not stack identical lines');
 });
 
-// ---------------------------------------------------------------------------
-// 2. A system row must not reach somebody who blocked the person it names
-// ---------------------------------------------------------------------------
 
 test('a member who blocked the actor is not handed the row', async () => {
   const { io, socket } = connect();
@@ -196,9 +173,6 @@ test('the row is fanned out per member, never to the flock room', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. Failure isolation: a note about a plan change cannot fail the change
-// ---------------------------------------------------------------------------
 
 test('a failed system write does not fail the venue confirmation', async () => {
   const { io, socket } = connect();
@@ -226,9 +200,6 @@ test('writeSystemMessage refuses an empty value and an unknown kind', async () =
   assert.strictEqual(calls.length, 0, 'neither may reach the database');
 });
 
-// ---------------------------------------------------------------------------
-// 4. A CLIENT MUST NEVER AUTHOR ONE
-// ---------------------------------------------------------------------------
 
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8').replace(/\r\n/g, '\n');
 const ROUTES_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -237,13 +208,8 @@ const MIGRATION = fs.readFileSync(
 ).replace(/\r\n/g, '\n');
 
 test("no client-facing type list learned 'system'", () => {
-  /* A client that could author a system row could forge "Maya set the venue:
-     <somewhere else>" in the app's OWN voice, which reads as the product
-     speaking rather than as a person, and so is worse than ordinary
-     impersonation. Four lists stand between the wire and that: two
-     allowedTypes on the socket sends, two express-validator isIn chains. All
-     four are asserted here, as absences, because the danger is a future edit
-     adding 'system' to one of them for symmetry. */
+  /* Four lists stand between the wire and that: two allowedTypes on the socket sends, two
+     express-validator isIn chains. */
   const allowed = HANDLERS_SRC.match(/const allowedTypes = \[[^\]]*\]/g) || [];
   assert.strictEqual(allowed.length, 2, 'both socket send paths still clamp the type');
   for (const list of allowed) {
@@ -268,9 +234,6 @@ test('writeSystemMessage is the only writer, and nothing on the wire reaches it'
     'the write must sit behind the creator check');
 });
 
-// ---------------------------------------------------------------------------
-// 5. The migration
-// ---------------------------------------------------------------------------
 
 test('the migration widens the CHECK rather than leaving it to drift again', () => {
   assert.match(MIGRATION, /DROP CONSTRAINT IF EXISTS messages_message_type_check/);
@@ -279,11 +242,8 @@ test('the migration widens the CHECK rather than leaving it to drift again', () 
 });
 
 test('system_kind carries NO check constraint, deliberately', () => {
-  /* Adding one would be a fourth instance of the exact bug this migration
-     fixes: a route learns a new value, the constraint does not, and the INSERT
-     dies as a 23514 that the route turns into a 500 on a feature nobody can
-     reach. The client renders an unknown kind as nothing, so an unrecognised
-     value is inert instead of fatal. */
+  /* The client renders an unknown kind as nothing, so an unrecognised value is inert
+     instead of fatal. */
   assert.ok(!/system_kind[^;]*CHECK/i.test(MIGRATION),
     'a CHECK here recreates the drift that made system rows unstorable for months');
 });

@@ -1,18 +1,4 @@
-/**
- * DISCOVER'S SORT CHIPS, ONE LINE EACH (2026-11-07).
- *
- * The full results list sorts by Best Rated, Recommended and Closest. At 390px
- * the three do not fit on the row beside "Map" and the result count, and the
- * row squeezed them into what was left: Best Rated broke onto two lines while
- * Recommended and Closest kept one, a row that read as broken (the website's
- * crowd-list capture showed it). Each label now keeps one line and the row
- * wraps instead, so the three chips move under Map and the count together
- * when the width runs short, and stay beside them where it does not.
- *
- * jsdom lays nothing out, so this pins the styles that make that layout.
- *
- * FRONTEND test (jest via react-scripts).
- */
+/** The full results list sorts by Best Rated, Recommended and Closest. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import SearchResultsOverlay from '../components/SearchResultsOverlay';

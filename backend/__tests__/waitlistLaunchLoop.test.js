@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE WAITLIST BECOMES A LOOP INSTEAD OF A BUCKET.
-//
-// Joining the waitlist has always sent a confirmation (waitlist.js,
-// waitlistMailConsolidation.test.js). What never existed was the other end:
-// nothing could ever tell those people the app is out, and an account created
-// with a waitlisted email never touched its row, so "your friends on the
-// waitlist get informed, and their signup counts from when they joined" was a
-// promise with no machinery. The machinery was specified on 2026-08-27.
-//
-// What is pinned here:
-//   1. THE ANNOUNCE ROUTE IS ADMIN-ONLY and idempotent by column: a row is
-//      picked only while announced_at IS NULL and unconverted, and it is
-//      stamped as it is picked, before its email goes, so two runs that
-//      overlap cannot both mail it. The stamp is handed back only when the
-//      email certainly did not leave (a refusal, a keyless deploy); a send
-//      whose outcome is unknown, like the 8 second abort, keeps it, and three
-//      of those with no delivered email between them stop the run, so a
-//      provider outage costs three people the email rather than a hundred.
-//   2. DRY RUN COUNTS AND SENDS NOTHING.
-//   3. SIGNUP LINKS THE ROW. All three account-creation paths (password,
-//      Google, Apple) call linkWaitlistConversion, so an arriving waitlister
-//      is recorded and never re-announced. Source-pinned because the three
-//      sites live deep inside OAuth flows a unit harness cannot cheaply walk.
-//   4. THE MIGRATION CARRIES THE THREE COLUMNS the route and the hook write.
-//   5. THE LAUNCH EMAIL is marketing-category (so the do-not-mail list and
-//      the one-click unsubscribe apply), tells the truth about place-in-line,
-//      and carries no em dash.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -46,11 +18,8 @@ const ADMIN = { id: 9, email: 'admin@example.com', name: 'Admin', role: 'admin',
 const USER = { id: 3, email: 'user@example.com', name: 'User', role: 'user', email_verified: true, is_banned: false, token_version: 0 };
 const CURRENT = { user: ADMIN };
 
-// Scripted pool: answers the auth lookup from CURRENT, and the waitlist
-// statements against a small table held here. The table is what the tests
-// read back, so they judge which rows end up marked announced and who was
-// mailed, not how the route spells its SQL: a read of the unannounced rows, a
-// claim of the next one, and a stamp or an unstamp by id each act on it.
+// Scripted pool: answers the auth lookup from CURRENT, and the waitlist statements
+// against a small table held here.
 let waitlistRows = [];
 let statsRow = { total: 0, converted: 0, announced: 0, pending: 0 };
 function unannounced() {
@@ -68,8 +37,6 @@ pool.query = async (text, params = []) => {
     return { rows: [statsRow], rowCount: 1 };
   }
   // Claim the next unannounced row after an id, marking it as it is taken.
-  // One statement in Postgres, so nothing can run between the read and the
-  // mark here either.
   if (/^UPDATE waitlist SET announced_at = NOW\(\) WHERE id = \(SELECT id FROM waitlist/.test(sql)) {
     const after = /id > \$1/.test(sql) ? Number(params[0]) : 0;
     const row = unannounced().find((r) => r.id > after);
@@ -258,9 +225,6 @@ test('two runs that overlap mail each waiting person once', async () => {
 });
 
 test('a row given back after a refusal is not taken again by the same run', async () => {
-  // Without a cursor the run would claim the lowest unannounced id again,
-  // which is the row it just released, and mail one refusing address over and
-  // over until the batch ran out.
   reset();
   statsRow = { total: 2, converted: 0, announced: 0, pending: 2 };
   waitlistRows = [
@@ -275,9 +239,8 @@ test('a row given back after a refusal is not taken again by the same run', asyn
 });
 
 test('a provider outage stops the run after three unknown outcomes instead of writing off the whole batch', async () => {
-  // While Resend is down or timing out every send is unknown, and an unknown
-  // outcome keeps its stamp. A run that carried on would mark every claimed
-  // person announced, and they would never get the launch email.
+  // While Resend is down or timing out every send is unknown, and an unknown outcome
+  // keeps its stamp.
   reset();
   statsRow = { total: 6, converted: 0, announced: 0, pending: 6 };
   waitlistRows = [1, 2, 3, 4, 5, 6].map((id) => ({ id, email: `person${id}@example.com` }));
@@ -372,9 +335,6 @@ test('every waiting person is asked about, in list order', async () => {
   assert.deepStrictEqual(sendsAsked, ['first@example.com', 'second@example.com']);
 });
 
-// ---------------------------------------------------------------------------
-// Source pins.
-// ---------------------------------------------------------------------------
 const AUTH_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
 const EMAIL_SRC = fs.readFileSync(path.join(__dirname, '..', 'services', 'emailService.js'), 'utf8');
 const MIG_SRC = fs.readFileSync(path.join(__dirname, '..', 'migrations', '054_waitlist_launch.sql'), 'utf8');
@@ -401,9 +361,6 @@ test('the launch email is marketing-category, honest about place in line, and em
   assert.match(fn, /category: 'marketing'/, 'the do-not-mail list and unsubscribe apply');
   assert.match(fn, /List-Unsubscribe/);
   assert.match(fn, /waitlistLaunchUrl\(\)/, 'points at the App Store listing');
-  // No promise the product does not keep: nothing gives a waitlisted address
-  // priority, so the email says thanks and nothing about a place in line
-  // (2026-10-30; routes/auth.js only links the row for the admin counts).
   assert.match(fn, /Thanks for signing up early/);
   assert.doesNotMatch(fn, /first in line|spot counts/);
   assert.ok(!fn.includes('—'), 'no em dashes in anything a user reads');

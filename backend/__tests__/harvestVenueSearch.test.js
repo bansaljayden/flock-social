@@ -1,23 +1,4 @@
-// Run: node --test __tests__/harvestVenueSearch.test.js  (from backend/)
-//
-// scripts/ml/harvestVenueSearch.js files the new venues a BestTime venue search
-// found, through harvestVenueFilter's planner, axis proof and writer. Pinned:
-//   - a BestTime venue id decodes to the Google place id it encodes, and
-//     nothing else decodes;
-//   - a search line becomes the venue shape the planner reads, only with seven
-//     whole days, and takes its type, rating and reviews from the info line;
-//   - the planner keeps known venues out, places venues by market, and skips a
-//     new venue whose type maps to no category; a BEER or OTHER venue takes
-//     its category from its Google types (exact matches, the primary type
-//     first, never a shop's or a stadium's, a BEER venue never a cafe), and no
-//     other type does;
-//   - a dry run proves the axis on the known venues and plans the new ones; a
-//     --commit whose axis proof fails writes nothing;
-//   - the proof's reference is only rows no search produced: forecast-stamped
-//     cells, and venues the filter harvest created before the searches began,
-//     never updated since, and after the last pseudo `bt_` venue;
-//   - the script never makes a network request.
-// No database: the pool is a dispatcher over in-memory rows.
+// Run: node --test __tests__/harvestVenueSearch.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -213,9 +194,7 @@ test('the run\'s files load once per venue, joined to their info lines', () => {
   assert.strictEqual(venues[0].type, 'BAR');
 });
 
-// ---------------------------------------------------------------------------
 // The planner, the axis proof and the gate, against an in-memory corpus.
-// ---------------------------------------------------------------------------
 const PHILLY = { lat: 39.9526, lng: -75.1652 };
 
 function corpus({
@@ -235,9 +214,6 @@ function corpus({
       latitude: lat, longitude: lng, city: 'philly', is_active: true, venue_category: 'bar',
       besttime_status: status, created_at: new Date(created), updated_at: new Date(updated) });
     lines.push({ venue_id: btIdOf(pid), name: `Known Venue ${i}`, lat, lng, days });
-    // What the corpus stored for it, through the same transform, shifted by
-    // `storedShift` slots to model an axis the search does not share, and
-    // stamped with an epoch as collectWeekly stamps a forecast (or not).
     const cells = h.weekCells(week(i, storedShift).map((d) => [d.day_int, d.day_raw]));
     for (const c of cells) {
       stored.push({ venue_id: 1000 + i, day_of_week: c.dayOfWeek, hour: c.hour, busyness_pct: c.busyness, besttime_epoch: epoch });
@@ -384,8 +360,6 @@ test('a --commit that passes writes the new venues, under their decoded place id
 });
 
 test('the axis is not proved against stored rows a search may have produced', async () => {
-  // Stored rows with no epoch on a venue the filter harvest did not create:
-  // discoverBestTime once wrote weekly rows from this same search field.
   // Compared with themselves they would pass any axis.
   const c = corpus({ epoch: null });
   const dir = writeDir(c.lines, c.info);

@@ -1,67 +1,5 @@
-// ---------------------------------------------------------------------------
-// FILE THE NEW VENUES A BESTTIME VENUE SEARCH FOUND
-// ---------------------------------------------------------------------------
-// Run (from backend/):
-//   node scripts/ml/harvestVenueSearch.js --dir=<search run dir>            dry run
-//   node scripts/ml/harvestVenueSearch.js --dir=<search run dir> --commit   writes, once the axis proof passes
-//
-// WHY THIS EXISTS. The plan's Venue Search allowance (5,000 normal search units
-// a calendar month, one unit per 20 results) went unused until 2026-11-19. A
-// search looks venues up and forecasts them, so it reaches venues BestTime held
-// no forecast for, which the venue filter (harvestVenueFilter.js) therefore
-// never lists: of 39 venues a Philadelphia search pilot forecast that the
-// corpus did not hold, the filter returned none, asked around each one with
-// every venue type. They need their own path into the corpus, and this is it.
-//
-// WHAT IT READS. Two files a search run wrote into --dir, one JSON object a line:
-//   venues.jsonl      every venue a search returned with a forecast: its
-//                     BestTime id, name, address, coordinates and the week it
-//                     came with (seven days of `day_raw`, 24 slots each);
-//   venue_info.jsonl  for each venue the corpus did not hold when the search
-//                     ran, BestTime's GET /forecasts/week answer about it: the
-//                     venue type and the finer types beside it, rating and
-//                     review count (free within a day of the forecast the
-//                     search made).
-// It makes no request to BestTime or anyone else. It reads those files and the
-// database, and writes the database only under --commit.
-//
-// IDENTITY. A search answer carries no Google place id, but a BestTime venue id
-// is one: "ven_" and the hex of the place id written backwards. Measured
-// 2026-11-19 on every ml_venues row holding both ids: 119,266 of 120,130 decode
-// to the stored place id exactly; the other 864 store a legacy `bt_` pseudo id
-// (every one decodes to a real "ChIJ" id). placeIdFromBestTimeId reads it, and
-// only an id of Google's shape (harvestVenueFilter.isRealGooglePlaceId) is
-// used. From there the venue is planned by harvestVenueFilter.planVenues, the
-// filter harvest's own rules in its own order (its header, IDENTITY and WHERE A
-// VENUE BELONGS): placed in a training market or skipped, known by BestTime id,
-// by place id or as a nearby similar name, or new.
-//
-// WHAT IT WRITES: NEW VENUES ONLY, as harvestVenueFilter.js --new-only does. A
-// known venue's curve from a search is the forecast the corpus already stores
-// or the filter refreshes, so nothing is written for it; it feeds the axis
-// proof. A new venue gets an inactive ml_venues row (besttime_status
-// 'harvested', its category from the venue type through TYPE_TO_CATEGORY, or
-// for a BEER or OTHER venue from its Google types (searchCategory), so a venue
-// neither names a category for is skipped) and its typical week, through
-// harvestVenueFilter.writeOne: same transaction, lock, re-checks and rows as a
-// filter-harvested venue, labelled the same way (collection_mode 'weekly',
-// hour_axis 'venue_local', no epoch, a typical week's event stamp).
-//
-// THE AXIS IS PROVED BEFORE ANYTHING IS WRITTEN, as in the filter harvest: the
-// write assumes slot 0 of a search's `day_raw` is 6 AM, as in a forecast's. The
-// searches also return venues the corpus holds by BestTime id, and their curves
-// are compared with the weekly rows stored for them at every rotation of the
-// week; a --commit refuses unless the --new-only rule of axisVerdict passes.
-// The reference is only stored rows no search produced: discoverBestTime.js
-// once wrote weekly rows from this same search field through this same
-// transform, and a proof against those would compare the search with itself
-// and pass whatever the axis. loadReferenceWeeks says which rows qualify.
-// ---------------------------------------------------------------------------
 'use strict';
 
-// backend/.env, as the command run: the modules below no longer load it when
-// required (harvestVenueFilter.js, collectWeekly.js, addDemandVenues.js and
-// discoverBestTime.js each load it only as their own command).
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const fs = require('fs');
@@ -89,45 +27,17 @@ function placeIdFromBestTimeId(venueId) {
   return decoded && h.isRealGooglePlaceId(decoded) ? decoded : null;
 }
 
-// Just before the first Venue Search request of the runs this script reads
-// (2026-11-20 02:01 UTC). No venue created earlier can hold a search answer
-// from them, whatever wrote it, and every venue this script writes is created
-// later.
+// No venue created earlier can hold a search answer from them, whatever wrote it, and
+// every venue this script writes is created later.
 const SEARCH_RUNS_BEGAN = '2026-11-20T02:00:00Z';
 // The filter harvest's two statuses: a harvested venue, and one promoted out of
 // 'harvested' with its rows kept (scripts/ml/RETRAIN.md, the promotion step).
 const FILTER_HARVEST_STATUSES = [h.HARVEST_STATUS, 'harvest_measured'];
-// When a pseudo `bt_` venue was last created or updated, whatever did it.
-// discoverBestTime mints those ids and its upsert bumps updated_at on any venue
-// it touches, so a discovery run that reached one is never later than this
-// (migration 060 also updates them). NULL when none exist.
 const PSEUDO_LAST_SEEN_SQL = `(SELECT GREATEST(MAX(created_at), MAX(updated_at))
      FROM ml_venues WHERE google_place_id LIKE 'bt\\_%' ESCAPE '\\')`;
 
-// The axis proof's reference: per row, the stored weekly venue-local cells that
-// no search produced, as weekCurve()s. Two kinds qualify.
-//   * A cell that carries a besttime_epoch. collectWeekly stamps it from the
-//     forecast it writes, the filter harvest keeps a stamp a row has and never
-//     invents one (WEEKLY_UPSERT_CONFLICT), and discoverBestTime.js, the only
-//     other writer that took values from the search field, sets it to NULL.
-//   * Every cell of a venue the filter harvest created (FILTER_HARVEST_STATUSES)
-//     before the search runs began, never updated since, and after a pseudo
-//     `bt_` venue was last created or touched. Its week came from the venue
-//     filter, and a filter harvest run commits only once its own axis proof
-//     passes (one pooled verdict per run). The filter's axis was first settled
-//     against collectWeekly's forecasts: on the first dry run (philly,
-//     2026-09-28) 216 venues' curves matched their stored forecast rows exactly
-//     on 99.6% of 5,184 cells at rotation 0, r 0.999 (harvestVenueFilter.js,
-//     THE CURVE IS day_raw_whole). This script writes only venues it creates, after
-//     the searches, so it cannot have written one. discoverBestTime upserts
-//     every venue it writes rows for with updated_at = NOW() first, so a venue
-//     it touched fails the second test. Measured 2026-11-20: all 103,065
-//     filter-harvested venues have updated_at at or before created_at
-//     (ml_venues has no trigger), the last `bt_` venue was created 2026-04-05
-//     and touched 2026-09-05, and the filter harvest's first venue was created
-//     2026-09-29.
-// The stamp alone was the rule first, and it found nothing: no weekly row in
-// production carried an epoch when this was measured (2026-11-20).
+// The axis proof's reference: per row, the stored weekly venue-local cells that no search
+// produced, as weekCurve()s.
 async function loadReferenceWeeks(pool, rowIds) {
   const weeks = new Map();
   const { rows: [seen] } = await pool.query(`SELECT ${PSEUDO_LAST_SEEN_SQL} AS last`);
@@ -179,9 +89,6 @@ function readHours(raw) {
   return raw.map((v) => Math.max(0, Math.min(100, Math.round(v))));
 }
 
-// One venues.jsonl line (and its venue_info.jsonl line, when there is one) in
-// the shape harvestVenueFilter.planVenues and writeOne read, or null when the
-// week is not seven whole days.
 function readSearchVenue(line, info) {
   if (!line || typeof line.venue_id !== 'string' || !line.venue_id.trim()) return null;
   const days = new Map();
@@ -205,9 +112,6 @@ function readSearchVenue(line, info) {
     lat: coordinate(line.lat),
     lng: coordinate(line.lng),
     type: info && typeof info.venue_type === 'string' ? info.venue_type.toUpperCase() : null,
-    // The finer Google-style types BestTime lists beside its own ('pub',
-    // 'sports_bar', ...), primary first, in their coded form: some arrive as
-    // labels ('Bar', 'Fast food restaurant', 'Gas station').
     googleTypes: info && Array.isArray(info.venue_types)
       ? info.venue_types.filter((t) => typeof t === 'string')
         .map((t) => t.trim().toLowerCase().replace(/\s+/g, '_')).filter(Boolean)
@@ -219,57 +123,13 @@ function readSearchVenue(line, info) {
   };
 }
 
-// BestTime types whose venues are filed by their Google types. BEER holds pubs,
-// sports bars and beer halls beside beer shops, and OTHER names nothing. Of the
-// 2026-11-20 run's 2,007 venues the corpus did not hold, 449 were BEER and 393
-// OTHER; the rule below files 379 and 309 of them (bar 468, restaurant 88,
-// cafe 41, nightclub 34, brewery 28, fast food 12, museum 10, and 7 malls,
-// entertainment venues and dessert shops between them). Categories come from
-// addDemandVenues' map, the one every venue added from the app's own searches
-// is filed by, exact matches only, and from a primary type naming a cuisine's
-// restaurant; there is no restaurant default, so a beer shop (liquor_store) or
-// a venue typed only 'irish_pub' or 'cocktail_bar' is still skipped. In order:
-//   * a venue that is also a shop, a shopping centre or a stadium
-//     (SHOP_OR_STADIUM_TYPES) is skipped: a supermarket that lists a cafe is
-//     not a cafe, nor a shopping centre with a cinema a cinema (on that run it
-//     skipped venues the rest of the rule would have filed: 4 listing
-//     supermarket, 3 grocery_store, 3 convenience_store, 2 gas_station, 2
-//     shopping_center and 1 outlet_mall);
-//   * a venue whose primary type is a shop (PRIMARY_SHOP_TYPES or any
-//     '_store', such as liquor_store or beer_store) is skipped: a bottle shop
-//     that lists a bar is a shop. Further down the list such a type decides
-//     nothing, because pubs list them beside pub (Sydney hotels that sell
-//     takeaway, London craft-beer pubs). Two of Google's shopping types are
-//     left out on purpose: shopping_mall is the app's own mall, and the two
-//     venues with 'market' first on the 2026-11-19 and 2026-11-20 runs were
-//     food halls. On those runs no venue filed had a shop first;
-//   * a BEER venue is never a cafe or a sweet shop (NOT_FOR_BEER): on that run
-//     every BEER venue the map filed as a cafe was a pub or a taproom that
-//     also listed one ('The Beer Café', a pub with a coffee_shop type);
-//   * the first type is Google's primary one (in 425 of that run's 429 lists
-//     of three or more, the rest are in alphabetical order), so it decides
-//     when it names a category: a McDonald's that also lists coffee_shop is
-//     fast food, a casino with a bar a casino, and a restaurant, or any
-//     cuisine's ('french_restaurant'; 'dessert_restaurant' is dessert), a
-//     restaurant, whatever else it lists (a Chili's that lists a bar, a
-//     Cheesecake Factory a dessert shop, a brewpub restaurant a brewery). One
-//     exception, deliberately the only one, keeps the map's ranking, which
-//     puts night_club first: a bar or pub that also lists night_club is a
-//     nightclub. A BEER venue's first type is passed over when it is one of
-//     NOT_FOR_BEER;
-//   * otherwise the map's own order over all of them.
-// Against the map's order alone, the second and third rules give 46 of that
-// run's venues a different category (28 become restaurants, 8 BEER 'cafes'
-// bars and 3 McDonald's fast food), and file 21 more, all restaurants of a
-// cuisine, that the map names nothing for.
-// Any other BestTime type stays with TYPE_TO_CATEGORY alone.
+// BestTime types whose venues are filed by their Google types.
 const TYPES_FILED_BY_GOOGLE_TYPES = new Set(['BEER', 'OTHER']);
 const SHOP_OR_STADIUM_TYPES = new Set([
   'supermarket', 'grocery_store', 'convenience_store', 'gas_station', 'shopping_center', 'outlet_mall', 'stadium', 'arena',
 ]);
-// The types in Google's Shopping table (place-types, Table A) that do not end
-// in '_store', less shopping_mall and market (above). The '_shop' types of its
-// Food and Drink table (coffee_shop, juice_shop, pastry_shop) are not shops.
+// The types in Google's Shopping table (place-types, Table A) that do not end in
+// '_store', less shopping_mall and market (above).
 const PRIMARY_SHOP_TYPES = new Set([
   'butcher_shop', 'discount_supermarket', 'farmers_market', 'flea_market', 'garden_center', 'gift_shop',
   'hypermarket', 'store', 'supermarket', 'wholesaler',
@@ -355,9 +215,6 @@ async function harvestSearch({ argv, pool }) {
     rowsPlanned: 0, venuesWritten: 0, venuesInserted: 0, rowsWritten: 0, rowsInserted: 0,
     vanished: 0, claimed: 0, writeFailures: 0,
   };
-  // The filter harvest's two refusals, first: a database whose upsert targets
-  // are missing cannot take these writes, and a dry run against it would
-  // promise writes it cannot make.
   await requireVenueIdIndex(pool);
   await requireSlotIndex(pool, WEEKLY_SLOT_INDEX);
   const { venues, counts, infoLines } = loadSearchDir(opts.dir);

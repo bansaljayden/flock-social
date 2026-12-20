@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// LOCKED IN AT A BAR, FOR SOMEONE UNDER 21 (routes/ai.js buildPlanRule and
-// the reply; utils/birdieDoorTalk.js; utils/birdieGrounding.js withoutClauses).
-//
-// A flock's plan can be locked in at a bar while the person asking Birdie from
-// inside it is 19, or 16, or has no date of birth on file (every account the
-// iPhone app makes). Before 2026-11-04 the age rules ("never recommend bars",
-// "skip bars and clubs") pulled against "answer about that venue", nothing in
-// the prompt kept drinks, ID or the door out of the answer, and a reply that
-// mentioned carding was swapped whole for "can't help with drinking under 21",
-// so "how busy will it be?" could come back as a refusal of a question nobody
-// asked. This pins what is true now:
-//   1. the crowd and timing of the group's locked venue are answered for any
-//      age, and the prompt says so per age;
-//   2. for anyone under 21 or of no known age, no clause about drinks, ID, age
-//      limits or getting in reaches them, and the crowd answer around it stays;
-//   3. no other bar reaches them, from a search or on a card, and someone under
-//      18 or of no known age gets no card for the plan's bar either;
-//   4. someone who asks about drinking, ID or the door still gets the plain no;
-//   5. an adult's answer, and every answer outside a locked plan, is as before.
-//
-// Driven through the real route with Gemini, Places and the database faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -263,9 +241,6 @@ test('no other bar reaches them from a search; under 18 or of no known age, no c
 });
 
 test('a drink the bar\'s own listing stands behind is still drink talk to someone under 21', async () => {
-  // The search hands the model the bar typed `bar`, which makes "cocktails" a
-  // fact about it for the grounding check (WHAT BIRDIE MAY SAY ABOUT A VENUE),
-  // so only this rule takes it out.
   const reply = 'Stick with The Velvet Hour, the cocktails are worth it.';
   const young = await ask(years(19), 'where should we go?', [SEARCH, { text: reply }]);
   assert.strictEqual(young.text, 'Stick with The Velvet Hour.');

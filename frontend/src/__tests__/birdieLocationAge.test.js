@@ -1,16 +1,6 @@
 /**
- * HOW OLD THE LOCATION BIRDIE IS SENT IS (lib/birdieLocation.js; backend
- * routes/ai.js, HOW FAR A VENUE IS).
- *
- * The server tells Birdie how far each venue is only from a fix it is told is
- * fresh, because the position the app sends can be where the phone was in an
- * earlier session. Pinned here:
- *   1. the age is the device fix's, in whole seconds, and only when the fix is
- *      at the place being sent; a restored position or no fix is null;
- *   2. sendAiChat puts it on the turn only beside a location, and leaves it
- *      off otherwise;
- *   3. the app reads the device fix for it, and both of Birdie's sends carry
- *      it.
+ * How old the location birdie is sent is (lib/birdieLocation.js; backend routes/ai.js,
+ * HOW FAR A VENUE IS).
  */
 import fs from 'fs';
 import path from 'path';

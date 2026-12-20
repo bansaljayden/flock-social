@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE THREE PLACE-KEYED CACHES NOBODY METERED — found by the round-5 sweep
-// ---------------------------------------------------------------------------
-// An earlier change closed with a specific instruction: stop patching the reported
-// instance and enumerate every cache key and every spend counter against "which
-// part of this can the caller pick". Doing that turned up an instance no audit
-// round had reported, sitting in the same file as the one that was.
-//
-//   baselineCache      key `${placeId}_${dow}_${hour}`   miss = 1 Postgres query
-//   feedbackCache      key placeId                        miss = 1 Postgres query
-//   selfBaselineCache  key placeId                        miss = 1 Postgres query
-//
-// `placeId` on POST /api/crowd/batch is `v.place_id.slice(0, 256)` and
-// routes/crowd.js deliberately does not shape-check it — the comment arguing
-// for that reasons about paid Google calls and about writes, and never about
-// cache thrash against Postgres. So: an unbounded key space, three 2,000-entry
-// FIFOs, and NOTHING metering the database leg. Twenty venues a request times
-// three caches is up to sixty forced round trips per request that can never be
-// served from memory, at apiLimiter's 3,000 requests per 15 minutes.
-//
-// That is R4-I2's arithmetic on a different set of maps, and it is worse in one
-// respect: eventCache is protected by the pinned inequality
-// EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500), so one account cannot flush
-// what everybody else cached. These three had no equivalent, so the same loop
-// evicted real venues' baselines and made THEIR next request pay a query too.
-//
-// WHAT THIS FILE PINS.
-//
-//   1. A place id that cannot match a row is refused for FREE — no query, no
-//      cache entry, and no budget unit spent. Junk must not be able to consume
-//      a real user's allowance.
-//   2. Shaped-but-fabricated ids ARE metered, because shape alone is not a
-//      control: `spoof-000001`, `spoof-000002`, ... are all well formed.
-//   3. A refused miss writes nothing, so an account that cannot query also
-//      cannot evict a real venue's cached baseline.
-//   4. Each refusal degrades to the value a database ERROR already produces,
-//      so no new failure mode reaches the model.
-//   5. Real venues stay free: a hit is answered above the gate and costs
-//      nothing, which is the "charge what you spend" rule placesBudget states.
-//
-// No database. pool.query dispatches on the clause under test.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -168,9 +126,7 @@ test('the three caches share ONE budget, so the walk cannot be tripled by rotati
   const attacker = uid();
   const ceiling = _internals.VENUE_LOOKUP_USER_HOURLY;
 
-  // A cold venue costs three lookups. Rotating between them must not buy three
-  // separate allowances — that would be the "budget the route, not the class"
-  // mistake all over again.
+  // A cold venue costs three lookups.
   for (let i = 0; i < ceiling; i++) {
     const id = `spoof-${String(i).padStart(8, '0')}`;
     await getBaseline(id, DOW, HOUR, attacker);
@@ -214,9 +170,8 @@ test('each refusal degrades to exactly what a query ERROR already returns', asyn
   // getUserFeedback -> noFeedback, the documented empty aggregate.
   assert.deepStrictEqual(await getUserFeedback(REAL, attacker),
     { avgCrowd: 0, count: 0, avgErrorMapped: 0, avgErrorLegacy: 0 });
-  // getSelfBaselines -> null, so nothing is subtracted and the neighbour count
-  // is one too HIGH rather than wrong in the model's favour. That direction is
-  // the one the file's own comment commits to.
+  // getSelfBaselines -> null, so nothing is subtracted and the neighbour count is one too
+  // HIGH rather than wrong in the model's favour.
   assert.strictEqual(await getSelfBaselines(REAL, attacker), null);
   assertModelled();
 });
@@ -240,9 +195,7 @@ test('cache hits are answered above the gate and cost nothing', async () => {
 
 test('the unmetered callers (crowdAlerts, the public demo) keep their old behaviour', async () => {
   // `!allow(undefined)` would have refused every background producer, because
-  // createUserBudget.allow fails closed on anything that is not an id. The
-  // guard has to be `userId != null && !allow(userId)`, the same shape
-  // allowEventFetch uses.
+  // createUserBudget.allow fails closed on anything that is not an id.
   for (let i = 0; i < 400; i++) {
     await getUserFeedback(`nouser-${String(i).padStart(8, '0')}`);
   }

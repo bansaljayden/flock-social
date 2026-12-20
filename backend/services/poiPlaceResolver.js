@@ -1,40 +1,3 @@
-// A PLACE TAPPED ON THE MAP OPENS AS A VENUE, IN ANY CITY.
-//
-// Discover's basemap already draws restaurants, cafes, bars, nightlife and
-// culture as small glyphs from street zoom (frontend
-// components/map/flockStyle/buildFlockStyle.js). They come from OpenStreetMap
-// through MapTiler and carry a name and a point, not a Google place id, so a tap
-// on one did nothing, and outside the cities Flock collects in the map showed
-// places nobody could open. This turns the tapped name and point into the Google
-// place the rest of the app already opens (the venue sheet, its crowd card, Get
-// Directions with Apple Maps first), with ONE Text Search that asks for the
-// place id and nothing else.
-//
-// THE COST. A field mask of `places.id` alone is billed as "Places API Text
-// Search Essentials (IDs Only)", which Google's pricing table lists at
-// "Unlimited" free usage with no price per 1,000 (checked 2026-10-18 on
-// developers.google.com/maps/billing-and-pricing/pricing). It is still a Text
-// Search request against the project's daily Places quota, so the route charges
-// it to the same per-user and global ledger every Places call draws on
-// (utils/placesBudget.js), and an answer is cached, so a second tap on the same
-// place spends nothing at all. ANY other field in POI_FIELD_MASK moves every
-// call to Text Search Pro ($32 per 1,000) or higher: the venue sheet fetches the
-// place's details itself, through services/placeDetailsCache.js, once it has the
-// id, so nothing more is needed here. __tests__/poiPlaceResolver.test.js pins
-// the mask.
-//
-// THE MATCH. The query is the glyph's own name, and the result is RESTRICTED
-// (not biased) to a box about 150 m on each side of the tapped point, so the one
-// id that comes back is a place by that name right there, or there is none and
-// the answer is "not found". A generic name can still land on a near neighbour;
-// the sheet then opens under that place's own name, which the person can see,
-// rather than under the glyph's.
-//
-// THE CACHE. Google's Places terms exempt place ids from the caching limits, so
-// ids may be kept; the bounds below are for memory. A "nothing there" answer is
-// kept for an hour too, so repeated taps on a glyph Google does not know cost one
-// lookup, not one per tap. Failures are never cached.
-
 const { upstreamSignal } = require('../utils/upstream');
 const { isPlaceIdShaped } = require('../utils/places');
 const { recordPlacesResult } = require('../utils/placesHealth');
@@ -45,9 +8,6 @@ const POI_NAME_MAX = 120;
 
 const FOUND_TTL_MS = 24 * 60 * 60 * 1000;
 const NOT_FOUND_TTL_MS = 60 * 60 * 1000;
-// Every write is behind a ledger charge, and the global day is 3000 charges, so
-// one day's lookups fit with room to spare; the low-water mark keeps a full map
-// from paying a scan on every write (the rule in routes/venueSearch.js setCache).
 const POI_CACHE_MAX = 5000;
 const POI_CACHE_LOW_WATER = 4500;
 
@@ -74,8 +34,6 @@ function poiKey(name, lat, lng) {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // A rectangle about `meters` on each side of the point, for locationRestriction.
-// Longitude degrees shrink with latitude; the latitude used for that is held
-// short of the poles so the box never grows without bound.
 function boxAround(lat, lng, meters = POI_BOX_METERS) {
   const dLat = meters / METERS_PER_DEGREE;
   const dLng = meters / (METERS_PER_DEGREE * Math.cos((clamp(lat, -85, 85) * Math.PI) / 180));
@@ -128,9 +86,6 @@ async function askGoogle({ name, lat, lng, apiKey, fetchImpl }) {
     });
     const httpStatus = response.status;
     const data = await response.json();
-    // Same three guards, same order, as runTextSearch in routes/venueSearch.js:
-    // Google's own error body first (it carries the status an operator needs),
-    // then any non-2xx without one, then a body with no usable list.
     if (data && data.error) {
       console.error('Places POI lookup error:', data.error.status, data.error.message);
       recordPlacesResult(false, `error body ${data.error.status || ''}`.trim());
@@ -161,16 +116,7 @@ async function askGoogle({ name, lat, lng, apiKey, fetchImpl }) {
   }
 }
 
-/**
- * The place id for a glyph tapped on the map.
- *
- * `charge` is called only when a NEW Google call is about to be made, never for
- * a cached answer or a request that joins one already in flight, so one call is
- * one unit however many taps share it. When it answers false nothing is asked.
- *
- * @returns {Promise<{status: 200, placeId: string} | {status: 404} |
- *   {status: 429, refused: true} | {status: 502|504}>}
- */
+/** The place id for a glyph tapped on the map. */
 async function lookupPoiPlace({ name, lat, lng, apiKey, charge, fetchImpl = fetch }) {
   const key = poiKey(name, lat, lng);
   const hit = readCache(key);

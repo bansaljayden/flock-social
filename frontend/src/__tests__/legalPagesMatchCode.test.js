@@ -1,43 +1,15 @@
-// ---------------------------------------------------------------------------
 // The legal pages must describe the product that actually exists.
-//
-// These are not grep-for-a-phrase tests. Each one reads the file that DECIDES
-// the behaviour and fails when the page and that file disagree, so the failure
-// arrives on the commit that changes the behaviour rather than on the day
-// somebody reads the policy and notices it is wrong.
-//
-// If one of these fails, the fix is almost always to change the page. The
-// exception is a test that fails because a feature genuinely shipped (a story
-// UI, Apple revocation going live), and each of those says so in its own
-// message.
-// ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
-// The flock chat screen left App.js on 2026-08-26 and the one-to-one DM thread
-// left on 2026-08-27: they live in screens/ChatDetail.js and screens/DmDetail.js
-// now, and the report entry points (the dm and profile report surfaces among
-// them) went with them. Nothing asserted below changed. The app source is
-// simply in three files, so all three are read, in the order they used to be
-// one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the "Get a copy of my data" export control the
-// privacy policy points at went with it, so that file is read here too.
-// The flock plan detail screen left App.js on 2026-09-01 for
-// screens/FlockDetail.js, and the guest RSVP report entry point went with
-// it, so that file is read here too.
 const APP_SOURCE = read('frontend', 'src', 'App.js')
   + read('frontend', 'src', 'screens', 'ChatDetail.js')
   + read('frontend', 'src', 'screens', 'DmDetail.js')
   + read('frontend', 'src', 'screens', 'ProfileSettings.js')
   + read('frontend', 'src', 'screens', 'FlockDetail.js')
-  // The venue detail sheet left App.js on 2026-09-13 for
-  // components/overlays/VenueDetailSheet.js, and the only two report entry
-  // points for a venue review and a venue promotion in the whole app went with
-  // it, so that file is read here too.
   + read('frontend', 'src', 'components', 'overlays', 'VenueDetailSheet.js');
 const exists = (...p) => fs.existsSync(path.join(REPO, ...p));
 
@@ -95,11 +67,7 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
     expect(interval).not.toBeNull();
     expect(privacy).toContain(`Every ${interval[1]} seconds`);
 
-    // The sensor's own geometry constants, not a number typed twice. The
-    // device moved from a 24x32 MLX90640 to a 160x120 FLIR Lepton, which is
-    // twenty-five times as many readings, and the policy sentence that says
-    // what the thermal part IS has to move with it or it describes a device
-    // that no longer exists.
+    // The sensor's own geometry constants, not a number typed twice.
     const grid = main.match(/THERMAL_COLS,\s*THERMAL_ROWS\s*=\s*(\d+),\s*(\d+)/);
     expect(grid).not.toBeNull();
     const cols = Number(grid[1]);
@@ -109,10 +77,8 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
   });
 
   test('the loudness cadence and window in the copy come from the device code', () => {
-    // The page says how often the microphone's samples become a figure and what
-    // span the published figure covers. Both are constants in main.py, and the
-    // page said "every five seconds" and "30 seconds" after the code had moved
-    // to a minute.
+    // The page says how often the microphone's samples become a figure and what span the
+    // published figure covers.
     const main = read('flock-sensor', 'main.py');
     const every = Number((main.match(/^NOISE_BURST_EVERY = ([\d.]+)/m) || [])[1]);
     const bursts = Number((main.match(/'noise_window': deque\(maxlen=(\d+)\)/) || [])[1]);
@@ -127,11 +93,7 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
   });
 
   test('the doorway distance grid in the copy comes from the device code', () => {
-    // A unit can count its doorway with a VL53L8CX instead of a beam. "A
-    // distance sensor" alone could be anything from one number to a depth
-    // camera, so the page says how many distances and how coarse, and those
-    // come from the counter's own grid constants in main.py. The beam stays
-    // named too, because a unit can still have one.
+    // A unit can count its doorway with a VL53L8CX instead of a beam.
     const main = read('flock-sensor', 'main.py');
     const cols = Number((main.match(/^TOF_COLS = (\d+)/m) || [])[1]);
     const rows = Number((main.match(/^TOF_ROWS = (\d+)/m) || [])[1]);
@@ -146,11 +108,7 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
   });
 
   test('the thermal stream is a raw temperature format, not a picture format', () => {
-    // The policy calls the thermal part "a grid of temperatures, not a
-    // picture". On a USB thermal camera that is a claim about the pixel
-    // format the device asks V4L2 for: Y16 raw is 16 bits of temperature per
-    // pixel, and the same camera's other node is 8-bit AGC greyscale, which
-    // is an image. Pinned because the difference is invisible in a diff.
+    // The policy calls the thermal part "a grid of temperatures, not a picture".
     const main = read('flock-sensor', 'main.py');
     expect(main).toMatch(/_V4L2_PIX_FMT_Y16\s*=\s*0x20363159/);
     expect(main).toMatch(/pixelformat\s*=\s*_V4L2_PIX_FMT_Y16/);
@@ -159,9 +117,6 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
 
   test('the "cannot identify anyone" claim holds: no camera, audio, or radio capture on the device', () => {
     const main = read('flock-sensor', 'main.py');
-    // Prose is stripped first: main.py's own header SAYS "no Bluetooth or wifi
-    // probe", and a scan that counts the denial as evidence of the thing being
-    // denied would fail on a correct file.
     const code = main
       .replace(/"""[\s\S]*?"""/g, '')
       .replace(/'''[\s\S]*?'''/g, '')
@@ -173,9 +128,8 @@ describe('venue occupancy sensors are disclosed for as long as the sensor exists
     expect(code).not.toMatch(/^\s*(import|from)\s+(cv2|picamera\w*|PIL|imageio|pyaudio|sounddevice|bluetooth|bluepy|scapy)\b/m);
     expect(code).not.toMatch(/VideoCapture|VideoWriter|imwrite|imsave|fromarray|wave\.open|\.wav\b/i);
     expect(code).not.toMatch(/iwlist|iw dev|hcitool|bluetoothctl|airodump|tcpdump|arp -a/i);
-    // A 24x32 frame was a few warm blobs. A 160x120 frame is a scene, so the
-    // "never stored" half of the claim needs pinning too: nothing on the
-    // device may write one anywhere.
+    // A 160x120 frame is a scene, so the "never stored" half of the claim needs pinning
+    // too: nothing on the device may write one anywhere.
     expect(code).not.toMatch(/\.tofile\(|pickle\.dump|np\.save/);
     expect(privacy).toMatch(/No phone detection/);
     expect(privacy).toMatch(/No audio recording/);
@@ -242,21 +196,13 @@ describe('Sign in with Apple revocation is described as it currently behaves', (
   test('revocation is gated on env that is configured in production', () => {
     const appleAuth = read('backend', 'services', 'appleAuth.js');
     expect(appleAuth).toMatch(/function isConfigured\(\)\s*\{\s*return !!\(TEAM_ID && KEY_ID && PRIVATE_KEY\);/);
-    // Deletion calls revoke only when that gate passes, and it passes in
-    // production: APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY were
-    // confirmed set on the Railway service on 2026-08-16, which is what lets
-    // the pages promise revocation in the test below.
     const users = read('backend', 'routes', 'users.js');
     expect(users).toMatch(/appleAuthConfigured\(\)/);
   });
 
   test('both pages promise revocation on deletion', () => {
-    // Inverted 2026-08-18, in the change that recorded the APPLE_* variables
-    // as set on the server. What would make these assertions wrong again is
-    // APPLE_TEAM_ID, APPLE_KEY_ID or APPLE_PRIVATE_KEY being removed from the
-    // server: isConfigured() goes false and revocation silently stops. If
-    // that happens, withdraw the promise from both pages and flip these back
-    // to asserting its absence. Apple 5.1.1(v) is checked by a human.
+    // If that happens, withdraw the promise from both pages and flip these back to
+    // asserting its absence.
     expect(deletePage).toMatch(/we\s+also revoke Flock's Sign in with Apple access/i);
     expect(deletePage).not.toMatch(/built but\s+not switched on/i);
     expect(privacy).toMatch(/we use it to revoke Flock's access to your Apple ID/i);
@@ -274,10 +220,8 @@ describe("the website's Sign in with Apple script is described as it loads", () 
   });
 
   test('the script loads when the button is drawn, before any tap, and the policy says so', () => {
-    // The button's own effect fetches it on flockcorp.com, so a screen that
-    // shows the button reaches Apple whether or not anyone taps it. If that
-    // effect goes (the script fetched on the tap only), the sentence below
-    // stops being true and the page should say "when you tap it" instead.
+    // The button's own effect fetches it on flockcorp.com, so a screen that shows the
+    // button reaches Apple whether or not anyone taps it.
     expect(button).toMatch(/useEffect\(\(\) => \{\s*if \(onWebsite\) loadAppleJs\(\)/);
     expect(privacy).toMatch(/On flockcorp\.com, a screen that shows the Continue with Apple button loads Apple's sign-in script/);
     expect(privacy).toMatch(/even if you never tap the button/);
@@ -305,11 +249,7 @@ describe("Google's sign-in script is described as it loads", () => {
     expect(lib).toMatch(/function GoogleOAuthProvider\([^)]*\)\s*\{\s*const scriptLoadedSuccessfully = useLoadGsiScript\(/);
     expect(lib).toMatch(/useEffect\(\(\) => \{\s*const scriptTag = document\.createElement\('script'\)/);
 
-    // App.js mounts it over all three signed-out screens, gated on the client
-    // id alone. The iPhone build carries that id too (the native sheet needs
-    // it as iOSServerClientId), so the app's sign-in screen fetches the script
-    // as the website's does. If the provider is ever kept off native, the
-    // iPhone half of the sentence below stops being true and has to go.
+    // App.js mounts it over all three signed-out screens, gated on the client id alone.
     const loggedOut = app.slice(app.indexOf('  if (!authUser) {'),
       app.indexOf('const FlockAppWithProviders'));
     for (const screen of ['<SignupScreen', '<VenueLoginScreen', '<LoginScreen']) {
@@ -324,9 +264,6 @@ describe("Google's sign-in script is described as it loads", () => {
   });
 
   test('the confirm step before a delete or an export loads it too, for a Google account, and the policy says so', () => {
-    // OAuthReconfirm mounts its own provider while a Google account is asked
-    // to confirm it's you (the delete and export dialogs in You), so the
-    // script is fetched when that step opens, before any tap.
     const reconfirm = read('frontend', 'src', 'components', 'auth', 'OAuthReconfirm.js');
     expect(reconfirm).toMatch(/\{provider === 'google' && \(GOOGLE_CLIENT_ID \? \(\s*<GoogleOAuthProvider clientId=\{GOOGLE_CLIENT_ID\}>/);
     for (const [name, text] of [['PrivacyPolicy.js', flat(privacy)], ['marketing-page.js', mirror]]) {
@@ -357,9 +294,7 @@ describe('deletion copy matches the deletion path', () => {
     expect(deletePage).toMatch(/12 months/);
     expect(privacy).toMatch(/12 months/);
 
-    // The first-week code (migration 076), written on EVERY deletion. The pages
-    // used to say nothing like the ban tombstone was kept for anyone else, which
-    // stopped being true the day this was added.
+    // The first-week code (migration 076), written on EVERY deletion.
     expect(users).toMatch(/recordGraceSpentIdentity\(account\)/);
     expect(privacy).toMatch(/<strong>Deleted accounts:<\/strong>/);
     expect(privacy).toMatch(/<strong>A first-week code,<\/strong>/);
@@ -376,9 +311,6 @@ describe('deletion copy matches the deletion path', () => {
     expect(deletePage).toMatch(/one row per finished plan/i);
     expect(privacy).toMatch(/Plan statistics/);
 
-    // The listings a Roost plan was ever bought for (migration 121): a table
-    // with no account in it, which the Stripe writer adds to, kept after the
-    // venue account is deleted so a listing's one free trial outlives it.
     const roostTrials = read('backend', 'migrations', '121_roost_trials_and_delivery.sql');
     expect(roostTrials).toMatch(/CREATE TABLE IF NOT EXISTS roost_trial_listings \(\s*google_place_id VARCHAR\(255\) PRIMARY KEY,\s*first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)\s*\);/);
     expect(read('backend', 'services', 'venueBilling.js')).toMatch(/INSERT INTO roost_trial_listings/);
@@ -386,9 +318,6 @@ describe('deletion copy matches the deletion path', () => {
     expect(privacy).toMatch(/<strong>Roost trial record:<\/strong>[^<]*no expiry/);
     expect(deletePage).toMatch(/the Google listing it was bought for/);
 
-    // A refused Roost purchase (migration 123): Stripe's identifiers, the
-    // reason and the dates, with no account in the row, kept after the venue
-    // account is deleted so the refusal's cancel and refund are finished once.
     const roostRefusals = read('backend', 'migrations', '123_roost_refusals.sql');
     expect(roostRefusals).toMatch(/CREATE TABLE IF NOT EXISTS roost_refused_purchases \(\s*stripe_subscription_id TEXT PRIMARY KEY,\s*stripe_checkout_session_id TEXT,\s*stripe_invoice_id TEXT,\s*reason VARCHAR\(32\) NOT NULL,\s*created_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\),\s*finished_at TIMESTAMPTZ\s*\);/);
     expect(privacy).toMatch(/<strong>Refused Roost purchases:<\/strong>[^<]*no expiry/);
@@ -403,10 +332,7 @@ describe('deletion copy matches the deletion path', () => {
     expect(deletePage).toMatch(/every flock you created/i);
     expect(terms).toMatch(/deletes every flock you created/i);
 
-    // With one exception, made before the cascade can reach it: a plan whose
-    // bill somebody else paid and is still owed on goes to that payer
-    // (HAND_ON_OWED_PLANS_SQL), so the debt between two other people is not
-    // erased with the account. Every page that says the plans go says so.
+    // Every page that says the plans go says so.
     const users = read('backend', 'routes', 'users.js');
     expect(users).toMatch(/SET creator_id = heir\.user_id/);
     expect(users).toMatch(/await client\.query\(HAND_ON_OWED_PLANS_SQL, \[req\.user\.id\]\)/);
@@ -415,10 +341,8 @@ describe('deletion copy matches the deletion path', () => {
     expect(privacy).toMatch(/handed to the person who paid instead of being deleted/);
     expect(read('frontend', 'src', 'screens', 'ProfileSettings.js')).toMatch(/passes to the person who paid/);
 
-    // Not always the payer, though: a banned account is ordered last, and a
-    // payer who is not an accepted member cannot be chosen at all, so the plan
-    // can go to another member. A page that promised the payer every time
-    // would be stricter than the statement that decides.
+    // A page that promised the payer every time would be stricter than the statement that
+    // decides.
     expect(users).toMatch(/ORDER BY bs\.flock_id, \(hu\.is_banned IS TRUE\), \(fm\.user_id = bs\.paid_by\) DESC, fm\.id/);
     expect(users).toMatch(/fm\.status = 'accepted' AND fm\.user_id <> \$1/);
     const fallback = /if they have left the plan or\s+been banned, to another member\s+of it/;
@@ -451,9 +375,7 @@ describe('deletion copy matches the deletion path', () => {
   });
 
   test('the retention list names crash reports, with the days the prune deletes them after', () => {
-    // Every stored category is in the "How long we keep it" list. Crash
-    // reports were said only in the error-reports paragraph, so a reader of
-    // the list would have found nothing about them.
+    // Every stored category is in the "How long we keep it" list.
     const route = read('backend', 'routes', 'clientCrash.js');
     const days = route.match(/const RETENTION_DAYS = (\d+);/);
     expect(days).not.toBeNull();
@@ -479,23 +401,14 @@ describe('privacy claims that depend on how the code behaves', () => {
   test('SOS alerts go by email only, so no page implies a text message', () => {
     const safety = read('backend', 'routes', 'safety.js');
     expect(safety).not.toMatch(/twilio|sendSms|messagingServiceSid/i);
-    // Case-insensitive on purpose. This pins that the route TELLS the user
-    // alerts go by email, which is the property the privacy policy depends on.
-    // It previously matched a lowercase literal and broke the day that sentence
-    // was moved into a validation message and gained a capital A, which is a
-    // spelling changing, not the behaviour.
+    // This pins that the route TELLS the user alerts go by email, which is the property
+    // the privacy policy depends on.
     expect(safety).toMatch(/alerts are sent by email/i);
     expect(privacy).toMatch(/Your trusted contacts get SOS alerts by <strong>email only<\/strong>/);
   });
 
-  // WHO AN SOS REACHES IN THE APP, WHAT IT CARRIES, AND WHO THE ALL-CLEAR
-  // LEAVES OUT, each held to the statement that decides it. The pages said
-  // "everyone who has accepted a confirmed plan with you", "the people on a
-  // confirmed plan with you" and "your current location", while the audience
-  // query also needs the SENDER to have accepted and leaves out anyone banned
-  // and anyone in a block either way, the alarm carries coordinates only when
-  // the alert has them, and the all-clear's snapshot query drops anyone banned
-  // or blocked since the alarm.
+  // Who an SOS reaches in the app, what it carries, and who the all-clear leaves out,
+  // each held to the statement that decides it.
   describe('the SOS sentences say who the code reaches and what it sends', () => {
     const safety = read('backend', 'routes', 'safety.js');
     const crawler = read('frontend', 'api', 'marketing-page.js');
@@ -538,9 +451,6 @@ describe('privacy claims that depend on how the code behaves', () => {
     });
 
     test('the location is promised only when the alert has one', () => {
-      // The alarm spreads coordinates in only when there are some (its words
-      // and data are built in services/sosPushes.js, which the flock leg in
-      // routes/safety.js calls), and the email says so when there are none.
       const sosPushes = read('backend', 'services', 'sosPushes.js');
       expect(safety).toMatch(/alarmPush\(\{[\s\S]{0,200}coords,/);
       expect(sosPushes).toMatch(/\.\.\.\(coords \? \{ latitude: coords\.lat, longitude: coords\.lng \} : \{\}\)/);
@@ -572,24 +482,14 @@ describe('privacy claims that depend on how the code behaves', () => {
   });
 
   test('the do-not-mail list does not swallow an SOS, and the policy says so', () => {
-    // The defect this pins: HARD_REASONS blocked every category, so a trusted
-    // contact whose address once hard-bounced, or who once marked a Flock
-    // message as spam, got no emergency alert — while the policy said the
-    // opposite in as many words. The code now carries an 'emergency' category
-    // that no suppression reason stops, and the SOS route is its only caller.
+    // The code now carries an 'emergency' category that no suppression reason stops, and
+    // the SOS route is its only caller.
     const suppression = read('backend', 'services', 'emailSuppression.js');
     const safety = read('backend', 'routes', 'safety.js');
     expect(suppression).toMatch(/const EMERGENCY_CATEGORY = 'emergency';/);
     expect(suppression).toMatch(/if \(category === EMERGENCY_CATEGORY\) return \{ blocked: false/);
-    // Two callers, and the count is pinned rather than the floor, so a third
-    // one cannot arrive without this argument being made about it. Both are in
-    // routes/safety.js: the SOS fan-out, and the stand-down that mails an
-    // all-clear to exactly the people the fan-out reached. The second one is
-    // here because bypassing the list for the alarm is what creates the duty to
-    // bypass it for the all-clear: an address that received "your child needs
-    // help" and is then denied the retraction is left acting on an emergency
-    // that has ended. emailSuppression.js carries that argument in writing,
-    // which is the condition the first version of this test set.
+    // Two callers, and the count is pinned rather than the floor, so a third one cannot
+    // arrive without this argument being made about it.
     expect(safety.match(/category: EMERGENCY_CATEGORY/g)).toHaveLength(2);
     const suppressionSource = read('backend', 'services', 'emailSuppression.js');
     expect(suppressionSource).toMatch(/THE SECOND CALLER, and the argument for it/);
@@ -619,9 +519,8 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(digest).toMatch(/notification_prefs/);
     expect(digest).not.toMatch(/require\(.*emailSuppression/);
     expect(unsub).toMatch(/suppress\(address, 'unsubscribe'/);
-    // The stop link in the email that stands in for a notification is a
-    // second page on the same router, and it records the opt-out the way the
-    // waitlist link does.
+    // The stop link in the email that stands in for a notification is a second page on
+    // the same router, and it records the opt-out the way the waitlist link does.
     expect(unsub).toMatch(/router\.post\('\/activity', tokenValidator, recordOptOut\(ACTIVITY\)\)/);
     expect(privacy).toMatch(/Unsubscribing from the waitlist,\s+or stopping the friend request and plan invite emails, writes your address to\s+a do-not-mail list/);
     expect(privacy).toMatch(/switches off a setting on your venue account/);
@@ -698,10 +597,6 @@ describe('privacy claims that depend on how the code behaves', () => {
   });
 
   test('the friend code is random and stored, which is what the policy says', () => {
-    // Until migration 079 the code was worked out from the account number and
-    // stored nowhere, and this test held the policy to saying so. It is drawn
-    // at random now and kept in users.friend_code, so the policy says that,
-    // and the old sentence must not come back while the column exists.
     const migrations = fs
       .readdirSync(path.join(REPO, 'backend', 'migrations'))
       .filter((f) => f.endsWith('.sql'))
@@ -729,10 +624,8 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(ai).toMatch(/toFixed\(2\)/);                      // ~1km rounding
     expect(privacy).toMatch(/your first name, your age bracket/);
     expect(privacy).toMatch(/rounded to about a kilometer/);
-    // The device's time zone and the date and time there go into Birdie's
-    // instructions (routes/ai.js, WHOSE CLOCK BIRDIE PLANS ON), so the policy
-    // names them, with the condition they go on. The condition is pinned to the
-    // route in the consent-record block at the end of this file.
+    // The condition is pinned to the route in the consent-record block at the end of this
+    // file.
     expect(ai).toMatch(/validTimeZone\(req\.body\.timeZone\)/);
     expect(ai).toMatch(/- Now: \$\{now\}, \$\{zone\} time, where the user is\./);
     expect(flat(privacy)).toMatch(/Your time zone and the date and time it is there go too, but only if/);
@@ -786,9 +679,7 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(privacy).toMatch(/Your calendar entries/);
     expect(privacy).toMatch(/Availability status/);
 
-    // The waitlist stores email addresses. Its form left the home page on
-    // 2026-11-05, the day after Flock went on the App Store, but the route and
-    // the addresses it holds stay, so the policy keeps describing them.
+    // The waitlist stores email addresses.
     const waitlist = read('backend', 'routes', 'waitlist.js');
     expect(waitlist).toMatch(/INSERT INTO waitlist \(email\)/);
     expect(privacy).toMatch(/Waitlist email/);
@@ -801,24 +692,14 @@ describe('privacy claims that depend on how the code behaves', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// CONTACT DISCOVERY. The page used to say that adding a phone number was what
-// let friends who already had it find you. That was true of the old lookup,
-// which matched the last ten digits of every stored number and asked nobody,
-// and it is not true of this one. What follows pins the promises the new
-// wording makes, each against the file that decides the behaviour, so that a
-// change to backend/utils/phone.js or to the gate in backend/routes/friends.js
-// fails here instead of quietly turning the policy into a false statement.
-// ---------------------------------------------------------------------------
 describe('contact discovery is opt-in, keyed, and erasable', () => {
   const friends = read('backend', 'routes', 'friends.js');
   const phone = read('backend', 'utils', 'phone.js');
   const users = read('backend', 'routes', 'users.js');
   const discoveryMigration = read('backend', 'migrations', '051_phone_discovery_optin.sql');
 
-  // The endpoint's own body, bounded by the route that follows it, so an
-  // assertion about what this handler does cannot be satisfied by a line
-  // somewhere else in the file.
+  // The endpoint's own body, bounded by the route that follows it, so an assertion about
+  // what this handler does cannot be satisfied by a line somewhere else in the file.
   function findByPhoneHandler() {
     const start = friends.indexOf("router.post('/find-by-phone'");
     if (start < 0) throw new Error('POST /api/friends/find-by-phone is gone from routes/friends.js');
@@ -828,9 +709,7 @@ describe('contact discovery is opt-in, keyed, and erasable', () => {
   }
 
   test('the lookup is gated on a consent column that defaults to off', () => {
-    // FALSE is what makes "off until you turn it on" true for every account
-    // that already existed when the feature shipped. A default of TRUE, or the
-    // column being dropped, makes the page a lie about consent.
+    // A default of TRUE, or the column being dropped, makes the page a lie about consent.
     expect(discoveryMigration).toMatch(
       /ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_discoverable BOOLEAN NOT NULL DEFAULT FALSE;/
     );
@@ -845,9 +724,7 @@ describe('contact discovery is opt-in, keyed, and erasable', () => {
   });
 
   test('matching is a keyed digest, with no unkeyed fallback', () => {
-    // "One-way keyed code" is a claim about the key. A phone number holds
-    // roughly 30 bits, so a bare digest of one is reversible by anybody with a
-    // laptop and would make the word "one-way" false.
+    // "One-way keyed code" is a claim about the key.
     expect(phone).toMatch(/crypto\.createHmac\('sha256', key\)/);
     expect(phone).not.toMatch(/createHash\(/);
     // No key configured means no digest, so discovery stops instead of
@@ -886,9 +763,8 @@ describe('contact discovery is opt-in, keyed, and erasable', () => {
   });
 
   test('every phone digest the database holds is disclosed, not just the ban tombstone', () => {
-    // Derived from the migrations rather than restated: whichever tables carry
-    // a one-way code of a phone number, the policy owes the reader a line
-    // about each. A third one appearing fails here until it is written up.
+    // Derived from the migrations rather than restated: whichever tables carry a one-way
+    // code of a phone number, the policy owes the reader a line about each.
     const tables = new Set();
     const files = fs
       .readdirSync(path.join(REPO, 'backend', 'migrations'))
@@ -910,7 +786,7 @@ describe('contact discovery is opt-in, keyed, and erasable', () => {
 
 describe('house copy rules', () => {
   test.each(Object.keys(PAGES))('%s contains no em dash', (name) => {
-    // DESIGN-STANDARD A2/H18. The legal pages are the easiest place for one to creep
+    // house rules A2/H18. The legal pages are the easiest place for one to creep
     // back in, because legal prose invites them.
     expect(PAGES[name]).not.toMatch(/—/);
   });
@@ -925,18 +801,15 @@ describe('house copy rules', () => {
     // Section numbers are derived from the list, so no heading may hard-code one.
     expect(privacy).not.toMatch(/\{num\(\d+\)\}/);
 
-    // Cross-references in the prose are written out ("see section 3"), so they
-    // have to agree with the list they point into. Reorder SECTIONS and this
-    // fails rather than sending a reader to the wrong section.
+    // Cross-references in the prose are written out ("see section 3"), so they have to
+    // agree with the list they point into.
     for (const [, number] of privacy.matchAll(/[Ss]ection (\d+)\b/g)) {
       expect(listed[Number(number) - 1]).toBe('venue-sensors');
     }
   });
 
   test('the pages point at mailboxes that exist', () => {
-    // The contact address on flockcorp.com is the one verified mailbox
-    // (DESIGN-STANDARD B). A page
-    // that mails a dead box is worse than one with no contact at all.
+    // A page that mails a dead box is worse than one with no contact at all.
     for (const [name, src] of Object.entries(PAGES)) {
       const addresses = [...src.matchAll(/[\w.]+@flockcorp\.com/g)].map((m) => m[0]);
       for (const address of addresses) {
@@ -947,13 +820,7 @@ describe('house copy rules', () => {
 });
 
 describe('the promised in-app data export exists and is gated the way the policy says', () => {
-  // The policy used to send people to an email address for a copy of their
-  // data while GET /api/users/export sat built and unreachable, so every
-  // request was answered by hand using a route that already did the whole job.
-  // Now the policy names an in-app control. A page that names a control the app
-  // does not have is the exact failure this file was written to prevent, and it
-  // is worse for a data right than for a feature, because somebody relying on
-  // it is exercising a legal one.
+  // Now the policy names an in-app control.
   test('the policy points at the control by the name the app actually uses', () => {
     expect(privacy).toMatch(/Get a copy of my data/);
     expect(APP_SOURCE).toContain('Get a copy of my data');
@@ -989,12 +856,8 @@ const withoutComments = (src) => src
   .replace(/^\s*\/\/.*$/gm, '');
 
 describe('the age check the pages describe is the one the server runs', () => {
-  // The policy, the guidelines and the crawler copy say sign-up takes a birth
-  // YEAR and the server works the age out from it in the one direction that can
-  // only count someone younger. Every creation path used to judge the full date
-  // in the body instead, so 2013-01-01 got an account on 2026-09-25 while
-  // 2013-12-31 did not. backend/__tests__/minorsCompliance.test.js drives the
-  // three doors; this holds the pages to the code they describe.
+  // backend/__tests__/minorsCompliance.test.js drives the three doors; this holds the
+  // pages to the code they describe.
   test('all three creation paths judge 31 December of the submitted year', () => {
     const auth = read('backend', 'routes', 'auth.js');
     const age = read('backend', 'utils', 'age.js');
@@ -1071,11 +934,8 @@ describe('reported plan content outlives its plan exactly as the pages say', () 
   });
 
   test('a kept copy is not in its author\'s data export, and both pages and the file say so', () => {
-    // A copy exists only because a report about the message was open when its
-    // plan went, so a copy in the author's export told them they had been
-    // reported before anybody had judged it. The export never reads the table,
-    // and the pages name the gap instead of counting the copy among "the
-    // messages you sent".
+    // The export never reads the table, and the pages name the gap instead of counting
+    // the copy among "the messages you sent".
     const users = read('backend', 'routes', 'users.js');
     const exportRoute = users.slice(users.indexOf("router.get('/export'"));
     expect(exportRoute.length).toBeGreaterThan(0);
@@ -1093,9 +953,6 @@ describe('reported plan content outlives its plan exactly as the pages say', () 
       expect({ name, ok: /Four things are not in that file today/.test(p) }).toEqual({ name, ok: true });
     }
 
-    // "The file itself also lists what it leaves out and why" stays true: the
-    // file carries the same exception, in words that are the same for every
-    // account, with the period the purge runs on.
     expect(users).toMatch(/const EXPORT_REPORT_COPY_NOTE =\s*'Also left out on purpose: while a report about a message you sent is being handled, ' \+\s*'Flock may keep a copy of that message, including after its plan is deleted, ' \+\s*`until the last report about it has been closed for \$\{EVIDENCE_RETENTION_DAYS\} days\. ` \+/);
     expect(users).toMatch(/const \{ PRESERVE_REPORTED_HOSTED_CONTENT_SQL, EVIDENCE_RETENTION_DAYS \} = require\('\.\.\/utils\/reportEvidence'\);/);
     expect(users).toMatch(/EXPORT_REPORT_COPY_NOTE,\s*EXPORT_OMISSIONS_NOTE,\s*\],/);
@@ -1120,10 +977,7 @@ describe('reported plan content outlives its plan exactly as the pages say', () 
 });
 
 describe('the pages describe the apps that exist', () => {
-  // Flock is an iOS shell and a browser app. There is no Android project, no
-  // @capacitor/android and no Play billing, so a page that sells a subscription
-  // "through Google Play" or covers use "on Android" describes an app nobody can
-  // install. If an Android build ships, this fails and the pages get it back.
+  // Flock is an iOS shell and a browser app.
   test('no Android project exists, so no legal page or crawler copy names Google Play or an Android app', () => {
     const pkg = JSON.parse(read('frontend', 'package.json'));
     const deps = { ...pkg.dependencies, ...pkg.devDependencies };
@@ -1140,22 +994,13 @@ describe('the pages describe the apps that exist', () => {
 });
 
 describe('the budget settles the way the pages say it does', () => {
-  // The policy said the budget settles "when the last member has answered",
-  // llms.txt "until every member has answered and at least three have shared"
-  // and "after at least three people have submitted", and the home page "until
-  // everyone has answered". The settle in routes/budget.js waits for every
-  // accepted member AND every guest who said they are in, counts only members
-  // toward the three, and the plan's creator can lock it sooner once three
-  // members have shared, which none of those sentences allowed for.
   const budget = read('backend', 'routes', 'budget.js');
   const llms = read('frontend', 'public', 'llms.txt');
   const landing = read('frontend', 'src', 'website', 'LandingPage.js');
   const mirror = read('frontend', 'api', 'marketing-page.js');
 
   test('who has to answer, who makes the three, and who can lock it, in the code', () => {
-    // answeringPopulation: accepted members plus visible guests who are in. A
-    // banned member who never answered is not waited for: the account cannot
-    // sign in to answer, and the roster no longer shows it.
+    // answeringPopulation: accepted members plus visible guests who are in.
     expect(budget).toMatch(/const MEMBER_ANSWERERS_SQL = `SELECT COUNT\(\*\) AS total FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/);
     expect(budget).toMatch(/const memberResult = await run\(MEMBER_ANSWERERS_SQL, \[flockId\]\);/);
     expect(budget).toMatch(/const GUEST_ANSWERERS_SQL = `SELECT COUNT\(\*\) AS total FROM guest_rsvps\s+WHERE flock_id = \$1 AND status = 'in'/);
@@ -1185,11 +1030,7 @@ describe('the budget settles the way the pages say it does', () => {
     expect(l).not.toMatch(/until every member has answered|three people have submitted/);
 
     const home = flat(withoutComments(landing));
-    // The home page's budget beat says what the group sees: one number,
-    // rounded down. The note under it on when that number appears (2026-10-21
-    // to 2026-11-28) went with the page's fine print. If a threshold comes
-    // back, it is MEMBERS, not people: a guest's amount counts in the figure
-    // but not toward the three.
+    // The home page's budget beat says what the group sees: one number, rounded down.
     const line = 'The group only ever sees one number, rounded down, and the places Flock suggests stay under it.';
     expect(home).toContain(line);
     expect(mirror).toContain(line);
@@ -1198,15 +1039,7 @@ describe('the budget settles the way the pages say it does', () => {
   });
 });
 
-// WHAT A VENUE'S OWN READING DOES TO THE NUMBER, AND WHAT THE DASHBOARD IS
-// BUILT FROM. Terms 7 said the venue's own reading "adjust[s]" the estimate.
-// services/ownerReports.js applyOwnerReport does neither of the things that
-// word means: with fewer than MIN_CALIBRATION_REPORTERS verified reporters the
-// live reading REPLACES the published number, labelled as the venue's (9.4
-// says it is never shown as Flock's estimate), and with that many the users'
-// number stands with the venue's beside it. 9.5 said the dashboard's busyness
-// curves are built "from our model"; production serves each venue's curve and
-// its live readings (curve_offset with the nowcast), with no model run.
+// Terms 7 said the venue's own reading "adjust[s]" the estimate.
 describe("Terms 7 and 9.5 say what a venue's reading and the dashboard's curves are made of", () => {
   const owner = read('backend', 'services', 'ownerReports.js');
   const engine = read('backend', 'services', 'crowdEngine.js');
@@ -1256,10 +1089,7 @@ describe("the privacy policy lists Birdie's consent record, and the code keeps e
     expect(ai).toMatch(/'UPDATE users SET birdie_ai_consent_at = NULL, birdie_ai_consent_copy = NULL WHERE id = \$1 RETURNING id'/);
   });
 
-  // WHEN THE TIME ZONE GOES. The policy said Birdie sends it on every turn, and
-  // the server only ever sent it on a yes to the version of the question that
-  // names it, with a zone the request carried. The sentence now says exactly
-  // that, and each half of it is one line in routes/ai.js.
+  // The sentence now says exactly that, and each half of it is one line in routes/ai.js.
   const zoneSentence = "Your time zone and the date and time it is there go too, but only if you said yes to the version of Birdie's question that names them, and only when your device reports its time zone. A yes to an earlier version leaves them out.";
 
   test('both copies of the policy say when the time zone goes, and the route gates it on exactly that', () => {
@@ -1268,16 +1098,13 @@ describe("the privacy policy lists Birdie's consent record, and the code keeps e
     // "only when your device reports its time zone": the zone this request
     // sent, when ICU accepts it, and no other (never the zone registered for push).
     expect(ai).toMatch(/const sentZone = validTimeZone\(req\.body\.timeZone\);/);
-    // "only if you said yes to the version of Birdie's question that names
-    // them": a recorded yes whose question is numbered at or past the first one
-    // that names the zone. "An earlier version" is a lower number or none.
+    // "only if you said yes to the version of Birdie's question that names them": a
+    // recorded yes whose question is numbered at or past the first one that names the
+    // zone.
     expect(ai).toMatch(/const BIRDIE_CONSENT_COPY_ZONE = 2;/);
     expect(ai).toMatch(/const consentNamesZone = \(copy\) => Number\.isInteger\(copy\) && copy >= BIRDIE_CONSENT_COPY_ZONE;/);
     expect(ai).toMatch(/zoneConsented = Boolean\(answer\?\.birdie_ai_consent_at\) && consentNamesZone\(answer\.birdie_ai_consent_copy\);/);
     expect(ai).toMatch(/const userZone = zoneConsented \? sentZone : null;/);
-    // Everything that carries the user's clock to Gemini reads that one value:
-    // the Now line, the tools that read plan times in it, and the device's hour
-    // and day handed to the crowd tool.
     expect(ai).toMatch(/const clock = \{ nowMs: Date\.now\(\), timeZone: userZone \};/);
     expect(ai).toMatch(/\.\.\.\(userZone \? \{ localHour: req\.body\.localHour, localDay: req\.body\.localDay \} : \{\}\),\s+salesOff,\s+searchedPlaces,\s+timeZone: userZone,/);
     // Without it the Now line is UTC and names no zone.
@@ -1286,16 +1113,6 @@ describe("the privacy policy lists Birdie's consent record, and the code keeps e
   });
 });
 
-// THE PROVIDER NOTICES IN THE SECURITY LIST. The list said two routes were
-// exempt from rate limits, that neither was reachable without the shared
-// secret it was checked against, and that our subscription provider signs
-// nothing. /api/stripe-webhook had made the routes three, the email and
-// payment routes check a signature over the bytes rather than a shared
-// secret, and RevenueCat can sign its notices; this server just never checks
-// that signature. Each sentence is now held to the lines that decide it, so a
-// fourth unlimited route, a signature check on the subscription route, or a
-// verifier handed anything but the raw bytes fails here before the page says
-// something untrue.
 describe('the security list says which routes have no limit of their own and how each checks its sender', () => {
   const server = read('backend', 'server.js');
   const stripeRoute = read('backend', 'routes', 'stripeWebhook.js');

@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// HOW OLD IS THE NUMBER UNDER THE SCORE.
-//
-// The served model is `label_type: 'delta'` — score = baseline + clamp(delta,
-// ±30) — so ml_venue_baselines IS most of the answer. Two things were missing
-// and this file pins both:
-//
-//   1. NOTHING COULD EVER REFRESH A ROW. storeGoogleBaselines wrote
-//      `ON CONFLICT ... DO NOTHING`, so the first request that ever touched a
-//      venue with no collected baseline fixed that venue's numbers
-//      permanently. `DO NOTHING` was the right instinct aimed at the wrong
-//      clause: what must not be overwritten is a COLLECTED row (measured data
-//      on the corrected clock axis, and the anchor the delta label was computed
-//      against), not a google row from an arbitrarily long time ago.
-//
-//   2. NO READ PATH LOOKED AT THE AGE. Checked read-only against production
-//      2026-08-18: all 3,454,955 baseline rows are source='collected' across
-//      20,569 venues, and there is not one source='google' row. A card built in
-//      December and a card built in April were indistinguishable to every
-//      client. (This note used to open "realtime collection stopped
-//      2026-05-18". It restarted: the 403s were BestTime's abuse guard on a
-//      600/min pace against a 300/min limit, and since the pacing fix the
-//      Railway BESTTIME service has collected on a cron.)
-//
-// WHAT `updated_at` MEANS, and why the payload says so rather than implying
-// otherwise: it is when the ROW was written, not when the venue was observed.
-// Every collected row in production carries 2026-08-15, the date migration
-// 023 rebuilt the table. So it is an UPPER BOUND on freshness — the data can
-// only be older than the row holding it, never fresher — and `basis:
-// 'baseline_row_written'` is how the payload admits that.
-//
-// STALENESS IS A LABEL, NOT A GATE. A stale baseline is still the best number
-// the venue has; refusing to serve it would drop the venue to the rule engine,
-// which is worse. So the assertions below check that an ancient row is served
-// AND marked, never that it is withheld.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -119,18 +82,16 @@ test('a Google row younger than the refresh horizon is left alone', async () => 
 });
 
 test('a row with no timestamp is refreshed, not frozen', async () => {
-  // updated_at is nullable. If NULL made the age predicate NULL the row would
-  // never be rewritten — the write-once bug again, in the one corner where
-  // nothing would surface it. COALESCE to the epoch reads unknown as ancient.
+  // If NULL made the age predicate NULL the row would never be rewritten — the write-once
+  // bug again, in the one corner where nothing would surface it.
   await mlPredictor.storeGoogleBaselines(PLACE, [{ day: 1, data: [10] }]);
   assert.ok(/COALESCE\(ml_venue_baselines\.updated_at, 'epoch'::timestamptz\)/.test(writes[0].sql),
     'a google row with a NULL updated_at can never be refreshed');
 });
 
 test('the refresh horizon sits inside the staleness threshold', () => {
-  // The inequality the comments claim: a venue looked at even once a month can
-  // never go stale by neglect. If these ever cross, a row could be published as
-  // stale that the refresh path had already decided was too fresh to rewrite.
+  // The inequality the comments claim: a venue looked at even once a month can never go
+  // stale by neglect.
   assert.ok(GOOGLE_BASELINE_REFRESH_DAYS * DAY < BASELINE_STALE_AFTER_MS,
     `refresh horizon ${GOOGLE_BASELINE_REFRESH_DAYS}d is not shorter than the ` +
     `${BASELINE_STALE_AFTER_MS / DAY}d staleness threshold`);
@@ -198,12 +159,7 @@ test('an unreadable updated_at is a null age, not an Invalid Date on the card', 
   assert.strictEqual(p.stale, null);
 });
 
-// ── 3. The age reaches the client ──────────────────────────────────────────
-//
-// The card is shared cache (routes/crowd.js setCache), so the ABSOLUTE `asOf`
-// is what gets cached and `ageMs` is derived per response — the same split
-// routes/publicCrowd.js already makes between `as_of` and `age_ms`. A duration
-// written into the cached object would be wrong by the age of the cache entry.
+// A duration written into the cached object would be wrong by the age of the cache entry.
 
 const crowdEngine = require('../services/crowdEngine');
 
@@ -243,15 +199,6 @@ global.fetch = (url, opts) => {
 test.after(() => { global.fetch = realFetch; });
 
 const BASELINE_WRITTEN = Date.now() - 150 * DAY;
-// ── 3. WHICH zero, when getBaseline returns zero ───────────────────────────
-//
-// getBaseline answers 0 for three unrelated reasons and predictBusyness used to
-// report all three to the coverage counter as `rule_engine_no_baseline`. That
-// tag is a claim about the CORPUS and it is the dominant entry on the admin
-// Revenue panel, so a database wobble or a rate-limited account read there as
-// "the collector has not reached these venues yet" — the one number built to
-// decide whether to go collect more, answering wrongly precisely when the real
-// problem was that we could not ask.
 
 test('no row for the slot is the corpus gap, and says so', async () => {
   BASELINE_ROWS = [];
@@ -284,12 +231,7 @@ test('a caller over the lookup budget is "we could not ask", not "no such row"',
 });
 
 test('a venue with no usable place id stays the corpus gap, not an outage', async () => {
-  // allowVenueLookup refuses for two unrelated reasons behind one boolean. An
-  // id that is not shaped like a place id is a standing property of the venue —
-  // there is no row and there never will be — which is what `no_baseline`
-  // already means. Only the budget refusal is momentary.
-  // Too short for PLACE_ID_RE ({6,128}); note that a hyphenated word IS shaped,
-  // so this has to be a length failure rather than a punctuation one.
+  // allowVenueLookup refuses for two unrelated reasons behind one boolean.
   const junk = 'ab';
   assert.strictEqual(allowVenueLookup(junk, null), false, 'fixture precondition');
   assert.strictEqual(await getBaseline(junk, DOW, HOUR), 0);
@@ -297,10 +239,6 @@ test('a venue with no usable place id stays the corpus gap, not an outage', asyn
 });
 
 test('each caller learns the reason for its own zero, not the slot\'s last one', async () => {
-  // Two requests for one slot in flight together: one over its lookup budget,
-  // one allowed and finding no row. The shared map could only hold one
-  // reason, so the refused caller read the other's 'none' and reported a
-  // budget refusal as a corpus gap (audit, 2026-09-05).
   // The reason now travels with the call.
   __resetVenueLookupCaches();
   const slot = `${PLACE}race`;
@@ -415,11 +353,8 @@ test('the venue card publishes how old its baseline is', async () => {
 });
 
 test('the list under the card publishes the same age the card does', async () => {
-  // routes/crowd.js keeps the batch rows and the card in step on the label, the
-  // clock and the confidence block, for the stated reason that a row that
-  // disagrees with the card one tap away is the bug three rounds were spent
-  // closing. An undated row under a card marked four months old is that same
-  // disagreement, one field over.
+  // An undated row under a card marked four months old is that same disagreement, one
+  // field over.
   CURRENT_USER = { id: ++nextUser, name: 'Ava', role: 'user' };
   const res = await realFetch(`${base}/api/crowd/batch`, {
     method: 'POST',

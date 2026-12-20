@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — the NFC check-in path end to end.
-//
-// A check-in is the app's only physical-world claim. It is what mints the
-// `checkin_source = 'nfc'` rows that routes/feedback.js trusts as proof of
-// presence (and therefore what the ML pipeline exports as trusted training
-// data), what routes/venueDashboard.js trusts to let someone review a venue,
-// and what routes/sensors.js sums for the public occupancy figure. Every test
-// below pins one way that claim could be manufactured, doubled or lost.
-//
-// The comment on each test is the failure it prevents, not the assertion.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -40,9 +29,8 @@ function dispatch(sql, params) {
 }
 pool.query = (sql, params) => dispatch(sql, params);
 
-// A checkout must never happen on this route — it does not need a transaction,
-// and a pool client that is taken and not released is how a Node service dies
-// slowly. If anything ever calls connect(), the test that triggered it fails.
+// A checkout must never happen on this route — it does not need a transaction, and a pool
+// client that is taken and not released is how a Node service dies slowly.
 let connectCalls = 0;
 pool.connect = async () => {
   connectCalls++;
@@ -81,9 +69,8 @@ function call(method, path, { token, ip } = {}) {
   return new Promise((resolve, reject) => {
     const headers = {};
     if (token) headers.authorization = `Bearer ${token}`;
-    // app.set('trust proxy') is not on in this harness, so req.ip is the socket
-    // address for every request. Tests that need distinct anonymous identities
-    // use distinct place ids instead.
+    // app.set('trust proxy') is not on in this harness, so req.ip is the socket address
+    // for every request.
     if (ip) headers['x-forwarded-for'] = ip;
     const req = http.request({ agent: false, host: '127.0.0.1', port, path, method, headers }, (res) => {
       let body = '';
@@ -151,14 +138,8 @@ function assertAnonymousInsert(q, why = 'the row must not be attributed to anyon
   assert.ok(!q.params.some((p) => typeof p === 'number'), why);
 }
 
-// ---------------------------------------------------------------------------
-// 1. The GET is idempotent — the shape the frontend had to opt out of
-// ---------------------------------------------------------------------------
 
 test('a repeated GET tap writes one row, emits once and answers the same', async () => {
-  // GET /api/checkin/:placeId writes. Any link prefetcher, browser speculative
-  // fetch or generic "retry idempotent methods" layer can therefore replay a
-  // tap, which is why frontend/src/services/api.js had to pass `retry: false`.
   // A client opt-out is not a fix; the repeat has to be a no-op server-side.
   reset();
   scriptHappyPath();
@@ -180,11 +161,7 @@ test('a repeated GET tap writes one row, emits once and answers the same', async
 });
 
 test('the dedupe survives a process restart, because it is enforced in SQL', async () => {
-  // The in-memory Map is per-process. A Railway restart, a deploy or a second
-  // replica hands the caller a brand new window — and that is EXACTLY the case
-  // a retry layer hits, because the retry happens BECAUSE the first attempt met
-  // a restarting instance. Losing the row to a fresh process would double-count
-  // the tap in the ML export and in live occupancy.
+  // The in-memory Map is per-process.
   reset();
   scriptHappyPath({
     // Stand in for "a row already exists inside the window": the conditional
@@ -215,9 +192,7 @@ test('the SQL dedupe window is the same number as the in-memory one', async () =
 });
 
 test('a POST twin of the tap exists, so the client can stop writing over GET', async () => {
-  // The real fix for "a GET mutates state" is a verb nothing replays on its
-  // own. The GET stays only because a shipped iOS binary carries the web bundle
-  // and keeps calling it until App Review lets a new build through.
+  // The real fix for "a GET mutates state" is a verb nothing replays on its own.
   reset();
   scriptHappyPath();
 
@@ -242,12 +217,8 @@ test('the GET and the POST tap share one dedupe window, not one each', async () 
   assert.strictEqual(insertQueries().length, 1);
 });
 
-// A signed tap is the only proof of presence feedback trusts, so nothing
-// weaker may swallow it. An app check-in, or an unsigned tag read, followed by
-// a real tag tap inside the window used to answer 'deduped' and write no 'nfc'
-// row, and that person's crowd report then read as unverified (backend audit
-// 2026-10-03). The reverse stays a duplicate: after a signed tap, a manual
-// check-in proves nothing new.
+// A signed tap is the only proof of presence feedback trusts, so nothing weaker may
+// swallow it.
 test('a signed tap after a manual check-in is still recorded, and only signed taps dedupe it', async () => {
   reset();
   scriptHappyPath();
@@ -276,23 +247,18 @@ test('after a restart, the SQL half applies the same rule', async () => {
 });
 
 test('a check-in response is never cacheable', async () => {
-  // A GET that writes is a GET a shared cache would happily store and serve
-  // again. It should not be a GET at all; while it is one, it must at least say
-  // so out loud.
+  // A GET that writes is a GET a shared cache would happily store and serve again.
   reset();
   scriptHappyPath();
   const res = await call('GET', `/api/checkin/${KNOWN}`, { token: tokenFor(1) });
   assert.strictEqual(res.headers['cache-control'], 'no-store');
 });
 
-// ---------------------------------------------------------------------------
-// 2. Forgery: can a tap that never happened mint verified presence?
-// ---------------------------------------------------------------------------
+// Forgery: can a tap that never happened mint verified presence?
 
 test('an unsigned tap is recorded as presence-UNPROVEN', async () => {
   // routes/feedback.js trusts `checkin_source = 'nfc'` as physical presence and
-  // routes/venueDashboard.js trusts it for 30 days to gate reviews. Opening the
-  // URL by hand must never produce that value.
+  // routes/venueDashboard.js trusts it for 30 days to gate reviews.
   reset();
   scriptHappyPath();
   await call('GET', `/api/checkin/${KNOWN}`, { token: tokenFor(1) });
@@ -359,15 +325,8 @@ test('a signature is never echoed back to the caller', async () => {
   assert.ok(!JSON.stringify(res.body).includes(sig), 'the response must not carry the signature');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The known-venue gate — the self-serve clause is gone
-// ---------------------------------------------------------------------------
 
 test('a venue is "known" only on evidence WE created, never on a flock', async () => {
-  // `OR EXISTS (SELECT 1 FROM flocks WHERE venue_id = $1)` was self-serve:
-  // creating a flock is free and its venue_id is a client string, so anyone
-  // could promote a place id of their choosing to "known" and thereby land a
-  // fabricated tap in the table sensors.js sums and the ML pipeline exports.
   reset();
   let asked = null;
   handlers = [[/EXISTS \(SELECT 1 FROM venue_profiles/, (_p, sql) => {
@@ -416,9 +375,8 @@ test('a malformed or oversized place id is a 400 and never reaches SQL', async (
 });
 
 test('the manual route shape-checks too, even though it skips the known gate', async () => {
-  // Skipping the known-venue gate is deliberate — a manual check-in legitimately
-  // happens at a Google Places venue we have never seen. Skipping the SHAPE
-  // check would not be.
+  // Skipping the known-venue gate is deliberate — a manual check-in legitimately happens
+  // at a Google Places venue we have never seen.
   reset();
   scriptHappyPath();
   const res = await call('POST', `/api/checkin/${'x'.repeat(300)}`);
@@ -427,10 +385,8 @@ test('the manual route shape-checks too, even though it skips the known gate', a
 });
 
 test('the known-venue cache evicts oldest-first instead of wiping itself', async () => {
-  // Negative answers are cached (that is what stops a spray of fabricated ids
-  // becoming a query per request), so anyone can push the map over its bound.
-  // `clear()` then threw away every genuine venue at once, at a moment the
-  // sprayer chose.
+  // Negative answers are cached (that is what stops a spray of fabricated ids becoming a
+  // query per request), so anyone can push the map over its bound.
   places.clearKnownVenueCache();
   const cache = places.__test.knownVenueCache;
   const remember = places.__test.rememberKnownVenue;
@@ -447,12 +403,8 @@ test('the known-venue cache evicts oldest-first instead of wiping itself', async
 });
 
 test('a spray of fabricated ids cannot evict the real venues from the cache', async () => {
-  // A `known: true` entry names a venue that exists — there are only as many as
-  // we have venues, and each saves a query for a real tap. A `known: false`
-  // entry is whatever string the last caller made up, and the supply is
-  // unlimited. Evicting by age alone let a spray push every genuine venue out,
-  // so the real taps that followed all went back to the database at a moment
-  // the sprayer chose.
+  // A `known: true` entry names a venue that exists — there are only as many as we have
+  // venues, and each saves a query for a real tap.
   places.clearKnownVenueCache();
   const cache = places.__test.knownVenueCache;
   const remember = places.__test.rememberKnownVenue;
@@ -468,15 +420,11 @@ test('a spray of fabricated ids cannot evict the real venues from the cache', as
   places.clearKnownVenueCache();
 });
 
-// ---------------------------------------------------------------------------
-// 4. Identity: whose check-in is it?
-// ---------------------------------------------------------------------------
+// Identity: whose check-in is it?
 
 test('a revoked or banned token taps as a stranger, not as its victim', async () => {
-  // tryAuth is best-effort by design (a tap from a logged-out phone must work),
-  // which is exactly why it has to apply the same revocation rules every other
-  // route gets. A stale token_version means the account was claimed back by its
-  // verified owner; a ban means the account is out.
+  // tryAuth is best-effort by design (a tap from a logged-out phone must work), which is
+  // exactly why it has to apply the same revocation rules every other route gets.
   reset();
   handlers = [
     [/EXISTS \(SELECT 1 FROM venue_profiles/, () => ({ rows: [{ known: true }] })],
@@ -492,11 +440,8 @@ test('a revoked or banned token taps as a stranger, not as its victim', async ()
 });
 
 test('an anonymous tap is never attributed and never emits a live event', async () => {
-  // routes/sensors.js counts COUNT(DISTINCT user_id) WHERE user_id IS NOT NULL,
-  // so an anonymous row is invisible to the REST figure. Emitting for one made
-  // the live number in every viewer's browser disagree with the number a
-  // refresh shows — and made the live number the softer of the two to inflate,
-  // since anonymous taps are keyed on IP.
+  // routes/sensors.js counts COUNT(DISTINCT user_id) WHERE user_id IS NOT NULL, so an
+  // anonymous row is invisible to the REST figure.
   reset();
   scriptHappyPath();
   const res = await call('GET', `/api/checkin/${KNOWN}`);
@@ -518,9 +463,8 @@ test('a deduped anonymous tap still gets a redirect', async () => {
 });
 
 test('an identified tap emits the count and nothing about the person', async () => {
-  // `venue:{placeId}` is not a private room — sockets/handlers.js join_venue
-  // takes any place id from any authenticated socket. Carrying user_id made it
-  // a live feed of which accounts walked into which venues.
+  // `venue:{placeId}` is not a private room — sockets/handlers.js join_venue takes any
+  // place id from any authenticated socket.
   reset();
   scriptHappyPath();
   await call('GET', `/api/checkin/${KNOWN}`, { token: tokenFor(1) });
@@ -530,9 +474,6 @@ test('an identified tap emits the count and nothing about the person', async () 
   assert.deepStrictEqual(Object.keys(emits[0].payload).sort(), ['created_at', 'venue_place_id']);
 });
 
-// ---------------------------------------------------------------------------
-// 5. Attendance credit
-// ---------------------------------------------------------------------------
 
 test('attendance is only ever credited to an accepted member, in the event window', async () => {
   // Reliability scoring reads this column. Crediting a flock the user is not in
@@ -547,23 +488,8 @@ test('attendance is only ever credited to an accepted member, in the event windo
   assert.match(upd.sql, /user_id = \$1/, 'scoped to the caller');
   assert.match(upd.sql, /status = 'accepted'/, 'membership must be accepted, not merely invited');
   assert.match(upd.sql, /venue_id = \$2/, 'and the flock must be AT this venue');
-  // NOW_UTC accepts both the bare NOW() this clause carries today and the
-  // (NOW() AT TIME ZONE 'UTC') it will carry once routes/checkin.js gets the
-  // same correction services/flockSweep.js, services/crowdAlerts.js and
-  // routes/venueDashboard.js already got. That rewrite is a real fix and not a
-  // rename: flocks.event_time is TIMESTAMP WITHOUT TIME ZONE holding a UTC wall
-  // clock, so a bare NOW() casts the naive side at the database session zone
-  // and this window is right only because Railway runs UTC. The WINDOW LENGTHS
-  // are what this assertion is about, and they are the same under either
-  // spelling. Pinning the spelling would have failed the correction instead of
-  // the defect, which is exactly how presenceParity and incomingFlocksWindow
-  // went red earlier.
-  // The zone NAME is read in either case, and that is not laxity. Postgres
-  // resolves time zone names case-insensitively, services/photoStore.js already
-  // writes AT TIME ZONE 'utc' in lower case, and flockCompletionSweep.test.js
-  // already reads this same literal with the i flag. Pinning the capitals would
-  // fail a correct rewrite on the case of three letters, which is the defect
-  // this pattern was widened to stop making.
+  // The WINDOW LENGTHS are what this assertion is about, and they are the same under
+  // either spelling.
   const NOW_UTC = "(?:NOW\\(\\)|\\(NOW\\(\\) AT TIME ZONE '[Uu][Tt][Cc]'\\))";
   assert.match(upd.sql, new RegExp(`${NOW_UTC} BETWEEN event_time - INTERVAL '3 hours' AND event_time \\+ INTERVAL '12 hours'`));
   assert.match(upd.sql, /status NOT IN \('completed', 'cancelled'\)/);
@@ -606,16 +532,10 @@ test('a failing attendance update never fails the check-in', async () => {
   assert.strictEqual(res.status, 200, 'presence is recorded even if scoring is not');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Budgets, windows and pool discipline
-// ---------------------------------------------------------------------------
 
 test('one account cannot spray check-ins across thousands of venues', async () => {
-  // The dedupe is per venue, so it says nothing about how many DISTINCT venues
-  // one account may claim. The manual route has no known-venue gate at all, so
-  // this was ~3,000 fabricated rows per 15 minutes per account — every one with
-  // a real user_id, and therefore counted by sensors.js and exported for
-  // training.
+  // The dedupe is per venue, so it says nothing about how many DISTINCT venues one
+  // account may claim.
   reset();
   scriptHappyPath();
 
@@ -633,9 +553,7 @@ test('one account cannot spray check-ins across thousands of venues', async () =
 });
 
 test('a refused tap does not burn the venue it was refused at', async () => {
-  // The dedupe window is claimed BEFORE the write — that is what makes it a
-  // lock. A tap that is then refused has to give the claim back, or a single
-  // 429 locks that person out of that venue for the next 30 minutes.
+  // The dedupe window is claimed BEFORE the write — that is what makes it a lock.
   reset();
   scriptHappyPath();
   for (let i = 0; i < checkin.tapBudget.limits.hourly; i++) {
@@ -701,12 +619,8 @@ test('no route on this file checks a client out of the pool', async () => {
 });
 
 test('a HEAD request reads, it does not check anybody in', async () => {
-  // Express serves HEAD out of a `router.get` handler automatically, so the tap
-  // used to run in full — validate, dedupe, INSERT, emit, credit attendance —
-  // and then Express threw the body away. HEAD is what link preview bots,
-  // uptime monitors and scanners send unprompted; none of them walked into a
-  // bar. The HEAD route must also be registered ABOVE the GET, or the GET keeps
-  // claiming the method.
+  // HEAD is what link preview bots, uptime monitors and scanners send unprompted; none of
+  // them walked into a bar.
   reset();
   scriptHappyPath();
 
@@ -724,8 +638,6 @@ test('a HEAD request reads, it does not check anybody in', async () => {
 
 test('the tap endpoint answers to POST and to nothing else', async () => {
   // The point of moving the write is that no safe-method replay can reach it.
-  // If a GET or a HEAD ever started matching /:placeId/tap, the fix would have
-  // undone itself.
   reset();
   scriptHappyPath();
   for (const method of ['GET', 'HEAD']) {
@@ -754,10 +666,7 @@ test('a refusal is uncacheable too, so it cannot outlive onboarding', async () =
 });
 
 test('one IP cannot fill the table with anonymous taps across every known venue', async () => {
-  // The GET is the app's only unauthenticated INSERT besides guest RSVP. Its
-  // dedupe is per (ip, venue), and the known-venue gate admits every curated
-  // ml_venues row — thousands of them — so one IP could write on the order of a
-  // hundred thousand NULL-user rows a day.
+  // The GET is the app's only unauthenticated INSERT besides guest RSVP.
   reset();
   scriptHappyPath({ knownIds: null }); // every shaped id is known, worst case
 
@@ -799,9 +708,7 @@ test('an anonymous write that fails does not cost the caller an hour of allowanc
 });
 
 test('a socket fan-out failure never un-records a committed check-in', async () => {
-  // The row is already written by the time the emit runs. Letting the emit throw
-  // turned a recorded check-in into a 500 the client would then retry — the same
-  // "post-commit work inside the try block" bug the billing route had.
+  // The row is already written by the time the emit runs.
   reset();
   scriptHappyPath();
   const savedTo = io.to;
@@ -814,9 +721,6 @@ test('a socket fan-out failure never un-records a committed check-in', async () 
 });
 
 test('an insert that reports no row is an error, not a half-recorded tap', async () => {
-  // The anonymous path used to read `rows[0].created_at` outside the try, so a
-  // driver returning nothing threw a TypeError PAST the refund path and left
-  // the 30-minute window claimed for a row that does not exist.
   reset();
   scriptHappyPath({ insert: () => ({ rows: [], rowCount: 0 }) });
 

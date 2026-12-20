@@ -1,19 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE ROOST NOTICE, against a real migrated Postgres (Terms 9.6, migration
-// 077, services/roostNotice.js).
-//
-// The promise under test: a venue account created before Roost had a price is
-// emailed once, keeps everything it has today until the date that email named
-// (and for as long as no email has gone out), and cannot be charged before that
-// date. A venue created after the price took effect gets none of this. Nothing
-// sends while VENUE_BILLING_ENABLED is off.
-//
-// Email is a stand-in installed before any module captures sendEmail. It asks
-// the REAL suppression module whether the address may be mailed in the
-// category it was handed, so the category the notice uses is tested, not
-// assumed.
-// ---------------------------------------------------------------------------
+// The roost notice, against a real migrated Postgres (Terms 9.6, migration 077,
+// services/roostNotice.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -299,10 +286,8 @@ test('the Monday digest keeps going to a venue inside its window', async () => {
     const inside = await venueDigest.runVenueDigestSweep(monday);
     assert.strictEqual(inside.sent, 1, 'the digest is something the venue has today, so it keeps it');
     await testPool.query('DELETE FROM venue_digest_sends WHERE venue_profile_id > 0');
-    // The window is closed against the Monday the sweep is run for, not
-    // against the wall clock. It used to end a day before NOW(), which put
-    // the end AFTER this fixed Monday once the calendar passed noon on the
-    // day after it (2026-10-05), and the test failed every run from then on.
+    // The window is closed against the Monday the sweep is run for, not against the wall
+    // clock.
     const nextMonday = new Date('2026-10-05T12:00:00Z');
     await testPool.query(
       "UPDATE venue_roost_notices SET emailed_at = $2::timestamptz - INTERVAL '31 days', charge_not_before = $2::timestamptz - INTERVAL '1 day' WHERE user_id = $1",

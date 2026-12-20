@@ -1,56 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE PLAN FLOW'S SHARED ROWS, AGAINST A REAL POSTGRES
-// ---------------------------------------------------------------------------
-//
-// Rules that only a database can prove, because each is about what a
-// statement does to rows another writer is touching, or about which rows a
-// join actually keeps:
-//
-//   1. OVERLAPPING COMPLETION SWEEPS. services/flockSweep.js picked its batch
-//      in a subquery and wrote `WHERE id IN (subquery)` with nothing else, so
-//      a row it waited on was never re-checked. A second pass turned a plan the
-//      first had just completed into a cancelled one, and a host moving the
-//      time out mid-pass had the plan closed anyway. Driven here with a real
-//      second connection holding the row, the way the overlap happens.
-//   2. A GUEST WHO BECOMES A MEMBER BRINGS ONE VOTE (utils/guestRsvp.js
-//      carryGuestVote): the newer of the two picks, never both. The timestamp
-//      comparison crosses a naive column and a zoned one, so it is run.
-//   3. BOTH TALLIES COUNT THE SAME VOTERS: an accepted, unbanned member and an
-//      'in' guest, on the link's page, on the app's tally and in momentum, so
-//      the link and the app name the same leader.
-//   4. AN INVITE ACCEPTED IN THE APP RETIRES THE SAME PERSON'S GUEST ROW, with
-//      a real uuid[] and the membership its own transaction just wrote.
-//   5. A BLOCKED PAIR DOES NOT BECOME CO-MEMBERS through a third member's
-//      invite: the accept asks the whole accepted roster, both directions.
-//      Nor through the two doors at once: the accept and the share link's
-//      join both ask under the plan's row lock, forced here into both orders.
-//   6. A PLAN CREATED FOR A PAST TIME COUNTS AS HAPPENING WHEN IT WAS MADE,
-//      so the reliability tally cannot be farmed one past slot per create.
-//   7. A NEW VENUE REPLACES THE OLD ONE WHOLE: no coordinate, photo, rating
-//      or place id of the old venue survives a PUT that names another, or
-//      the socket's select_venue.
-//   8. THE SHARED LINK FOLLOWS THE PLAN TO ITS NEW TIME, and a reschedule
-//      never revives a link that was revoked or had already lapsed.
-//   9. A GUEST ANSWER RETIRED ON A JOIN IS NOT A TAKEDOWN: its name stays
-//      free on the plan, and its own page is told the person joined.
-//  10. THE HOST HEARS ONCE WHEN EVERYONE ELSE HAS VOTED (routes/venues.js
-//      notifyHostVotesIn). "Once" is an UPDATE that claims
-//      flocks.votes_in_pushed_at only while it is NULL, so it is run here,
-//      with two last votes fired together, rather than trusted. A banned
-//      member, whose vote the tally leaves out, is not waited on. A push that
-//      waited (quiet hours, a retry) is asked again as it goes out, and is not
-//      sent once the plan is locked in, called off or done. Nor is a "Still
-//      in?" that waited, once the plan has begun, been called off or been
-//      answered.
-//  11. A GUEST ANSWER WHOSE REPLY WAS LOST IS THE SAME ANSWER SENT AGAIN. The
-//      page mints the identity and sends it with the first answer, so the
-//      row is keyed on something the page already holds; the retry lands on
-//      that row whether the first one committed before it or while it waited.
-//
-// The fixture suites pin the statements' text; this one runs them.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -66,10 +15,8 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database. Everything that touches the database is required lazily
-// inside test.before() so it binds to this.
+// Everything that touches the database is required lazily inside test.before() so it
+// binds to this.
 const PG_PORT = pickEmbeddedPgPort('planFlowRaces');
 const DB_NAME = 'flock_plan_flow_races';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -228,9 +175,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'planFlowRaces');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Overlapping completion sweeps
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a second sweep pass cannot rewrite a plan the first pass completed as cancelled', async () => {
   const host = await mkUser('Host One');
@@ -285,9 +229,6 @@ test('a plan nobody is touching still completes, and a planning one is still can
   assert.strictEqual(await statusOf(planning), 'cancelled');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. One person, one vote, when a guest becomes a member
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a newer guest pick replaces the member\'s older vote for another venue', async () => {
   const host = await mkUser('Host Four');
@@ -352,9 +293,6 @@ test('a plan that is over takes no carried vote and keeps the one it had', async
   assert.deepStrictEqual(await votesOf(flockId, sam), ['Old Place']);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The link, the app and momentum count the same voters
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the link, the app and momentum count the same voters and name the same leader', async () => {
   const ava = await mkUser('Ava Eight');
@@ -400,9 +338,6 @@ test('the link, the app and momentum count the same voters and name the same lea
   assert.strictEqual(refused.status, 409, JSON.stringify(refused.body));
   assert.strictEqual(refused.body.code, 'NOT_IN');
 
-  // The guest who was going says out: their vote leaves both tallies with
-  // them, through the real RSVP edit (whose RETURNING now names the vote the
-  // members must re-tally for).
   const flipped = await call('POST', `/api/guest/${token}/rsvp`, { body: { guestToken: going.guest_token, name: 'Going', status: 'out' } });
   assert.strictEqual(flipped.status, 200, JSON.stringify(flipped.body));
   const after = await call('GET', `/api/guest/${token}`);
@@ -411,9 +346,6 @@ test('the link, the app and momentum count the same voters and name the same lea
   assert.deepStrictEqual(appAfter.body.votes.map((v) => [v.venue_name, v.vote_count]), [['Kome', 2]]);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. An invite accepted in the app retires the guest row
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('accepting the in-app invite retires this plan\'s guest row, carries its vote, and nothing else', async () => {
   const host = await mkUser('Host Nine');
@@ -459,15 +391,8 @@ test('an accept the server refuses retires nothing', async () => {
   assert.strictEqual(row.is_hidden, false);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. A blocked pair does not become co-members through a third member's invite
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// The invite checks a block only between the inviter and the invitee, so a
-// member could invite somebody the host had blocked, and the in-app accept
-// seated them while every roster read hid each from the other. Run on the real
-// invite route and the real accept, so the roster the refusal reads is the one
-// the accept would have written into.
+// Run on the real invite route and the real accept, so the roster the refusal reads is
+// the one the accept would have written into.
 
 async function block(blocker, blocked) {
   await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [blocker.id, blocked.id]);
@@ -531,9 +456,7 @@ test('a member already in is not turned out by a block made since, and a plan wi
   assert.strictEqual(await memberStatus(flockId, gus), 'accepted');
 });
 
-// How many requests are queued behind a lock right now. Both doors wait on
-// the plan's row the same way, so this is how a test knows each one has got
-// as far as the lock before the holder lets go.
+// How many requests are queued behind a lock right now.
 async function waitForLockWaiters(n) {
   for (let i = 0; i < 200; i += 1) {
     const { rows } = await pool.query(
@@ -547,13 +470,7 @@ async function waitForLockWaiters(n) {
 }
 
 test('a blocked pair joining through the two doors at once cannot both be seated', async () => {
-  // Alice holds an in-app invite and Bob holds the share link, and Alice has
-  // blocked him. The link door used to ask the roster on the pool before its
-  // transaction: Bob read no Alice (she was still only invited), Alice's
-  // accept took the row, read no Bob and committed, and Bob's join then
-  // seated him beside her. Both doors ask under the row lock now, so the
-  // second to commit reads the first one's member. The interleaving is
-  // forced: the row is held while both requests queue on it, Alice first.
+  // Alice holds an in-app invite and Bob holds the share link, and Alice has blocked him.
   const host = await mkUser('Host TwentyFour');
   const alice = await mkUser('Alice TwentyFour');
   const bob = await mkUser('Bob TwentyFour');
@@ -587,9 +504,6 @@ test('a blocked pair joining through the two doors at once cannot both be seated
 });
 
 test('the accept is refused the same way when the walk-in commits first', async () => {
-  // The other order: Bob's link join takes the row first and is seated, and
-  // Alice's accept, queued behind it, reads him and is refused with the
-  // code the app takes the invite card away on.
   const host = await mkUser('Host TwentyFive');
   const alice = await mkUser('Alice TwentyFive');
   const bob = await mkUser('Bob TwentyFive');
@@ -621,14 +535,7 @@ test('the accept is refused the same way when the walk-in commits first', async 
   assert.strictEqual(await memberStatus(flockId, alice), 'invited');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. A plan created for a past time counts as happening when it was made
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// PUT refuses an event_time earlier than the row, and POST / takes any. Each
-// farm loop created its flock for a different past four-hour slot, so each one
-// had already started and was a slot of its own. The tally reads a naive
-// event_time against a naive created_at, so it is run here rather than read.
+// PUT refuses an event_time earlier than the row, and POST / takes any.
 
 test('three plans created for three different past slots earn one plan, not three', async () => {
   const ada = await mkUser('Ada Fourteen');
@@ -679,14 +586,6 @@ test('a plan made before its evening still counts at the evening it was for', as
   assert.strictEqual(rows[0].total_plans_joined, 2);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. A new venue replaces the old one whole
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// Every venue column was COALESCEd on its own, so a PUT naming a different
-// venue with no coordinates, photo or rating kept the old venue's: a plan
-// called Joe's Bar that pointed at Kome. Which venue the plan is at is decided
-// in the statement, against the row, so it is run.
 
 const KOME_PHOTO = '/api/venues/photo?ref=kome0001';
 
@@ -716,9 +615,8 @@ test('confirming a different venue with no coordinates leaves nothing of the old
   const host = await mkUser('Host Sixteen');
   const flockId = await atKome(host);
 
-  // What the vote panel sends for a venue voted from a shared card that
-  // carried no coordinates, photo or rating: a name, an empty address and
-  // the vote row's place id.
+  // What the vote panel sends for a venue voted from a shared card that carried no
+  // coordinates, photo or rating: a name, an empty address and the vote row's place id.
   const res = await call('PUT', `/api/flocks/${flockId}`, {
     token: host.token,
     body: { venue_name: "Joe's Bar", venue_address: '', venue_id: 'ChIJjoes00001', status: 'confirmed' },
@@ -785,10 +683,6 @@ test('the same name at a different place id is a different venue', async () => {
 });
 
 // The socket's confirm, select_venue, is the second writer of the same row.
-// It carries a name, an address and a place id and nothing else, and it wrote
-// those three over a row that kept the old venue's coordinates, rating and
-// photo. Run through the real handler, with a stand-in socket and server that
-// record what they are asked to send.
 function socketAs(user) {
   const handlers = new Map();
   const io = {
@@ -858,14 +752,7 @@ test('the socket confirm of the venue the plan is already at keeps what the plan
   assert.deepStrictEqual([moved.venue_id, moved.venue_latitude, moved.venue_photo_url], ['ChIJkome000002', null, null]);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. The shared link follows the plan to its new time
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// The link's deadline was computed once, at minting, from the time the plan
-// had then. A plan moved three weeks out kept a link that closed two weeks
-// before the night. The deadline crosses a naive event_time and a zoned
-// expires_at, so it is run.
+// The deadline crosses a naive event_time and a zoned expires_at, so it is run.
 
 const DAY_MS = 86400e3;
 const linkExpiry = async (token) => new Date((await pool.query(
@@ -924,15 +811,6 @@ async function mkLinkRow(flockId, creator, { revoked, expiresInDays }) {
   return token;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 9. A guest answer retired on a join is not a takedown
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// The joins hide the guest row of somebody who just became a member, and a
-// hidden row was all a moderator's takedown wrote too, so the takedown's name
-// guard refused that name to everybody else on the plan and the new member's
-// own page told them their answer was gone. Both readers ask the database
-// which kind of hidden a row is, so they are run.
 
 async function sayAs(linkToken, body) {
   return call('POST', `/api/guest/${linkToken}/rsvp`, { body });
@@ -950,11 +828,7 @@ test('a first name retired on a join stays free for the next person, and its own
   const joined = await call('POST', `/api/guest/${link}/join`, { token: sam.token, body: { guestToken: answered.body.guestToken } });
   assert.strictEqual(joined.status, 200, JSON.stringify(joined.body));
 
-  // A different Sam on the same link is an ordinary new answer. So is the Sam
-  // who joined, answering again from a browser that holds no identity: the
-  // route is anonymous and cannot tell the two apart, and refusing both is
-  // the defect (migration 098, WHAT THE STAMP OPENS). Pinned so the opening
-  // is a decision someone has to undo on purpose, not a surprise.
+  // A different Sam on the same link is an ordinary new answer.
   const other = await sayAs(link, { name: 'Sam', status: 'in' });
   assert.strictEqual(other.status, 201, JSON.stringify(other.body));
 
@@ -992,14 +866,7 @@ test('a name a moderator took down is still refused, and a stranger\'s token is 
   assert.strictEqual(me.body.code, undefined, 'a takedown is not told it joined anything');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 10. The host hears once when everyone else has voted
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// Push is switched on for these by replacing the provider, never by reaching
-// one: firebaseService is held as a module object by services/pushHelper.js,
-// so its isEnabled and sendPushToUser are what every delivery calls. The vote
-// route answers first and pushes after, so each check waits for the send.
+// The vote route answers first and pushes after, so each check waits for the send.
 
 async function withPush(fn) {
   const firebaseService = require('../services/firebaseService');
@@ -1106,9 +973,6 @@ test('a plan already locked in, or voted on only by its host, sends nothing', as
   });
 });
 
-// A ban leaves the membership accepted, and the tally leaves a banned
-// account's vote out, so the claim does too: it waited on a member who can
-// never sign in to vote, and the host never heard.
 test('the host is not kept waiting on a banned member, and a plan with only a banned member besides the host sends nothing', async () => {
   await withPush(async (sends) => {
     const host = await mkUser('Host Eighteen');
@@ -1143,12 +1007,7 @@ test('with push not configured the vote claims nothing, so a later vote can stil
   assert.strictEqual(await pushedAt(flockId), null);
 });
 
-// The push can wait. Held for quiet hours or queued for a retry, it keeps its
-// words, and the host can lock the plan in before it goes out; "Lock it in?"
 // about a plan already locked in is a nudge whose reason has passed.
-// services/pushHelper.js asks again at delivery, which every path passes
-// through, whether the plan is still being planned and the recipient still
-// hosts it.
 test('a votes-in push that waited is not sent once the plan is locked in, and only ever to the host', async () => {
   const pushHelper = require('../services/pushHelper');
   const firebaseService = require('../services/firebaseService');
@@ -1203,12 +1062,6 @@ test('a votes-in push that waited is not sent once the plan is locked in, and on
   }
 });
 
-// "Still in?" waits too. services/reconfirmSweep.js opens the window three
-// hours out, and at 04:00 on the recipient's clock the push is held to 08:00:
-// for a 07:00 plan it went out an hour after the plan began, and a plan called
-// off overnight still asked. It is asked again as it goes out: the plan still
-// confirmed, its window still open, its time still ahead, and the recipient
-// not yet answered this window.
 test('a "Still in?" push that waited is not sent once the plan has begun, been called off or been answered', async () => {
   const pushHelper = require('../services/pushHelper');
   const firebaseService = require('../services/firebaseService');
@@ -1272,9 +1125,6 @@ test('a "Still in?" push that waited is not sent once the plan has begun, been c
   assert.deepStrictEqual(left.rows, [], 'the refused row is dropped, not kept to be tried again');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 11. A guest answer whose reply was lost is the same answer sent again
-// ═══════════════════════════════════════════════════════════════════════════
 
 const guestRowsNamed = async (flockId) => (await pool.query(
   'SELECT guest_token, name, status FROM guest_rsvps WHERE flock_id = $1 ORDER BY id', [flockId]
@@ -1308,9 +1158,6 @@ test('a retry that waited behind the first answer is answered with the row the f
   const link = await mkLinkRow(flockId, host, { revoked: false, expiresInDays: 10 });
   const minted = '1a2b3c4d-5e6f-4a0b-9c1d-2e3f4a5b6c7d';
 
-  // Both requests are past the returning-guest read, which found nothing, and
-  // queued on the link's own lock: the page's first answer slow, and the tap
-  // again that followed it.
   const holder = await pool.connect();
   let slow;
   let retry;

@@ -1,57 +1,4 @@
-/**
- * record-beats.mjs — film the product doing the thing, against real data.
- *
- * WHY THIS EXISTS. The demonstration film is cut from a Simulator recording of
- * an account that had never voted, never answered a budget and never split a
- * bill. Three of its beats therefore show the app drawing exactly what it
- * should draw for an empty plan: a vote sheet reading zero votes cast, a
- * budget with no amounts behind it, and a bill form sitting on a zero total
- * with its create button greyed out. The narration over those windows
- * describes the opposite. No better window exists in that tape, so the tape is
- * the thing that has to change, not the edit.
- *
- * capture-screenshots.mjs already solves the hard half: embedded Postgres, a
- * seeded flock with real votes and real amounts, the real frontend built
- * against it, and a static server in front. Run that with --keep-alive and the
- * stack stays up. This script drives it and records video rather than stills.
- *
- * WHAT IT IS NOT. It does not seed, build or serve. Boot the stack first:
- *
- *   node scripts/capture-screenshots.mjs --only=chat --set=web --modes=light \
- *        --keep-alive --out=<somewhere temporary>
- *
- * then, in another shell:
- *
- *   node scripts/record-beats.mjs --out=<dir>
- *   node scripts/record-beats.mjs --out=<dir> --only=bill,override
- *
- * SIZE. 402x874 at deviceScaleFactor 3 is 1206x2622, the recording's own
- * frame, so a replaced beat needs no rescale to sit beside the ones that stay.
- *
- * AND THE SAFE AREA, which is the difference between "the same app" and "the
- * same picture". A browser reports no inset, so every screen draws with its
- * header against the top edge, while the phone holds 62 points back for the
- * clock and the island. index.css defines --safe-top over an overridable
- * --safe-area-inset-top for exactly this, so setting that one variable lays
- * the whole app out the way the handset does: measured against the recording,
- * the chat's navy header starts on the same pixel row in both. The status bar
- * itself is composited afterwards from the recording's own frames rather than
- * drawn here, so the clock, the island and the battery are the real ones.
- *
- * ORDER MATTERS, AND IT IS THE FILM'S ORDER, NOT A CONVENIENT ONE. Each beat
- * consumes the state it films: the vote beat locks the venue, the budget beat
- * settles the budget. Shot in the other order the clips still look right one
- * at a time and the cut does not: the first take had the budget settling
- * first, so the plan read as locked in the vote beat and went back to still
- * voting in the budget beat that follows it. Anything added here goes in the
- * position its line holds in the narration.
- *
- * FRAMES, THEN MP4. The camera is the devtools screencast rather than
- * Playwright's own recorder; see the note above startScreencast for why. It
- * writes one JPEG per painted frame with the time it was painted, and those
- * times drive the encode, so the holds between taps survive. ffmpeg must be on
- * PATH, as it already is for the film.
- */
+/** record-beats.mjs — film the product doing the thing, against real data. */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -63,10 +10,7 @@ const PASSWORD = 'Screenshot1';
 const CAMERA = 'maya@shots.flock.local';
 const OWNER = 'owner@shots.flock.local';
 
-/* The handset's own insets, in CSS pixels. 62 is measured off the recording,
-   not looked up: the status bar there is 186 device pixels at a scale factor
-   of 3. With it applied the chat's navy header begins on row 186 in both, so
-   the two sources cut together without a nudge. */
+/* The handset's own insets, in CSS pixels. */
 const SAFE_TOP = 62;
 const SAFE_BOTTOM = 34;
 
@@ -108,9 +52,7 @@ async function tokenFor(email) {
 
 const hold = (page, ms) => page.waitForTimeout(ms);
 
-/* A tap the camera can follow. A click and the screen it opens landing on the
-   same frame reads as a glitch rather than a press, so every tap sits still
-   either side of itself. */
+/* A tap the camera can follow. */
 async function tap(page, locator, { before = 550, after = 900 } = {}) {
   await hold(page, before);
   await locator.click({ timeout: 20_000 });
@@ -128,9 +70,7 @@ const still = async (page, name) => {
 async function openApp(page, { venue = false, chooser = false } = {}) {
   await page.goto(`${WEB_ORIGIN}/app${venue ? '?venue=true' : ''}`, { waitUntil: 'domcontentloaded' });
   if (chooser) {
-    // The screen a signed-in account with no mode chosen lands on. The consent
-    // bar is up here too and is not in the film, so it is answered before the
-    // early return rather than after it.
+    // The screen a signed-in account with no mode chosen lands on.
     await page.getByRole('button', { name: /Venue Dashboard/i }).first().waitFor({ timeout: 40_000 });
     const ask = page.locator('.cb-wrap .cb-btn', { hasText: 'No thanks' });
     if (await ask.count()) {
@@ -165,12 +105,8 @@ const openFlock = async (page, name) => {
 /* ── The beats ──────────────────────────────────────────────────────────── */
 
 const BEATS = {
-  /* Beat 9, filmed after the vote, because that is the order the film runs
-     them in and this plan carries both.
-     The line under this is about everyone quietly saying what they can afford
-     and one number coming back that clears for all of them, with nobody's
-     own amount on screen. So: the strip that says how many have answered, the
-     sheet behind it, and the number landing when it settles. */
+  /* Beat 9, filmed after the vote, because that is the order the film runs them in and
+     this plan carries both. */
   budget: {
     who: 'camera',
     async drive(page) {
@@ -196,9 +132,8 @@ const BEATS = {
     },
   },
 
-  /* Beat 8. Everyone votes, one place takes it, and locking it in turns the
-     chat from a conversation into a place at a time. The tape opened this
-     sheet on nothing; here it opens on a real tally with the voters named. */
+  /* Everyone votes, one place takes it, and locking it in turns the chat from a
+     conversation into a place at a time. */
   vote: {
     who: 'camera',
     async drive(page) {
@@ -224,19 +159,13 @@ const BEATS = {
     },
   },
 
-  /* Beat 10. The bill goes in after the night: who covered it, what it came
-     to, whether you are tipping, and a link each to settle up. The confirmed
-     plan is the one that offers it, which is why this beat is not on the same
-     flock as the two above. */
+  /* The confirmed plan is the one that offers it, which is why this beat is not on the
+     same flock as the two above. */
   bill: {
     who: 'camera',
     async drive(page) {
-      /* THE SAME PLAN AS THE TWO BEATS BEFORE IT. The bill only appears once a
-         plan is locked in, which the vote beat has just done, so the whole run
-         from the vote through the group number to the split is one night with
-         one set of names on it. Shot on a second plan it still reads correctly
-         beat by beat, and the film then changes plan twice in thirty seconds
-         under narration about one Friday. */
+      /* Shot on a second plan it still reads correctly beat by beat, and the film then
+         changes plan twice in thirty seconds under narration about one Friday. */
       await openFlock(page, 'Friday Night Crew');
       await tap(page, page.getByRole('button', { name: 'Open group cash pool' }).first(), { after: 1500 });
       await still(page, 'bill-1-pool');
@@ -247,11 +176,7 @@ const BEATS = {
       await tap(page, total, { after: 400 });
       /* Typed, not filled. A total that appears whole is a screenshot; the
          beat is a person entering it. */
-      /* Five people and a number that lands UNDER the group's own published
-         ceiling. The budget beat settles at twenty-five a head, so a subtotal
-         of 104.60 plus the eighteen per cent tip is 24.69 each: the plan came
-         in inside the number the group agreed, which is the whole point of
-         having asked. */
+      /* Five people and a number that lands UNDER the group's own published ceiling. */
       await total.type('104.60', { delay: 130 });
       await hold(page, 1100);
       await still(page, 'bill-3-typed');
@@ -263,9 +188,6 @@ const BEATS = {
       } else {
         await tap(page, create, { after: 3000 });
       }
-      /* The created bill lands at the BOTTOM of the sheet, under whatever the
-         budget section is still saying, so the frame that matters is off
-         screen until the sheet is scrolled to it. */
       const sheet = page.locator('.modal-content').first();
       await sheet.evaluate((el) => { el.scrollTop = el.scrollHeight; });
       await hold(page, 1800);
@@ -286,11 +208,8 @@ const BEATS = {
     },
   },
 
-  /* Beat 4. The invite, and this one replaces a window that was frozen for
-     6.7 of its 8.9 seconds AND had "Sam Review" in it, which is the App Store
-     reviewer account rather than anybody in the story. The sheet here carries
-     the plan's own friends, and the share row above them is the second half of
-     the line: a link that wants no account. */
+  /* The sheet here carries the plan's own friends, and the share row above them is the
+     second half of the line: a link that wants no account. */
   invite: {
     who: 'camera',
     async drive(page) {
@@ -300,15 +219,10 @@ const BEATS = {
       await tap(page, page.getByRole('button', { name: 'Invite', exact: true }).first(), { after: 2000 });
       await still(page, 'invite-2-sheet');
       await hold(page, 2200);
-      /* The friend the line names, BY NAME. Taking the second Add control in
-         the list added whoever happened to be sorted there, which was not the
-         person the narration says gets one. */
+      /* The friend the line names, BY NAME. */
       const sheet = page.locator('[role="dialog"]').last();
-      /* MATCHED BY ROW, NOT BY ANCESTOR TEXT. Walking up from the control to
-         find a container mentioning the name climbs past the row into the list
-         itself, whose text mentions everybody, so the first control matched and
-         the wrong friend was added. The name and its own control share a line;
-         that is the thing that identifies the row. */
+      /* The name and its own control share a line; that is the thing that identifies the
+         row. */
       const adds = sheet.getByRole('button', { name: 'Add' });
       const nameBox = await sheet.getByText('Sam Rivera', { exact: true }).first().boundingBox();
       let add = null;
@@ -333,19 +247,7 @@ const BEATS = {
     },
   },
 
-  /* Beat 5. The map, coloured by what the model expects right now.
-
-     THIS BEAT MAKES PAID CALLS. Opening Discover runs a venue search against
-     Google Places, charged to the shared daily budget in
-     backend/utils/placesBudget.js, and the same budget meters the owner
-     dashboard, so a run here takes lookups away from that. The crowd scores
-     painted over the pins are by-id and are not metered. Take the footage in
-     one pass rather than iterating on the framing.
-
-     The map debug handle is what the camera move goes through. It is a
-     read-and-zoom handle the app only exposes under a flag, so nothing about
-     what is drawn changes; a wheel gesture would do the same job with less
-     control over how long the move takes. */
+  /* The map, coloured by what the model expects right now. */
   discover: {
     who: 'camera',
     mapDebug: true,
@@ -354,26 +256,21 @@ const BEATS = {
       await tap(page, nav.getByRole('button', { name: 'Discover' }), { after: 1000 });
       await page.getByText('Finding venues near you...').waitFor({ state: 'detached', timeout: 90_000 }).catch(() => {});
       await page.locator('.mlb-venue-marker').first().waitFor({ timeout: 90_000 });
-      /* MapLibre draws its credit expanded and it reads as a bar of legal text
-         across the shot. Dropping the class is the state one tap reaches, and
-         the credit stays one tap away, so it is still carried. */
+      /* MapLibre draws its credit expanded and it reads as a bar of legal text across the
+         shot. */
       await page.evaluate(() => {
         document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show')
           .forEach((el) => el.classList.remove('maplibregl-compact-show'));
       }).catch(() => {});
-      /* Every pin paints a lettered placeholder first and swaps to the venue's
-         photo when it resolves. Filming before the swap makes the map look
-         like it failed to load. */
+      /* Every pin paints a lettered placeholder first and swaps to the venue's photo when
+         it resolves. */
       await page.waitForFunction(
         () => document.querySelectorAll('.mlb-venue-marker img').length > 2,
         { timeout: 60_000 }
       ).catch(() => {});
-      /* WARM THE TILES BEFORE THE CAMERA MOVES. The basemap fetches a fresh
-         set per zoom level, and a push in that arrives before they do lands on
-         MapLibre's empty background: the first take of this beat zoomed into a
-         screen of flat dark blue. Jumping to the end of the move with no
-         duration, waiting for the tiles, and jumping back leaves them cached,
-         so the move that gets filmed has something to draw. */
+      /* Jumping to the end of the move with no duration, waiting for the tiles, and
+         jumping back leaves them cached, so the move that gets filmed has something to
+         draw. */
       const zoom = (z, ms) => page.evaluate(([to, dur]) => {
         const m = window.__flockMapDebug;
         if (m && m.zoomTo) m.zoomTo(to, dur);
@@ -384,13 +281,8 @@ const BEATS = {
       await zoom(13.7, 0);
       await hold(page, 2800);
 
-      /* IT PULLS BACK, IT DOES NOT PUSH IN, and the reason is a threshold in
-         the basemap rather than taste. Somewhere just above zoom 13.7 the
-         style swaps to dark building footprints, and across that line the heat
-         this beat is about stops being the thing you look at: two takes pushed
-         in and both ended on a street map with the colour washed out of it.
-         Pulling back stays under the threshold the whole way and finishes on
-         the widest, reddest frame, which is the one the line is describing. */
+      /* It pulls back, it does not push in, and the reason is a threshold in the basemap
+         rather than taste. */
       await still(page, 'discover-1-map');
       await hold(page, 2200);
       await zoom(13.05, 6000);
@@ -416,9 +308,6 @@ const BEATS = {
       await batch;
       await hold(page, 1600);
       await tap(page, page.getByText(/See All Results/).first(), { after: 1800 });
-      /* The pill by its accessible name, not by a percent sign: a crowd score
-         is a position on a 0 to 100 ladder, not a share of a room's capacity,
-         and the app is right not to print one. */
       await page.getByLabel(/out of 100/).first().waitFor({ timeout: 60_000 });
       await page.evaluate(() => document.activeElement && document.activeElement.blur());
       await hold(page, 2600);
@@ -433,12 +322,8 @@ const BEATS = {
     },
   },
 
-  /* Beat 13. The same login the app uses, landing somewhere else entirely, so
-     the beat has to START at the chooser rather than inside the dashboard. It
-     also has to be THIS bar: the film has just spent three beats on the plan
-     that picked it, and the line says "the bar", so a dashboard belonging to
-     some other business in another state is a different claim than the one
-     being made. */
+  /* The same login the app uses, landing somewhere else entirely, so the beat has to
+     START at the chooser rather than inside the dashboard. */
   venue: {
     who: 'owner',
     chooser: true,
@@ -455,9 +340,7 @@ const BEATS = {
     },
   },
 
-  /* Beat 14. What the bar can do once it is in there: see who is circling it
-     tonight, put up a deal or an event, and answer the reviews where they were
-     left. Four windows in the cut, so four places to stop. */
+  /* Four windows in the cut, so four places to stop. */
   tabs: {
     who: 'owner',
     async drive(page) {
@@ -471,17 +354,11 @@ const BEATS = {
     },
   },
 
-  /* Beat 15, and the one the tape never managed at all: an override that
-     overrides. The slider moves, the number is posted, and the screen says
-     back that this is now the number everybody sees. */
+  /* Beat 15, and the one the tape never managed at all: an override that overrides. */
   override: {
     who: 'owner',
-    /* A live reading expires by itself after ninety minutes, which is longer
-       than a second take. With one still standing the control reads "update"
-       rather than "set" and the line over this beat is about the first time
-       somebody corrects the model, so the room is cleared before the camera
-       rolls. This is the venue's own endpoint, the one the Clear control on
-       that screen calls. */
+    /* A live reading expires by itself after ninety minutes, which is longer than a
+       second take. */
     async before(tokens) {
       const r = await fetch(`${API_ORIGIN}/api/venue-dashboard/busy-now`, {
         method: 'DELETE',
@@ -519,26 +396,7 @@ const BEATS = {
 // The order the narration runs in: beat 8 is the vote, beat 9 the budget.
 const ORDER = ['invite', 'discover', 'list', 'vote', 'budget', 'bill', 'venue', 'tabs', 'override'];
 
-/* ── The camera ─────────────────────────────────────────────────────────────
- *
- * NOT Playwright's own recordVideo, and the reason is worth keeping. That
- * records at the page's CSS size and will only ever scale a frame DOWN to the
- * size asked for, so a 402-point viewport at scale factor 3 asked to write
- * 1206x2622 does not render at 1206: it writes 402x874 of picture into the
- * corner of a 1206x2622 grey canvas. The first take of these beats came back
- * exactly like that, a third of the resolution with a grey letterbox, which
- * looks like a correct file until the pixels are sampled.
- *
- * The devtools screencast has no such rule. It hands over what the compositor
- * actually drew, which at scale factor 3 is 1206x2622 device pixels, the same
- * frame the recording it sits beside was made at.
- *
- * Frames arrive only when something changes, each stamped with the time it was
- * painted. That is what the hold between taps is for and it must survive into
- * the file, so the encode is driven off those stamps rather than a fixed rate:
- * a frame stays on screen until the next one was painted, and the run ends on
- * the last frame held for a beat rather than cut on it.
- */
+/* NOT Playwright's own recordVideo, and the reason is worth keeping. */
 async function startScreencast(context, page, dir) {
   const cdp = await context.newCDPSession(page);
   const frames = [];
@@ -584,10 +442,8 @@ function frameSize(file) {
   return { width: 0, height: 0 };
 }
 
-/* The captured frames, at the times they were painted, encoded to constant
-   rate. The film's own source is CFR and assemble.py retimes every window to
-   the length of its line, which a variable rate turns from a calculation into
-   a guess. */
+/* The film's own source is CFR and assemble.py retimes every window to the length of its
+   line, which a variable rate turns from a calculation into a guess. */
 function encodeFrames(cam, out) {
   const { frames } = cam;
   const listFile = path.join(path.dirname(frames[0].file), 'frames.txt');
@@ -686,14 +542,7 @@ async function main() {
   const names = ORDER.filter((n) => ONLY.length === 0 || ONLY.includes(n));
   if (!names.length) die(`--only matched nothing. Beats: ${ORDER.join(', ')}`);
 
-  /* THE FLAG IS WHAT MAKES THE RECORDING FULL SIZE, and the context option is
-     not. A context's deviceScaleFactor tells the page what it is being drawn
-     at, and page.screenshot honours it, but the devtools screencast this
-     records through hands back the compositor's own surface, which without
-     this flag is 402x874 whatever the page believes. Both are set: the flag so
-     the frames are 1206x2622, the option so the stills pulled alongside them
-     match. Measured, not assumed, after a take came back a third of the size
-     with a grey letterbox around it. */
+  /* The flag is what makes the recording full size, and the context option is not. */
   const browser = await chromium.launch({ args: ['--force-device-scale-factor=3'] });
   try {
     for (const name of names) {

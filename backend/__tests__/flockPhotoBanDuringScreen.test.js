@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A BAN THAT LANDS WHILE A FLOCK PHOTO IS BEING SCREENED STOPS THE PHOTO.
-//
-// Both flock send paths (send_message on the socket, POST
-// /api/flocks/:id/messages over REST) check the sender once, at the top, and
-// then wait on moderateImage, a Cloud Vision call that can take seconds. A ban
-// written in that time changed nothing: the row was stored and fanned out to
-// every member, from an account that no longer exists in the app. A ban
-// disconnects the banned account's sockets and refuses its next request, but a
-// handler already running carries on.
-//
-// The DM paths already ask again after the screen (isBlockedOrBannedBetween in
-// send_dm and in POST /api/dm/:userId). These pin the flock twins: the sender's
-// ban is read again after the screen, and a banned sender is answered the way
-// a banned account is answered everywhere else, with nothing stored and nothing
-// delivered. A text send waits on nothing, so it does not ask.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

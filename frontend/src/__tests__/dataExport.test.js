@@ -1,22 +1,4 @@
-/**
- * GETTING A COPY OF YOUR OWN DATA.
- *
- * GET /api/users/export was built, metered, and gated behind a proof of
- * identity, and nothing in the app called it. The privacy policy told people to
- * email and ask instead, so every request was answered by hand using a route
- * that already did the whole job in one call.
- *
- * The hard part is not the request, it is the delivery. A fetch() ignores the
- * server's Content-Disposition, so the client decides what "give this to the
- * person" means, and inside the Capacitor shell the browser answer does not
- * hold: WKWebView treats an anchor download inconsistently and the app ships no
- * Filesystem or Share plugin. So there are three routes out and the last one
- * always works, which is what keeps this from being a control that silently
- * does nothing on the platform the app actually ships on.
- *
- * These pin the order, the fallback, and the honesty of what the person is
- * told afterwards.
- */
+/** The hard part is not the request, it is the delivery. */
 
 import {
   deliverExport,
@@ -29,21 +11,13 @@ import {
 const fs = require('fs');
 const path = require('path');
 
-// The "Get a copy of my data" control and its sheet live on the profile and
-// settings screen (the You tab), which left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, so both files are read as one.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const API = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'utf8');
 
 const PAYLOAD = { generated_at: '2026-08-26T00:00:00.000Z', flocks: [{ name: 'Friday' }] };
 
-/**
- * A navigator/document stand-in with only the pieces each branch needs.
- * `native` is the Capacitor shell, which HAS a DOM: WKWebView has document,
- * Blob and URL.createObjectURL, so the shell is modelled with dom left on.
- * `clipboardImpl` replaces the copy, for a clipboard that refuses.
- */
+/** A navigator/document stand-in with only the pieces each branch needs. */
 function harness({ canShare = false, shareImpl, clipboard = true, clipboardImpl, dom = true, native = false } = {}) {
   const calls = { shared: 0, clicked: 0, copied: 0, downloadName: null, blobType: null };
   const nav = {};
@@ -83,9 +57,8 @@ describe('the payload itself', () => {
   });
 
   it('refuses to deliver a payload carrying image bytes rather than copying them', async () => {
-    // The server strips these (exportImage -> image_omitted), so reaching here
-    // means that changed. Putting megabytes of picture data on a clipboard is
-    // the wrong way to find out.
+    // The server strips these (exportImage -> image_omitted), so reaching here means that
+    // changed.
     const { deps } = harness({ clipboard: true, dom: false });
     await expect(deliverExport({ image_url: 'data:image/png;base64,AAAA' }, deps))
       .rejects.toThrow(/image data/i);
@@ -153,11 +126,6 @@ describe('the three routes out, in order', () => {
 });
 
 describe('inside the native shell', () => {
-  // The shell has a DOM, so the anchor rung used to run there: Capacitor's
-  // navigation delegate hands a blob: URL to UIApplication.open, which does
-  // nothing with it, and cancels. click() did not throw, the rung answered
-  // 'downloaded', and the person was told their data was downloaded when no
-  // file existed anywhere.
   it('never answers downloaded, because the anchor saves nothing there', async () => {
     const { calls, deps } = harness({ canShare: false, native: true });
     const how = await deliverExport(PAYLOAD, deps);
@@ -283,9 +251,7 @@ describe('the screen', () => {
     // the sheet or say anything was saved.
     const needsTap = handler.slice(handler.indexOf("if (how === 'needs-tap') {"));
     expect(needsTap).toMatch(/^if \(how === 'needs-tap'\) \{[\s\S]{0,400}exportHeldRef\.current = \{ payload, deliverExport \};\s*setExportReady\(true\);\s*return;/);
-    // The held branch takes both from the ref. The request and the chunk
-    // import live only in the other branch, so the tap's activation reaches
-    // deliverExport unspent.
+    // The held branch takes both from the ref.
     expect(handler).toMatch(/if \(held\) \{\s*\(\{ payload, deliverExport \} = held\);\s*\} else \{\s*payload = await exportMyData\(/);
     const held = handler.slice(handler.indexOf('const held = exportHeldRef.current;'), handler.indexOf('const how = await deliverExport(payload);'));
     expect(held.slice(0, held.indexOf('} else {'))).not.toMatch(/\bawait\b/);

@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Object-level authorization for flocks, memberships, invites, flock chat, DMs,
-// friendships, user search and stories.
-//
-// This app has already shipped one IDOR of the "any authenticated user can join
-// any flock by id and read its messages" kind, so these tests pin the gates
-// from the attacker's side: every case is a request made by a user who has NO
-// relationship to the object, asserting both the status code AND that no row
-// was written / no field of someone else's data came back.
-//
-// No database is involved. pool.query is replaced with a fixture-backed
-// dispatcher; an unrecognised query is recorded (and reported by
-// assertQueriesUnderstood) rather than silently answered with zero rows, which
-// would let an authorization test pass for entirely the wrong reason.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -23,10 +9,6 @@ process.env.JWT_SECRET = 'test-secret-for-object-authz-tests';
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
-// 1 Alice   — creator + accepted member of flock 10
-// 2 Bob     — invited to flock 10, has not accepted
-// 3 Mallory — no relationship to flock 10 whatsoever
 const USERS = {
   1: { id: 1, email: 'alice@example.com', name: 'Alice', role: 'user', is_banned: false, token_version: 0 },
   2: { id: 2, email: 'bob@example.com', name: 'Bob', role: 'user', is_banned: false, token_version: 0 },
@@ -111,15 +93,8 @@ pool.query = async (text, params = []) => {
     return hit ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
-  // routes/messages.js counterpartyIsBanned — the DM thread read and the DM
-  // read receipt ask "is THIS one person banned", one row for one id, rather
-  // than pulling back every banned account in the product to scan for it. The
-  // whole statement is the fragment on purpose: anything as short as "FROM
-  // users WHERE id = $1" also matches the auth middleware's own row read, and
-  // handing that a one-column ban verdict fails every request in this file on
-  // the fields the row does not carry. Answered from USERS rather than with a
-  // flat empty result, so a fixture user given is_banned: true is actually
-  // treated as banned instead of quietly waved through.
+  // Answered from USERS rather than with a flat empty result, so a fixture user given
+  // is_banned: true is actually treated as banned instead of quietly waved through.
   if (has('SELECT 1 FROM users WHERE id = $1 AND is_banned IS TRUE')) {
     const u = USERS[params[0]];
     const banned = Boolean(u && u.is_banned);
@@ -141,11 +116,8 @@ pool.query = async (text, params = []) => {
     return { rows: ok ? [{ id: 1 }] : [], rowCount: ok ? 1 : 0 };
   }
 
-  // ── the join transaction ──
-  // POST /:id/join runs on a pooled client now: BEGIN, the flock row lock
-  // billing reads the roster under, the UPDATE, COMMIT. The client fake below
-  // routes through this dispatcher, so the bookends are answered here and the
-  // lock returns the row it locked, for the flock the fixture knows.
+  // the join transaction POST /:id/join runs on a pooled client now: BEGIN, the flock row
+  // lock billing reads the roster under, the UPDATE, COMMIT.
   if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql)) return { rows: [], rowCount: 0 };
   if (has('SELECT id FROM flocks WHERE id = $1 FOR UPDATE')) {
     return Number(params[0]) === FLOCK.id ? { rows: [{ id: FLOCK.id }], rowCount: 1 } : { rows: [], rowCount: 0 };
@@ -216,13 +188,8 @@ pool.query = async (text, params = []) => {
     return { rows: [], rowCount: 0 };
   }
   if (has('UPDATE direct_messages SET read_status = TRUE')) return { rows: [], rowCount: 0 };
-  // Read receipts (migration 065). Opening a thread stamps delivered_at on
-  // everything from the other person that has not been receipted yet, which is
-  // a claim about the READER's own device and so carries no authorization
-  // question of its own: the predicate is `receiver_id = the caller`, so the
-  // worst a wrong id can do is receipt nothing. Returning no rows means no
-  // dm_delivered is emitted either, which keeps this suite's socket recorder
-  // measuring only what it is about.
+  // Returning no rows means no dm_delivered is emitted either, which keeps this suite's
+  // socket recorder measuring only what it is about.
   if (has('UPDATE direct_messages SET delivered_at')) return { rows: [], rowCount: 0 };
   if (has('INSERT INTO dm_emoji_reactions')) {
     return { rows: [{ id: 1, dm_id: params[0], user_id: params[1], emoji: params[2] }], rowCount: 1 };
@@ -245,9 +212,8 @@ pool.query = async (text, params = []) => {
   return { rows: [], rowCount: 0 };
 };
 
-// POST /:id/join and POST /:id/leave run on a pooled client: BEGIN, the flock
-// row lock, the statement, COMMIT. Same dispatcher, so the fixture sees the
-// write exactly as it sees everything else.
+// POST /:id/join and POST /:id/leave run on a pooled client: BEGIN, the flock row lock,
+// the statement, COMMIT.
 const realConnect = pool.connect;
 pool.connect = async () => ({ query: pool.query, release() {} });
 
@@ -442,8 +408,6 @@ test('a third party cannot react to somebody else\'s DM, and learns nothing abou
   const real = await call('POST', '/api/dm/messages/200/react', 'mallory', { emoji: '🔥' });
   const fake = await call('POST', '/api/dm/messages/424242/react', 'mallory', { emoji: '🔥' });
   // Same answer for a DM between two other people and an id never issued.
-  // When these differed (403 vs 404) the pair was an oracle over the serial
-  // DM ids, the one the flock twin above was already closed against.
   assert.strictEqual(real.status, 404);
   assert.strictEqual(fake.status, 404);
   assert.deepStrictEqual(await real.json(), await fake.json());
@@ -452,11 +416,6 @@ test('a third party cannot react to somebody else\'s DM, and learns nothing abou
 });
 
 test('removing a reaction from somebody else\'s DM is the same 404 as an id never issued, block or no block', async () => {
-  // DELETE /api/dm/messages/:id/react/:emoji read the message's SENDER as the
-  // caller's counterpart when the caller was neither party, then asked about a
-  // block with them. So an outsider with a block against Alice got a 403 for
-  // every DM Alice ever sent and a 404 for everything else: a walk over the
-  // serial DM ids that picked one person's messages out. DM 200 is Alice to Bob.
   const fire = encodeURIComponent('🔥');
   blocks = [[1, 3]]; // Alice blocked Mallory
   const blockedSender = await call('DELETE', `/api/dm/messages/200/react/${fire}`, 'mallory');
@@ -524,9 +483,8 @@ test('a DM thread is always bound to the caller, never to two ids from the URL',
 
   const history = queries.find((q) => q.sql.includes(') dm JOIN users u ON u.id = dm.sender_id'));
   assert.ok(history, 'no DM history query ran');
-  // $1 is the authenticated caller and each direction's half pins it, so
-  // there is no shape of the request that returns a conversation the caller
-  // is not in.
+  // $1 is the authenticated caller and each direction's half pins it, so there is no
+  // shape of the request that returns a conversation the caller is not in.
   assert.strictEqual(history.params[0], 3);
   assert.match(history.sql, /WHERE sender_id = \$1 AND receiver_id = \$2 /);
   assert.match(history.sql, /WHERE sender_id = \$2 AND receiver_id = \$1 /);

@@ -1,26 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// ROOST ON THE WEB: the rules that decide whether a venue is charged, and
-// whether a venue that paid is served.
-//
-//   * checkout is OFF unless venue billing is on and Stripe, the Roost price
-//     and the webhook secret all exist;
-//   * an UNVERIFIED venue cannot buy (VENUE-BILLING.md: a role is not proof of
-//     ownership), and Stripe is never called for one;
-//   * a venue already holding a live comp, or a live Roost subscription,
-//     cannot start a second, paid one;
-//   * a session carries kind='venue' and flock_venue_user_id in BOTH the
-//     session and the subscription metadata, NEVER app_user_id (RevenueCat
-//     would attribute it as a consumer purchase), plus a 14-day card-required
-//     trial only the first time;
-//   * the webhook routes a venue event to the venue writer, never to
-//     RevenueCat, and the Pro path is untouched;
-//   * the writer grants only on a recognised Roost price, never with a NULL
-//     end date, and revokes on a dead status;
-//   * a confirm for another account's session is refused.
-//
-// Stripe is a fake installed in the require cache before anything loads it.
-// ---------------------------------------------------------------------------
+// The rules that decide whether a venue is charged, and whether a venue that paid is
+// served.
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -31,10 +11,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
 // ---- the fake Stripe ------------------------------------------------------
 const stripeCalls = [];
-// charges / refunds / invoicePayments / invoices: the money side, for the
-// refund tests. A charge is paid through a PaymentIntent, which names the
-// invoice it paid, which names its subscription (Stripe API 2025-03-31 basil
-// and later).
+// charges / refunds / invoicePayments / invoices: the money side, for the refund tests.
 const stripeState = { subscriptions: [], sessions: {}, openSessions: [], subById: {}, keepCreatedOpen: false, charges: {}, refunds: {}, invoicePayments: {}, invoices: {}, paidWith: {}, refundsMade: [] };
 let createdSessions = 0;
 function FakeStripe() {
@@ -45,9 +22,7 @@ function FakeStripe() {
       retrieve: async (id) => { stripeCalls.push(['customers.retrieve', id]); return { id }; },
     },
     subscriptions: {
-      // One page at a time, the way Stripe answers: `limit` (ten when none is
-      // asked for) after `starting_after`, with has_more. A subscription that
-      // names a customer is listed for that customer only.
+      // A subscription that names a customer is listed for that customer only.
       list: async (args) => {
         stripeCalls.push(['subscriptions.list', args]);
         const all = stripeState.subscriptions.filter((s) => !s.customer || s.customer === args.customer);
@@ -81,9 +56,6 @@ function FakeStripe() {
       },
     },
     invoicePayments: {
-      // By PaymentIntent (which invoices a charge paid), or by invoice (how an
-      // invoice was paid: stripeState.paidWith maps an invoice to the
-      // PaymentIntent that paid it).
       list: async (args) => {
         if (args.invoice) {
           const pi = stripeState.paidWith[args.invoice];
@@ -164,10 +136,8 @@ function stubPool(handler) {
     return r || { rows: [], rowCount: 0 };
   };
   pool.query = run;
-  // The Roost writer takes a client of its own for the per-venue lock it reads
-  // Stripe under (services/venueBilling.js syncVenueSubscription), and writes
-  // on it. The transaction verbs and the lock answer nothing here; the write
-  // goes to the same handler as everything else.
+  // The Roost writer takes a client of its own for the per-venue lock it reads Stripe
+  // under (services/venueBilling.js syncVenueSubscription), and writes on it.
   pool.connect = async () => ({
     query: async (text, params) => {
       const sql = String(text);
@@ -256,11 +226,6 @@ test.after(() => { global.fetch = realFetch; });
 const PLACE = 'ChIJvenueWebCheckout001';
 
 // The venue profile and grant rows, answered the way the real queries shape them.
-// trialUsed: the account, or the venue under any account, already has a Roost
-// subscription on record (venue_stripe_subscriptions, migration 119).
-// recorded: other Stripe customers a Roost subscription of this account was
-// recorded on (venue_subscriptions, venue_stripe_subscriptions), as a plan sold
-// by hand on a customer of its own is.
 function venueDb({ verified = true, customer = null, grant = null, cachedTier = 'free', legacy = undefined, noticeUntil = null, placeId = PLACE, trialUsed = false, recorded = [] } = {}) {
   return async (sql) => {
     if (sql.includes('SELECT stripe_customer_id FROM venue_profiles WHERE user_id = $1') && sql.includes('UNION ALL')) {
@@ -360,10 +325,8 @@ test('a Roost session: venue metadata twice, never app_user_id, a first-time car
       assert.strictEqual(md.flock_venue_user_id, String(ME.id));
       assert.ok(!('app_user_id' in md), 'RevenueCat attributes by app_user_id; a venue sale must not carry it');
     }
-    // Nor the session's client_reference_id, which RevenueCat's Stripe
-    // integration reads as the app user id in the same way. It was set to the
-    // Flock user id here, so a Roost purchase could land on that person's
-    // consumer record; the venue path reads the account from metadata alone.
+    // Nor the session's client_reference_id, which RevenueCat's Stripe integration reads
+    // as the app user id in the same way.
     assert.ok(!('client_reference_id' in args), 'a Roost session carried the Flock user id where RevenueCat reads an app user id');
     assert.strictEqual(args.subscription_data.trial_period_days, 14);
     assert.strictEqual(args.subscription_data.trial_settings.end_behavior.missing_payment_method, 'cancel');
@@ -404,10 +367,7 @@ test('a verified claim with no Google listing cannot buy Roost: there is no venu
 });
 
 test('one trial per venue: a venue with a Roost subscription on record starts without one, on a brand new customer too', async () => {
-  // The trial asked only the CURRENT Stripe customer whether it had ever
-  // subscribed. A venue on a new customer (another account claiming it, or
-  // the same account after its customer was deleted) was handed a second 14
-  // days. Terms 9.6: 14 days free, once per venue.
+  // Terms 9.6: 14 days free, once per venue.
   setEnv(ON);
   const { restore } = stubPool(venueDb({ trialUsed: true }));
   try {
@@ -422,12 +382,7 @@ test('one trial per venue: a venue with a Roost subscription on record starts wi
   } finally { restore(); }
 });
 
-// ---- after a plan ends, the venue can buy again ----------------------------
-//
-// canManage was true for any customer that had EVER had a subscription, and
-// the plans control then showed Manage billing alone. Stripe's portal cannot
-// start a new subscription, so a venue that cancelled and came back had no
-// way to buy. Manage billing is for a plan that is still running.
+// Manage billing is for a plan that is still running.
 
 const roostSub = (id, status, created) => ({ id, status, created, customer: 'cus_VENUE1', metadata: { kind: 'venue', flock_venue_user_id: String(ME.id) } });
 
@@ -460,9 +415,6 @@ test('Manage billing is for a plan still running: active, trialing, past due or 
       assert.strictEqual(status.body.trialDays, 0);
     } finally { restore(); }
   }
-  // A plan still billing keeps Manage billing even when a newer checkout was
-  // started and abandoned after it: checkout would refuse that venue as
-  // already subscribed, so the plans alone would be a dead end.
   stripeState.subscriptions = [roostSub('sub_first', 'active', 1600000000), roostSub('sub_latest', 'incomplete_expired', 1700000000)];
   let db = stubPool(venueDb({ customer: 'cus_VENUE1', trialUsed: true }));
   try {
@@ -480,12 +432,6 @@ test('Manage billing is for a plan still running: active, trialing, past due or 
   } finally { db.restore(); }
 });
 
-// ---- every page of the customer's subscriptions is read ---------------------
-//
-// The status route and checkout read one page of ten subscriptions, so a plan
-// still billing behind ten newer ones that ended (a failed payment leaves one
-// each) was invisible: Manage billing was hidden, and checkout sold a second
-// plan on top of the first.
 
 function behindManyEnded(live) {
   const ended = Array.from({ length: 119 }, (_, i) => roostSub(`sub_ended_${i}`, 'incomplete_expired', 1700000000 - i));
@@ -519,9 +465,7 @@ test('checkout sees a live plan past the first page and does not sell a second o
 // ---- checkout asks every customer a plan of the account is on record with ---
 
 test('a hand-sold plan still billing on a customer of its own blocks a second checkout, whatever the grant says', async () => {
-  // Past due beyond the grant's grace, so the grant reads free. Checkout asked
-  // only the customer it makes sessions on, sold a second plan, and Stripe went
-  // on retrying the first: one venue billed twice.
+  // Past due beyond the grant's grace, so the grant reads free.
   setEnv(ON);
   stripeState.subscriptions = [{ ...roostSub('sub_hand_sold', 'past_due', 1700000000), customer: 'cus_HAND_SOLD' }];
   const { restore } = stubPool(venueDb({ customer: 'cus_VENUE1', recorded: ['cus_HAND_SOLD'], trialUsed: true }));
@@ -549,12 +493,7 @@ test('another venue\'s plan, or a Flock Pro plan, on the same customer does not 
   } finally { restore(); }
 });
 
-// ---- a plan left with the listing the claim moved away from -----------------
-//
 // ROOST_LISTING_MSG tells an owner to end the plan before moving the claim.
-// That plan is active at Stripe until its period ends, so it blocked checkout
-// and was the only thing the card offered, Manage billing, whose Renew bills
-// for the listing the claim left.
 
 test('a plan set to end for a listing the claim has left neither blocks a new plan nor fills the card', async () => {
   setEnv(ON);
@@ -589,11 +528,6 @@ test('a plan set to end for a listing the claim has left neither blocks a new pl
   } finally { db.restore(); }
 });
 
-// Stripe invoices a plan every period until its cancel date, so a cancel date
-// past the period the plan is in (a dashboard "cancel on a date", a fixed-term
-// founding plan) has not ended anything yet. Left with a listing the claim
-// moved away from, such a plan was skipped as if it had: checkout sold the new
-// listing a second plan and the card hid the one still charging.
 test('a plan whose cancel date is past its current period still renews: it blocks a new plan and stays on the card', async () => {
   setEnv(ON);
   const now = Math.floor(Date.now() / 1000);
@@ -695,12 +629,8 @@ test('a venue that has subscribed before gets no second trial; a live subscripti
 });
 
 test('two Roost checkouts started at once are built one after the other, so only one can be paid', async () => {
-  // THE RACE THIS PINS. Expiring the open sessions, checking for a live
-  // subscription and creating a session are separate Stripe calls. Two
-  // requests for one venue (a double click, two tabs) each expired what was
-  // open and then each created a session, leaving two payable at once. Pro
-  // queued its builds per account from the start; Roost now goes through the
-  // same queue, so the second build expires the session the first one made.
+  // Expiring the open sessions, checking for a live subscription and creating a session
+  // are separate Stripe calls.
   setEnv(ON);
   stripeState.keepCreatedOpen = true;
   const { restore } = stubPool(venueDb({ customer: 'cus_VENUE1' }));
@@ -820,14 +750,6 @@ test('a venue webhook event re-reads Stripe, writes the grant, and never reaches
   } finally { restore(); }
 });
 
-// ---- a purchase completed against a claim that is no longer good ----------
-//
-// The claim was checked when the session was made and never again, so a
-// checkout paid after the claim was revoked (or re-pointed at another listing)
-// started a plan the dashboard would refuse to serve, and Stripe billed it.
-// Fulfillment now checks the claim again, and a purchase against a claim that
-// is not verified for the listing it was bought for is cancelled and its
-// payment refunded.
 
 function completedSession({ id = 'cs_done_1', paid = true, place = PLACE } = {}) {
   return {
@@ -837,11 +759,8 @@ function completedSession({ id = 'cs_done_1', paid = true, place = PLACE } = {})
   };
 }
 
-// A refusal is decided under the venue's lock and recorded before anything is
-// cancelled (migration 123): the subscription's record is marked refused only
-// while it was never served, and what the refusal owes is kept until it is
-// finished. `served` is a subscription already delivered, whose mark finds
-// served_at set and comes back empty.
+// `served` is a subscription already delivered, whose mark finds served_at set and comes
+// back empty.
 function refusalTables({ served = false } = {}) {
   const owed = {};
   return (sql, params) => {
@@ -955,11 +874,6 @@ test('the return from Stripe checks the claim too: a confirm against a revoked c
   } finally { restore(); }
 });
 
-// A completed session can be handed back at any time: the old success link,
-// a confirm sent by hand, Stripe resending the event. A purchase that was
-// already delivered, or one whose account is gone and whose plan the deletion
-// already ended, is written from Stripe and never refused or refunded over
-// the claim as it is now.
 test('the return for a purchase already delivered refunds nothing, whatever the claim says now', async () => {
   setEnv(ON);
   stripeState.sessions.cs_done_1 = completedSession();
@@ -1021,14 +935,7 @@ test('a venue subscription deleted event revokes', async () => {
 });
 
 test('a live subscription on a price we do not recognise keeps Roost through the period Stripe is billing', async () => {
-  // THE BUG THIS PINS, twice over. A subscription Stripe was still charging,
-  // on a price id missing from STRIPE_PRICE_ROOST_* (a new Price made in the
-  // dashboard, a typo, the founding price left unset, a price rise with the
-  // old id not moved to the legacy list), was first written as tier free with
-  // expires_at now. Then it was left unwritten with a 500, which kept the
-  // PREVIOUS period's end date, so the venue still lost Roost three days after
-  // it while Stripe billed the new period, and a webhook failing for days can
-  // get the endpoint disabled. Now the billed period is written as Roost.
+  // The bug this pins, twice over.
   setEnv(ON);
   const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
   stripeState.subById.sub_V1 = sub({ status: 'active', items: { data: [{ price: { id: 'price_made_in_the_dashboard' }, current_period_end: periodEnd }] } });
@@ -1061,9 +968,7 @@ test('the unknown-price rule is only for a live subscription: called plainly, an
 });
 
 test('a price moved to STRIPE_PRICE_ROOST_LEGACY keeps Roost for the venues still billed on it', async () => {
-  // A price rise replaces STRIPE_PRICE_ROOST_MONTHLY. Venues on the old price
-  // keep paying it until they are moved (Terms 9.6: 30 days' notice first), so
-  // their renewals must still read as Roost, not be refused as unknown.
+  // A price rise replaces STRIPE_PRICE_ROOST_MONTHLY.
   setEnv({ ...ON, STRIPE_PRICE_ROOST_MONTHLY: 'price_roost_month_v2', STRIPE_PRICE_ROOST_LEGACY: ' price_roost_month , price_roost_2025 ,' });
   assert.deepStrictEqual(venueBilling.legacyRoostPrices(), ['price_roost_month', 'price_roost_2025']);
   const kept = venueBilling.grantFromSubscription(sub({ status: 'active' }));
@@ -1106,9 +1011,6 @@ test('a subscription that has ended on an unrecognised price still revokes', asy
   } finally { restore(); }
 });
 
-// A refund event names a charge, not a subscription, and carries no venue
-// metadata, so it never reached the venue branch: the webhook answered
-// "ignored" and the refunded subscription kept its year of Roost.
 function refundedInFull(subId, { amount = 99000, refunded = amount } = {}) {
   stripeState.subById[subId] = sub({ id: subId, status: 'active', latest_invoice: `in_${subId}` });
   stripeState.charges[`ch_${subId}`] = { id: `ch_${subId}`, object: 'charge', amount, customer: 'cus_VENUE1', payment_intent: `pi_${subId}` };
@@ -1163,10 +1065,6 @@ test('a partial refund event is acknowledged and changes nothing', async () => {
   } finally { restore(); }
 });
 
-// A refund Stripe reported succeeded can fail later, when the bank sends the
-// money back, and refund.failed is the event that says so. It used to be
-// acknowledged as ignored, so a refused purchase finished on that refund was
-// never looked at again.
 test('refund.failed reaches the refund handler, which looks for the refusal waiting on that payment', async () => {
   setEnv(ON);
   const { calls, restore } = stubPool(async () => null);
@@ -1251,9 +1149,6 @@ test('the portal returns to the venue dashboard, and a venue with no customer ge
 });
 
 test('a plan sold by hand on a customer of its own still opens the portal, on that customer', async () => {
-  // The portal read venue_profiles.stripe_customer_id and nothing else, and
-  // only checkout ever wrote it, so a founding venue whose plan was made by
-  // hand in the dashboard was told it had no subscription to manage.
   setEnv(ON);
   stripeState.subscriptions = [{ id: 'sub_founding', status: 'active', created: 1700000000, customer: 'cus_FOUNDING', metadata: { kind: 'venue', flock_venue_user_id: String(ME.id) } }];
   const db = stubPool(venueDb({ customer: null, recorded: ['cus_FOUNDING'] }));
@@ -1347,11 +1242,7 @@ test('inside the window with no notice yet: checkout sends it first and charges 
 });
 
 test('inside the window when the notice cannot be sent: no chargeable checkout is made at all', async () => {
-  // THE BUG THIS PINS. The checkout floored the first charge at 30 days from
-  // now and went ahead. The sweep then sent the notice on a later day, and
-  // that email promised no charge until 30 days after IT, while Stripe's
-  // trial_end still said 30 days after the checkout: the venue was charged
-  // before the date it had been told. No notice recorded, no checkout.
+  // No notice recorded, no checkout.
   setEnv(ON);
   const real = roostNotice.sendNoticeForCheckout;
   roostNotice.sendNoticeForCheckout = async () => null;

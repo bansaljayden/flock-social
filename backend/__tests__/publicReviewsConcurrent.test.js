@@ -1,14 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE PUBLIC REVIEWS READ ASKS ITS TWO QUESTIONS TOGETHER.
-//
-// GET /api/venue-dashboard/public-reviews/:placeId reads the venue's review
-// count and average, and a page of reviews. Neither needs the other, so both
-// go out before either answers. Pinned here:
-//   1. The answer is the same shape it always was.
-//   2. Both reads are asked for before either one answers.
-//   3. Either read failing is still the route's 500.
-//   4. The stats read is sent as a named statement, one name per text.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

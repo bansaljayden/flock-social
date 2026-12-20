@@ -1,14 +1,9 @@
-/* /flux, on the landing page's stylesheet (.lp tokens, Fraunces display,
-   Hanken body); the bar and the menu come from SiteNav.js. This file adds the
-   render plates, the sensor list, the Owl band and the case viewer
-   (flux/FluxViewer.js). Same rules as the rest of the site: type carries it,
-   no gradients, no floating shadows, nothing moves on scroll, and no colour
-   outside the token block below and the .lp tokens. */
+/* /flux, on the landing page's stylesheet (.lp tokens, Fraunces display, Hanken body);
+   the bar and the menu come from SiteNav.js. */
 
 .fx {
-  /* The ground every CAD render was made on (viewer/render.cjs, #f6f5f3).
-     The plates and the 3D stage are this colour, so a render's own edge never
-     shows and the model sits on the same ground as the pictures. */
+  /* The plates and the 3D stage are this colour, so a render's own edge never shows and
+     the model sits on the same ground as the pictures. */
   --fx-ground: #f6f5f3;
   /* The slider's track: --ink at a quarter, where --rule is too faint to
      read as a control (WCAG 1.4.11 asks 3:1 of the thumb, which is --ink). */
@@ -81,9 +76,6 @@
 }
 .fx-owl h2 { margin-bottom: clamp(20px, 3vw, 28px); }
 .fx-owl-art { display: block; width: 190px; justify-self: center; }
-/* The words keep their measure and the owl is centred in what is left, out
-   to the width of the figure below, so the gap does not just move between
-   them. */
 @media (min-width: 960px) {
   .fx-owl { grid-template-columns: minmax(0, 60ch) minmax(260px, 1fr); max-width: 1080px; }
   .fx-owl-art { width: 260px; }
@@ -116,11 +108,6 @@
   background: var(--fx-ground);
   border: 1px solid var(--rule);
 }
-/* From 600px the stage is wider than the 3:2 renders, which left empty bands
-   above and below the model and pushed the heading off the screen with it
-  . The renders fill it and are cropped top and bottom,
-   and fluxScene.js crops the 3D view the same way, so the first frame of the
-   model and the still under it still line up. */
 @media (min-width: 600px) { .fx-stage { aspect-ratio: 2 / 1; } }
 .fx-still {
   position: absolute;
@@ -243,10 +230,8 @@ button.fx-chip:hover { border-color: var(--ink-3); }
 
 /* ---------- where it goes ---------- */
 
-/* The four short notes across the top, two by two from a tablet up, then the
-   arm and the back side by side, as in the tables section. A column of notes
-   beside the two pictures left half the section empty once the notes grew to
-   four (the dining room, 2026-10-29). */
+/* The four short notes across the top, two by two from a tablet up, then the arm and the
+   back side by side, as in the tables section. */
 .fx-where { display: grid; gap: 28px clamp(28px, 4vw, 48px); align-items: start; margin-top: clamp(24px, 3.5vw, 36px); }
 .fx-where h3 + p { margin-bottom: 22px; }
 .fx-where p { max-width: 46ch; color: var(--ink-2); }
@@ -280,14 +265,10 @@ button.fx-chip:hover { border-color: var(--ink-3); }
 
 /* ---------- tables ---------- */
 
-/* Text across the top, then the two room pictures side by side at the same
-   size, then the dashboard shots: four pictures in two even rows, no column
-   left empty beside a lone picture. */
 .fx-tables { display: grid; gap: 24px; align-items: start; max-width: 1080px; }
 .fx-tables > .fx-measure { grid-column: 1 / -1; }
-/* On a wide screen the three short paragraphs run in two columns, so the text
-   spans the same width as the pictures under it instead of leaving the right
-   half empty. */
+/* On a wide screen the three short paragraphs run in two columns, so the text spans the
+   same width as the pictures under it instead of leaving the right half empty. */
 @media (min-width: 960px) {
   .fx-tables > .fx-measure { max-width: none; columns: 2; column-gap: clamp(32px, 4vw, 56px); }
   .fx-tables > .fx-measure > h2 { column-span: all; }

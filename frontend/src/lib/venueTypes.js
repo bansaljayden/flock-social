@@ -1,13 +1,5 @@
-// THE TYPE CHIPS ON THE VENUE SHEET, WITHOUT GOOGLE'S CATCH-ALLS.
-//
-// Place Details lists every type a place carries, and nearly every listing
-// carries a few that say nothing about it: "point_of_interest",
-// "establishment", "food", "store", and the address families. The sheet drew
-// the first six as chips, so a Mexican restaurant read "Mexican Restaurant,
-// Restaurant, Food, Point Of Interest, Establishment". These are left out,
-// the same catch-alls backend/routes/venueDashboard.js GENERIC_PLACE_TYPES
-// names for its own comparison strip (that list also drops a few, such as
-// place_of_worship, that do say what a place is, and those stay here).
+// The sheet drew the first six as chips, so a Mexican restaurant read "Mexican
+// Restaurant, Restaurant, Food, Point Of Interest, Establishment".
 
 const GENERIC = new Set([
   'establishment', 'point_of_interest', 'food', 'store', 'health', 'finance',

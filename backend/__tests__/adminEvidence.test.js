@@ -1,45 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ROUND 21 — THE MODERATION CONSOLE'S EVIDENCE, AND THE GATE IN FRONT OF IT.
-//
-// Three things are pinned here, and all three fail silently in production:
-//
-//   1. CONTENT A USER CAN REPORT THAT A MODERATOR CANNOT READ. The queue built
-//      its excerpt from one column per content type, and for two types that is
-//      not where the words are. A venue card keeps its name, address and
-//      category in `venue_data` (JSONB) — three strings that utils/venuePayload.js
-//      clamps and profanity-screens and otherwise takes verbatim from the
-//      sender, because nothing on the server checks a place_id against Google.
-//      A venue review's `venue_reply` is the owner's public answer, rendered
-//      under the review by the same screen, and there is no separate report type
-//      for it, so reporting the review IS how a user reports the reply. Both
-//      arrived at the moderator as somebody else's words, or as "No text on this
-//      item."
-//
-//   2. NO WAY TO READ PAST THE EXCERPT. 280 characters is the right size for a
-//      200-row list and the wrong size for judging a 5,000-character message.
-//      GET /reports/:id/content is the text twin of the existing per-report
-//      image endpoint: same admin gate, same serialId rule, same no-store, same
-//      hasOwnProperty-guarded map.
-//
-//   3. THE ADMIN GATE ITSELF. Before this file, `grep -rn "Admin access
-//      required" __tests__/` returned NOTHING: deleting `router.use(requireAdmin)`
-//      from routes/admin.js broke no test, on the router that hides content,
-//      bans accounts and reads the audit log. The sweep below walks
-//      adminRouter.stack, so a route added tomorrow is covered without anyone
-//      remembering to add a case.
-//
-// Plus the object-authorization rotation this router had never had run against
-// it: id parameters that reach Postgres out of range, caller-supplied keys that
-// walk the prototype chain, list queries with no ceiling, and — the one that
-// turned out to matter most — a ban that can permanently close the console.
-//
-// NOT tested here, on purpose: the SQL semantics of the excerpt expressions.
-// A scripted pg fake cannot tell you whether `venue_data->>'name'` returns
-// anything, so those were verified against a REAL Postgres (the repo's
-// embedded-postgres dev dependency, migrations 000-019 applied, throwaway
-// script outside the repo). What IS pinned here is that the route asks for
-// them at all, which is the half that rots.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -51,10 +10,8 @@ process.env.JWT_SECRET = 'admin-evidence-test-secret';
 
 const pool = require('../config/database');
 
-// ---------------------------------------------------------------------------
 // Harness — scripted pg fake + fake io on one timeline (same shape as
 // __tests__/unhidePath.test.js, so the two read alike).
-// ---------------------------------------------------------------------------
 let handlers = [];
 let log = [];
 let emitted = [];
@@ -177,15 +134,8 @@ const resolveAndAudit = [
   [/INSERT INTO moderation_actions/, () => ({ rows: [{ id: 1 }], rowCount: 1 })],
 ];
 
-// ===========================================================================
-// PART 1 — content a user can report that a moderator cannot read
-// ===========================================================================
 
 test('every reportable content type has an excerpt expression', () => {
-  // The enumeration itself. A type a user may report and the queue cannot
-  // render is a report that arrives describing nothing, which is the exact
-  // Guideline 1.2 shape this whole area keeps producing: reportable first,
-  // renderable several rounds later (venue_review, guest_rsvp, venue_event).
   for (const type of VALID_CONTENT_TYPES) {
     assert.ok(
       Object.prototype.hasOwnProperty.call(CONTENT_TEXT_SQL, type),
@@ -203,12 +153,6 @@ test('every reportable content type has an excerpt expression', () => {
 });
 
 test('the queue asks for the venue card, not just the message text', async () => {
-  // THE ROUTED FINDING. A venue card's name/addr/category are stored in
-  // venue_data, screened for profanity and otherwise taken verbatim from the
-  // sender — the server never resolves a place_id against Google, so "venue
-  // name" is a 256-character free-text field that renders as the card title on
-  // every recipient's screen. A client that sends a bland message_text
-  // alongside an abusive card was invisible to the moderator.
   handlers = [
     [/FROM content_reports r/, () => ({ rows: [] })],
     [/SELECT status, COUNT/, () => ({ rows: [] })],
@@ -232,12 +176,7 @@ test('the queue asks for the venue card, not just the message text', async () =>
 });
 
 test('the queue asks for the venue owner\'s reply, not only the review it answers', async () => {
-  // Same class, found while enumerating. venue_reviews.venue_reply is
-  // owner-typed public UGC (1000 chars, routes/venueDashboard.js) rendered
-  // under the review — and there is no 'venue_review_reply' content type, so
-  // reporting the review is the ONLY way to report the reply. The queue showed
-  // vr.text: the moderator read the reviewer's words while judging a complaint
-  // about the owner's.
+  // Same class, found while enumerating.
   handlers = [
     [/FROM content_reports r/, () => ({ rows: [] })],
     [/SELECT status, COUNT/, () => ({ rows: [] })],
@@ -249,15 +188,7 @@ test('the queue asks for the venue owner\'s reply, not only the review it answer
 });
 
 test('the queue reads every public column of a promotion and an event, not the headline one', async () => {
-  // Found on the third pass, same class as the two above. GET
-  // /public-promotions serves title, description, time_slot AND days to every
-  // user who opens the venue card (routes/venueDashboard.js screens all four
-  // for profanity precisely because all four are published) — the queue showed
-  // the first two. venue_events was worse: rejectIfProfane ran on `title` alone,
-  // leaving event_date and event_time — 40 characters each of owner-typed text —
-  // through no screen at all. An earlier change closed that; both the events POST and PUT
-  // screen all three strings now. The queue must still READ all three, because a
-  // wordlist catches slurs and does not catch "text me at 555-0100".
+  // Found on the third pass, same class as the two above.
   handlers = [
     [/FROM content_reports r/, () => ({ rows: [] })],
     [/SELECT status, COUNT/, () => ({ rows: [] })],
@@ -273,9 +204,6 @@ test('the queue reads every public column of a promotion and an event, not the h
 });
 
 test('the excerpt and the full text come from ONE definition', () => {
-  // The queue's LATERAL and the detail endpoint used to be two hand-written
-  // renderings of the same rows, which is the shape every drift in this file
-  // has taken. Both interpolate CONTENT_TEXT_SQL now, so they cannot disagree.
   for (const type of VALID_CONTENT_TYPES) {
     const expr = CONTENT_TEXT_SQL[type];
     // Whatever alias the queue used, the distinctive column names must appear
@@ -295,9 +223,6 @@ test('the excerpt and the full text come from ONE definition', () => {
   );
 });
 
-// ===========================================================================
-// PART 2 — reading past the excerpt
-// ===========================================================================
 
 // The fake dispatches on the RAW sql (newlines and all), so the matcher spans
 // lines rather than assuming the collapsed form the log keeps.
@@ -305,11 +230,8 @@ const textSource = (table, body = 'the whole message', over = {}) => [
   new RegExp(`AS total_length[\\s\\S]*FROM ${table} t WHERE`),
   () => ({ rows: [{ body, clipped: false, total_length: body ? body.length : 0, ...over }], rowCount: 1 }),
 ];
-// every successful serve writes an 'evidence_viewed' access record
-// BEFORE responding (routes/admin.js; behaviour pinned in
-// adminAuditTrail.test.js). The happy paths here script it so the serve can
-// complete; the refusal paths deliberately do not, which doubles as proof
-// that a refusal writes no row.
+// The happy paths here script it so the serve can complete; the refusal paths
+// deliberately do not, which doubles as proof that a refusal writes no row.
 const evidenceAudit = () => [/INSERT INTO moderation_actions/, () => ({ rows: [{ id: 1 }], rowCount: 1 })];
 
 test('GET /reports/:id/content serves the text the 280-character excerpt cut off', async () => {
@@ -360,9 +282,7 @@ test('every reportable type can be opened in full, and each reads its own table'
 });
 
 test('the served text is bounded — one row is still an attacker-sized column', async () => {
-  // venue_reviews.text is an uncapped TEXT column any signed-in user can write
-  // to. "Serve whatever is in there" makes the response size somebody else's
-  // decision; `clipped` says so rather than trailing off silently.
+  // venue_reviews.text is an uncapped TEXT column any signed-in user can write to.
   assert.strictEqual(typeof FULL_TEXT_MAX, 'number');
   assert.ok(FULL_TEXT_MAX >= 5000, 'must exceed the longest text any write path accepts (5000)');
   handlers = [
@@ -403,9 +323,6 @@ test('a profile report with no reported user, and an unknown report, are 404 wit
   assert.match(res.body.error, /Report not found/);
 });
 
-// ===========================================================================
-// PART 3 — the admin gate
-// ===========================================================================
 
 // Every route the router actually exposes, discovered rather than listed, so a
 // route added tomorrow is swept without anyone remembering to add it here.
@@ -433,9 +350,6 @@ const VALID_BODY = {
 const concrete = (p) => p.replace(/:[A-Za-z0-9_]+/g, '1');
 
 test('requireAdmin is mounted, and mounted BEFORE the first route', () => {
-  // Structural half. `router.use(requireAdmin)` sitting after a route
-  // definition would gate everything below it and nothing above — the kind of
-  // edit a behavioural test catches only for the routes that already exist.
   const names = adminRouter.stack.map((l) => (l.route ? '<route>' : (l.handle && l.handle.name) || '<anon>'));
   const guard = names.indexOf('requireAdmin');
   assert.notStrictEqual(guard, -1, 'router.use(requireAdmin) is gone from routes/admin.js. Everything on this router — takedowns, bans, the audit log, every user\'s email on /venues/unverified — is now open to any signed-in account.');
@@ -444,9 +358,6 @@ test('requireAdmin is mounted, and mounted BEFORE the first route', () => {
 });
 
 test('EVERY admin route refuses a non-admin with 403, and refuses it before any query', async () => {
-  // The behavioural half, and the one that was missing entirely: before this
-  // file, no test in the suite asserted "Admin access required" at all, so
-  // deleting the guard failed nothing.
   const routes = routeTable();
   assert.ok(routes.length >= 8, `only found ${routes.length} admin routes; the stack walk is wrong`);
 
@@ -464,10 +375,7 @@ test('EVERY admin route refuses a non-admin with 403, and refuses it before any 
 });
 
 test('a request that reached the router with no user at all is refused, not crashed', async () => {
-  // requireAdmin reads a property off req.user. Mounted before authenticate —
-  // or on a router whose authenticate was moved — that is a TypeError and a
-  // 500, and a gate that fails by CRASHING is a gate nobody notices has
-  // stopped gating. Same doctrine as requireVerified in middleware/auth.js.
+  // requireAdmin reads a property off req.user.
   CURRENT_USER = undefined;
   handlers = [];
   const res = await call('GET', '/api/admin/reports');
@@ -475,15 +383,9 @@ test('a request that reached the router with no user at all is refused, not cras
   assert.deepStrictEqual(log, []);
 });
 
-// ===========================================================================
-// PART 4 — ids that reach Postgres out of range
-// ===========================================================================
 
 test('every id parameter is settled before the query, for every route that takes one', async () => {
-  // users.id, content_reports.id and venue_profiles.id are all int4. An id
-  // Postgres answers with 22003 lands in the route's catch as a 500, and on the
-  // moderation queue a 500 is indistinguishable from "the takedown failed" —
-  // the one thing a moderator must never be unsure about.
+  // users.id, content_reports.id and venue_profiles.id are all int4.
   const OUT_OF_RANGE = '99999999999';
   const bad = [OUT_OF_RANGE, 'abc', '12abc', '1.5', '-1', '0', '', ' 1', '1%20', 'NaN', '0x10', '1e3'];
   const routes = routeTable().filter((r) => /:/.test(r.path));
@@ -523,17 +425,11 @@ test('serialId is what settles them — not a second, drifting copy of the rule'
   assert.ok(!/parseInt\(req\.params\./.test(ADMIN_SRC), 'a raw parseInt on a route parameter bypasses the int4 ceiling');
 });
 
-// ===========================================================================
-// PART 5 — caller-supplied keys reaching the prototype chain
-// ===========================================================================
 
 const PROTO_KEYS = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable'];
 
 test('a content_type from the prototype chain refuses cleanly on all three maps', async () => {
   // The CHECK constraint on content_reports makes these unreachable TODAY.
-  // 003, 016 and 017 are three separate occasions on which route code widened
-  // a value set and the constraint behind it did not, so "unreachable today" is
-  // exactly the assumption this codebase has broken three times.
   for (const key of PROTO_KEYS) {
     // (a) the takedown map
     handlers = [reportLookup(reportRow(key)), ...resolveAndAudit];
@@ -583,9 +479,6 @@ test('all three maps are read with hasOwnProperty, and none of them is a bare lo
   }
 });
 
-// ===========================================================================
-// PART 6 — list queries with no ceiling
-// ===========================================================================
 
 test('every admin list query carries a LIMIT', async () => {
   // One row, not none: the analytics route reads .rows[0] off its aggregates.
@@ -595,13 +488,8 @@ test('every admin list query carries a LIMIT', async () => {
     ['GET', '/api/admin/reports', [/FROM content_reports r/]],
     ['GET', '/api/admin/venues/unverified', [/FROM venue_profiles vp/]],
     ['GET', '/api/admin/moderation-actions', [/FROM moderation_actions ma/]],
-    // The one that had none. stall_point is server-chosen from five words
-    // TODAY — by routes/flocks.js, a different file, which is precisely the
-    // arrangement that has drifted four times in this repo.
     ['GET', '/api/admin/analytics', [/GROUP BY stall_point/]],
-    // The cost panel's per-venue breakdown. One row per venue per day in
-    // advisor_venue_spend, so the row count is set by venue count times days
-    // elapsed in the month and grows without a ceiling of its own.
+    // The cost panel's per-venue breakdown.
     ['GET', '/api/admin/costs', [/FROM advisor_venue_spend/]],
     // The owner's expense list (migration 080). One row per bill, typed or
     // pasted by hand, so nothing but the ceiling bounds it.
@@ -620,17 +508,11 @@ test('every admin list query carries a LIMIT', async () => {
 });
 
 test('the blocked-accounts list is bounded too, and says when it was cut', async () => {
-  // routes/moderation.js. Nothing caps how many accounts one user may block —
-  // POST /blocks/:userId has no per-user quota the way POST /reports does — so
-  // this row count, and the response size with it, was the caller's to choose.
   assert.match(MODERATION_SRC, /LIMIT \$2/, 'GET /api/blocks lost its ceiling');
   assert.match(MODERATION_SRC, /BLOCK_LIST_LIMIT/, 'the ceiling is no longer a named constant');
   assert.match(MODERATION_SRC, /truncated/, 'a list silently showing 500 of 900 is worse than one that says so');
 });
 
-// ===========================================================================
-// PART 7 — the audit log, and who can write or read it
-// ===========================================================================
 
 test('the audit log can only be read by an admin, and it is the whole router that says so', async () => {
   // Covered mechanically by the sweep in PART 3; asserted here by name because
@@ -643,9 +525,8 @@ test('the audit log can only be read by an admin, and it is the whole router tha
 });
 
 test('nothing outside routes/admin.js inserts a moderation_actions row', () => {
-  // The audit log is only trustworthy if the admin router is the only author.
-  // routes/users.js touches the table (it NULLs target_user_id when an account
-  // deletes itself, so a ban survives its subject) and must not write one.
+  // routes/users.js touches the table (it NULLs target_user_id when an account deletes
+  // itself, so a ban survives its subject) and must not write one.
   const dir = path.join(__dirname, '..');
   const offenders = [];
   const walk = (d) => {
@@ -661,11 +542,7 @@ test('nothing outside routes/admin.js inserts a moderation_actions row', () => {
     }
   };
   walk(dir);
-  // ONE exception, and it is narrow. services/venueBilling.js records a Roost
-  // tier change caused by a Stripe subscription, in the same statement that
-  // makes it, as the admin comp route records a comp. It writes exactly one
-  // action, tier_changed, with a NULL moderator, because no person on the team
-  // decided it. Anything wider than that is an offender again.
+  // ONE exception, and it is narrow.
   const billingRel = path.join('services', 'venueBilling.js');
   const idx = offenders.indexOf(billingRel);
   if (idx !== -1) {
@@ -680,9 +557,7 @@ test('nothing outside routes/admin.js inserts a moderation_actions row', () => {
 });
 
 test('an action that performed nothing writes no audit row and resolves no report', async () => {
-  // A profile report has no row to hide. The route used to answer "Action
-  // applied", resolve the report, and record content_hidden for work nobody
-  // did — an audit log that lies is worse than none.
+  // A profile report has no row to hide.
   handlers = [reportLookup(reportRow('profile', { content_id: null })), ...resolveAndAudit];
   const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
   assert.strictEqual(res.status, 400);
@@ -709,10 +584,8 @@ test('the moderator who acted is recorded from the session, never from the body'
 });
 
 test('an audit reason is text or it is refused, never quietly converted', async () => {
-  // node-postgres does not reject a non-string for a TEXT parameter, it
-  // CONVERTS one: ["harassment"] lands as the array literal {harassment} and an
-  // object as its JSON. The permanent record of why an account was banned would
-  // read as neither what was sent nor what was meant.
+  // node-postgres does not reject a non-string for a TEXT parameter, it CONVERTS one:
+  // ["harassment"] lands as the array literal {harassment} and an object as its JSON.
   for (const reason of [['harassment'], { a: 1 }, 5, true, { toString: 1 }]) {
     handlers = [reportLookup(reportRow('flock_message')), ...resolveAndAudit];
     log = [];
@@ -740,12 +613,6 @@ test('an audit reason is text or it is refused, never quietly converted', async 
 });
 
 test('a request with no parseable body is a 400, not a 500', async () => {
-  // A behaviour pin, and NOT a proof of the `|| {}` in the route: body-parser
-  // assigns req.body before it decides whether to parse, so under
-  // express.json() every shape below already arrives as {}. What this does pin
-  // is that an unparseable body is answered as a refusal with no query behind
-  // it, on the route where a 500 reads as "the takedown failed" — the one
-  // answer a moderator must never be unsure about.
   handlers = [];
   let res = await fetch(base + '/api/admin/reports/7', { method: 'PUT' });
   assert.strictEqual(res.status, 400, 'empty body');
@@ -763,18 +630,11 @@ test('a request with no parseable body is a 400, not a 500', async () => {
   }
 });
 
-// ===========================================================================
-// PART 8 — a moderator acting on a moderator, or on themselves
-// ===========================================================================
 
 const banHandlers = (targetRole, targetExists = true) => [
   reportLookup(reportRow('profile', { content_id: null, reported_user_id: 3 })),
   [/UPDATE users SET is_banned = true/, (_p, sql) => ({
     rows: [],
-    // The route's own WHERE decides, read off the SQL it actually sent rather
-    // than assumed: delete the role predicate from the statement and this fake
-    // stops refusing, which is what makes the assertions below go red instead
-    // of passing against a guard that is no longer there.
     rowCount: targetExists && !(/<> 'admin'/.test(sql) && targetRole === 'admin') ? 1 : 0,
   })],
   [/SELECT id, role, is_banned FROM users WHERE id/, () => ({ rows: targetExists ? [{ id: 3, role: targetRole, is_banned: false }] : [], rowCount: targetExists ? 1 : 0 })],
@@ -782,12 +642,8 @@ const banHandlers = (targetRole, targetExists = true) => [
 ];
 
 test('a moderator cannot ban their own account out of the console', async () => {
-  // middleware/auth.js refuses a banned account with 403 BEFORE requireAdmin
-  // runs, and server.js only ever GRANTS role='admin' — it never clears
-  // is_banned. So this click removes that account's access to the only
-  // moderation surface the product has, permanently, recoverable only from a
-  // psql prompt against production. With one admin (and today ADMIN_USER_IDS is
-  // unset, so there are none) it removes the Guideline 1.2 control entirely.
+  // middleware/auth.js refuses a banned account with 403 BEFORE requireAdmin runs, and
+  // server.js only ever GRANTS role='admin' — it never clears is_banned.
   CURRENT_USER = { id: 3, name: 'Mod', role: 'admin' };
   handlers = banHandlers('admin');
   const res = await call('PUT', '/api/admin/reports/7', { action: 'ban' });
@@ -854,10 +710,7 @@ test('UN-banning is never blocked — it is the recovery direction', async () =>
 });
 
 test('hiding a moderator\'s own content IS allowed, deliberately', async () => {
-  // The asymmetry is the point. A takedown is reversible (un-hide, an earlier change),
-  // audited, and locks nobody out; a ban on an admin is none of those things.
-  // Refusing self-takedowns on a one-moderator deployment would mean the only
-  // person who can act cannot act on the flock they are in.
+  // The asymmetry is the point.
   CURRENT_USER = { id: 3, name: 'Mod', role: 'admin' };
   handlers = [
     reportLookup(reportRow('flock_message', { reported_user_id: 3 })),
@@ -871,10 +724,8 @@ test('hiding a moderator\'s own content IS allowed, deliberately', async () => {
 
 
 test('un-banning an account that is not banned is refused, so one ban cannot be reversed twice', async () => {
-  // Two moderators with the same card open: the second Unban used to answer
-  // 200, write a second user_unbanned row and dismiss the report again
-  // (UGC-loop audit, 2026-09-05). The recovery direction stays open for an
-  // account that IS banned; only the no-op is refused.
+  // The recovery direction stays open for an account that IS banned; only the no-op is
+  // refused.
   handlers = [
     reportLookup(reportRow('profile', { content_id: null, reported_user_id: 3 })),
     [/UPDATE users SET is_banned = false/, () => ({ rows: [], rowCount: 0 })],

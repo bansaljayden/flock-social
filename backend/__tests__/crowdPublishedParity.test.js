@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// WHATEVER IS DRAWN FROM A CROWD NUMBER IS DRAWN FROM THE ONE THAT SHIPS.
-//
-// Five defects from a read of the crowd forecast, each pinned where it lived:
-//
-//   1. BEST TIME FOLLOWS THE PUBLISHED SCORE. The card (routes/crowd.js) and
-//      Birdie (routes/ai.js) chose the best-time sentence from the model's
-//      score, and an owner's live reading then replaced the score, so "Packed
-//      90" was printed beside "Now is good".
-//   2. BIRDIE READS THE CARD'S HOURS. It kept the first Google period for
-//      today and passed no weekday, so a split day lost its dinner service and
-//      a window running past midnight read as closed.
-//   3. ZERO IS A COORDINATE. `lat && lon` in the routes and `a || b || 0`
-//      behind `!lat || !lng` in services/mlPredictor.js filed every venue on
-//      the equator or the prime meridian, and every batch venue the two-decimal
-//      rounding put on one, as having no location.
-//   4. BIRDIE'S HOURS ARE HEDGED LIKE ITS HEADLINE and say which engine scored
-//      them.
-//   5. AN OWNER'S READING IS MARKED AS ONE: predictionMethod 'owner_report'.
-//
-// The routes run for real against stubbed upstreams: Google, the weather
-// service, Ticketmaster, the predictor's two entry points and Postgres.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -36,19 +12,13 @@ delete process.env.PAYWALL_ENABLED;
 delete process.env.TICKETMASTER_API_KEY;
 
 // The clock is pinned to the top of an hour in the middle of a UTC day
-// (helpers/pinnedClock.js) before the routes load. Tests here ask for a card
-// more than once and compare its hours, so from the real clock a test running
-// across the top of an hour compared two different hours.
+// (helpers/pinnedClock.js) before the routes load.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
 const crowdEngine = require('../services/crowdEngine');
 
-// --- scripted pg ------------------------------------------------------------
-// Owner readings come back for the place ids scripted in `ownerRows`; every
-// other statement (calibration reads, served_predictions, game nights, the
-// predictor's baseline reads) answers with no rows.
 const pool = require('../config/database');
 let queries = [];
 let ownerRows = {};
@@ -239,9 +209,8 @@ function liveOwnerRow(placeId, percent) {
   };
 }
 
-// The Google offset that puts the venue's wall clock on `hour` right now, so a
-// case can pin the venue's hour without pinning the machine's clock. Returned
-// with the weekday the venue is on, which the hours fixtures are built around.
+// The Google offset that puts the venue's wall clock on `hour` right now, so a case can
+// pin the venue's hour without pinning the machine's clock.
 function clockAt(hour) {
   const now = new Date();
   let off = (hour - now.getUTCHours()) * 60;
@@ -254,14 +223,10 @@ function clockAt(hour) {
 
 const GO_NOW = /^Now(, before the rush| is good)$/;
 const PACKED_NOW = 'Packed now, and it stays that way';
-// An owner's live Packed over a forecast of 40 for every later hour. The
-// sentence used to add "and it stays that way" here, over hours this file
-// itself asserts stay at 40; the clause now follows the hours it describes.
+// An owner's live Packed over a forecast of 40 for every later hour.
 const PACKED_NOW_ONLY = 'Packed now';
 
-// ===========================================================================
-// 1 and 5. The card: best time and method follow the owner's number.
-// ===========================================================================
+// The card: best time and method follow the owner's number.
 
 test('the card picks its best time from the owner\'s number, on a cache hit and on a fresh card', async () => {
   const id = freshId('CARD');
@@ -322,9 +287,7 @@ test('an owner reading that says the room is empty turns "busy now" into a go-no
   assert.match(owned.body.bestTime, GO_NOW);
 });
 
-// ===========================================================================
-// 1. Birdie: best time from the score it quotes.
-// ===========================================================================
+// Birdie: best time from the score it quotes.
 
 test('Birdie picks its best time from the score it quotes, the owner\'s when one is live', async () => {
   const id = freshId('BIRDIE');
@@ -363,9 +326,8 @@ test('Birdie\'s current hour carries the number it quotes, whoever produced it',
   assert.strictEqual(owned.hourly_forecast[0].hour, plain.hourly_forecast[0].hour, 'still the current hour');
   assert.strictEqual(owned.hourly_forecast[1].score, 40, 'the hours after now stay the forecast');
 
-  // Three verified reporters outrank the owner, so their blend is the number,
-  // and the current hour says the blend too. They agree with the owner closely
-  // enough (80 against 90) that nobody is struck.
+  // Three verified reporters outrank the owner, so their blend is the number, and the
+  // current hour says the blend too.
   const filed = new Date(Date.now() - 2 * 60 * 1000);
   feedbackRows = [1, 2, 3].map((n) => ({ crowd_level: 3, predicted_score: 40, user_id: 5000 + n, created_at: filed }));
   const blended = await ask();
@@ -374,9 +336,7 @@ test('Birdie\'s current hour carries the number it quotes, whoever produced it',
   assert.deepStrictEqual(nowOf(blended), { score: blended.crowd_score, label: blended.crowd_label, predictionMethod: 'ml' });
 });
 
-// ===========================================================================
-// 2. Birdie reads the hours the card reads.
-// ===========================================================================
+// Birdie reads the hours the card reads.
 
 test('Birdie keeps the dinner service of a split day', async () => {
   // 3 PM, between lunch (11-2) and dinner (5-10), closed right now. The first
@@ -423,9 +383,7 @@ test('Birdie reads a window that runs past midnight as open after midnight', asy
     'nothing else opens today, so the answer is now, not a daytime hour the venue is shut');
 });
 
-// ===========================================================================
-// 4. Birdie's hours are hedged like its headline.
-// ===========================================================================
+// Birdie's hours are hedged like its headline.
 
 test('every Birdie hour is hedged by its own engine and says which one scored it', async () => {
   const id = freshId('HEDGE');
@@ -450,9 +408,6 @@ test('every Birdie hour is hedged by its own engine and says which one scored it
   assert.strictEqual(methods.size, 2, 'both engines were exercised');
 });
 
-// ===========================================================================
-// 3. Zero is a coordinate.
-// ===========================================================================
 
 test('the coordinate read keeps 0 and drops only what is missing', () => {
   const { venueCoordinate } = I;

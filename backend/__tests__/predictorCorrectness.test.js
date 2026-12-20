@@ -1,23 +1,4 @@
-// ---------------------------------------------------------------------------
-// PREDICTOR CORRECTNESS — the busyness number on every venue card.
-//
-// The failure this file exists to catch is not a crash. It is a number that
-// looks right, ships to a user, and is wrong because the inference code and the
-// training code quietly disagree about what a feature means. The archetype is
-// the 0,0 coordinate bug: buildFeatureMap read `venue.latitude`, no caller ever
-// set it, and every live prediction ran on the equator for months without one
-// error in the logs.
-//
-// So the assertions here are mostly TRAIN/INFERENCE PARITY assertions, written
-// against the Python and the collector scripts that actually produced the
-// corpus (scripts/ml/train/prepare_features.py, scripts/ml/collectEvents.js,
-// scripts/ml/train/export_training_data.js). If one of those files changes, one
-// of these should go red.
-//
-// Complements __tests__/mlPipeline.test.js (feature order, ship gate, clocks)
-// and __tests__/upstreamBudgets.test.js (weather caching/coalescing/ceilings).
-// Nothing here duplicates those; it covers what they do not.
-// ---------------------------------------------------------------------------
+// Predictor correctness — the busyness number on every venue card.
 
 const { test, before } = require('node:test');
 const assert = require('node:assert');
@@ -27,19 +8,11 @@ const path = require('path');
 const META_PATH = path.join(__dirname, '..', 'scripts', 'ml', 'models', 'model_metadata.json');
 const META = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
 
-// The score quantile map is ARMED BY DEFAULT in production since 2026-08-28.
-// This suite pins the reconstruction stage BENEATH the map, whose contracts
-// are unchanged by the arming; the map itself is pinned end to end by
-// dispersionReconstruction.test.js. The kill switch keeps these fixtures
-// scoring the stage they were written to hold still.
 process.env.CROWD_QMAP_ENABLED = 'false';
 const mlPredictor = require('../services/mlPredictor');
 const { _internals } = mlPredictor;
 
-// Callers shape a venue as { location: { latitude, longitude } } — routes/
-// crowd.js, routes/publicCrowd.js, routes/badge.js and routes/venueDashboard.js
-// all do, and none of them sets a top-level `latitude`. Test with the shape
-// production actually sends, or a coordinate bug hides here too.
+// Test with the shape production actually sends, or a coordinate bug hides here too.
 function liveVenue(over = {}) {
   return {
     place_id: 'pc-test-place',
@@ -60,26 +33,9 @@ before(async () => {
   await mlPredictor.init();
 });
 
-// ---------------------------------------------------------------------------
-// 0. THE ARCHETYPE, PINNED DIRECTLY.
-//
-// buildFeatureMap once read `venue.latitude` / `venue.lat`, which no caller
-// sets, so every live prediction was built at 0,0. Nothing failed: the vector
-// was full of plausible numbers for a venue on the equator. The general lesson
-// is that a coordinate read has to be asserted against a value, not against a
-// key being present — `missingFeatureNames` would have passed throughout.
-//
-// Two features are sensitive enough to serve as the probe: astronomy (daylight
-// is exactly 12.0 hours at the equator in every month) and the v2.5
-// special-night calendar (0,0 is not near any training city, so it returns
-// all-zeros there).
-// ---------------------------------------------------------------------------
 
 test('the live caller venue shape produces the venue\'s real coordinates', () => {
   const nyc = { latitude: 40.71, longitude: -74.0 };
-  // 2026-02-08 is a special night in the training calendar for New York, and
-  // is not one at 0,0 — so this single assertion fails if the coordinates are
-  // ever silently lost again.
   const ts = new Date(2026, 1, 8, 20, 0);
   const map = _internals.buildFeatureMap(
     liveVenue({ location: nyc }), WEATHER, ts, null, null, 50, null);
@@ -93,14 +49,6 @@ test('the live caller venue shape produces the venue\'s real coordinates', () =>
     'daylight is exactly 12 hours only on the equator — the 0,0 tell');
 
   // The climate band is the venue's, not band 0.
-  //
-  // PROBED IN A MONTH THE ARTIFACT HAS CLIMATOLOGY FOR, which February is not.
-  // Since skew fix (e) the anomaly slot is 0 for every latitude outside the
-  // corpus months (see monthClimateNorm), so a February build cannot tell band
-  // 40 from band 0 and the assertion that used to sit here had quietly stopped
-  // probing anything. May is inside the corpus, so the band lookup is live and
-  // the two bands give genuinely different answers, which is what makes this a
-  // coordinate probe rather than a restatement of the same arithmetic.
   const mayTs = new Date(2026, 4, 8, 20, 0);
   const mayMap = _internals.buildFeatureMap(
     liveVenue({ location: nyc }), WEATHER, mayTs, null, null, 50, null);
@@ -112,9 +60,6 @@ test('the live caller venue shape produces the venue\'s real coordinates', () =>
   assert.equal(map.temp_anomaly, 0,
     'February is outside the corpus climatology, so no anomaly is claimed at any latitude');
 
-  // And the SAME venue described with top-level coordinates instead of a
-  // `location` object must build the identical vector, so neither shape is the
-  // one that silently works.
   const a = _internals.buildFeatureVector(liveVenue({ location: nyc }), WEATHER, ts, null, null, 50, null);
   const b = _internals.buildFeatureVector(
     liveVenue({ location: null, latitude: nyc.latitude, longitude: nyc.longitude }),
@@ -122,21 +67,7 @@ test('the live caller venue shape produces the venue\'s real coordinates', () =>
   assert.deepEqual(Array.from(a), Array.from(b));
 });
 
-// ---------------------------------------------------------------------------
-// 1. GOOGLE TYPE ONE-HOTS — training only ever saw the FIRST THREE types.
-//
-// scripts/ml/train/export_training_data.js rowToCsv writes exactly three type
-// columns: `types[0]`, `types[1]`, `types[2]` -> google_type_1/2/3, and
-// prepare_features.add_venue_features builds every `gtype_*` column by testing
-// those three columns and nothing else.
-//
-// Inference tested membership of the WHOLE types array. Google returns the
-// generic tail types on essentially every place — `point_of_interest` and
-// `establishment` are the last two entries of almost every Places response and
-// both are in metadata.top_google_types — so those two one-hots were ~always 1
-// at inference and ~always 0 in training. Two of thirty type features
-// systematically inverted, on every single prediction.
-// ---------------------------------------------------------------------------
+// Inference tested membership of the WHOLE types array.
 
 test('gtype one-hots read only the first three Google types, as training did', () => {
   const types = ['bar', 'restaurant', 'food', 'point_of_interest', 'establishment'];
@@ -163,18 +94,7 @@ test('a venue with fewer than three types sets only the types it has', () => {
   assert.equal(map.gtype_establishment, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 2. EVENT ATTENDANCE — the inference estimator drifted from the collector.
-//
-// `nearest_event_attendance`, its log, `total_nearby_attendance` and
-// `large_event_nearby` (>5000) were all produced for TRAINING by
-// scripts/ml/collectEvents.js estimateAttendance(). mlPredictor kept a trimmed
-// copy that had lost four branches, so the same Ticketmaster payload was scored
-// with a different number at serving time than it was labelled with at
-// training time — and `eventAlert`, the "big event nearby" banner the user
-// sees, is gated on the same >5000 threshold, so a Madison Square Garden
-// concert (500 instead of 20000) could never raise it.
-// ---------------------------------------------------------------------------
+// Event attendance — the inference estimator drifted from the collector.
 
 function tmEvent(venueName, segment, genre) {
   return {
@@ -203,16 +123,7 @@ test('event attendance matches scripts/ml/collectEvents.js estimateAttendance', 
   assert.equal(est(tmEvent('A Small Room', 'Sports')), 5000, 'non-arena sports');
 });
 
-// ---------------------------------------------------------------------------
-// 3. NEARBY EVENT AGGREGATION — one set of events, counted once.
-//
-// scripts/ml/enrichWithEvents.js applies DISTANCE_THRESHOLD_KM = 2 and then
-// derives total_nearby_events and total_nearby_attendance from the SAME
-// surviving list. mlPredictor counted `events.length` (everything Ticketmaster
-// returned, including entries with no coordinates and anything the vendor's
-// own radius let through) while summing attendance over a smaller set, so the
-// two features described different populations and neither matched training.
-// ---------------------------------------------------------------------------
+// Nearby event aggregation — one set of events, counted once.
 
 test('nearby-event totals count exactly the events that contribute attendance', async () => {
   const realFetch = global.fetch;
@@ -286,17 +197,7 @@ test('an all-out-of-range event list is honestly "no events"', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. MODEL / METADATA DRIFT.
-//
-// The ONNX graph consumes POSITIONS. metadata.feature_names is the only thing
-// that says which position is which, and metadata.feature_count is a third
-// copy of the same fact. Nothing compared them to the artifact, so a metadata
-// file regenerated against a different training run than the .onnx beside it
-// loaded happily and threw once per request forever after (every prediction
-// silently degrading to the rule engine), or — where the counts happened to
-// match — served confidently wrong numbers.
-// ---------------------------------------------------------------------------
+// The ONNX graph consumes POSITIONS.
 
 test('the checked-in ONNX graph and its metadata agree on shape', () => {
   const problems = _internals.verifyModelShape(_internals.getSession(), META);
@@ -330,10 +231,7 @@ test('verifyModelShape catches every way the two can disagree', () => {
   assert.ok(v(session, { ...good, onnx_input_name: 'float_input' }).length > 0,
     'binding a name the graph does not have throws on every prediction');
 
-  // No feature_names at all is not "zero features", it is unusable metadata —
-  // and it has to be caught by its OWN check, not incidentally by the width
-  // comparison, because an older onnxruntime exposes no inputMetadata to
-  // compare against. Assert it with a session that offers nothing.
+  // Assert it with a session that offers nothing.
   const blind = { inputNames: [], outputNames: [] };
   assert.ok(v(blind, { feature_count: 0, feature_names: [] }).length > 0, 'empty feature_names');
   assert.ok(v(blind, {}).length > 0, 'absent feature_names');
@@ -346,9 +244,7 @@ test('verifyModelShape catches every way the two can disagree', () => {
   assert.ok(v(session, { ...good, feature_types: new Array(80).fill('float') }).length > 0);
 
   // A single-value regression head is what predictBusyness reads: it takes
-  // session.outputNames[0] and then .data[0]. An artifact re-exported with a
-  // classifier head (['label','probabilities']) still runs, still returns a
-  // number, and that number is a class index — a wrong score with no error.
+  // session.outputNames[0] and then .data[0].
   const classifier = {
     inputNames: ['input'],
     outputNames: ['label', 'probabilities'],
@@ -362,11 +258,7 @@ test('verifyModelShape catches every way the two can disagree', () => {
     'a multi-output graph is not the single-value regressor this code reads');
 
   // The confidence percentage this file publishes IS metadata.training_metrics
-  // .within_15. With no measured accuracy in the metadata the code fell back to
-  // a bare `58`, a number with no provenance at all, and shipped it to users as
-  // "58% confident". A model that cannot say how accurate it is must not be
-  // promoted — same fail-closed rule as the ship gate and the feature-coverage
-  // check.
+  // .within_15.
   assert.deepEqual(v(session, { ...good, training_metrics: { within_15: 83.6 } }), []);
   for (const bad of [undefined, {}, { within_15: null }, { within_15: 'high' }, { within_15: 0 }, { within_15: 140 }]) {
     assert.ok(v(session, { ...good, training_metrics: bad }).length > 0,
@@ -383,20 +275,6 @@ test('the promoted model publishes a measured accuracy, not a magic number', asy
     popular_times: Array.from({ length: 7 }, (_, d) => ({ day: d, data: Array(24).fill(50) })),
   });
   const r = await mlPredictor.predictBusyness(venue, WEATHER, new Date());
-  // This used to assert the published confidence IS training_metrics.within_15.
-  // That number is computed over a blend in which four of five rows are weekly
-  // snapshots whose label equals the baseline by construction, so the model
-  // gets them free: 87.3% blended against 33.3% on the rows production
-  // actually scores. The pin was encoding the overstatement, so no honest
-  // implementation could satisfy it. What the test means is that the number is
-  // MEASURED rather than invented, and that claim now has two legitimate
-  // shapes: an artifact carrying a served-population figure publishes it, and
-  // an older artifact that never measured one publishes venue metadata
-  // completeness instead and says so, rather than reaching for the blend.
-  // Since 2026-11-27 an artifact named in REAL_READINGS_MEASURED publishes
-  // the figure measured on real readings in place of its own served slice,
-  // which for 2.8.0-starling rests mostly on readings the data provider
-  // generated from its own weekly forecast (artifactFigure).
   const acc = mlPredictor._internals.artifactFigure(mlPredictor._internals.readServedAccuracy(meta), meta.model_version);
   if (acc.status === 'measured') {
     assert.equal(r.confidence, Math.round(acc.percent),
@@ -411,26 +289,10 @@ test('the promoted model publishes a measured accuracy, not a magic number', asy
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. COLD-START RACE — a concurrent first request must not silently get the
-// rule engine.
-//
-// init() set `loadAttempted = true` synchronously and only then awaited
-// InferenceSession.create(). Every request that arrived during that window
-// (a Railway cold boot, or the public demo scoring twenty venues at once) saw
-// loadAttempted already true, read `useML` while it was still false, and was
-// answered by the rule engine — different numbers for different venues in the
-// same response, with nothing in the logs to say so.
-// ---------------------------------------------------------------------------
+// Cold-start race — a concurrent first request must not silently get the rule engine.
 
-// ROUND 2, ON THE FIX ABOVE. Memoising the load promise turns a ONE-TIME
-// failure into a PERMANENT one unless the promise is guaranteed to settle.
-// `await init()` sits OUTSIDE the try/catch in both predictBusyness and
-// predictHourlyForecast, so a rejected memoised promise would reject every
-// prediction the process ever makes again — routes/crowd.js turns that into a
-// 500 and the venue card shows nothing at all, where the old code would have
-// degraded to the rule engine. fs.existsSync runs before loadModel's own try,
-// which is the reachable version of that.
+// Memoising the load promise turns a ONE-TIME failure into a PERMANENT one unless the
+// promise is guaranteed to settle.
 test('a throwing model load resolves false forever, it never rejects', async () => {
   const modPath = require.resolve('../services/mlPredictor');
   const realExists = fs.existsSync;
@@ -466,39 +328,8 @@ test('concurrent callers during model load all get the loaded model', async () =
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5b. THE HOUR LABEL MUST BE THE HOUR THAT WAS SCORED.
-//
-// predictHourlyForecast steps the timestamp by `i * 3600000` milliseconds — a
-// fixed amount of ELAPSED TIME — and then labelled the entry `(start + i) % 24`,
-// a count of WALL-CLOCK hours. Those are the same number only where no clock
-// change happens between them. Across a DST transition they diverge by an hour
-// in opposite directions, so the chart printed "2 AM" over a bar that had been
-// scored at 1 AM (fall back) or 3 AM (spring forward). Same wall-clock-versus-
-// instant confusion as the six-day crowd-card bug and the Ticketmaster query
-// window, and the same rule applies: the label and the score must describe one
-// moment or the card is lying about one of them.
-//
-// Railway runs UTC, which has no transitions, so this is a developer-machine
-// and future-deployment bug rather than a live one — but it is provable, so it
-// is proved. Run in a child process because the offending arithmetic depends on
-// the process TZ, which Node reads once.
-//
-// WHAT THE STRIP DOES AT A CLOCK CHANGE, DECIDED 2026-09-25. The strip walks
-// WALL-CLOCK hours: the skipped spring-forward hour is not emitted, and the
-// repeated fall-back hour is emitted ONCE. This file used to pin the repeated
-// hour twice (12, 1, 1, 2, 3), which was the elapsed-time walk labelling each
-// step honestly; it now pins 12, 1, 2, 3, 4, one bar per hour on the wall
-// clock, which is how a person reads that night and the only sequence every
-// consumer that counts hours from the first label can read. The label is still
-// read off the timestamp that was scored, so the two cannot disagree.
-//
-// The venue below has no zone and no offset, so its clock IS the server's, and
-// these cases are the server's own transitions. The VENUE's own clock change,
-// which is the live one on Railway, is pinned with instants in
-// __tests__/venueDaylightSaving.test.js; the last two cases here show the same
-// labels coming out of a venue zone on a UTC host.
-// ---------------------------------------------------------------------------
+// Railway runs UTC, which has no transitions, so this is a developer-machine and
+// future-deployment bug rather than a live one — but it is provable, so it is proved.
 
 const { execFileSync } = require('child_process');
 
@@ -555,19 +386,6 @@ test('forecast hour labels follow the wall clock across a DST transition', () =>
     'and skips the hour its wall clock never shows');
 });
 
-// ---------------------------------------------------------------------------
-// 5c. CACHE EVICTION MUST NOT TARGET THE HOTTEST KEYS.
-//
-// Map.set on a key that already exists keeps its ORIGINAL insertion position,
-// so an oldest-first eviction over a map that is refreshed in place evicts the
-// entries that are re-read most often — precisely backwards.
-// services/weatherService.js setCache already documents finding and fixing
-// exactly this ("the oldest-first eviction below was evicting the most
-// frequently refreshed (i.e. hottest) keys"); this file's boundedSet had the
-// same shape and had not been fixed. It costs money here too: every eviction of
-// a live baseline / neighbour entry is another database round trip, and every
-// eviction of an event entry is another paid Ticketmaster call.
-// ---------------------------------------------------------------------------
 
 test('a refreshed cache entry moves to the back of the eviction queue', () => {
   const { boundedSet, PREDICTOR_CACHE_MAX } = _internals;
@@ -576,10 +394,7 @@ test('a refreshed cache entry moves to the back of the eviction queue', () => {
   for (let i = 0; i < MAX; i++) boundedSet(map, `k${i}`, i);
   assert.equal(map.size, MAX);
 
-  // Refresh a key from part-way down the queue, NOT the very oldest one: an
-  // eviction-before-insert that forgets to delete the key first happens to
-  // re-seat the oldest key correctly (it evicts it and then re-adds it), so
-  // testing k0 would let the bug through. k100 is the honest probe.
+  // k100 is the honest probe.
   boundedSet(map, 'k100', 'refreshed');
   // Now push 200 brand new keys through. With the refresh honoured, k100 is at
   // the back and survives; without it, k100 is still ~100th in line and goes.
@@ -610,19 +425,13 @@ test('the event cache is bounded by the same helper as every other cache', async
   const realKey = process.env.TICKETMASTER_API_KEY;
   process.env.TICKETMASTER_API_KEY = 'tm-test-key';
   try {
-    // Every lookup is an empty result — the branch that used to carry its own
-    // hand-inlined eviction rather than going through boundedSet. An
-    // unbounded event cache is a memory leak keyed by caller-chosen
-    // coordinates; a shrinking one buys back paid Ticketmaster calls.
+    // An unbounded event cache is a memory leak keyed by caller-chosen coordinates; a
+    // shrinking one buys back paid Ticketmaster calls.
     global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ _embedded: { events: [] } }) });
     const ts = new Date('2026-08-14T23:00:00Z');
     const MAX = _internals.EVENT_CACHE_MAX;
-    // Fill past the ceiling so the eviction branch actually runs — that is the
-    // branch that carried the eviction twice.
-    // 0.01 per step, not 0.001. The event cache key buckets coordinates to two
-    // decimals (about 1.1 km, coarser than the 2 km question it stands for), so
-    // a finer walk collapses into one key and the cache never reaches its
-    // ceiling. The step has to out-run the bucket for this to test eviction.
+    // Fill past the ceiling so the eviction branch actually runs — that is the branch
+    // that carried the eviction twice.
     for (let i = 0; i < MAX + 40; i++) {
       await _internals.getNearbyEvents(10 + i * 0.01, 20 + i * 0.01, ts);
     }
@@ -651,13 +460,7 @@ test('the event cache is bounded by the same helper as every other cache', async
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. WEATHER OUTAGE HONESTY on the ML path.
-//
-// weatherService's failure contract is null. The model has never seen
-// "missing", so the vector carries the training run's climatology — but an
-// imputed number is not evidence, and the response must not claim it is.
-// ---------------------------------------------------------------------------
+// weatherService's failure contract is null.
 
 test('a weather outage lowers confidence and is left out of dataSourcesUsed', async () => {
   const venue = liveVenue({
@@ -681,9 +484,8 @@ test('a weather outage lowers confidence and is left out of dataSourcesUsed', as
 });
 
 test('a missing reading imputes the training climatology, never 20 degrees', () => {
-  // 20 was a °F fallback in an imperial pipeline: below freezing, every time
-  // OpenWeatherMap was down. The replacement is prepare_features'
-  // add_climate_anomaly climatology, which also makes temp_anomaly resolve to 0.
+  // The replacement is prepare_features' add_climate_anomaly climatology, which also
+  // makes temp_anomaly resolve to 0.
   const lat = 40.71;
   const month = 8;
   const norm = _internals.climateNorm(lat, month);
@@ -701,15 +503,8 @@ test('a missing reading imputes the training climatology, never 20 degrees', () 
   assert.equal(map.weather_clear, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE FORECAST METER (services/forecastUsage.js).
-//
-// It gates a paid product surface, so the two things that matter are that one
-// account is one bucket and that a read never spends. services/birdieUsage.js
-// states the rule this file was written to mirror: "'5' and 5 are the same
-// account and must share one bucket, and anything that is not a real id is
-// refused rather than handed a free lane."
-// ---------------------------------------------------------------------------
+// It gates a paid product surface, so the two things that matter are that one account is
+// one bucket and that a read never spends.
 
 const forecastUsage = require('../services/forecastUsage');
 
@@ -758,10 +553,7 @@ test('forecast meter: the allowance is monthly, and a new month is a new allowan
   forecastUsage.recordView(id);
   assert.equal(forecastUsage.getUsedThisMonth(id), 1);
 
-  // Move a full month forward. monthKey() is `new Date().toISOString()`, so the
-  // clock has to move for the zero-argument constructor specifically.
-  // RESTORE IN `finally`: this is a global, and leaving it patched after a
-  // failed assertion would silently corrupt every test that runs after it.
+  // Move a full month forward.
   const OriginalDate = global.Date;
   const SKEW = 45 * 24 * 60 * 60 * 1000;
   try {
@@ -782,10 +574,7 @@ test('forecast meter: the allowance is monthly, and a new month is a new allowan
     'the record now belongs to a month that is not this one');
 });
 
-// ---------------------------------------------------------------------------
-// 8. WEATHER SERVICE — the parts __tests__/upstreamBudgets.test.js does not
-// already pin. Everything here is about a failure never becoming a reading.
-// ---------------------------------------------------------------------------
+// Weather service — the parts __tests__/upstreamBudgets.test.js does not already pin.
 
 const weatherService = require('../services/weatherService');
 
@@ -863,11 +652,7 @@ test('weather: an explicitly null options argument is not a silent outage', asyn
         ? { list: [{ dt_txt: '2026-08-15 12:00:00', main: { temp: 70 }, wind: { speed: 2 }, weather: [{ description: 'clear', icon: '01d' }] }] }
         : { main: { temp: 66, humidity: 50 }, wind: { speed: 3 }, weather: [{ id: 800, main: 'Clear' }] }),
     });
-    // `opts = {}` is a DEFAULT, which only applies to `undefined`. An explicit
-    // null threw on `opts.userId`, and the outer catch turned that into `return
-    // null` — i.e. weather silently off for that call, indistinguishable from an
-    // OpenWeatherMap outage. `getWeather(lat, lon, isUser ? { userId } : null)`
-    // is an entirely natural thing for a caller to write.
+    // `opts = {}` is a DEFAULT, which only applies to `undefined`.
     const r = await weatherService.getWeather(47.6, -122.3, null);
     assert.ok(r && r.temp === 66, 'a null options object is "no options", not "no weather"');
     const f = await weatherService.getForecast(47.6, -122.3, null);
@@ -880,17 +665,13 @@ test('weather: an explicitly null options argument is not a silent outage', asyn
 
 test('weather: the documented ceilings are the ones actually enforced', () => {
   const { limits } = weatherService.weatherBudgetStatus();
-  // WX_DAILY was decided 2026-08-14: 950, UNDER OpenWeatherMap's free
-  // 1,000/day (was 3000, spending past free unconfirmed). Pinned so a silent
-  // change stays visible; raise only with a paid plan confirmed on an invoice.
+  // Pinned so a silent change stays visible; raise only with a paid plan confirmed on an
+  // invoice.
   assert.equal(limits.daily, 950);
   assert.equal(limits.perMinute, 55);
   assert.equal(limits.perUserHourly, 40);
 });
 
-// ---------------------------------------------------------------------------
-// 9. NUMBERS THAT REACH THE CLIENT.
-// ---------------------------------------------------------------------------
 
 test('every number in a prediction is a clean integer in range', async () => {
   const venue = liveVenue({
@@ -920,13 +701,7 @@ test('the feature vector never carries NaN or Infinity, whatever the caller send
   }
 });
 
-// ---------------------------------------------------------------------------
-// 10. THE DEAD-FIELD TRIPWIRE. routes/crowd.js states that no route supplies
-// `popular_times`, which makes storeGoogleBaselines' INSERT into the retraining
-// corpus unreachable from every request path. That claim is load-bearing: it is
-// the reason the batch endpoint is allowed to skip place-id shape validation.
 // If it stops being true, the shape check has to be added in the same edit.
-// ---------------------------------------------------------------------------
 
 test('no route supplies popular_times, so the corpus write stays unreachable', () => {
   const routeDir = path.join(__dirname, '..', 'routes');
@@ -945,29 +720,22 @@ test('the two caller-facing caches are keyed on what the server decides', () => 
   const predictor = fs2.readFileSync(path2.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
   const crowd = fs2.readFileSync(path2.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
 
-  // The event cache asked a 2 km question and keyed it at ~110 m, so two bars
-  // two hundred metres apart bought the same circle of events twice, and
-  // /alternatives could be eleven keys and eleven paid calls for one circle.
-  // The key is built in one helper now, shared with the range prefetch, so the
-  // two cannot disagree about where an answer is stored.
+  // The key is built in one helper now, shared with the range prefetch, so the two cannot
+  // disagree about where an answer is stored.
   assert.match(predictor, /function eventCacheKeyFor\(lat, lng, ms\) \{/);
   assert.match(predictor, /return `\$\{lat\.toFixed\(2\)\},\$\{lng\.toFixed\(2\)\},\$\{slot\}`;/);
   assert.match(predictor, /const cacheKey = eventCacheKeyFor\(lat, lng, keyTs\.getTime\(\)\);/);
 
-  // The card cache key carried the caller's own localHour and localDay, which
-  // the venue clock overrides before anything is scored. So all 168 (hour, day)
-  // keys held the identical card and one account could mint 168 copies and
-  // flush the shared 200-entry map for everybody else.
+  // The card cache key carried the caller's own localHour and localDay, which the venue
+  // clock overrides before anything is scored.
   assert.match(crowd, /const serverHour = now\.getHours\(\);/);
   assert.match(crowd, /const cacheKey = `full:\$\{placeId\}:\$\{serverHour\}:\$\{serverDay\}`;/);
   assert.doesNotMatch(crowd, /const cacheKey = `full:\$\{placeId\}:\$\{localHour\}:\$\{localDay\}`;/);
 });
 
 test('a 24 hour strip buys its events once, not once per hour', async () => {
-  // Each hour asked Ticketmaster for itself and their windows overlap by three
-  // of their four hours, so a strip re-bought most of the same events 24 times.
-  // With the card's own lookup that is 25 calls for one venue against a daily
-  // budget of 1500: sixty cold cards a day emptied it for the whole product.
+  // Each hour asked Ticketmaster for itself and their windows overlap by three of their
+  // four hours, so a strip re-bought most of the same events 24 times.
   const fs2 = require('fs');
   const path2 = require('path');
   const predictor = fs2.readFileSync(path2.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');

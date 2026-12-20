@@ -1,22 +1,4 @@
-/**
- * A REFUSED FRIEND REQUEST DOES NOT SAY "USER NOT FOUND" ABOUT SOMEBODY ON SCREEN.
- *
- * routes/friends.js answers a spent probe budget (twenty requests to strangers
- * an hour), a blocked pair, a banned account and a missing one with one 404,
- * "User not found", on purpose: telling them apart is the enumeration the
- * budget closes. The app printed that sentence. The click-through crawl of
- * 2026-11-11 started new chats with people from New message, each of which
- * sends a friend request, and past the budget the toast read "Your message is
- * here, but the friend request didn't send. User not found." about the person
- * whose chat was open. The Add buttons said "User not found" the same way.
- *
- * services/api.js sendFriendRequest now turns a 404 into a sentence that is
- * true in every one of those cases and tells nobody which, and marks it not
- * user-facing so the callers' own sentences show.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test friendRequestRefusedCopy --watchAll=false
- */
+/** The app printed that sentence. */
 const fs = require('fs');
 const path = require('path');
 

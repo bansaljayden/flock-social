@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE KNOWN-STATE CONTRACT, ADOPTED AT ITS TWO ROUTE CONSUMERS.
-//
-// services/entitlements.js getPremiumState() answers three ways: premium,
-// known-not-premium, and UNKNOWN (the lookup did not happen or did not
-// succeed). routes/ai.js and routes/crowd.js used to consume the bare
-// fail-closed boolean, which collapses "we could not find out" into "this user
-// has not paid" — so once the paywall is on, one database blip drops a PAYING
-// subscriber onto the free meter and the 429/lock they then hit pitches them
-// the plan they already bought.
-//
-// What is pinned here, per consumer:
-//   * UNKNOWN answers 503 with `retryable: true`, a sentence honest about the
-//     outage, never the upgrade pitch — and spends NOTHING: not a Birdie turn,
-//     not a forecast view, not a Gemini call.
-//   * The 503 body is EXACTLY { error, code, retryable }. This gate has
-//     already once leaked the paid answer through secondary fields
-//     (forecastGateParity.test.js tells that story), so the outage answer gets
-//     a pinned key set rather than a pinned field-by-field blanking.
-//   * Known-not-premium keeps exactly today's behavior: the meter, the lock,
-//     the UPGRADE_REQUIRED pitch.
-//   * THE DORMANT PATH IS THE LIVE PRODUCT. With PAYWALL_ENABLED unset the
-//     tier lookup must never RUN, so an entitlement outage cannot surface on
-//     these routes at all — pinned by poisoning the lookup and asserting zero
-//     is_premium queries alongside a normal 200.
-//
-// Is the outage/refusal distinction itself a leak? No: the 503 fires on
-// server-side infrastructure state, not account state, so premium and free
-// accounts receive byte-identical bodies (pinned below). It does reveal that
-// the paywall is on, but GET /api/entitlements already publishes
-// `paywallEnabled` to any logged-in caller.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -49,11 +18,8 @@ process.env.REVENUECAT_WEBHOOK_SECRET = 'premium-known-state-test-webhook';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.VENUE_BILLING_ENABLED;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the services load. services/birdieUsage.js counts Birdie's turns per
-// UTC day, so from the real clock a test that spent the day and read it back
-// across 00:00 UTC saw a fresh one. The tests that need two days set their
-// own instants with helpers/steppingClock.js.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// services load.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -206,9 +172,7 @@ async function call(method, path_, body) {
 const isPremiumQueries = () => log.filter((q) => /SELECT is_premium\b[\s\S]*?\bFROM users\b/.test(q.sql)).length;
 const notPremium = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({ rows: [{ is_premium: false }] })]);
 const isPremiumUser = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({ rows: [{ is_premium: true }] })]);
-// The outage: the tier read itself fails, the way an unreachable database
-// fails. Everything else keeps answering, which is exactly the situation in
-// which the old code confidently reported "not a subscriber".
+// The outage: the tier read itself fails, the way an unreachable database fails.
 const premiumErrors = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => new Error('connection terminated unexpectedly')]);
 
 // getPremiumState logs the underlying failure (audited elsewhere); keep this
@@ -222,8 +186,6 @@ async function quietly(fn) {
 const chatBody = { messages: [{ role: 'user', text: 'when should I go' }] };
 
 // The whole outage contract in one assertion: three keys and not one more.
-// Anything extra on this body is a field served to a caller whose tier is
-// unknown, which is how the last gate leak happened.
 function assertOutageBody(res, what) {
   assert.strictEqual(res.status, 503, `${what}: expected 503, got ${res.status}: ${res.text}`);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['code', 'error', 'retryable'],
@@ -236,15 +198,7 @@ function assertOutageBody(res, what) {
   assert.ok(!res.body.error.includes('—'), `${what}: em dash in user-visible copy`);
 }
 
-// ===========================================================================
-// SECTION 0 — the dormant path is the live product
-//
-// PAYWALL_ENABLED is unset in production today. Nothing in this change may
-// alter behavior while it is off, and the strongest version of that is: the
-// tier lookup must never even RUN, so there is no lookup to fail. Both tests
-// poison the lookup first — if either route consulted it, the poison would
-// either 503 the request or show in the query log.
-// ===========================================================================
+// PAYWALL_ENABLED is unset in production today.
 
 test('dormant: the venue card never runs the tier lookup, even with the entitlement store down', async () => {
   const uid = CURRENT_USER.id;
@@ -280,9 +234,6 @@ test('dormant: the shared policy never asks who is premium', async () => {
   assert.strictEqual(isPremiumQueries(), 0);
 });
 
-// ===========================================================================
-// SECTION 1 — routes/ai.js: Birdie on an unknown tier state
-// ===========================================================================
 
 test('paywall on, lookup fails: Birdie answers a retryable 503 and spends nothing at all', async () => {
   process.env.PAYWALL_ENABLED = 'true';
@@ -291,9 +242,8 @@ test('paywall on, lookup fails: Birdie answers a retryable 503 and spends nothin
   const res = await quietly(() => call('POST', '/api/ai/chat', chatBody));
   assertOutageBody(res, 'Birdie outage');
   assert.strictEqual(isPremiumQueries(), 1, 'the lookup was never attempted, or was retried in-request');
-  // Nothing was spent: not a daily turn, not a forecast view, not a paid
-  // Gemini call. The 503 must land BEFORE every meter, or a subscriber pays
-  // for the outage in allowance.
+  // The 503 must land BEFORE every meter, or a subscriber pays for the outage in
+  // allowance.
   assert.strictEqual(getUsedToday(uid), 0, 'the failed request still cost a Birdie turn');
   assert.strictEqual(getUsedThisMonth(uid), 0, 'the failed request still cost a forecast view');
   assert.strictEqual(sendCalls.length, 0, 'Gemini was called for a request that was refused');
@@ -333,10 +283,8 @@ test('known-not-premium keeps exactly today\'s behavior: the meter runs, the loc
     'the paywall refusal now claims to be retryable; that is the outage\'s word, and a locked user retrying gets the same lock');
 });
 
-// THE LAST FREE CHIRP SAYS WHEN THE NEXT ONE COMES. The tenth message of a
-// free day is a 200 with remaining: 0, and the app closes the box on that
-// zero. It only ever learned when to open it again from a 429's resetsAt, so
-// the box a successful tenth reply closed stayed closed past the reset.
+// The tenth message of a free day is a 200 with remaining: 0, and the app closes the box
+// on that zero.
 test('the reply that spends the free day\'s last chirp says when they come back', async () => {
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
@@ -357,14 +305,6 @@ test('the reply that spends the free day\'s last chirp says when they come back'
   assert.strictEqual(last.body.resetsAt, refused.body.resetsAt);
 });
 
-// THE REFUSAL NAMES THE END OF THE DAY IT FOUND SPENT. The 429 checked the
-// meter and then read the clock again for resetsAt, so a refusal that
-// straddled UTC midnight found the day that had just ended spent and named the
-// midnight after the day that had just begun, and the app keeps the box shut
-// until the time it is given. The clock moves a millisecond on every read and
-// is set two milliseconds before midnight as the tier read answers, the last
-// wait before the meter is checked, so the check falls on October 6 and any
-// read after it on October 7.
 test('a refusal read across UTC midnight names the end of the day it found spent', async () => {
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
@@ -385,10 +325,7 @@ test('a refusal read across UTC midnight names the end of the day it found spent
   });
 });
 
-// The same for the daily cap everyone has, the 150 that holds with the
-// paywall off. Its refusal says when Birdie is back in words and in
-// Retry-After, and across midnight it said a day. With the paywall off the
-// last wait before the meter is the consent read, so the clock is set there.
+// The same for the daily cap everyone has, the 150 that holds with the paywall off.
 test('the everyday cap refused across UTC midnight says it is back in moments, not a day', async () => {
   const uid = CURRENT_USER.id;
   const OCT_7 = Date.UTC(2026, 9, 7);
@@ -429,9 +366,6 @@ test('a subscriber whose lookup works is untouched by any of this', async () => 
   assert.ok(res.body.text);
 });
 
-// ===========================================================================
-// SECTION 2 — routes/crowd.js: the venue card on an unknown tier state
-// ===========================================================================
 
 test('paywall on, lookup fails: the fresh venue card is a retryable 503 that spends no view', async () => {
   process.env.PAYWALL_ENABLED = 'true';
@@ -444,17 +378,14 @@ test('paywall on, lookup fails: the fresh venue card is a retryable 503 that spe
 });
 
 test('the cached card answers the outage the same way, leaks nothing, and the cache survives', async () => {
-  // Prime the shared cache with the FULL card (paywall off), the way a real
-  // process would have: the cache stores ungated cards and the gate is applied
-  // per response.
+  // Prime the shared cache with the FULL card (paywall off), the way a real process would
+  // have: the cache stores ungated cards and the gate is applied per response.
   const open = await call('GET', '/api/crowd/KS_CACHED?localHour=20&localDay=5');
   assert.strictEqual(open.status, 200, open.text);
   assert.ok(open.body.bestTime && open.body.hourly.length > 1,
     'the open card carried no forecast; the leak comparison below would prove nothing');
 
-  // The same key, now with the paywall on and the lookup failing. The full
-  // card is sitting right there in the cache; none of it may ride out on the
-  // outage answer.
+  // The same key, now with the paywall on and the lookup failing.
   process.env.PAYWALL_ENABLED = 'true';
   const uid = freshUser();
   premiumErrors();
@@ -469,9 +400,6 @@ test('the cached card answers the outage the same way, leaks nothing, and the ca
       `a future-hour score (${h.score}) rode out on the 503`);
   }
 
-  // The blip ends. The same user, now a KNOWN free user, gets the normal
-  // metered card off the same cache entry: the outage neither poisoned the
-  // cache nor left anything spent or locked behind.
   handlers = [];
   notPremium();
   const after = await call('GET', '/api/crowd/KS_CACHED?localHour=20&localDay=5');
@@ -506,21 +434,14 @@ test('the policy itself: unknown throws before the meter, a pre-resolved tier ne
   assert.strictEqual(getUsedThisMonth(uid), 0,
     'the throw landed after the meter; an unknown state charged a view');
 
-  // The pre-resolved path is what routes/ai.js always uses (`premium:
-  // !freeTier`), and it is what keeps the throw unreachable from Birdie's tool
-  // loop: no lookup happens at all, so there is no lookup to fail.
   log = [];
   const pro = await crowdRouter.forecastAccess(uid, { count: false, premium: true });
   assert.deepStrictEqual(pro, { locked: false, remaining: null, limit: null });
   assert.strictEqual(isPremiumQueries(), 0, 'a pre-resolved tier ran the lookup anyway');
 });
 
-// ===========================================================================
-// SECTION 3 — tripwires in the source
-//
-// The regression this file guards against is a one-word edit: somebody puts
-// the bare boolean back at either call site. Comments do not count.
-// ===========================================================================
+// The regression this file guards against is a one-word edit: somebody puts the bare
+// boolean back at either call site.
 
 const codeOf = (src) => src
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -540,14 +461,7 @@ test('neither consumer reads the bare fail-closed boolean any more', () => {
   }
 });
 
-// ===========================================================================
-// SECTION 4 — the unmetered first week (services/entitlements.js
-// NEW_ACCOUNT_GRACE_DAYS)
-//
-// A first-week account is metered like Pro and treated like nobody special
-// otherwise. The grace comes from the SAME row as is_premium, so these stub
-// that one read with a grace end in the future or the past.
-// ===========================================================================
+// SECTION 4 — the unmetered first week (services/entitlements.js NEW_ACCOUNT_GRACE_DAYS)
 
 const graceRow = (daysFromNow) => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({
   rows: [{ is_premium: false, grace_ends_at: new Date(Date.now() + daysFromNow * 864e5) }],

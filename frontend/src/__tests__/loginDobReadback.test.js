@@ -1,31 +1,4 @@
-/**
- * THE SIGN-IN SCREEN'S DATE OF BIRTH, AND THE TYPO THAT USED TO END AN ACCOUNT.
- *
- * `LoginScreen`'s date field is not a signup question. It appears on an account
- * that already exists, after a password has been checked or a provider token
- * verified, and `enforceDobOnLogin` in backend/routes/auth.js does not answer an
- * under-13 date on that path by declining to create an account. It WRITES the
- * date to the row, bumps token_version, revokes every live session, and refuses
- * every later sign-in from the stored-age freeze at the top of the same
- * function. Nothing in the app can edit a date of birth afterwards.
- *
- * So the field could end a real account, and every flock in it, on one mistyped
- * year, with no confirmation and no undo. The fix under test is a read-back:
- * before an under-13 date can be sent from this screen, the date is shown back
- * in words with the consequence stated, and the person has to say it is right.
- *
- * WHAT THESE TESTS DELIBERATELY DO NOT ASSERT
- *   - That an under-13 date is unenterable. It has to stay enterable. Capping
- *     the field would put this path outside the age gate and would stop the app
- *     recording the one fact COPPA says cannot be un-known once we have it. The
- *     signup field used to be capped that way and no longer is.
- *   - Anything about the server's refusal. It is unchanged, and an honest
- *     12-year-old reaches it one tap later than before.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** `LoginScreen`'s date field is not a signup question. */
 
 const fs = require('fs');
 const path = require('path');
@@ -99,9 +72,6 @@ describe('an under-13 date cannot leave the sign-in screen unread', () => {
     const { getByLabelText, getByText } = await renderWithDobAsked();
     fireEvent.change(getByLabelText(/date of birth/i), { target: { value: '2015-03-04' } });
 
-    // The exact day matters. new Date('2015-03-04') is UTC midnight, so a
-    // naive toLocaleDateString shows March 3 to anybody west of Greenwich, and
-    // a panel that asks you to check a date must not print a different one.
     expect(getByText('You entered March 4, 2015.')).toBeTruthy();
     expect(getByText('Check this date')).toBeTruthy();
   });
@@ -166,44 +136,20 @@ describe('an under-13 date cannot leave the sign-in screen unread', () => {
 
 describe('the shape of the choice, so it is not undone by accident', () => {
   it('the field stays uncapped', async () => {
-    // A max here would make the server-side under-13 flow unreachable from this
-    // screen, which is the defect the signup screen carried until its cap came
-    // off. The reasoning is written out above the declaration in LoginScreen.js.
-    //
-    // Asked of the RENDERED input rather than of a span of source. The span
-    // this used to read ran from id="login-dob" to the first later mention of
-    // login-dob-hint, and that mention is the input's own aria-describedby, so
-    // it stopped INSIDE the attribute list with two attributes still to go. A
-    // max written at the end of that list, which is where anybody adding an
-    // attribute would put one, capped the field with all ten tests green.
-    // getByLabelText cannot go vacuous either: it throws when the field is not
-    // on screen, where an empty span quietly contained no max.
+    // The reasoning is written out above the declaration in LoginScreen.js.
     const { getByLabelText } = await renderWithDobAsked();
     expect(getByLabelText(/date of birth/i).hasAttribute('max')).toBe(false);
   });
 
   it('the screen names no age and no rule, with the panel up', async () => {
-    // A refusal that teaches which birthday gets in is not a neutral age
-    // screen (16 CFR 312, and the note above the age gate in routes/auth.js).
-    //
-    // Asked of the WHOLE rendered screen, because a rule does not become
-    // neutral by being printed somewhere other than the panel. The span this
-    // used to read ran from the panel heading's id to the actions div, so it
-    // covered neither the hint paragraph above the field, whose own source
-    // comment claims it names no age, nor anything written below the two
-    // buttons. Both are on screen and both were unguarded.
+    // A refusal that teaches which birthday gets in is not a neutral age screen (16 CFR
+    // 312, and the note above the age gate in routes/auth.js).
     const { getByLabelText, container } = await renderWithDobAsked();
     fireEvent.change(getByLabelText(/date of birth/i), { target: { value: '2015-03-04' } });
 
-    // The stylesheet is not something a person reads, and it is inside the
-    // container: a hex colour or a 13px rule would fail these negatives on a
-    // screen that says nothing about an age. Strip it and read what is left.
     const visible = container.cloneNode(true);
     visible.querySelectorAll('style, script').forEach((el) => el.remove());
     const onScreen = visible.textContent;
-    // The panel is up. Without this the two negatives below would pass on a
-    // screen that had stopped reading the date back at all, which is the same
-    // vacuity as the empty span.
     expect(onScreen).toContain('You entered March 4, 2015.');
     expect(onScreen).not.toMatch(/\b13\b/);
     expect(onScreen).not.toMatch(/\b(older|younger|age|ages|minimum)\b/i);
@@ -218,10 +164,7 @@ describe('the shape of the choice, so it is not undone by accident', () => {
 });
 
 describe('the venue portal carries the same read-back on its sign-in half', () => {
-  // Same field, same server path, and the account it would end belongs to a
-  // customer. The SIGNUP half of that form is a different question: it takes
-  // any date and lets the server answer, and is pinned in
-  // signupNeutralAgeScreen.test.js alongside the consumer one.
+  // Same field, same server path, and the account it would end belongs to a customer.
   it('blocks the submit until the date is confirmed', async () => {
     api.login.mockRejectedValueOnce(
       Object.assign(new Error('Add your date of birth to continue.'), {

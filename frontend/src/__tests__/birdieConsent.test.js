@@ -1,31 +1,6 @@
 /**
- * BIRDIE ASKS ONCE, BEFORE ANYTHING GOES TO GOOGLE'S GEMINI.
- *
- * App Store Guideline 5.1.2(i) asks for explicit permission before personal
- * data is shared with a third-party AI. Birdie used to carry one line saying it
- * is built on Gemini, and a single tap on a suggestion chip sent the person's
- * messages, first name, area and plans with no question asked.
- *
- * What is pinned here:
- *   1. The panel itself (rendered): until the account has a recorded yes, it
- *      shows the question, names the provider and what is sent, and offers no
- *      chip, shortcut or box that could send anything. Allow and Not now do
- *      exactly one thing each.
- *   2. App.js: the one function every send goes through returns before
- *      sendAiChat without a yes, the send button's state includes it, and a
- *      403 BIRDIE_CONSENT_REQUIRED from the server puts the question back.
- *   3. The client calls: Allow is POST /api/ai/consent, withdraw is DELETE,
- *      and every Birdie turn says this client asks (consentFlow: 'ask'),
- *      which is what makes the server hold it to the recorded answer.
- *   4. Settings: the switch that takes the answer back exists, under Safety
- *      and privacy, and flips through the same function the panel uses. Its
- *      paragraph says a yes to an earlier version of the question, which did
- *      not name the time zone, leaves the zone out until the switch goes off
- *      and on again.
- *
- * The server half (the route refuses a client that asks and has no yes on
- * record, and serves a build installed before the question exactly as
- * before) is backend/__tests__/birdieConsent.test.js.
+ * App Store Guideline 5.1.2(i) asks for explicit permission before personal data is
+ * shared with a third-party AI.
  */
 import fs from 'fs';
 import path from 'path';
@@ -45,9 +20,7 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 
 const CHIP = 'Pick a spot for tonight';
 
-// Every prop BirdiePanel takes, the way FlockAppInner builds them. Fresh
-// jest.fn()s per call, because react-scripts resets mock implementations
-// between tests.
+// Every prop BirdiePanel takes, the way FlockAppInner builds them.
 function panelProps(overrides = {}) {
   return {
     AI_CHAT_MAX_MESSAGES: 24,
@@ -116,9 +89,6 @@ describe('the panel before the account has said yes', () => {
     expect(screen.getByRole('group', { name: 'Before Birdie answers' })).toBeInTheDocument();
     const text = screen.getByRole('group').textContent;
     expect(text).toMatch(/Google's Gemini/);
-    // 'your time zone' since every turn carries it, so Birdie knows the date
-    // and reads "Friday at 8" on this person's clock (backend routes/ai.js,
-    // WHOSE CLOCK BIRDIE PLANS ON).
     for (const kind of ['your messages to Birdie', 'your first name', 'your age range if your account has one', 'your time zone', 'what you have open in Flock', 'rounded to about a kilometer', "your friends' names"]) {
       expect(text).toContain(kind);
     }
@@ -272,9 +242,8 @@ describe('the client calls', () => {
     expect(data.consentedAt).toBe('2026-09-27T12:00:00.000Z');
   });
 
-  // The server reads the zone every turn sends only on a yes to a question
-  // that names it (backend migration 122), and this build's question does, so
-  // Allow says so. Without it the yes reads as one to the earlier question.
+  // The server reads the zone every turn sends only on a yes to a question that names it
+  // (backend migration 122), and this build's question does, so Allow says so.
   test('Allow says it answered the question that names the time zone', async () => {
     global.fetch = answer({ consented: true, consentedAt: '2026-10-06T12:00:00.000Z' });
     await api.grantBirdieConsent();
@@ -291,10 +260,8 @@ describe('the client calls', () => {
     expect(init.method).toBe('DELETE');
   });
 
-  // The server serves a turn with no flag the way it served every turn before
-  // the question existed, because that is what builds 38 and 44 send. This
-  // client shows the question, so every turn it sends has to say so, in both
-  // builds, or its own question becomes the only check.
+  // The server serves a turn with no flag the way it served every turn before the
+  // question existed, because that is what builds 38 and 44 send.
   test.each([
     ['the web build', undefined],
     ['the App Store build', 'off'],
@@ -315,11 +282,8 @@ describe('the client calls', () => {
     }
   });
 
-  // Birdie was never told the date or the zone, so "Friday at 8" became 4 PM
-  // Eastern on the card (backend routes/ai.js, WHOSE CLOCK BIRDIE PLANS ON).
-  // Every turn now carries the device's own zone, and a runtime that cannot
-  // answer sends none rather than a guess; the server then tells Birdie the
-  // zone is unknown.
+  // Every turn now carries the device's own zone, and a runtime that cannot answer sends
+  // none rather than a guess; the server then tells Birdie the zone is unknown.
   const chatBody = () => {
     const call = global.fetch.mock.calls.find(([url]) => String(url).includes('/api/ai/chat'));
     return JSON.parse(call[1].body);
@@ -366,21 +330,11 @@ describe('Settings: the answer can be taken back', () => {
   });
 
   test('the screen behind it lists what is sent the way the panel does, and says when the time zone goes', () => {
-    // Every account with a yes reads this, a yes given to the question before
-    // it named the time zone included, and the server leaves the zone out for
-    // that one (backend routes/ai.js, WHICH QUESTION A YES ANSWERED). It also
-    // leaves it out when the device reports no zone, whatever the yes: the
-    // zone it reads is only ever the one the turn sent (userZone), which is
-    // the condition the privacy policy states too.
     expect(settings).toContain("it sends Google your messages to Birdie, your first name, your age range if your account has one, and what you have open in Flock. It also sends your time zone with the date and time it is there, but only when your device reports its time zone. A yes to an earlier version of Birdie's question, which did not name them, keeps them out until you turn this off and on again.");
   });
 
   test('off and on again is a yes to the question that names the zone', () => {
-    // What "turn this off and on again" rests on. Off withdraws, and the server
-    // clears the question with the time; on is a fresh yes, sent with the
-    // number of this build's question, which names the zone (the client calls
-    // above pin both requests; backend birdieConsentCopyRealDb.test.js pins
-    // what the server records for each).
+    // What "turn this off and on again" rests on.
     const app = read('App.js');
     const start = app.indexOf('const answerBirdieConsent = useCallback(');
     expect(start).toBeGreaterThan(-1);
@@ -396,9 +350,6 @@ describe('Settings: the answer can be taken back', () => {
 });
 
 describe('Allow and Not now weigh the same', () => {
-  // Allow was the filled navy button and Not now an outline: a nudge toward
-  // sending data to a third-party AI (Gray et al. 2018; ICO Children's Code,
-  // standard 13), now inside the Nest's page, built to the under-18 standard.
   const PANEL_SRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'birdie', 'BirdiePanel.js'), 'utf8');
 
   test('both buttons are drawn from one style, neither filled', () => {

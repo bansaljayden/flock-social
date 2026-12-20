@@ -1,39 +1,5 @@
 'use strict';
-// Run: node --test __tests__/invitesAndSuggestions.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// WHO CAN ADD AN ACCOUNT TO A PLAN, AND WHO FLOCK SUGGESTS IT TO
-// ---------------------------------------------------------------------------
-//
-// Migration 133 gives an account two choices, under "Invites and Quick Add":
-// plan invites from everyone or from friends only, and whether Flock may
-// suggest it to people who are not its friends. Both are opt-in: an account
-// that never chose keeps exactly today's behaviour, whatever its date of
-// birth. Age-based defaults (under 18: friends only and not suggested) are
-// kept in utils/invitesAndSuggestions.js behind MINOR_SAFER_DEFAULTS, which
-// ships off. Section 6 compiles a private copy of that file with the constant
-// on and runs the age defaults against the same database, so they stay proven
-// for the day it is turned on; the module the routes hold is never touched.
-//
-// Every rule runs against a real, migrated Postgres, through the real routes
-// and the real socket handler, because each rule is a predicate inside a
-// statement and only a database can say which rows it keeps.
-//
-//   1. The rule in JavaScript and in SQL: the constant ships off, the two
-//      agree on who is under 18 on every boundary and on the settings that
-//      apply with the constant off and on, and nothing reads a date of birth
-//      while it is off.
-//   2. GET and PUT /api/users/me/privacy: the answer that applies, one field
-//      at a time, and nothing but the exact values.
-//   3. The invite doors (create, invite, rerun) and the socket relay: a teen
-//      who never chose is invited exactly like an adult; an account that
-//      chose friends only, teen or adult, is refused to a stranger and reached
-//      by a friend; and a refusal reads exactly like an id nobody holds.
-//   4. Quick Add and the Suggested rows: a teen who never chose is suggested
-//      like anyone else; an account that turned it off is left out for
-//      everyone but its friends.
-//   5. The migration and the data export.
-//   6. The age defaults, with MINOR_SAFER_DEFAULTS on.
+// Run: node --test __tests__/invitesAndSuggestions.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -52,9 +18,8 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time. Everything that touches
-// the database is required inside test.before() so it binds to this one.
+// Synchronous and before config/database is required anywhere: that module builds its
+// Pool from DATABASE_URL at require time.
 const PG_PORT = pickEmbeddedPgPort('invitesAndSuggestions');
 const DB_NAME = 'flock_invites_and_suggestions';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -66,11 +31,8 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 const ROOT = path.join(__dirname, '..');
 const reach = require('../utils/invitesAndSuggestions');
 
-// utils/invitesAndSuggestions.js as it would run with MINOR_SAFER_DEFAULTS set
-// to `on`: the file's own source, compiled privately with that one line
-// changed, its require bound to the file's own directory. The module the
-// routes hold (the one in require.cache) is never touched, so the switched-on
-// copy cannot leak into another test or into a route.
+// The module the routes hold (the one in require.cache) is never touched, so the
+// switched-on copy cannot leak into another test or into a route.
 const REACH_FILE = require.resolve('../utils/invitesAndSuggestions');
 const CONSTANT_LINE = /^const MINOR_SAFER_DEFAULTS = (?:true|false);$/m;
 function reachWith(on) {
@@ -125,9 +87,7 @@ function call(method, url, { token, body } = {}) {
   });
 }
 
-// A calendar date `years` before today's UTC date, as YYYY-MM-DD. February 29
-// becomes February 28 in a year that has none, which only makes the person a
-// day older; every age used below is years away from a boundary.
+// A calendar date `years` before today's UTC date, as YYYY-MM-DD.
 function yearsAgo(years) {
   const now = new Date();
   const y = now.getUTCFullYear() - years;
@@ -222,9 +182,6 @@ test.beforeEach(() => {
   handlers.__resetRateLimiters();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The rule, asked in JavaScript and in SQL
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the age defaults ship off', () => {
   assert.strictEqual(reach.MINOR_SAFER_DEFAULTS, false,
@@ -277,10 +234,8 @@ test('JavaScript and SQL agree on the settings that apply, with the age defaults
   let compared = 0;
   for (const on of [false, true]) {
     const r = reachWith(on);
-    // effectiveSettings on one side; on the other, the two fragments every
-    // door and read is built from, over the same rows, on the same day. The
-    // day is selected as well because, switched off, neither fragment asks
-    // for it.
+    // effectiveSettings on one side; on the other, the two fragments every door and read
+    // is built from, over the same rows, on the same day.
     const sql = `SELECT u.i, $5::date AS today,
                         ${r.invitesFriendsOnlySql('u', { asOf: '$5::date' })} AS friends_only,
                         ${r.showInSuggestionsSql('u', { asOf: '$5::date' })} AS suggested
@@ -401,9 +356,6 @@ test('the SQL builders take route constants only', () => {
   assert.match(reach.suggestableToSql('u', '$1'), /^\(COALESCE\(u\.show_in_suggestions, NOT FALSE\) IS NOT FALSE OR /);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. GET and PUT /api/users/me/privacy
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the switches read today\'s behaviour for every account that never chose, whatever its age', async () => {
   const minor = await teen('Mina');
@@ -467,9 +419,6 @@ test('neither half answers without a session', async () => {
   assert.strictEqual((await call('PUT', '/api/users/me/privacy', { body: { invitesFrom: 'friends' } })).status, 401);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The invite doors
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('POST /:id/invite: a teen who never chose is invited by anyone, exactly like an adult', async () => {
   const host = await adult('Host');
@@ -643,10 +592,8 @@ test('the flock_invite relay reaches a teen who never chose from anyone, and fri
   assert.deepStrictEqual(await relay(friend), ids(kid, strict));
 });
 
-// The live card says how many are going the way the card GET /:id sends does:
-// accepted members and the 'in' guests the roster shows. It counted members
-// only, so the card read "1 going" over a plan two guests had said yes to, and
-// changed when the invitee opened it.
+// The live card says how many are going the way the card GET /:id sends does: accepted
+// members and the 'in' guests the roster shows.
 test('POST /:id/invite: the live card counts the guests going, as the card GET /:id sends does', async () => {
   const host = await adult('Host8');
   const eve = await adult('Eve8');
@@ -672,9 +619,6 @@ test('POST /:id/invite: the live card counts the guests going, as the card GET /
   assert.strictEqual(card.payload.goingCount, opened.body.flock.going_count);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Quick Add and the Suggested rows
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('Quick Add keeps a teen who never chose, and leaves out anyone who turned it off', async () => {
   const viewer = await adult('Viewer');
@@ -730,9 +674,6 @@ test('existing friendships, requests and searches are untouched by either switch
   assert.strictEqual(asked.body.status, 'pending');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The migration and the export
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('migration 133 adds both columns the way the runner and the replay suite expect', async () => {
   const dir = path.join(ROOT, 'migrations');
@@ -766,14 +707,6 @@ test('the data export selects both choices and publishes them', () => {
   assert.match(src, /show_in_suggestions: account\.show_in_suggestions \?\? null,/);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The age defaults, with MINOR_SAFER_DEFAULTS on
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// Off in the build, and kept for the day it is turned on. Each test compiles
-// its own switched-on copy of utils/invitesAndSuggestions.js (reachWith) and
-// runs it against real rows in the same database: the same fragments, with
-// the same arguments, that the doors and the reads build at load.
 
 test('with the age defaults on, a choice never made follows the age', () => {
   const on = reachWith(true);

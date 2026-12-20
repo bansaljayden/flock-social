@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// routes/venues.js notifyHostVotesIn: the host's push when every other member
-// of a plan still being planned has voted.
-//
-// Only the host can lock a plan in, and services/flockSweep.js cancels a plan
-// still in 'planning' twelve hours after its time. No push was vote-related, so
-// a host who was not looking missed the moment the group finished, and the plan
-// died without anybody deciding to end it.
-//
-// planFlowRaces.test.js runs the claim against a real Postgres, two last votes
-// fired together included. This file pins the rest without a database: the
-// words, the rules around the claim, what happens with push switched off, and
-// that both vote paths call it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -181,9 +168,6 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8')
 
 test('the REST vote pushes after answering, and only for a vote that changed something', () => {
   const src = read('routes', 'venues.js');
-  // The answer's tally is built for the voter (viewerId marks their own row)
-  // inside tallyAfterCommit, which hands the untailored rows to its caller
-  // through onRows and never puts them in the answer.
   const helper = src.slice(src.indexOf('async function tallyAfterCommit('), src.indexOf("router.post('/:id/vote'"));
   // The answer is the caller's own view: their blocks and, since 2026-11-03,
   // each option's deal as their venue page would show it (voteDealsFor).
@@ -213,17 +197,10 @@ test('the type is registered where a tap is routed, and lands on the vote panel'
   assert.match(scoped, /'flock_votes_in'/);
   const view = fb.slice(fb.indexOf('const FLOCK_VIEW = {'), fb.indexOf('function deepLinkPath'));
   assert.match(view, /flock_votes_in: 'votes'/);
-  assert.match(read('services', 'pushHelper.js'), /flock_votes_in\s+everyone else in the plan they host has voted/);
 });
 
-// ── Asked again at delivery ────────────────────────────────────────────────
-//
-// A push held for quiet hours or queued for a retry keeps its words, and the
-// host can lock the plan in (or a member pay their share) before it goes out.
-// pushHelper's visibility check, which every delivery path passes through,
-// asks whether the reason still holds. planFlowRaces and budgetBillIntegrity
-// run the two clauses against a real Postgres; this pins which pushes carry
-// them and that neither leaks onto any other push.
+// A push held for quiet hours or queued for a retry keeps its words, and the host can
+// lock the plan in (or a member pay their share) before it goes out.
 
 const pushHelper = require('../services/pushHelper');
 

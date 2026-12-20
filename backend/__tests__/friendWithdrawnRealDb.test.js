@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A DECLINED REQUEST, CANCELLED, ON A REAL DATABASE (backend audit 2026-10-03).
-//
-// A decline is never shown to the person declined: their request keeps
-// reading as pending. But cancelling it used to answer differently from
-// cancelling one still pending. A pending one left Sent requests; a declined
-// one stayed there, which told the requester exactly which requests had been
-// declined. Migration 113 adds 'withdrawn': the declined row after its
-// requester cancels it. To them it is no request at all, as a cancelled
-// pending one is; to the person who declined it is still the decline; and it
-// keeps the one-revive-a-day cooldown the decline record exists to carry.
-//
-// Walked here through the real friends router on an embedded Postgres, so the
-// migration's CHECK constraint and every statement are the real ones.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

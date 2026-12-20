@@ -1,43 +1,4 @@
-/**
- * SCREEN BOUNDARY COVERAGE — one screen crashing must not be the whole app
- * crashing.
- *
- * WHAT WAS WRONG. index.js wrapped the App root in components/ErrorBoundary.js
- * and nothing else did. The root boundary is a real net — it is why a crash is
- * a card with a Reload button rather than a literal white page — but it is the
- * WRONG net for a render crash inside one screen: it unmounts the entire tree,
- * which takes the socket, the session, the loaded flocks and the tab bar with
- * it, and the only recovery it can offer is a full reload. Inside the Capacitor
- * shell there is no URL bar and no pull-to-refresh, so from a reviewer's chair
- * that is a dead app, and from a user's chair it is a deleted one.
- *
- * WHY THE OBVIOUS FIX IS NOT A FIX. Every screen in App.js is a plain function
- * called as HomeScreen(), not mounted as <HomeScreen />. Its JSX is therefore
- * built DURING the parent's own render, so
- *
- *     <ErrorBoundary>{renderScreen()}</ErrorBoundary>
- *
- * catches nothing at all: renderScreen() has already run and already thrown
- * before that element exists, and the throw sails past to the root. The fix is
- * the ScreenSlot component — it takes the BUILDER and calls it one component
- * deeper, inside the boundary's subtree, which is the only place React can
- * catch it. `it cannot catch a builder called inline` below is the test that
- * fails the day someone "simplifies" that indirection away.
- *
- * WHY resetKey. The screen boundary is one element that never unmounts, so
- * without a reset the FIRST crash would pin its fallback over every screen the
- * switch can render afterwards. The boundary drops its error whenever the
- * identity of the screen under it changes, so navigating away and back gets a
- * fresh attempt instead of a permanent error state.
- *
- * Both halves are checked: the behaviour, with the real ErrorBoundary and the
- * real ScreenSlot driven by a miniature of App.js's screen switch, and the
- * wiring in App.js itself by source scan, because the switch lives in a
- * 19,000-line monolith that no test is going to mount.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Screen boundary coverage — one screen crashing must not be the whole app crashing. */
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -56,10 +17,6 @@ const BOUNDARY = fs
   .readFileSync(path.join(__dirname, '..', 'components', 'ErrorBoundary.js'), 'utf8')
   .replace(/\r\n/g, '\n');
 
-/** Comment lines dropped, so prose that QUOTES the broken shape (this file's
- *  fix is documented with the exact bad snippet in App.js) cannot pass or fail
- *  a test the code did not earn. Same helper, same reason, as
- *  appIconFloorAndAlerts.test.js. */
 function codeOnly(src) {
   return src
     .split('\n')
@@ -71,9 +28,6 @@ const APP_CODE = codeOnly(APP);
 
 const count = (src, re) => (src.match(re) || []).length;
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. BEHAVIOUR — the real ErrorBoundary + the real ScreenSlot
-// ═══════════════════════════════════════════════════════════════════════════
 
 const BOOM = 'screen exploded';
 
@@ -127,12 +81,6 @@ const throwsInModal = (go) => {
   );
 };
 
-/**
- * A miniature of App.js's screen switch, wired exactly the way App.js wires
- * it: one boundary that never unmounts, the screen identity as its resetKey,
- * a fallback that puts the tab bar back, and the builder handed to ScreenSlot
- * rather than called inline.
- */
 function Shell({ screens, start = 'home', freezeResetKey = false }) {
   const [tab, setTab] = React.useState(start);
   const renderScreen = () => screens[tab](setTab);
@@ -234,10 +182,7 @@ describe('the error state clears on navigation', () => {
   afterEach(() => errorSpy.mockRestore());
 
   test('away and back is a fresh attempt, not a stuck error screen', () => {
-    // Broken until the test says otherwise. A render COUNTER would not work
-    // here: React retries a failed render once, on its own, before it hands
-    // the error to a boundary, so a screen that throws exactly once never
-    // reaches the fallback at all.
+    // Broken until the test says otherwise.
     let broken = true;
     const fixable = (go) => {
       if (broken) throw new Error(BOOM);
@@ -250,10 +195,8 @@ describe('the error state clears on navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Plans' }));
     expect(screen.getByText('plans screen')).toBeInTheDocument();
 
-    // Whatever was wrong is gone by the time they come back — a payload that
-    // reloaded, a socket that reconnected. The boundary has to give the screen
-    // another go, or "back to Nest" is a one-way door for the rest of the
-    // session.
+    // The boundary has to give the screen another go, or "back to Nest" is a one-way door
+    // for the rest of the session.
     broken = false;
     fireEvent.click(screen.getByRole('button', { name: 'Nest' }));
     expect(screen.getByText('home screen')).toBeInTheDocument();
@@ -261,9 +204,6 @@ describe('the error state clears on navigation', () => {
   });
 
   test('without the reset key the first crash pins the fallback over every screen', () => {
-    // The regression this pins: the boundary is ONE element that never
-    // unmounts, so a boundary with a constant resetKey is a boundary that
-    // breaks the app permanently the first time anything throws.
     render(
       <Shell
         freezeResetKey
@@ -306,14 +246,8 @@ describe('the error state clears on navigation', () => {
   });
 
   test('Try again reaches a re-armed lazy only through a wrapper that reads the binding when it renders', async () => {
-    // The Discover chunk. A React.lazy that rejected remembers the rejection
-    // for the life of the page, so App.js re-arms by REBINDING the `let` to a
-    // fresh lazy. reset() is a setState on the boundary and nothing else: it
-    // re-renders the children it was handed at the shell's last render, and an
-    // element whose TYPE is the poisoned lazy is still that element after the
-    // name has been rebound. Mounting the lazy directly therefore makes "Try
-    // again" a button that can never work; a module-scope wrapper reads the
-    // name when IT renders, which is after the button ran the re-arm.
+    // A React.lazy that rejected remembers the rejection for the life of the page, so
+    // App.js re-arms by REBINDING the `let` to a fresh lazy.
     const dead = () => Promise.reject(new Error('Loading chunk 7 failed'));
     const alive = () => Promise.resolve({ default: () => <p>discover screen</p> });
 
@@ -344,9 +278,6 @@ describe('the error state clears on navigation', () => {
     // Both buttons re-arm their name and reset their boundary.
     screen.getAllByRole('button', { name: 'Try again' }).forEach((button) => fireEvent.click(button));
 
-    // Only the wrapped one comes back: findByText throws if two match, so this
-    // is also the assertion that the direct mount is still showing the stored
-    // rejection, which the alert count below states outright.
     expect(await screen.findByText('discover screen')).toBeInTheDocument();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
@@ -360,9 +291,7 @@ describe('ScreenSlot is what makes the boundary able to catch anything', () => {
   afterEach(() => errorSpy.mockRestore());
 
   test('it cannot catch a builder called inline', () => {
-    // The shape the fix replaced. The builder runs during the PARENT's render,
-    // so the boundary element does not exist yet and the throw goes straight
-    // past it. Delete ScreenSlot from App.js and this is what ships.
+    // The shape the fix replaced.
     function Inline() {
       const renderScreen = () => throwsInRender();
       return (
@@ -375,10 +304,8 @@ describe('ScreenSlot is what makes the boundary able to catch anything', () => {
   });
 
   test('a screen that answers with nothing is not itself an error', () => {
-    // DmDetail's own && chain can resolve to nothing and the role-gated screens
-    // return null while their redirect effect runs. Returning undefined from a
-    // component is a React error in its own right, which would turn a no-op
-    // screen into a crash the moment it went through a component.
+    // DmDetail's own && chain can resolve to nothing and the role-gated screens return
+    // null while their redirect effect runs.
     const { container } = render(
       <ErrorBoundary label="empty">
         <ScreenSlot render={() => undefined} />
@@ -388,9 +315,6 @@ describe('ScreenSlot is what makes the boundary able to catch anything', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. WIRING — that App.js is actually built this way
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('App.js routes every screen through a boundary', () => {
   test('the boundary component is the shared one, not a second copy', () => {
@@ -416,21 +340,8 @@ describe('App.js routes every screen through a boundary', () => {
   });
 
   test('Discover gets its own boundary, because its map layer never unmounts', () => {
-    // Discover left App.js on 2026-09-13 for screens/ExploreScreen.js and is a
-    // fetched chunk now, so it is MOUNTED as a lazy component rather than
-    // handed to ScreenSlot as a builder. That is the same fix ScreenSlot is:
-    // the JSX is built one component deeper, inside the boundary's subtree,
-    // which is the only place React can catch a throw. Counting the name is
-    // no longer the way to say "one render site", because the name also
-    // appears in the loader, the lazy, the re-arm and the idle warm, so the
-    // mount itself is counted instead.
-    //
-    // The lazy binding is spelled as an element exactly once, inside the
-    // module-scope ExploreScreenView wrapper, and the layer mounts the
-    // WRAPPER. `Try again reaches a re-armed lazy` above is the reason: an
-    // element whose type is the poisoned lazy stays poisoned after the name
-    // is rebound, so the boundary has to be handed something that reads the
-    // name when it renders.
+    // The lazy binding is spelled as an element exactly once, inside the module-scope
+    // ExploreScreenView wrapper, and the layer mounts the WRAPPER.
     expect(count(APP_CODE, /<ExploreScreen\b/g)).toBe(1);
     // Memoised on a comparator that always renders while the layer is on
     // screen; the inner function still reads the binding when it renders.
@@ -451,21 +362,15 @@ describe('App.js routes every screen through a boundary', () => {
   });
 
   test('the DM thread is a mounted component, not a tree built on every render', () => {
-    // It was a builder called from the switch. On 2026-08-27 it became a
-    // component in screens/DmDetail.js, mounted only when its screen is active
-    // and only from inside renderScreen, so its whole JSX tree is constructed
-    // in the boundary's subtree rather than during the shell's own render. The
-    // props object is built in that same branch, so a throw while assembling it
-    // is caught too.
+    // The props object is built in that same branch, so a throw while assembling it is
+    // caught too.
     expect(APP_CODE).not.toMatch(/const dmDetailScreen = \(\) =>/);
     expect(APP_CODE).toContain('<DmDetail {...dmDetailProps} />');
     expect(APP_CODE).toMatch(/if \(currentScreen === 'dmDetail'\) \{/);
   });
 
   test('a screen added to the switch later is boundaried without anyone remembering', () => {
-    // The whole top-level JSX of the app component. If a future edit renders a
-    // screen HERE instead of from the switch, it is outside both boundaries,
-    // and this is the test that says so.
+    // The whole top-level JSX of the app component.
     const start = APP.indexOf('  return (\n    <div style={fullBleed');
     const end = APP.indexOf('\nconst SESSION_END_COPY');
     expect(start).toBeGreaterThan(-1);
@@ -473,9 +378,6 @@ describe('App.js routes every screen through a boundary', () => {
     const topLevelJsx = codeOnly(APP.slice(start, end));
 
     expect(topLevelJsx.match(/\b[A-Za-z]\w*Screen\(\)/g)).toBeNull();
-    // Two screen render sites, two boundaries, and every site is one of the
-    // two shapes that put the build inside a boundary: the switch through
-    // ScreenSlot, and Discover as a mounted lazy component behind its wrapper.
     expect(count(topLevelJsx, /<ScreenSlot render=\{/g)).toBe(1);
     expect(count(topLevelJsx, /<ExploreScreenView \{\.\.\.exploreScreenProps\} \/>/g)).toBe(1);
     expect(count(topLevelJsx, /<ErrorBoundary/g)).toBe(2);
@@ -564,28 +466,22 @@ describe('the fallback is a way out, not a dead end', () => {
   });
 
   test('both in-app crash screens carry the bird game the root net and the 404 have', () => {
-    /* Collapsed behind its own button (FloppyBird ships that way), so the
-       failure and the ways out are read first. Imported statically for the
-       reason ErrorBoundary.js gives: the commonest crash is a chunk that did
-       not download, and a game in a second chunk would fail for exactly the
-       person it is for. */
+    /* Collapsed behind its own button (FloppyBird ships that way), so the failure and the
+       ways out are read first. */
     expect(APP_CODE).toMatch(/^import FloppyBird from '\.\/components\/ui\/FloppyBird';/m);
     expect(fallbackSrc).toContain('<FloppyBird />');
     expect(exploreFallbackSrc).toContain('<FloppyBird />');
   });
 
   test('Discover puts its own tab bar back too', () => {
-    // The switch answers null for the Discover tab, so ExploreScreen is the
-    // ONLY thing that draws the tab bar there. A fallback without this line
-    // strands the user on Discover with no navigation at all — which is the
-    // exact failure the whole change exists to prevent, reintroduced one layer
-    // down.
+    // The switch answers null for the Discover tab, so ExploreScreen is the ONLY thing
+    // that draws the tab bar there.
     expect(exploreFallbackSrc).toMatch(/\{BottomNav\(\)\}/);
     // And it has to fill the layer as a column, or the tab bar floats.
     expect(exploreFallbackSrc).toMatch(/flexDirection: 'column', height: '100%'/);
   });
 
-  test('the copy passes the DESIGN-STANDARD rules', () => {
+  test('the copy passes the house rules', () => {
     // Both fallbacks, comments dropped: App.js prose uses em dashes freely and
     // always has. What a user reads may not.
     const copy = codeOnly(fallbackSrc) + codeOnly(exploreFallbackSrc);
@@ -607,9 +503,6 @@ describe('the fallback is a way out, not a dead end', () => {
     expect(fallbackSrc).toMatch(/boxSizing: 'border-box'/);
     // The raw error message is the one string of unbounded length on screen.
     expect(fallbackSrc).toMatch(/wordBreak: 'break-word'/);
-    // Centred with auto margins, never justifyContent: on a short phone in
-    // landscape, justify-content clips the top of an overflowing child rather
-    // than letting it scroll into view.
     expect(fallbackSrc).toMatch(/maxWidth: '340px', margin: 'auto'/);
     expect(fallbackSrc).not.toMatch(/justifyContent: 'center'/);
     expect(exploreFallbackSrc).not.toMatch(/justifyContent: 'center'/);
@@ -649,9 +542,6 @@ describe('ErrorBoundary gained a reset key and nothing else', () => {
   });
 
   test('a late Sentry id cannot be filed under the wrong crash', () => {
-    // The SDK loads asynchronously. With resetKey in play the boundary can
-    // have recovered, or crashed somewhere else, before captureException
-    // resolves, so the id is only shown if it belongs to the error on screen.
     expect(BOUNDARY).toMatch(
       /if \(eventId && this\._mounted && this\.state\.error === error\) this\.setState\(\{ eventId \}\);/
     );

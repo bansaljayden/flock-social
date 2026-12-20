@@ -1,32 +1,3 @@
-// ---------------------------------------------------------------------------
-// THE NEIGHBOUR FEATURES ARE ONE COMPUTATION, AND SERVING'S IS THE REFERENCE.
-//
-// log_neighbor_count and neighbor_baseline_same_hour are what
-// mlPredictor.getNeighborActivity returns: a box of +/-NEIGHBOR_BOX_DEG around
-// the venue's coordinates rounded by toFixed(3), every venue in it with an
-// ml_venue_baselines row for the slot, that row's raw value, the venue itself
-// taken back out. prepare_features.py used to compute something else: a
-// 0.005-degree grid of SMOOTHED baselines, venues keyed on rounded
-// coordinates, realtime rows at slots no weekly row holds counted as
-// neighbours. On the 8,006 live September readings bandEval.js replays, the
-// count disagreed on 58.6% of rows (by 1.58 venues on average) and the mean by
-// 3.3 points on average (p90 7.0), so the model was served neighbour values it
-// never trained on.
-//
-// This runs the real getNeighborActivity, against a pool that answers its two
-// statements from one random grid, and prepare_features.build_neighbor_table /
-// add_neighbor_features over the same grid as export rows, and requires the
-// same count and the same mean on every row. The grid carries the shapes that
-// decide it: box edges exactly on the boundary and one ulp beyond it, coordinates
-// whose third decimal is an exact rounding tie, two venues at one address,
-// baseline rows holding 0, slots with no row, a venue with live readings and no
-// weekly row, a venue alone in its box. The arithmetic this replaced is kept in
-// the driver, verbatim, so the test also shows it disagreeing on the same grid.
-//
-// Skipped, not failed, where Python with pandas is absent (the
-// mlSmoothingParity.test.js rule). Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -90,10 +61,7 @@ function buildGrid() {
   const tags = {};
   // Two venues at one address: two ml_venues rows, both counted.
   tags.twin = add(venues[3].lat, venues[3].lng).id;
-  // Third-decimal ties that are exact in binary (m + odd/16): toFixed takes the
-  // larger magnitude, so 40.5625 -> 40.563 and -75.3125 -> -75.313, where a
-  // round-half-to-even would centre the box on 40.562 and -75.312. The two
-  // venues after it sit inside the first box and outside the second.
+  // The two venues after it sit inside the first box and outside the second.
   tags.tie = add(40.5625, -75.3125).id;
   tags.tieDecides = [add(40.5702, -75.3125).id, add(40.5625, -75.3202).id];
   add(40.5565, -75.3085);
@@ -102,12 +70,6 @@ function buildGrid() {
   add(40.6005, -75.4705);
   add(40.6015, -75.4715);
   add(25.7615, -80.1925);
-  // Every box edge. The range scan's BETWEEN is `bLat - BOX <= x <= bLat + BOX`
-  // with both ends computed in float8, so a venue exactly on a computed edge is
-  // inside and one ulp beyond it is outside. |x - bLat| <= BOX, the tempting
-  // rewrite, disagrees wherever the computed edge rounded away from the centre
-  // (for a coordinate in [16, 64) it always does, in [64, 256) never), so each
-  // edge is placed around a centre where it did.
   const away = (b, sign) => Math.abs((b + sign * BOX) - b) > BOX;
   tags.edges = [];
   for (const [axis, sign] of [['lat', 1], ['lat', -1], ['lng', 1], ['lng', -1]]) {
@@ -122,9 +84,6 @@ function buildGrid() {
   tags.alone = add(41.2, -76.9).id;
   // Live readings and no weekly row: asked about, never anybody's neighbour.
   tags.noCurve = add(round7(40.6023 + 0.001), round7(-75.4714 - 0.002), { noCurve: true }).id;
-  // Harvested venues (besttime_status 'harvested'), dropped among the others:
-  // in the database with curves, absent from the export by default, and so
-  // nobody's neighbour on either side.
   tags.harvested = [];
   for (let k = 0; k < 8; k++) {
     const host = venues[k * 7];
@@ -142,10 +101,8 @@ function buildGrid() {
     }
   }
 
-  // Export rows: every weekly row, then realtime rows at random slots, some
-  // where the venue has no weekly row (the exporter's COALESCE gives those 0).
-  // A harvested venue has no export rows at all (export_training_data.js
-  // harvestedClause, on by default).
+  // Export rows: every weekly row, then realtime rows at random slots, some where the
+  // venue has no weekly row (the exporter's COALESCE gives those 0).
   const rows = [];
   for (const v of venues) {
     if (!v.curve || v.harvested) continue;
@@ -167,10 +124,7 @@ function buildGrid() {
   return { venues, rows, tags };
 }
 
-// ── The two statements getNeighborActivity runs, answered from the grid ─────
-// Each is matched on its own clauses, the range scan on its exact BETWEEN
-// arithmetic, so a change to serving's SQL fails here instead of being modelled
-// with the old meaning. An unrecognised statement is recorded and fails the test.
+// An unrecognised statement is recorded and fails the test.
 let GRID = null;
 const unknown = [];
 const realQuery = pool.query;
@@ -180,8 +134,6 @@ pool.query = (text, params = []) => {
       && /WHERE v\.latitude BETWEEN \$1 - \$3::float AND \$1 \+ \$3::float AND v\.longitude BETWEEN \$2 - \$3::float AND \$2 \+ \$3::float AND v\.besttime_status IS DISTINCT FROM 'harvested' AND b\.day_of_week = \$4 GROUP BY/.test(sql)
       && /GROUP BY b\.day_of_week, b\.hour/.test(sql)) {
     // Postgres evaluates `$1 - $3::float` in float8, which is this arithmetic.
-    // The box is read a weekday at a time (2026-11-10): $4 is the weekday, and
-    // only its 24 slots come back.
     const [lat, lng, box, dow] = params.map(Number);
     const latLo = lat - box;
     const latHi = lat + box;

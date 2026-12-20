@@ -1,22 +1,5 @@
 'use strict';
-// Run: node --test __tests__/resendUsage.test.js  (from backend/)
-//
-// THE RESEND METER (services/resendUsage.js).
-//
-// What is pinned here:
-//   1. With no key Resend is not asked and the answer is 'unset'.
-//   2. A reading is one call to /usage, and carries today's and this month's
-//      used, limit, reset time and share, beside the caps the code states.
-//   3. A refusal, an error status, a timeout, a body that is not JSON and a
-//      shape this reader does not know are each 'failed', never a zero.
-//   4. The key is in the Authorization header and nowhere else: not the URL,
-//      not the answer, not a log line, not a failure's words.
-//   5. The 10-minute hold, the shorter hold on a failure, and a forced
-//      refresh that still waits a minute.
-//   6. A held reading is read again once its day or month resets, even
-//      inside the hold.
-//
-// Every fetch here is a fake passed in; nothing leaves the process.
+// Run: node --test __tests__/resendUsage.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

@@ -1,128 +1,4 @@
-/**
- * START A FLOCK, THE CREATE SCREEN
- *
- * The screen behind the Nest's primary call to action: name the plan, pick
- * an optional venue, choose the day and the hour, invite people, and turn
- * the anonymous group budget on. It was 446 lines of App.js, declared as an
- * arrow function inside FlockAppInner and called rather than mounted. It
- * moved out on 2026-09-01, the ninth screen of the sweep that began with the
- * venue owner dashboard, for the reason every one of the eight before it
- * moved: a single file holding every screen in the product is a file nobody
- * can review.
- *
- * WHY THIS ONE IS A STATIC IMPORT
- *
- * The same call the flock chat, the DM thread and the flock plan detail
- * screen made. This is the first screen of the core loop and one of the two
- * calls to action a brand new account is given on an empty Nest, so
- * React.lazy would move it off the boot chunk and charge a round trip, plus
- * an empty Suspense fallback on a congested network, in front of a screen the
- * person opened deliberately. The flock chat header priced that exact trade
- * with three production builds and it came out negative for a screen users
- * open immediately. No fresh byte number was measured here, for the reason
- * DmDetail.js gives: the reasoning decides it, and inventing a number would
- * be worse than citing the sibling that measured one.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 61 names. Forty-one are declared in
- * FlockAppInner: the form state, the setters behind it, the invite search
- * handler, the shared style objects and the Toggle control. Thirteen more
- * are module-level helpers, constants and components that App.js declares
- * once, so they stay declared there and arrive here. Those 54 are the
- * parameters below, built at the call site with object shorthand so the name
- * there and the parameter here cannot drift apart. The remaining seven are
- * module imports App.js already pulls in from '../services/api',
- * '../services/haptics', '../components/ui/BirdieBird' and
- * '../components/ui/Icons', so this file imports them straight from the
- * source rather than taking them as props (createFlockInviteLink became the
- * eighth on 2026-09-16, for the made step at the bottom of this header; it
- * is the same kind of import). The names were not read off the
- * page. They came from a Babel scope walk of the block, every referenced
- * identifier whose binding resolves outside it, and the parameter list below
- * and the props object at the call site were both generated from that one
- * array, so they cannot drift apart.
- *
- * The state and the effects behind these props deliberately did NOT move.
- * They live in FlockAppInner, which does not unmount when the user leaves
- * this screen, so a half-typed plan name, the friends already picked and the
- * chosen day and hour all survive a trip elsewhere exactly as they did
- * before. selectedVenueForCreate is the one that matters most: Browse venues
- * navigates to the Discover tab and comes back, so the picked venue has to
- * outlive a screen change or the control would lose the answer it just
- * collected.
- *
- * Toggle arrives as a prop rather than an import because it is still
- * declared inside FlockAppInner, and that is neither new nor an oversight.
- * This screen was called rather than mounted before the move, so Toggle was
- * already rebuilt on every render of the shell; moving the screen out does
- * not change that, because this is a move and not a fix. What did change is
- * who can see it: remountedSurfaces.test.js used to reach Toggle by walking
- * FlockAppInner's own JSX, and the mount is in this file now, so that suite
- * was widened in the same change to sweep the components FlockAppInner
- * declares and hands to a screen.
- *
- * The move on 2026-09-01 carried the old block across verbatim. Later the
- * same day the RENDER half was rebuilt after a TestFlight report, to be more
- * detailed and better looking, to follow the design standard, and to carry
- * one or two of the bird graphics, so the JSX below is
- * no longer a character-for-character copy of the deleted lines. handleCreate,
- * StarRating, priceLabel and dmTarget are untouched, every control is still
- * wired to exactly the prop it was wired to, and every string a test or the
- * Maestro flow reads is still here: the h1 "Start a flock", the "Create
- * Flock" submit, the "Movie night, dinner, party..." placeholder, the "Search
- * by name..." invite field and every aria-label.
- *
- * WHAT THE REBUILD CHANGED, AND WHY
- *
- * The screen read as a settings form: four containers of equal weight, each
- * under an uppercase micro eyebrow, with one small mascot at the top and the
- * commit button under the budget toggle. Now:
- *
- *   - The warm bird opens the screen at a size that reads as a brand moment,
- *     beside the one sentence a first-time user needs. Warm, not cobalt: in
- *     this app cobalt Birdie is the AI (ChatDetail.js records the rule), and
- *     starting a flock is a thing people do, not a thing Birdie does.
- *   - Group labels sit outside their containers at the section-label size
- *     (DESIGN-STANDARD section S, rule 4). index.css caps micro eyebrows at two per
- *     screen and there are four groups here, so the eyebrow label FormGroup
- *     draws is not used; GroupLabel below is the same shape the You tab uses.
- *     The label row also carries the group's current answer on the right,
- *     the way a settings row shows its value inline (section S, rule 2).
- *   - The venue and budget controls are rows in the shape every other list
- *     row in the app has: a 32px icon box, a title, and the control at the
- *     right edge.
- *   - The roster row shows the second bird while the plan is just you, the
- *     exact composition FlockDetail uses for the same fact, and the bird
- *     leaves the moment a person is added.
- *   - The footer reads the whole plan back, name included, before it asks
- *     for the tap.
- *
- * Nothing on the screen claims a feature that does not ship. The small grey
- * explainer lines under the controls went on 2026-11-28 (no fine print
- * anywhere in the app); each row says what it is and nothing more.
- *
- * THE LAST STEP OF CREATE IS THE LINK (2026-09-16)
- *
- * Production told the story: three real flocks, and every one of them had
- * exactly one member. The room a person landed in after Create Flock was
- * empty, and the way to fill it, the guest invite link, sat two taps deep
- * behind Invite friends in that empty room, an afterthought after the moment
- * that made them want it. So the form no longer ends in the chat. A
- * successful create does everything it did before, except navigate: the
- * flock row, the selection and the skip-history ref are all set, and the
- * screen swaps the form for one step that says the plan is made and asks
- * for the one thing that makes it a group, sending the link where the
- * friends already are. The invite link is minted the moment the flock
- * exists, into a ref, so the tap on Send the link does not wait on a round
- * trip it could have started earlier; if that early mint failed, the tap
- * mints on the spot and says so if it fails again. The share itself is the
- * ladder the chat's invite sheet already uses (Web Share, a decline is not
- * an error, clipboard when there is no sheet), and every exit from the step,
- * including the one that declines, lands in the chat. The chat is now the
- * SECOND thing the creator sees, and the first thing they did was send the
- * link.
- */
+// Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useRef, useState } from 'react';
 import { ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage } from '../services/api';
@@ -132,11 +8,7 @@ import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit';
 
-// The group signpost, outside the container. Section-label size in tertiary
-// grey, with an optional right-aligned value so the label row answers "what
-// is this set to" without the eye dropping into the card. Module scope on
-// purpose: a component declared inside the screen body is a new type on
-// every render and React remounts its subtree each time.
+// The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 4px 6px' }}>
     <h2 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: 0 }}>{children}</h2>
@@ -146,17 +18,12 @@ const GroupLabel = ({ children, aside }) => (
   </div>
 );
 
-// The 32px icon box the You tab's rows lead with. One per row, never a grid
-// of them, which is the difference between a list row and the tile grid A14
-// bans.
+// The 32px icon box the You tab's rows lead with.
 const IconBox = ({ children }) => (
   <div aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{children}</div>
 );
 
 export default function CreateScreen({
-  // Module-level helpers, constants and components that live in App.js and
-  // are shared with screens other than this one, or are simply declared once
-  // there, so they stay declared there and arrive here.
   DialogBehavior,
   ListSkeleton,
   SearchInputLocal,
@@ -169,9 +36,8 @@ export default function CreateScreen({
   Toggle,
   authUser,
   colors,
-  // The confirm-your-email line App.js draws on the Nest, or null for a
-  // confirmed account. Built there, once, so the two screens say the same
-  // thing; see components/EmailConfirmLine.js.
+  // The confirm-your-email line App.js draws on the Nest, or null for a confirmed
+  // account.
   emailConfirmLine,
   flockBudgetContext,
   flockCashPool,
@@ -221,11 +87,7 @@ export default function CreateScreen({
       return '$'.repeat(level);
     };
 
-    // System stars, not a local drawing. The hand-rolled version predated the
-    // icon system, reused id="halfStar" on every instance (duplicate DOM ids),
-    // and was five silent glyphs. Rounding replaces the half-star gradient:
-    // every other star row in the app rounds, and the exact figure is carried
-    // by the label and the number printed beside the row.
+    // System stars, not a local drawing.
     const StarRating = ({ rating }) => {
       if (!rating) return null;
       return (
@@ -235,47 +97,30 @@ export default function CreateScreen({
       );
     };
 
-    // Exactly one person picked, and that person is a real account. The whole
-    // footer changes shape around this: what the button does, what it says, and
-    // what the read-back line above it claims is about to happen.
+    // Exactly one person picked, and that person is a real account.
     const dmTarget = flockFriends.length === 1 && flockFriends[0]?.id ? flockFriends[0] : null;
     const dmFirstName = dmTarget ? String(dmTarget.name || '').split(' ')[0] : '';
-    // A direct message needs no name, so the "give the flock a name" line from
-    // an earlier tap goes the moment one person is picked. It stayed up, red
-    // and announced as invalid, under a button that now read Message.
+    // A direct message needs no name, so the "give the flock a name" line from an earlier
+    // tap goes the moment one person is picked.
     useEffect(() => {
       if (dmTarget && flockNameError) setFlockNameError('');
     }, [dmTarget, flockNameError, setFlockNameError]);
-    // Did the person pick the day or the hour? Tonight at 9 PM is where the
-    // form starts (App.js flockDate and flockTime), so only a move off it is a
-    // choice. A direct message with no name and no venue still says a time
-    // that was picked, and says nothing for one that was not.
+    // Did the person pick the day or the hour?
     const whenChosen = flockDate !== 'Tonight' || flockTime !== '9 PM';
 
-    // THE MADE STEP'S STATE, and it is local on purpose. `made` holds the
-    // flock row the create just returned, and it is null for the life of
-    // the form; App.js unmounts this screen the moment currentScreen moves,
-    // so the step cannot outlive its flock or greet the next plan. The
-    // invite link lives in a ref rather than state because nothing renders
-    // it: it is minted the moment the flock exists and read once, by the tap
-    // that sends it. `sending` is what the primary button reads while the
-    // link is fetched and the share sheet is up.
+    // The made step's state, and it is local on purpose.
     const [made, setMade] = useState(null);
     const [sending, setSending] = useState(false);
     const inviteLinkRef = useRef(null);
     const madeHeadingRef = useRef(null);
-    // The form's fields stay above the keyboard. Friends are searched for low
-    // on this screen, and on an iPhone the box and everybody it found sat
-    // under the keys with no scroll left to bring them up.
+    // The form's fields stay above the keyboard.
     const formRef = useRef(null);
     const kbSpacerRef = useRef(null);
     useScrollBoxKeyboard(formRef, kbSpacerRef);
     useEffect(() => {
       if (!made) return;
-      // Focus lands on the heading so a screen reader announces the swap
-      // from the form to the made step, the same reason the name input takes
-      // focus on a validation miss. A detached node throws and does not
-      // matter.
+      // Focus lands on the heading so a screen reader announces the swap from the form to
+      // the made step, the same reason the name input takes focus on a validation miss.
       try { madeHeadingRef.current?.focus(); } catch { /* detached */ }
     }, [made]);
 
@@ -292,26 +137,7 @@ export default function CreateScreen({
         return;
       }
       setFlockNameError('');
-      // ONE PERSON MEANS A DIRECT MESSAGE, AND THE SCREEN SAYS SO FIRST.
-      //
-      // Two people is a conversation, not a plan with a roster, so this path
-      // stays. What it used to do is the defect: it fired silently from a
-      // button labelled Create Flock, under a footer reading "You and 1 more",
-      // and then wiped the name, the venue, the date, the time and the budget
-      // on the way out, with no toast and no undo. The footer and the button
-      // now name the DM and the person before the tap (see dmTarget below), and
-      // NOTHING is cleared here.
-      //
-      // AND THE PLAN GOES WITH IT (2026-12-15). The thread this opened was
-      // empty: the name, the day and hour and the venue all stayed behind on
-      // this form, so the plan had to be typed a second time into the chat.
-      // It is now said there, by the DM's own send path: the name and the
-      // time as one line, then the venue as the card every other "share a
-      // place" door posts (lib/planAsDm.js). App.js clears the form once the
-      // server has stored the plan, the way a made flock clears it. Until
-      // then everything typed is still here, which is where it stays while a
-      // send is refused (somebody who has not accepted a friend request yet):
-      // come back, add a second person, and it is a flock.
+      // Two people is a conversation, not a plan with a roster, so this path stays.
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
@@ -346,10 +172,7 @@ export default function CreateScreen({
       const capturedBudgetCtx = flockBudgetContext;
       const capturedGhostMode = flockGhostMode;
       setFlockName(''); setFlockFriends([]); setInviteSearch(''); setInviteResults([]); setFlockCashPool(false); setFlockBudgetContext('dinner'); setFlockGhostMode(true); setSelectedVenueForCreate(null);
-      // The day and the hour go back to where the form starts them too. They
-      // used to stay, and `whenChosen` above reads a day or hour that is
-      // anywhere else as one the person picked: the next person messaged from
-      // an otherwise empty form was sent this flock's time.
+      // The day and the hour go back to where the form starts them too.
       const capturedDate = flockDate;
       const capturedTime = flockTime;
       setFlockDate('Tonight'); setFlockTime('9 PM');
@@ -372,21 +195,10 @@ export default function CreateScreen({
             venue_data: venueCardData,
             pending: true,
           });
-          // THE CARD THAT STARTS THE PLAN, and it used to be fire and forget.
-          //
-          // This is the first thing everyone invited sees, and the whole
-          // reason it is posted as a message rather than held on the flock
-          // row. The old `.catch(() => {})` meant a refused write left the
-          // card sitting in the creator's chat and nowhere else: they had
-          // shared the venue, nobody else had it, and nothing on either
-          // screen said so. It now rides the same pending / failed contract
-          // as every other chat message, so a miss shows "Didn't send. Tap
-          // to retry" on the card itself and retryFailedMessage resends it.
+          // This is the first thing everyone invited sees, and the whole reason it is
+          // posted as a message rather than held on the flock row.
           apiSendMessage(f.id, `Check out ${venueName}!`, { message_type: 'venue_card', venue_data: venueCardData })
             .then((sent) => {
-              // isServerId for the same reason transmitFlockMessage uses it:
-              // adopting anything the server did not issue puts a settled
-              // bubble into mergeHistory's id comparison forever.
               const savedId = sent?.message?.id;
               setFlocks(prev => prev.map(fl => (fl.id !== f.id ? fl : {
                 ...fl,
@@ -407,40 +219,16 @@ export default function CreateScreen({
             });
         }
         const invitedNames = capturedFriends.map(fr => fr.name);
-        // The server drops invitees it could not seat (a blocked pair, the
-        // hourly budget, someone who takes plan invites from friends only) and
-        // echoes the ids it kept; the chat header used to count everyone asked
-        // for. The echo sits beside the flock in the answer, which is
-        // { flock, invited_user_ids }, not on the flock row: from 2026-09-04
-        // to 2026-11-02 this read the list off `f`, which never has it, so
-        // the count always fell back to everyone asked for and the toast
-        // never showed. An answer without the list still falls back that way,
-        // rather than claiming anyone was left out.
         const acceptedInvites = Array.isArray(data.invited_user_ids) ? data.invited_user_ids.length : invitedIds.length;
         if (invitedIds.length > 0 && acceptedInvites < invitedIds.length) {
           showToast(`Invited ${acceptedInvites} of ${invitedIds.length}. The rest can join from the invite link.`);
         }
         const newFlock = { id: f.id, name: f.name, host: authUser?.name || 'You', creatorId: f.creator_id, members: [], invited: invitedNames, memberCount: 1, time: formatEventTime(f.event_time || capturedEventTime), eventTime: f.event_time || capturedEventTime, status: 'voting', venue: f.venue_name || 'TBD', venueAddress: venueAddr, venueId: venueId, venuePhoto: venuePhoto, venueRating: venueRating, venuePriceLevel: venuePriceLevel, venueLat: venueLat, venueLng: venueLng, cashPool: null, budgetEnabled: f.budget_enabled || capturedBudget, budgetContext: f.budget_context || capturedBudgetCtx, budgetLocked: false, budgetCeiling: null, ghostModeEnabled: f.ghost_mode_enabled || capturedGhostMode, votes: [], messages: initialMessages };
 
-        // Everything the chat will need is in place before anyone sees it:
-        // the ref that tells the chat's mount effect to skip the history
-        // fetch (App.js consumes it only when currentScreen becomes
-        // 'chatDetail', so it keeps for as long as the made step is up), the
-        // flock row, and the selection. What no longer happens here is the
-        // navigation. The last step of create is the link (see the header),
-        // so the screen swaps to the made step instead, and the invite link
-        // starts minting now, into a ref, so the tap that sends it does not
-        // pay for a round trip that could already be over. The promise never
-        // rejects: it settles to { url } or { error }, and inviteUrlFor is
-        // the one place that reads it, so a refused mint is neither an
-        // unhandled rejection nor a swallowed one. It is retried on the tap.
         hapticSuccess();
         newlyCreatedFlockRef.current = f.id;
         setFlocks(prev => [...prev, newFlock]);
         setSelectedFlockId(f.id);
-        // `settled` and `result` are read by the tap: a link already in hand
-        // is shared on that tap, a link still minting is waited for and
-        // shared on the next one (see sendLink for why).
         const held = { flockId: f.id, settled: false, result: null, promise: null };
         held.promise = createFlockInviteLink(f.id)
           .then((r) => ({ url: r?.url || null }), (err) => ({ error: err }))
@@ -450,11 +238,7 @@ export default function CreateScreen({
         setIsLoading(false);
       } catch (err) {
         if (!needsEmailVerification(err, 'start a flock')) showToast(err.message || "That flock didn't get created. Try again.", 'error');
-        // The form is wiped before the request goes out so the screen feels
-        // instant. That is fine when it works, and cruel when it does not: a
-        // failed create used to leave the user staring at an empty form with
-        // the name, the friends, the venue and the budget setting all gone.
-        // Put every captured value back so the retry is one tap.
+        // The form is wiped before the request goes out so the screen feels instant.
         setFlockName(capturedName);
         setFlockFriends(capturedFriends);
         setSelectedVenueForCreate(capturedVenue);
@@ -467,10 +251,7 @@ export default function CreateScreen({
       }
     };
 
-    // Read-backs the labels and the footer share. All of it is state the user
-    // set on this screen; nothing here is computed from anything else.
-    // A flock started from an event is for the event's own instant, not for
-    // Tonight at 9: the chips used to win and the plan landed on the wrong day.
+    // Read-backs the labels and the footer share.
     const fixedEventIso = selectedVenueForCreate?.event_datetime_utc
       || (selectedVenueForCreate?.event_date && selectedVenueForCreate?.event_time ? `${selectedVenueForCreate.event_date}T${selectedVenueForCreate.event_time}` : null);
     const fixedEventAt = fixedEventIso && !Number.isNaN(new Date(fixedEventIso).getTime()) ? new Date(fixedEventIso) : null;
@@ -487,34 +268,13 @@ export default function CreateScreen({
     const trimmedName = flockName.trim();
     const suggestedToShow = suggestedUsers.filter(u => !flockFriends.some(f => f.id === u.id));
     const openVenuePicker = () => { setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main'); };
-    /* LEAVING IS NOT DISCARDING. This used to clear the name, the invited
-       friends, the search box and the chosen venue on the way out, which
-       made the header comment above this file untrue: it promises that a
-       half-typed plan survives a trip elsewhere, and the back arrow was
-       quietly deleting it. There is no confirmation prompt either, so one
-       mis-tap threw away a name, four invitations and a venue.
-
-       The state lives in FlockAppInner, not here, so simply not clearing it
-       is the whole fix. The successful-create path already resets
-       everything, and openVenuePicker deliberately never cleared, which is
-       why browsing for a venue and coming back has always worked. Only the
-       inline error is dropped, because a stale validation message about a
-       field you have since left is noise. */
+    /* The state lives in FlockAppInner, not here, so simply not clearing it is the whole
+       fix. */
     const leave = () => { setCurrentScreen('main'); setFlockNameError(''); };
 
-    /* THE MADE STEP. Every door out of it leads to the chat, because the
-       flock exists and the chat is where it lives; a step that could strand
-       a person on a screen for a plan that is already made would be worse
-       than the empty room it replaces. selectedFlockId was set on the way in,
-       so the chat opens on this flock. */
     const goToChat = () => { setCurrentScreen('chatDetail'); };
 
-    // The link for the flock just made. The early mint is awaited first; if
-    // it came back without a url (refused, or a shape this build does not
-    // know) the mint runs again right here, and its error is the one the
-    // person is told about. A link the server hands back a second time is
-    // the same link: the route returns the existing one unless regenerate is
-    // asked for, and nothing here asks.
+    // The link for the flock just made.
     const inviteUrlFor = async (flock) => {
       const held = inviteLinkRef.current;
       const early = held && held.flockId === flock.id ? await held.promise : null;
@@ -527,12 +287,8 @@ export default function CreateScreen({
 
     const sendLink = async () => {
       if (!made || sending) return;
-      // THE SHARE SHEET SPENDS THE TAP. navigator.share only opens inside the
-      // tap's own activation, and an await on the network uses it up, so a
-      // link that is not already in hand is fetched on THIS tap and shared on
-      // the NEXT one: the toast says the link is ready and the button is still
-      // there. On the usual path the mint that started with the create has
-      // long settled, and the first tap shares.
+      // On the usual path the mint that started with the create has long settled, and the
+      // first tap shares.
       const held = inviteLinkRef.current;
       const ready = held && held.flockId === made.id && held.settled && held.result?.url ? held.result.url : null;
       if (!ready) {
@@ -552,17 +308,10 @@ export default function CreateScreen({
       }
       setSending(true);
       const url = ready;
-      // What the share sheet carries: the plan, when it is if a time was set
-      // (formatEventTime answers 'TBD' when the server has none, the same
-      // rule the chat header reads), and what tapping the link gets you. One
-      // line, because that is what a group chat shows of it.
       const when = made.time && made.time !== 'TBD' ? made.time : '';
       const text = `${made.name}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`;
-      // Web Share where it exists (mobile Safari, Chrome on Android, which is
-      // where a texted invite is sent from). Backing out of the sheet is an
-      // AbortError, and it is the person's answer, not a failure: they still
-      // go to the chat, where Invite friends holds the same link. Any other
-      // refusal falls through to the clipboard.
+      // Web Share where it exists (mobile Safari, Chrome on Android, which is where a
+      // texted invite is sent from).
       if (typeof navigator.share === 'function') {
         try {
           await navigator.share({ title: made.name, text, url });
@@ -573,9 +322,7 @@ export default function CreateScreen({
           // fall through to the clipboard
         }
       }
-      // Copying can fail on an insecure origin or a denied permission. The
-      // chat's Invite friends sheet shows the link as text for exactly that
-      // case, so the person is sent there and told where it is.
+      // Copying can fail on an insecure origin or a denied permission.
       try {
         await navigator.clipboard.writeText(url);
         showToast('Invite link copied');
@@ -589,33 +336,22 @@ export default function CreateScreen({
       return (
         <div key="create-screen-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-card-solid)' }}>
           <DialogBehavior modal={false} onClose={goToChat} />
-          {/* The same bar as the form, back arrow included. Back from a plan
-              that is already made cannot un-make it, so it goes where every
-              door here goes, the plan's chat, as Escape and the system back
-              do. A bar with no way out read as a dead end. */}
+          {/* The same bar as the form, back arrow included. */}
           <div style={{ padding: '12px', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--divider)', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0 }}>
             <button aria-label="Go to the chat" className="hit44" onClick={goToChat} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.arrowLeft(colors.navy, 20)}</button>
             <h1 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>Start a flock</h1>
           </div>
 
           <div style={{ flex: 1, padding: '24px 16px 16px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
-            {/* Stacked, not the opener's side-by-side: a plan name is up to
-                255 characters and at 320px a heading beside a 92px bird has
-                about 190px to wrap in. The bird is the warm one for the reason
-                the opener gives, and eager because it is the first paint of
-                this step. overflowWrap because a name with no spaces must
-                still break rather than run off the edge. */}
+            {/* Stacked, not the opener's side-by-side: a plan name is up to 255
+                characters and at 320px a heading beside a 92px bird has about 190px to
+                wrap in. */}
             <BirdieStill bird={WARM_BIRD} size={92} eager />
             <h2 ref={madeHeadingRef} tabIndex={-1} style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em', fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '14px 0 6px', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{made.name} is made.</h2>
             <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Now put it where your friends already are.</p>
 
-          {/* The commit, in the shape the Create button has: same class, same
-              padding, same radius, same busy state. Not now is the quiet
-              second door VerifyEmailSheet draws under its primary, and it is
-              never disabled: a mint that hangs must not hold the person on
-              this screen. Both sit right under the line they answer, where
-              they were pinned to the foot of the screen under about 60% of
-              empty cream. */}
+          {/* The commit, in the shape the Create button has: same class, same padding,
+              same radius, same busy state. */}
           <div style={{ marginTop: '24px' }}>
             <button className="hit44 glass-btn glass-primary" onClick={sendLink} disabled={sending} style={{
               width: '100%', padding: '16px', borderRadius: 'var(--r-lg)', border: 'none',
@@ -646,20 +382,11 @@ export default function CreateScreen({
 
         <div ref={formRef} data-kb-scroll="" style={{ flex: 1, padding: '16px 16px 8px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
 
-          {/* An unconfirmed address is said before the form, not after it.
-              POST /api/flocks refuses an unconfirmed account, and the only
-              place that used to say so was the sheet the refusal raised,
-              after the name, the time and the invites were all filled in.
-              The form stays usable: everything typed here survives leaving
-              the screen, so somebody can fill it in, confirm, and come back. */}
+          {/* An unconfirmed address is said before the form, not after it. */}
           {emailConfirmLine && <div style={{ marginBottom: '16px' }}>{emailConfirmLine}</div>}
 
-          {/* THE OPENER. The warm bird, feet on the same line as the words,
-              at a size that reads as the brand rather than an icon. Eager,
-              because this is the first paint of the screen and a lazy photo
-              here pops in after the form. One sentence of orientation for
-              the person who has never made a flock; nothing to scroll past
-              for the person who has. */}
+          {/* The warm bird, feet on the same line as the words, at a size that reads as
+              the brand rather than an icon. */}
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', padding: '0 2px 20px' }}>
             <BirdieStill bird={WARM_BIRD} size={92} eager style={{ flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0, paddingBottom: '8px' }}>
@@ -677,9 +404,8 @@ export default function CreateScreen({
               )}
             </FormRow>
 
-            {/* VENUE. A list row, not a dashed button: icon box, what it is,
-                and a chevron because it goes to Discover and comes back. Once a venue is picked the same row
-                holds the photo and the facts instead, with Change at the edge. */}
+            {/* A list row, not a dashed button: icon box, what it is, and a chevron
+                because it goes to Discover and comes back. */}
             {selectedVenueForCreate ? (
               <FormRow divided>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
@@ -687,12 +413,7 @@ export default function CreateScreen({
                   <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', fontWeight: '600' }}>Optional</span>
                 </div>
                 {(() => {
-                  /* A Google place's photo and name open its venue sheet,
-                     which credits the photo in full, so the 48px photo goes
-                     uncredited here as a thumbnail (components/ui/GoogleCredit.js).
-                     An event's own image is not Google's and opens nothing. A
-                     Google photo with no place id has no sheet behind it, so
-                     it is not drawn. */
+                  /* An event's own image is not Google's and opens nothing. */
                   const v = selectedVenueForCreate;
                   const showPhoto = !!v.photo_url && (!!v.place_id || !isPlacesPhotoUrl(v.photo_url));
                   const photo = showPhoto ? (
@@ -748,10 +469,8 @@ export default function CreateScreen({
               </FormRow>
             ) : (
               <FormRow divided style={{ padding: 0 }}>
-                {/* Plain hit44, not glass-secondary: that class paints its own
-                    background and border with !important, which would put a
-                    box inside the card. A row is flat; the hairline above it
-                    is the frame. */}
+                {/* Plain hit44, not glass-secondary: that class paints its own background
+                    and border with !important, which would put a box inside the card. */}
                 <button className="hit44" onClick={openVenuePicker} style={{ width: '100%', padding: '12px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px' }}>
                   <IconBox>{Icons.mapPin(colors.navy, 18)}</IconBox>
                   <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Browse venues</span>
@@ -799,10 +518,6 @@ export default function CreateScreen({
           <GroupLabel aside={flockFriends.length >= 25 ? '25 invited, the most at once. Add more from the chat.' : flockFriends.length > 0 ? `${flockFriends.length} invited` : 'Just you'}>Who</GroupLabel>
           <FormGroup>
             <FormRow>
-              {/* THE ROSTER. Picked people as chips. While it is just you, the
-                  second bird sits here beside the fact, the same composition
-                  FlockDetail uses for a plan with one accepted member, and it
-                  leaves the moment someone is added. */}
               {flockFriends.length > 0 ? (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
                   {flockFriends.map(f => (
@@ -892,9 +607,7 @@ export default function CreateScreen({
                   ))}
                 </div>
               )}
-              {/* A search that hit a network or server error, not an empty
-                  result. Its own line, so "Nobody by that name" never stands in
-                  for "the search did not run". */}
+              {/* A search that hit a network or server error, not an empty result. */}
               {!inviteSearching && inviteSearchError && (
                 <p role="status" style={{ fontSize: 'var(--t-label)', color: 'var(--accent-red-text, #b91c1c)', textAlign: 'center', padding: '16px 8px', margin: '10px 0 0', lineHeight: 1.5 }}>{inviteSearchError}</p>
               )}
@@ -949,10 +662,7 @@ export default function CreateScreen({
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
 
-        {/* THE READ-BACK, then the commit. Every fact on these lines is state
-            the screen already holds; nothing here is computed from anything
-            the user did not choose. The name leads when there is one, because
-            it is the thing the invite will say. */}
+        {/* The read-back, then the commit. */}
         <div style={{ padding: '10px 16px 16px', flexShrink: 0, backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--divider)' }}>
           {trimmedName && (
             <p style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{trimmedName}</p>
@@ -964,9 +674,8 @@ export default function CreateScreen({
             <span aria-hidden="true" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', flexShrink: 0 }}>·</span>
             <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
               {dmTarget ? `Just ${dmTarget.name}` : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
-              {/* The venue is read back for a direct message too: it goes
-                  into that thread as a card now, so leaving it off said less
-                  than the tap does. */}
+              {/* The venue is read back for a direct message too: it goes into that
+                  thread as a card now, so leaving it off said less than the tap does. */}
               {selectedVenueForCreate ? ` at ${selectedVenueForCreate.name}` : ''}
               {!selectedVenueForCreate && !dmTarget ? ', venue by vote' : ''}
             </span>

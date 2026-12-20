@@ -1,14 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// RECEIPTS, READ (services/receiptParsers.js).
-//
-// Every layout the money hub reads off a forwarded receipt, each fixture built
-// from a real receipt with every personal detail replaced
-// (__tests__/fixtures/receipts/index.json says what was replaced). What is
-// pinned for each: the amount that left the account (tax in), the day it was
-// paid, the period it covers where the receipt states one, how often it
-// recurs, and what it was for. And what is not read: the payer's name,
-// address, card digits and device never appear in anything a parser returns.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -36,9 +26,6 @@ function mail(name, over = {}) {
 }
 const read = (name, over) => P.parseReceipt(mail(name, over));
 
-// ---------------------------------------------------------------------------
-// Stripe, the layout most of the bills share
-// ---------------------------------------------------------------------------
 
 test('a Stripe subscription receipt: the amount paid with tax, the day, the period and the plan', () => {
   const r = read('stripe-subscription');
@@ -131,9 +118,6 @@ test('a Stripe receipt whose figures are gone is for a person to check, not drop
   assert.match(r.why, /amount/);
 });
 
-// ---------------------------------------------------------------------------
-// The App Store: one bill per item, each with its share of the tax
-// ---------------------------------------------------------------------------
 
 test('the older App Store table: each item once (not again from the phone copy), with its tax share', () => {
   const r = read('apple-table');
@@ -178,9 +162,6 @@ test('an App Store notice that is not a receipt is no receipt', () => {
   assert.equal(r.kind, 'not_receipt');
 });
 
-// ---------------------------------------------------------------------------
-// Google, FastSpring, Cloudflare and shops
-// ---------------------------------------------------------------------------
 
 test('a Google Cloud payment is the month before it, as a usage bill', () => {
   const r = read('google-cloud-bill');
@@ -249,9 +230,6 @@ test('shop orders: the order total and date, and a shipping notice is no second 
   assert.equal(numbered.reference, '4471');
 });
 
-// ---------------------------------------------------------------------------
-// What is never read
-// ---------------------------------------------------------------------------
 
 test('nothing a parser returns carries the payer\'s name, address, card digits, device or account', () => {
   const personal = ['Account Holder', 'Account  Holder', 'Example Street', 'Example Town', '4242', 'Owner phone', 'owner@example.com', '0000000000'];
@@ -262,10 +240,8 @@ test('nothing a parser returns carries the payer\'s name, address, card digits, 
 });
 
 test('the fixtures carry no real personal details or tool names', () => {
-  // The fixtures ship in the repository, so every word in them is checked
-  // against what was replaced: the real payer's names, street and town, and
-  // the vendor names the published code keeps out. Listed as SHA-256 digests
-  // of the lower-case word, so this file does not publish them either.
+  // Listed as SHA-256 digests of the lower-case word, so this file does not publish them
+  // either.
   const crypto = require('node:crypto');
   const BANNED = new Set([
     'aebab271c16787051fe3e816237c07dabd04f02a6957f36a74276a990ce2fcb8',
@@ -290,9 +266,6 @@ test('the fixtures carry no real personal details or tool names', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// The pieces
-// ---------------------------------------------------------------------------
 
 test('money: symbols, codes and signs, and a unit price or a quantity is not an amount', () => {
   assert.deepEqual(P.moneyLine('$42.99'), { cents: 4299, currency: 'USD', negative: false });
@@ -346,9 +319,7 @@ test('HTML becomes the lines a reader sees: styles out, entities decoded, paddin
 });
 
 test('mail built to slow the patterns down is read in one pass', () => {
-  // Every pattern here reads the text front to back once. Open comments, open
-  // style tags and open link tags by the hundred thousand used to cost a
-  // scan to the end of the mail for each one.
+  // Every pattern here reads the text front to back once.
   const cases = [
     '<!--'.repeat(300000),
     `${'<style '.repeat(150000)}x`,

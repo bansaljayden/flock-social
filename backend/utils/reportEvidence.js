@@ -1,49 +1,17 @@
-// Reported plan content that outlives the plan (migration 110).
-//
 // messages and guest_rsvps cascade away with their flock, so a plan delete used
 // to take reported content with it and leave the report pointing at nothing.
-// Every door that deletes a plan runs one of the statements below first, in the
-// same transaction as the delete, so the copy and the delete commit or roll back
-// together:
-//
-//   - DELETE /api/flocks/:id and the host's leave (routes/flocks.js) run
-//     PRESERVE_REPORTED_PLAN_CONTENT_SQL with $1 the plan id, just before their
-//     DELETE FROM flocks.
-//   - The last member's leave deletes the plan only when it empties it, so it
-//     runs reportedPlanContentInsert() under that same condition, and the
-//     copy is taken exactly when the plan goes.
-//   - An account deletion cascades every plan the account still hosts
-//     (routes/users.js), and runs PRESERVE_REPORTED_HOSTED_CONTENT_SQL with $1
-//     the account id, after that account's own messages are already gone.
-//
-// Only content an open or under-review report names is copied: a report a
-// moderator has already closed is judged, the line the story purge draws too.
-// Nothing here is ever read by a member-facing route; routes/admin.js is the
-// only reader, and it falls back to a copy only when the live row is gone.
-// That includes the author's own data export: a copy exists only because a
-// report about the message was open, so handing it to the author would tell
-// them about the report. The privacy policy names that as an exception to
-// "the messages you sent", with the period below.
-//
-// A copy is not kept for ever. It exists so a moderator can judge a report, so
-// it goes EVIDENCE_RETENTION_DAYS after the last report naming it is closed,
-// by purgeClosedReportEvidence below on an hourly timer in server.js. The
-// privacy policy states that period, and a test ties the two together.
 
 const pool = require('../config/database');
 
-// The content types a plan delete can take with it, which are the only types a
-// copy is ever kept for. routes/admin.js reads this list to decide where to
-// look when the live row is missing.
+// routes/admin.js reads this list to decide where to look when the live row is missing.
 const PRESERVED_CONTENT_TYPES = Object.freeze(['flock_message', 'guest_rsvp']);
 
 const OPEN_REPORT = (type, alias) => `EXISTS (SELECT 1 FROM content_reports r
                 WHERE r.content_type = '${type}' AND r.content_id = ${alias}.id
                   AND r.status IN ('open', 'under_review'))`;
 
-// `flocks` is a SQL predicate on the plan id column it is handed (`m.flock_id`
-// or `g.flock_id`), `when` an optional extra condition. Both are written in
-// this file or by the caller, never built from a request value.
+// `flocks` is a SQL predicate on the plan id column it is handed (`m.flock_id` or
+// `g.flock_id`), `when` an optional extra condition.
 function reportedPlanContentInsert(flocks, when = null) {
   const extra = when ? `\n   AND (${when})` : '';
   return `INSERT INTO content_report_evidence
@@ -72,26 +40,11 @@ const PRESERVE_REPORTED_HOSTED_CONTENT_SQL = reportedPlanContentInsert(
   (col) => `${col} IN (SELECT id FROM flocks WHERE creator_id = $1)`
 );
 
-// ---------------------------------------------------------------------------
-// Retention: deleting a copy once its reports are closed
-// ---------------------------------------------------------------------------
 // The copy is the message or guest name its plan's delete would otherwise have
 // taken, kept only so the report naming it can be judged. Once every report
 // naming it is closed, that purpose is over, and a guest's copy has no account
 // behind it whose deletion would ever take it (author_id is NULL), so without
 // this the name was kept for good.
-//
-// Seven days after the last close, not the moment it closes. There is no way
-// to reopen a report, so the week is the time left to save the evidence off
-// the database for a report that was closed before anybody did. Seven days is
-// also the period the privacy policy already gives a spent password reset
-// link, so the page states one short period rather than a new one.
-//
-// A copy is kept while any report naming it is open or under review, or was
-// closed less than the period ago. Every close writes resolved_at
-// (PUT /api/admin/reports/:id, and the takedown that closes the other reports
-// on the same content), so a closed report with no resolved_at, or a copy no
-// report names at all, holds nothing and goes on the next run.
 const EVIDENCE_RETENTION_DAYS = 7;
 const EVIDENCE_PURGE_BATCH = 500;
 const EVIDENCE_PURGE_INTERVAL_MS = 60 * 60 * 1000;

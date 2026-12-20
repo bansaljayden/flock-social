@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE GUARD AND THE QUERY THAT FEEDS IT.
-//
-// crowdEngine.buildCalibrationAdjustment enforces three things before user
-// reports may move a venue's public crowd score: at least three DISTINCT
-// reporters, one vote per account, and nothing older than 28 days. All three
-// are decided from the columns on the row it is handed — and routes/crowd.js
-// selected `crowd_level, predicted_score` and nothing else. No user_id meant
-// the per-account dedupe had nothing to dedupe by; no created_at meant the
-// recency window had nothing to age. Both degraded to "keep every row", so the
-// protection existed in one file and did nothing in production.
-//
-// That is the bug this file exists to keep fixed, and it is invisible to a test
-// that calls buildCalibrationAdjustment directly with well-shaped rows
-// (__tests__/moneyAndCalibration.test.js does exactly that, and passed the
-// whole time the queries were starving it). These assertions look at what the
-// ROUTE asks Postgres for, on all three calibration paths, plus two end-to-end
-// checks that the columns survive the trip.
-//
-// The 28 days is asserted against crowdEngine.CALIBRATION_MAX_AGE_MS rather
-// than against the number 28, because a SQL literal and a JS constant that mean
-// the same thing are exactly the pair that drifts.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -58,10 +36,6 @@ const weatherService = require('../services/weatherService');
 weatherService.getWeather = async () => null;
 weatherService.getForecast = async () => [];
 
-// --- Google Places, faked ---------------------------------------------------
-// utcOffsetMinutes is null on purpose: with an offset the route re-derives the
-// hour from the venue's wall clock, and these tests want the localHour/localDay
-// they pass in.
 // Per-place Google offset, so a venue can be put in another time zone.
 let OFFSETS = {};
 
@@ -161,10 +135,8 @@ test.beforeEach(() => {
   NEARBY_FAILS = false;
   SCORES = {};
   OFFSETS = {};
-  // The neighbour search is cached across requests, keyed on type and centre,
-  // and every venue faked here shares one address and one type. Without this
-  // a case that scripts an upstream failure quietly reads the list a passing
-  // case left behind and asserts nothing at all.
+  // The neighbour search is cached across requests, keyed on type and centre, and every
+  // venue faked here shares one address and one type.
   crowdRouter.__test.clearCache();
 });
 
@@ -233,9 +205,6 @@ const PATHS = [
   },
 ];
 
-// ===========================================================================
-// PART 1 — the columns the guard needs are actually asked for
-// ===========================================================================
 
 test('every calibration query selects the account and the age of the report', async () => {
   let i = 0;
@@ -246,10 +215,6 @@ test('every calibration query selects the account and the age of the report', as
 
     const sql = feedbackSql();
     assert.ok(sql, `${path.name} did not query venue_feedback at all`);
-    // The columns have to be in the SELECT LIST, not merely mentioned somewhere
-    // in the statement: the single-venue query has always had `ORDER BY
-    // created_at DESC`, so a test that searched the whole string would have
-    // passed for the entire time the projection was starving the guard.
     const projection = sql.slice(0, sql.indexOf(' FROM '));
     // Without user_id every row is its own reporter, so one account clears the
     // three-reporter floor by itself. Without created_at nothing ages out.
@@ -281,9 +246,8 @@ test('every calibration query bounds the age in SQL, at the window the engine en
 });
 
 test('bounding the age in SQL did not cost the (day, hour) window its parameters', async () => {
-  // The interval is a literal rather than a bind parameter on purpose: the
-  // window pairs are $2..$7 on every one of these queries and other tests read
-  // them positionally. An eighth parameter here would break them silently.
+  // The interval is a literal rather than a bind parameter on purpose: the window pairs
+  // are $2..$7 on every one of these queries and other tests read them positionally.
   scriptFeedback([]);
   await PATHS[0].run('PARAMS');
   const fb = log.find((q) => /FROM venue_feedback/.test(q.sql));
@@ -291,21 +255,14 @@ test('bounding the age in SQL did not cost the (day, hour) window its parameters
   assert.match(fb.sql, /\(day_of_week, hour\) IN/);
 });
 
-// ===========================================================================
-// PART 2 — the single-venue LIMIT counts reporters, not rows
-// ===========================================================================
 
 test('the single-venue read spends its 50-row budget on 50 different reporters', async () => {
   scriptFeedback([]);
   await PATHS[0].run('LIMIT');
   const sql = feedbackSql();
 
-  // buildCalibrationAdjustment keeps exactly one report per account, so any
-  // extra row from an account already in the result is a row the caller will
-  // throw away. Fetching them anyway means a handful of accounts holding
-  // several in-window reports each can fill all 50 slots and push genuine
-  // reporters out of a budget that was spent on discards. Deduping in SQL makes
-  // LIMIT 50 mean "50 reporters".
+  // buildCalibrationAdjustment keeps exactly one report per account, so any extra row
+  // from an account already in the result is a row the caller will throw away.
   assert.match(sql, /DISTINCT ON \(user_id\)/,
     'LIMIT 50 must be 50 reporters, not 50 rows one account can own');
   assert.match(sql, /ORDER BY user_id, created_at DESC/,
@@ -313,14 +270,10 @@ test('the single-venue read spends its 50-row budget on 50 different reporters',
   assert.match(sql, /LIMIT 50/);
 });
 
-// ===========================================================================
-// PART 3 — the columns survive the trip, on every path
-// ===========================================================================
 
 test('one account filing repeatedly is one reporter on the batch list too', async () => {
-  // The batch list is the score printed beside every venue in a vote list, so
-  // it is the surface a determined account would actually aim at. Four rows,
-  // one account: below the floor, so the model's answer stands.
+  // The batch list is the score printed beside every venue in a vote list, so it is the
+  // surface a determined account would actually aim at.
   SCORES.BATCH_SYBIL = 20;
   scriptFeedback([
     { venue_place_id: 'BATCH_SYBIL', ...report(3, 777, 0) },
@@ -387,11 +340,7 @@ test('a stale report does not vote on the batch list', async () => {
 
 test('one account cannot promote a neighbour into "less crowded nearby"', async () => {
   // The alternatives list compares the target's CALIBRATED score against each
-  // neighbour's. Model-tied at 50 each, so nothing is quieter than anything —
-  // unless one account's six "packed" reports on the target count as six
-  // reporters, which would push the target to 65 and list the neighbour as the
-  // quieter option. That is a recommendation to walk somewhere else, published
-  // on the say-so of a single account.
+  // neighbour's.
   SCORES.ALT_TARGET = 50;
   SCORES.ALT_NEIGHBOUR = 50;
   NEARBY = [{
@@ -411,25 +360,10 @@ test('one account cannot promote a neighbour into "less crowded nearby"', async 
 });
 
 test('the alternatives list looks up reports on the venue\'s clock, not the viewer\'s', async () => {
-  // The reports that calibrate a venue are stored per (day_of_week, hour), so
-  // the clock this route reads decides which bucket it asks for. GET
-  // /api/crowd/:placeId re-derives the hour from Google's utcOffsetMinutes;
-  // this route used the query string. For a venue three zones away that is a
-  // different bucket entirely, so the reports that moved the card were invisible
-  // here and the two surfaces published different numbers for the same venue.
+  // The reports that calibrate a venue are stored per (day_of_week, hour), so the clock
+  // this route reads decides which bucket it asks for.
   const now = new Date();
   // Put the venue at 2 AM whatever the viewer says, and the viewer says 8 PM.
-  //
-  // Folded into the range a real UTC offset can occupy, which is -720 to +840,
-  // and that fold is the whole point of this line rather than tidiness. The
-  // modulo alone yields 0 to 1439, so between roughly 03:00 and 11:00 UTC it
-  // produced an offset above +14:00, the route correctly rejected it as not a
-  // real timezone, venueLocalNow returned null, and the route fell back to the
-  // viewer's hour. The assertion below then read the viewer's bucket and failed
-  // for eight hours out of every twenty four, on a clock nobody was looking at.
-  // The test's arithmetic was wrong, not the route. An offset above +840 has an
-  // equivalent 1440 lower that names the same wall clock and is a timezone that
-  // exists, so subtracting a day keeps 2 AM and makes the input legal.
   const wrapped = (((2 - now.getUTCHours()) * 60) + 1440) % 1440;
   const offset = wrapped > 840 ? wrapped - 1440 : wrapped;
   OFFSETS.ALT_ABROAD = offset;
@@ -447,14 +381,8 @@ test('the alternatives list looks up reports on the venue\'s clock, not the view
     'the viewer\'s hour must not decide which reports calibrate a venue abroad');
 });
 
-// ===========================================================================
-// PART 4 — "we could not ask" is not "there is nothing"
-//
-// Found by re-auditing the same three files for the same shape of mistake: a
-// result that looks like an answer but is really a swallowed failure. Both
-// routes below read `(response.places || [])`, so a quota, auth or Places
-// outage arrived as a successful search that happened to find nobody.
-// ===========================================================================
+// Found by re-auditing the same three files for the same shape of mistake: a result that
+// looks like an answer but is really a swallowed failure.
 
 test('a failed neighbour search is not published as "nothing quieter nearby"', async () => {
   SCORES.ALT_UPSTREAM = 90;
@@ -490,9 +418,7 @@ test('a failed competitor search does not tell an owner the street is empty', as
   assert.strictEqual(res.body.available, false, 'an outage was served as "no competitors nearby"');
   assert.ok(!('competitors' in res.body));
 
-  // And it must not be remembered. The strip is cached for an hour, so caching
-  // the failure would freeze the false reading on the dashboard for that long
-  // while the owner's own dial kept updating beside it.
+  // And it must not be remembered.
   NEARBY_FAILS = false;
   NEARBY = [];
   scriptVenueCtx();

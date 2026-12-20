@@ -1,49 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// "Kome showed roughly 20% at 6 PM." A well-known restaurant, at the single
-// hour everybody knows it is full. Crowd forecasting is the product's
-// differentiator, so a number that visibly wrong on a venue the user knows does
-// not cost one card — it costs the feature.
-//
-// This file is the investigation, kept as tests so the conclusions cannot rot.
-// Four things are pinned, in the order they were found:
-//
-//   PART 1  The rule engine cannot produce ~20 at 6 PM for a venue like this.
-//           Whatever the user saw, it was not the category curve answering at
-//           the venue's dinner hour. This bounds the search.
-//
-//   PART 2  The clock is not the culprit on the paths the app actually uses.
-//           A 6 PM Atlanta request scores hour 18 on the card and in the batch,
-//           with or without Google's utcOffsetMinutes, on a UTC server. What
-//           IS still open is the last-resort fallback, and this part pins
-//           exactly how far it can be wrong and what the payload says about it.
-//
-//   PART 3  THE CAUSE, AND ITS END. The ML corpus's `hour` column held
-//           BestTime's day_raw ARRAY INDEX, and BestTime's day starts at
-//           06:00 — so stored slot 18 held the venue's MIDNIGHT.
-//           ml_venue_baselines inherited it verbatim, and this is a delta
-//           model, so that baseline IS the answer: a 6 PM request read the
-//           venue's overnight number. Migration 023 (2026-08-15) moved the
-//           corpus onto the venue clock; the retrain that exported
-//           v2.6.0-starling (2026-08-18) moved the ARTIFACT, so
-//           model_metadata.json's category_baselines are venue-local too.
-//           PART 3 was inverted on that date: it now pins that the stored
-//           peaks are already evening peaks, and that adding the old six
-//           hours makes them worse. Same arithmetic on the artifact itself,
-//           read in the other direction.
-//
-//   PART 4  THE HONESTY FIX THAT SHIPPED FIRST. The model-side fix is a
-//           retrain (the data fix has since shipped; see the note above
-//           getBaseline in services/mlPredictor.js). This is the honesty half:
-//           for a venue with no baseline and no verified reports — which is
-//           nearly every venue a real user searches, since the corpus is 34
-//           seed cities — the answer is a hand-written CATEGORY curve, and the
-//           card must say so rather than publish it as a measurement.
-//
-// NOTHING IN crowdEngine's SCORING WAS RETUNED. No threshold moved, no category
-// curve changed, and Kome does not read higher than it did. The scores below
-// are the same scores the engine produced before this change; what changed is
-// what the payload is allowed to claim about them.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -61,9 +16,6 @@ const crowdEngine = require('../services/crowdEngine');
 const { calculateCrowdScore, describePredictionSupport, publishedConfidence,
   publishedLabel, hedgeLabel, getLabel, TIME_ONLY_CONFIDENCE } = crowdEngine;
 
-// ===========================================================================
-// PART 1 — the rule engine's 6 PM floor
-// ===========================================================================
 
 // A Kome-shaped venue: a well-reviewed, mid-priced Japanese/sushi restaurant.
 // Google's real type array for such a place, tail types included.
@@ -89,9 +41,6 @@ function at(day, hour) {
 }
 
 test('a dinner venue at 6 PM cannot score like a dead hour, on any day', () => {
-  // The reported number was ~20. If the category curve could produce that at
-  // 18:00 the bug would be in the curve; it cannot, which is what sent the
-  // investigation to the clock and then to the corpus.
   for (let day = 0; day < 7; day++) {
     const score = calculateCrowdScore(KOME, CLEAR_EVENING, at(day, 18)).score;
     assert.ok(score >= 60,
@@ -117,9 +66,7 @@ test('the scores near 20 all live in the small hours — which is where a 6 PM r
 });
 
 test('no restaurant-ish category reads like the small hours at 6 PM', () => {
-  // Ruling out the third hypothesis: a sushi place landing in a non-dinner
-  // curve. Google can type a restaurant several ways at once and the ladder
-  // dispatches on the whole array, so this sweeps the plausible landings.
+  // Ruling out the third hypothesis: a sushi place landing in a non-dinner curve.
   const landings = {
     sushi: ['sushi_restaurant', 'japanese_restaurant', 'restaurant'],
     japanese_only: ['japanese_restaurant'],
@@ -139,9 +86,6 @@ test('no restaurant-ish category reads like the small hours at 6 PM', () => {
   }
 });
 
-// ===========================================================================
-// PART 2 — the clock, end to end, through the real routes
-// ===========================================================================
 
 const pool = require('../config/database');
 let FEEDBACK_ROWS = [];
@@ -252,9 +196,6 @@ async function batch(venues, body = {}) {
 }
 
 test('6 PM in Atlanta is scored as hour 18 on the card, on a UTC server', () => {
-  // 22:00Z. Score the server's own hour and this venue reads its late-evening
-  // number at dinner; that is the shape of the reported bug and it is NOT what
-  // happens here.
   return card('localHour=18&localDay=5').then(({ body }) => {
     assert.equal(body.venueClock.hour, 18);
     assert.equal(body.venueClock.day, 5);
@@ -283,9 +224,7 @@ test('with no offset from Google the caller\'s asserted hour still lands on 18',
 });
 
 test('no offset AND no asserted hour is the server\'s UTC clock — and the payload admits it', async () => {
-  // The one surviving hour hazard. Nothing the shipping client does reaches it
-  // (services/api.js always sends localHour), but a deep link, a future client
-  // or a replayed request would, and then a 6 PM venue is scored at 22:00.
+  // The one surviving hour hazard.
   GOOGLE_OFFSET = null;
   const { body } = await card('', 'noclock');
   assert.equal(body.venueClock.hour, 22, 'this is the UTC fallback; if it changes, so did the contract');
@@ -318,19 +257,8 @@ test('other zones and other peak hours land on their own wall clock, not the ser
   assert.equal(body.predictions[0].venueClock.hour, 20);
 });
 
-// ===========================================================================
-// PART 3 — THE CAUSE, AND THE PROOF IT IS GONE. The hour axis was six hours
-// off. Migration 023 fixed the CORPUS on 2026-08-15; the ARTIFACT was fixed by
-// the retrain that exported v2.6.0-starling on 2026-08-18 from the corrected
-// corpus. Every assertion below was INVERTED on that date — see the note on
-// each one for what it used to say and why the flip is the pass condition.
-// ===========================================================================
 
-// Pre-fix, collectWeekly.js wrote BestTime's day_raw ARRAY INDEX as the hour;
-// day_raw runs 06:00-05:59, so the index was not the hour. (It now writes
-// (index + 6) % 24 and declares hour_axis = 'venue_local'.) The constant is
-// kept because the *disproof* still needs it: the way to show the artifact is
-// no longer on the bucket axis is to add six and watch the peaks get WORSE.
+// (It now writes (index + 6) % 24 and declares hour_axis = 'venue_local'.)
 const BESTTIME_DAY_STARTS_AT = 6;
 
 function metadata() {
@@ -348,13 +276,6 @@ function peakSlotFor(cb, cat, day) {
 }
 
 test('the shipped artifact is on the venue-local clock — the retrain reached the weights', () => {
-  // WAS: 'the shipped artifact is on a BestTime bucket axis'. It asserted that
-  // the stored peaks only made sense once you ADDED six hours, because
-  // model_metadata.json's category_baselines were derived from the pre-023
-  // corpus. v2.6.0-starling was exported from the corrected corpus, so the stored
-  // slots ARE venue-local hours and the shift is no longer needed. Read
-  // literally the old curves said restaurants peak at lunchtime and nightclubs
-  // at 5 PM; they now say restaurants peak at 19:00 and nightclubs at 23:00.
   const cb = metadata().category_baselines || {};
   assert.ok(Object.keys(cb).length > 0, 'no category_baselines in metadata — this proof needs them');
 
@@ -390,9 +311,7 @@ test('the shipped artifact is on the venue-local clock — the retrain reached t
 });
 
 test('the night categories peak in the evening as stored, and the old shift would ruin it', () => {
-  // WAS: 'the night categories peak in the evening ONLY AFTER the shift'. It
-  // required the stored Friday peak to be < 18 and to land in 18-23 once six
-  // hours were added. Both halves now flip: the stored slot IS the evening.
+  // WAS: 'the night categories peak in the evening ONLY AFTER the shift'.
   const cb = metadata().category_baselines || {};
   // Friday. A bar, a brewery and a nightclub cannot peak before dark.
   for (const cat of ['bar', 'brewery', 'nightclub', 'restaurant']) {
@@ -411,13 +330,8 @@ test('the night categories peak in the evening as stored, and the old shift woul
 });
 
 test("a 6 PM lookup now reads the venue's 6 PM slot, not its midnight", () => {
-  // WAS: 'a 6 PM lookup on that axis reads the venue late-evening slot',
-  // asserting cb['restaurant_5_18'] < cb['restaurant_5_12'] because slot 18
-  // held midnight (18 + 6 = 24) while slot 12 held the true 6 PM. Both sides
-  // of that inequality swap on the corrected axis: slot 18 IS 18:00 and is the
-  // busy one; slot 12 is lunchtime and is quieter. This model is still
-  // `label_type: 'delta'`, so score = baseline + clamp(delta, +/-30) and the
-  // baseline IS the answer — which is why this arithmetic is worth pinning.
+  // This model is still `label_type: 'delta'`, so score = baseline + clamp(delta, +/-30)
+  // and the baseline IS the answer — which is why this arithmetic is worth pinning.
   const meta = metadata();
   assert.equal(meta.label_type, 'delta',
     'the model is no longer a delta model — re-derive how much the baseline slot matters before trusting this test');
@@ -436,9 +350,6 @@ test("a 6 PM lookup now reads the venue's 6 PM slot, not its midnight", () => {
   }
 });
 
-// ===========================================================================
-// PART 4 — what shipped: an unobserved number is not published as a measurement
-// ===========================================================================
 
 test('the corpus covers 34 seed cities, so a real user\'s venue has no baseline', () => {
   const { CITIES } = require('../scripts/ml/config');
@@ -446,10 +357,6 @@ test('the corpus covers 34 seed cities, so a real user\'s venue has no baseline'
   assert.ok(names.length >= 30, 'city list shrank unexpectedly');
   assert.ok(!names.includes('atlanta'),
     'Atlanta is in the corpus now — re-check whether Kome has a baseline row before trusting the fallback story');
-  // ml_venue_baselines is written only from that corpus
-  // (scripts/ml/buildBaselines.js, scripts/ml/collectRealtime.js) and no route
-  // supplies popular_times (pinned in __tests__/predictorCorrectness.test.js),
-  // so an off-corpus venue reaches the delta guard with baseline 0 every time.
 });
 
 test('a venue with no baseline is served the category curve, and the payload says so', async () => {
@@ -472,11 +379,6 @@ test('an unobserved answer is hedged, not asserted', async () => {
 
 test('an unobserved answer does not pass its confidence off as an accuracy', async () => {
   const { body } = await card('localHour=18&localDay=5', 'conf');
-  // This card publishes 76 for a venue nobody has ever counted heads in:
-  // twenty for "we know what time it is" plus fifty-six for how richly GOOGLE
-  // describes the place — review count, rating precision, type count, price
-  // level, weather. Not one of those is an observation of how full the room is,
-  // so the field is completeness, not accuracy, and now says so.
   assert.equal(body.confidenceMeans, 'input_completeness');
   assert.notEqual(body.confidenceMeans, 'measured_accuracy');
   assert.ok(body.confidence > TIME_ONLY_CONFIDENCE,
@@ -517,9 +419,6 @@ test('verified reporters are evidence, and lift the hedge', () => {
 });
 
 test('real reporters outrank a model whose weights predate the axis fix', () => {
-  // Ordering pin. Checking the model first silently downgraded exactly the
-  // venues that DO have verified reports — the one part of this system that
-  // works end to end — because the unverified-axis branch swallowed them.
   const observed = describePredictionSupport('ml', crowdEngine.MIN_CALIBRATION_REPORTERS);
   assert.equal(observed.basis, 'user_reports');
   assert.equal(observed.supported, true);
@@ -530,11 +429,8 @@ test('real reporters outrank a model whose weights predate the axis fix', () => 
 });
 
 test('the model does not claim a measurement while its weights predate the axis fix', () => {
-  // Lehigh Valley and Miami ARE corpus cities, so this is not hypothetical:
-  // real venues near real users take the ML path. The baselines anchoring it
-  // were fixed by migration 023, but the served weights and their measured
-  // training_metrics still come from the pre-fix corpus, so an ML answer's
-  // confidence is still not a measurement of what is served, and it says so.
+  // Lehigh Valley and Miami ARE corpus cities, so this is not hypothetical: real venues
+  // near real users take the ML path.
   const ml = describePredictionSupport('ml', 0);
   if (crowdEngine.ML_BASELINE_AXIS_VERIFIED) {
     // The retrain landed. The model's holdout figure describes what it serves.
@@ -554,12 +450,8 @@ test('the model does not claim a measurement while its weights predate the axis 
 });
 
 test('the axis flag is on, and turning it off is the whole rollback', () => {
-  // Flipped 2026-08-18 with v2.6.0-starling, the first artifact trained on the
-  // corrected corpus. PART 3 above proves the peaks land in the evening as
-  // stored, without the six-hour shift, so the weights are on the venue clock.
-  // If this ever reads false again, the served model was rolled back to a
-  // pre-fix artifact and the payload correctly stops calling its confidence a
-  // measurement.
+  // PART 3 above proves the peaks land in the evening as stored, without the six-hour
+  // shift, so the weights are on the venue clock.
   assert.equal(typeof crowdEngine.ML_BASELINE_AXIS_VERIFIED, 'boolean');
   assert.equal(crowdEngine.ML_BASELINE_AXIS_VERIFIED, true,
     'the flag is false — either the artifact was rolled back to a pre-2026-08-18 '
@@ -568,9 +460,7 @@ test('the axis flag is on, and turning it off is the whole rollback', () => {
 });
 
 test('every honest refusal in mlPredictor is treated as a refusal here', () => {
-  // services/mlPredictor.js has five ways of declining to use the model. Every
-  // one of them must land in the unsupported bucket, or a future refusal added
-  // there silently starts shipping as a measurement.
+  // services/mlPredictor.js has five ways of declining to use the model.
   for (const method of ['rule_engine', 'rule_engine_no_baseline',
     'rule_engine_no_weather_norm', 'rule_engine_fallback', undefined, null, 'ML', 'mlx']) {
     const s = describePredictionSupport(method, 0);
@@ -614,9 +504,6 @@ test('the list, the card and the alternatives strip qualify the same venue the s
   assert.equal(row.label, c.body.label);
   assert.equal(row.confidence, c.body.confidence);
 
-  // "Less crowded nearby" compares its own number against the card's, so it
-  // has to qualify it the same way or a hedged card sits above a list of
-  // confident alternatives that are exactly as unobserved as it is.
   const altRes = await realFetch(`${base}/api/crowd/${freshId('alt')}/alternatives?localHour=18&localDay=5`);
   const alt = await altRes.json();
   assert.equal(altRes.status, 200);

@@ -1,10 +1,6 @@
 /**
- * THE FIRST SESSION, as a reviewer walks it (audit 2026-09-05). Source pins
- * for the four client-side fixes; the venue-name screening is pinned on the
+ * Source pins for the four client-side fixes; the venue-name screening is pinned on the
  * backend (moderation.test.js, flockSanitize.test.js).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test firstSessionPath --watchAll=false
  */
 const fs = require('fs');
 const path = require('path');

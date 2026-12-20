@@ -1,38 +1,4 @@
 // `npm run build:cloudflare`: the Cloudflare Pages build command.
-//
-// Runs the normal build (scripts/build.js), then adds what Pages reads from
-// the output directory and refuses to finish if the output would change how
-// Pages serves the site:
-// - build/_headers: a "/*" block from cloudflare/security-headers.json, then
-//   cloudflare/_headers;
-// - build/_redirects and build/_routes.json, copied from cloudflare/;
-// - build/.well-known/apple-app-site-association, the body
-//   api/apple-app-site-association.js returns for APPLE_TEAM_ID, as a file;
-// - build/404.html, a copy of index.html. Pages answers a path that is
-//   neither a file nor a _redirects rule with the nearest 404.html and a 404,
-//   so a scanner probe (/wp-login.php, /.env) or a mistyped link is a 404
-//   that still boots the app, which shows its own not-found page. With no
-//   top-level 404.html, Pages answered all of them with index.html and a 200:
-//   page views to the analytics, soft 404s to a search engine;
-// - a copy of index.html at every exact route the app answers (APP_ROUTES),
-//   so each of those paths is a file and keeps its 200;
-// - no _redirects rewrite over a file (checkRedirects);
-// - no source maps on a Pages build (they would publish the app's source).
-//   scripts/build.js already turns them off when CF_PAGES is set, so this is
-//   the backstop for an explicit GENERATE_SOURCEMAP=true.
-//
-// - build/landing.html, how-it-works.html, about.html, research.html,
-//   flux.html and ai.html: the
-//   marketing routes as real HTML, snapshotted from the build itself (see
-//   prerender below), or the shell where a snapshot fails. index.html stays
-//   the empty shell every app route needs.
-//
-// The three Pages files are kept out of public/ on purpose: CRA copies
-// public/ into every build, and Vercel would serve them as plain files.
-//
-// The output directory is the one react-scripts writes: build/, or BUILD_PATH
-// when that is set, so a local check can build somewhere other than build/.
-// `--skip-build` runs only the second half against an existing output.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -41,17 +7,13 @@ const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const CONFIG = path.join(ROOT, 'cloudflare');
 
-// Pages default for every static response (developers.cloudflare.com/pages/configuration/serving-pages/),
-// with the value vercel.json sets. Naming it in "/*" as well would join it
-// onto the no-referrer rules below as "strict-origin-when-cross-origin, no-referrer".
+// Pages default for every static response
+// (developers.cloudflare.com/pages/configuration/serving-pages/), with the value
+// vercel.json sets.
 const PAGES_DEFAULT_ONLY = new Set(['referrer-policy']);
 
-// developers.cloudflare.com/pages/platform/limits/. Past either _headers
-// limit Pages does not fail the deploy: it skips the long line, or every rule
-// after the hundredth, and the site quietly loses those headers. So the build
-// counts the way wrangler's parser does (workers-shared parseHeaders: lines
-// trimmed, blank and # lines skipped, a rule is a line that starts with "/"
-// or "<scheme>://") and stops first.
+// Past either _headers limit Pages does not fail the deploy: it skips the long line, or
+// every rule after the hundredth, and the site quietly loses those headers.
 const MAX_HEADER_RULES = 100;
 const MAX_HEADER_LINE = 2000;
 const MAX_ROUTE_RULES = 100;
@@ -73,11 +35,7 @@ function checkHeaders(text) {
   return rules.length;
 }
 
-// A text input of the build, with \r\n folded to \n. A Windows checkout holds
-// these files with \r\n. Read as they lie, the same commit built a _headers
-// with both kinds of line ending in it (\n in the block made here, \r\n in
-// the source after it, whenever no route preload was joined on), and a
-// paint-first.js under another name, because its name is a hash of its bytes.
+// A text input of the build, with \r\n folded to \n.
 const textOf = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
 function headersFile() {
@@ -102,9 +60,7 @@ function checkRoutes(routes) {
   }
 }
 
-// The handler's own body, byte for byte, so the file and the function cannot
-// disagree. A missing or malformed Team ID fails the build: the previous
-// deployment keeps serving instead of a file iOS would refuse.
+// The handler's own body, byte for byte, so the file and the function cannot disagree.
 function appSiteAssociation() {
   const handler = require(path.join(ROOT, 'api', 'apple-app-site-association.js'));
   let status = 200;
@@ -137,10 +93,7 @@ const ROUTE_CHUNKS = [
   { route: '/ai', chunk: 'aipage' },
 ];
 
-// The website's display face as webpack emits it: Fraunces, the app's own
-// file (src/fonts/Fraunces-var.woff2, @font-face in src/index.css), which
-// sets every marketing page's h1. Preloaded with the HTML below and in each
-// prerendered page.
+// Preloaded with the HTML below and in each prerendered page.
 const DISPLAY_FONT = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2$/;
 
 // Preload hints for those routes, appended to _headers. On a first visit the
@@ -153,11 +106,6 @@ const DISPLAY_FONT = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2$/;
 // Link the source _headers sets there. Anything not found
 // (a chunk renamed, a fixture without a manifest) is skipped, never fatal:
 // a missing hint costs speed, a failed build costs the deploy.
-//
-// A route that was prerendered gets the face alone: its stylesheets are in
-// the HTML and its scripts wait for the first paint (servableSnapshot), so a
-// hint for either would be a second download or the early one the snapshot
-// is built to avoid.
 function routePreloads(out, prerendered = []) {
   const manifestPath = path.join(out, 'asset-manifest.json');
   if (!fs.existsSync(manifestPath)) return '';
@@ -179,14 +127,8 @@ function routePreloads(out, prerendered = []) {
   return blocks.length ? '\n' + blocks.join('\n\n') + '\n' : '';
 }
 
-// Pages joins a header that two DIFFERENT patterns both name ("/*" and
-// "/flux"), but a second block for the SAME path replaces the first one
-// whole. Appended as blocks of their own, the hints above cost /how-it-works,
-// /flux and /ai their canonical Link on the website-flux preview
-// (2026-10-21), and canonicals are served only as that header (see the note
-// in public/index.html). So each extra block is folded into the source's
-// block for its path, its Link joined onto that block's Link with ", ", and
-// only a path the source does not have is appended.
+// Pages joins a header that two DIFFERENT patterns both name ("/*" and "/flux"), but a
+// second block for the SAME path replaces the first one whole.
 function joinHeaderBlocks(base, extra) {
   if (!extra.trim()) return base;
   const lines = base.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
@@ -226,56 +168,20 @@ function joinHeaderBlocks(base, extra) {
 // <route>.html for the rest, which Pages serves at the slashless path. Only
 // this Pages build does it: the iOS build runs scripts/build.js alone and
 // never sees this step.
-//
-// The page then boots on top of its own snapshot: src/index.js sees
-// data-prerendered on #root, waits for the page's chunk, and renders once,
-// replacing the HTML with the same DOM, so the Loading screen never covers it.
-//
-// A failure here is never fatal. Without a snapshot the route is served as
-// before, client-rendered from index.html: finishOutput writes the shell
-// under the snapshot's name, since the route is a file and nothing else
-// answers it.
-//
-// Every page here but "/" writes its own link card (src/website/shareCard.js)
-// from the effect that sets its title, so the snapshot is also what gives
-// iMessage, LinkedIn and Slack that page's title instead of index.html's.
-// marketingRouteMetadata.test.js fails if a route is added without one.
 const PRERENDER = [
   { route: '/', file: 'landing.html' },
   { route: '/how-it-works', file: 'how-it-works.html' },
   { route: '/about', file: 'about.html' },
   { route: '/research', file: 'research.html' },
-  // In public/papers/, beside the PDF its page names: Google Scholar takes a
-  // paper's PDF only from the folder its abstract page is in
-  // (src/website/owlPaper.js).
+  // In public/papers/, beside the PDF its page names: Google Scholar takes a paper's PDF
+  // only from the folder its abstract page is in (src/website/owlPaper.js).
   { route: '/papers/owl', file: 'papers/owl.html' },
   { route: '/flux', file: 'flux.html' },
   { route: '/ai', file: 'ai.html' },
 ];
 
-// The snapshot, made servable.
-//
-// Scripts: the HTML is already the page, so nothing has to run before the
-// first paint, and nothing should share the connection with what that paint
-// needs. main.js's tag gives way to cloudflare/paint-first.js (PAINT_FIRST),
-// which fetches main.js and the page's own chunks once the browser reports
-// the first contentful paint. The chunks are the ones the snapshot's load
-// fetched besides main.js, plus any webpack left in the DOM as data-webpack
-// tags; they are named on the loader's tag, not hinted in the head, where they
-// would be fetched at once. On Lighthouse's phone run of "/" (2026-10-21) a
-// page that fetched main.js beside the hero put LCP at 3.3 s; with the
-// scripts blocked outright it was 2.4 s, and the app's own tasks after the
-// paint are each under 20 ms.
-//
-// Stylesheets: each one the page links from /static/css/ is written into the
-// head as a <style> in the same place, so the first paint waits on the HTML
-// alone, not on two more requests. It keeps the file's path as data-href,
-// which is the mark webpack's CSS loader looks for before fetching a chunk's
-// stylesheet, so the app does not download it again. Their url()s are all
-// root-relative (/static/media/...), so they resolve the same from the page.
-//
-// The display face is preloaded unless the page already asked for it. #root is
-// marked so the client knows the HTML is already there.
+// Scripts: the HTML is already the page, so nothing has to run before the first paint,
+// and nothing should share the connection with what that paint needs.
 function servableSnapshot(html, { scripts = [], font = null, css = () => null, loader } = {}) {
   if (!loader) throw new Error('servableSnapshot needs the paint-first loader\'s URL');
   const chunks = [];
@@ -365,10 +271,6 @@ async function prerender(out) {
     const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
     await context.addInitScript(() => {
       try { window.localStorage.setItem('flock_analytics_consent', 'no'); } catch (e) { /* no storage */ }
-      // Nothing comes into view: the live demo mounts on approach (WhenNear in
-      // LandingPage.js), and a snapshot must hold the empty, sized holder the
-      // client's first render also draws, not a map that would be torn down
-      // and rebuilt the moment the page boots.
       window.IntersectionObserver = class {
         observe() {}
         unobserve() {}
@@ -383,10 +285,7 @@ async function prerender(out) {
         await page.goto(base + route, { waitUntil: 'load' });
         await page.waitForSelector('main h1', { timeout: 20000 });
         await page.waitForTimeout(400);
-        // The chunks the first render needs, read off the page's own resource
-        // timeline. Nothing else asks for a script here: the live demo stays
-        // unmounted (no IntersectionObserver ever fires) and analytics is off
-        // on a local origin (isLocalAnalyticsOrigin in src/index.js).
+        // The chunks the first render needs, read off the page's own resource timeline.
         const snap = await page.evaluate(() => {
           const scripts = performance.getEntriesByType('resource')
             .map((e) => new URL(e.name).pathname)
@@ -412,23 +311,7 @@ async function prerender(out) {
   return snapshots.map((s) => s.file);
 }
 
-// THE APP'S EXACT ROUTES, AS FILES. Pages answers a path with no file and no
-// _redirects rule with build/404.html and a 404, so every exact path
-// src/index.js routes, beyond the prerendered ones, gets a copy of
-// index.html named for it. Pages serves <route>.html at the slashless path,
-// under that path's own _headers, and answers /<route>/ and /<route>.html
-// with a 308 to it, as it already did for the prerendered pages.
-//
-// Files rather than 200 rules in _redirects: Pages does not apply
-// _redirects to "requests served by Pages Functions"
-// (developers.cloudflare.com/pages/configuration/redirects/), with no
-// exception for one the Function hands on with next(), and /support,
-// /privacy and /terms run the middleware for the AI crawler rule. A file is
-// found either way. The routes that carry an id (/app/<screen>, /checkin/<place>,
-// /f/<id>, /flock/<id>, /dm/<id>) are 200 rules in cloudflare/_redirects, and
-// /i/<token> is answered by functions/_middleware.js. The route table these
-// hold to is src/index.js; cloudflarePagesFunctions.test.js reads it and
-// fails on any route that would not answer 200.
+// A file is found either way.
 const APP_ROUTES = [
   // The help and legal pages, then the web-only pages (PAGES in src/index.js).
   '/support', '/privacy', '/terms', '/guidelines', '/delete-account',
@@ -439,35 +322,12 @@ const APP_ROUTES = [
   // The invite page with no token ("that link isn't complete"), which the
   // middleware also answers /i/<token> with, and the moderation console.
   '/i', '/admin/moderation',
-  // Sign in with Apple's registered return URL for the website. Apple's
-  // popup posts its answer back to the page and never loads this URL
-  // (src/components/auth/AppleSignInButton.js), and src/index.js routes
-  // nothing here, but the URL on the Services ID stays answerable.
+  // Sign in with Apple's registered return URL for the website.
   '/auth/apple/callback',
 ];
 
-// HOW PAGES ANSWERS A PATH. A model of the static asset server that serves
-// build/, reduced to what decides the status and the file: workers-sdk's
-// pages-shared/asset-server/handler.ts (generateHandler) and the _redirects
-// parser, as wrangler 4.151.3 carries them for `wrangler pages dev`. The
-// build checks its rewrites with it (checkRedirects) and the tests hold the
-// output to it.
-// 1. _redirects comes first, before any file. An exact rule (no * and no
-//    :placeholder, above every rule that has one) for the path itself wins;
-//    otherwise the first other rule that matches, in file order. A 200 is a
-//    rewrite: the URL stays, and the file is looked up at the rule's target.
-//    Any other status is a redirect.
-// 2. Only GET and HEAD get past that.
-// 3. The file, with Pages' handling of .html and trailing slashes: /x serves
-//    x.html; /x/ serves x/index.html, or redirects to /x when x.html is the
-//    file; /x.html and /x/index redirect to the clean URL.
-// 4. No file: the nearest 404.html up the path's folders, with a 404 (and
-//    Pages then replaces any Cache-Control _headers gave it with no-store);
-//    with no 404.html anywhere up the path, index.html with a 200, the
-//    single-page-app fallback.
-// Left out: the preservation cache (a file a deployment of the last week
-// served at the path answers in place of the 404), rules for a named host,
-// conditional requests, content negotiation and headers.
+// The build checks its rewrites with it (checkRedirects) and the tests hold the output to
+// it.
 const REDIRECT_STATUSES = new Set([200, 301, 302, 303, 307, 308]);
 
 // pages-shared generateRuleRegExp: * is the splat, :name one path segment.
@@ -477,9 +337,7 @@ function ruleRegExp(rule) {
   return new RegExp('^' + source + '$');
 }
 
-// The rules as Pages keeps them: exact ones by path, the rest in order. A
-// rule wrangler drops (a bad status, a repeated path, a folder sent to an
-// index file, which loops) is dropped here too.
+// The rules as Pages keeps them: exact ones by path, the rest in order.
 function parseRedirects(text) {
   const staticRules = new Map();
   const rules = [];
@@ -511,10 +369,7 @@ function matchRedirect({ staticRules, rules }, pathname) {
   return null;
 }
 
-// `target` is a path with its query; `files` the set of served paths
-// ("/index.html", "/static/js/main.1a2b.js"); `redirects` the _redirects text
-// or parseRedirects' answer. Returns { status, file } for a file served and
-// { status, location } for a redirect.
+// Returns { status, file } for a file served and { status, location } for a redirect.
 function pagesAnswer(target, { files, redirects, method = 'GET' }) {
   const url = new URL(target, 'https://pages.invalid');
   const parsed = typeof redirects === 'string' ? parseRedirects(redirects) : redirects;
@@ -586,17 +441,12 @@ function servedFiles(out) {
     .filter((file) => !PAGES_CONFIG.has(file));
 }
 
-// Everything after react-scripts: the pages, the 404 page and the Pages files
-// go into `out`, then the output is refused if Pages would serve it wrong.
-// `prerendered` is the routes prerender() wrote, for routePreloads.
+// Everything after react-scripts: the pages, the 404 page and the Pages files go into
+// `out`, then the output is refused if Pages would serve it wrong.
 function finishOutput(out, { prerendered = [] } = {}) {
   const index = path.join(out, 'index.html');
   if (!fs.existsSync(index)) throw new Error(index + ' is missing');
 
-  // The shell under every name it answers: a prerendered route whose
-  // snapshot failed (a file, never a rewrite, so nothing else answers it),
-  // each of APP_ROUTES, and 404.html (see the top of this file). An
-  // existing snapshot is kept; the rest are written fresh each run.
   const shell = (file) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.copyFileSync(index, file);

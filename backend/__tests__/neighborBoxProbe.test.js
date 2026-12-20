@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE NEIGHBOUR BOX PROBE (services/neighborBoxProbe.js), pinned:
-//   1. It times the statement the scores run, word for word, on the box the
-//      scores would read (bucketed coordinates, the shared width, a weekday).
-//   2. It runs under a short statement timeout inside its own transaction and
-//      hands its connection back whatever happens.
-//   3. It changes nothing a score reads: no neighbour cache entry, no in-flight
-//      entry.
-//   4. It never throws, and the kill switch stops it before any query.
-//   5. Its line names the step that missed the shared buffers, with the
-//      misses of the steps under it taken off, never calls a miss a disk
-//      read, and says when a parallel plan's step times are summed.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -74,9 +62,6 @@ test('the line names the curve table read as the slow step, with its own misses'
   assert.match(line, /^2\.92 s for 4,512 curve rows in 24 slots; shared-buffer misses 32\.8 MB \(4,000 blocks, read time not tracked\), hits 7\.4 MB;/);
   // 188 loops of 14 ms = 2,632 ms of the 2,915 ms, the largest share.
   assert.match(line, /slowest steps: Index Scan using ml_venue_baselines_pkey on ml_venue_baselines 2\.63 s \(90%, 4,512 rows, missed 31\.1 MB\)/);
-  // The nested loop's own time is what is left after its children: 2,900 -
-  // 100 - 2,632 = 168 ms (6%), and it missed nothing itself (its 4,000 blocks
-  // are the children's).
   assert.match(line, /Nested Loop 0\.17 s \(6%, 4,512 rows, missed 0\.0 MB\)/);
   // A serial plan says nothing about workers.
   assert.doesNotMatch(line, /parallel/);

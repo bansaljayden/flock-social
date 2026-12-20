@@ -1,21 +1,6 @@
 /**
- * "BACK TO CHAT" LASTS AS LONG AS THE TRIP TO DISCOVER (2026-11-06).
- *
- * A chat or DM venue card sets venueDetailReturnTo and goes to Discover, where
- * the venue sheet's footer and the map card offer "Back to Chat" until it is
- * used. Nothing else cleared it. A screen recording of the iPhone app shows
- * Birdie's Details, opened on the Nest after an earlier trip, with "Back to
- * Chat" where "Add to Flock" belongs; the button led to that earlier thread,
- * not back to Birdie. Reproduced on the local stack: a flock's venue strip,
- * the sheet's X, the Nest tab, Birdie's Details, and the footer read "Back to
- * Chat".
- *
- * The trip ends when Discover is left or a new search is typed there. The
- * sheet's own X does not end it: closing the sheet leaves the map card for the
- * same place, whose "Back to Chat" is the way back that trip was for.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueReturnToChat
+ * A chat or DM venue card sets venueDetailReturnTo and goes to Discover, where the venue
+ * sheet's footer and the map card offer "Back to Chat" until it is used.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';

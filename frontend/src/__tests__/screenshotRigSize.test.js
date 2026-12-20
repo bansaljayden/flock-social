@@ -1,14 +1,6 @@
 /**
- * THE SCREENSHOT RIG'S OWN SIZE: --viewport and --scale (2026-11-05).
- *
- * scripts/capture-screenshots.mjs shot three fixed sizes (390x844 at 2 for
- * the site, 440x956 and 428x926 at 3 for the App Store). --viewport=430x932
- * --scale=3 shoots every screen asked for at one size of its own instead,
- * 1290x2796 here, an App Store 6.9-inch size, as opaque PNGs, to --out only.
- * The rig runs a whole local stack, so this lifts customSize out of its
- * source (as screenshotRigNotes.test.js does with writeManifest) and checks
- * the parsing, then the source for where the size is honoured.
- * FRONTEND test (jest via react-scripts).
+ * scripts/capture-screenshots.mjs shot three fixed sizes (390x844 at 2 for the site,
+ * 440x956 and 428x926 at 3 for the App Store).
  */
 const fs = require('fs');
 const path = require('path');

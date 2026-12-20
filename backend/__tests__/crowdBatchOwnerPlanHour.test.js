@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// POST /api/crowd/batch — the owner's "right now" reading lands only on a row
-// scored for right now.
-//
-// The vote panel asks this route for a PLAN's hour (frontend App.js
-// requestEventCrowdScores): the plan's localHour/localDay on top and no zone or
-// offset on any venue, so every row falls back to the body's clock. The owner
-// override used to run on every row anyway, so a Saturday 9 PM plan printed the
-// owner's Tuesday-evening 12% over the model's answer for Saturday 9 PM, and the
-// strike test judged that reading against reports filed for the plan's hour.
-//
-// The server knows a row was scored for the venue's current moment only when
-// the venue's own zone or offset set its clock (venueClock.local): that clock
-// is crowdEngine.venueLocalNow at the server's now. A row on the body's clock
-// may be the device's now or a plan's hour, and nothing in the request says
-// which, so the reading is not applied there and nothing is judged.
-//
-// pg fake modelled on crowdBatchClock.test.js; the owner row is the shape
-// LIVE_OWNER_REPORTS_SQL returns, as in abuseOwnerSliderStrikes.test.js.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -165,9 +146,7 @@ test('a plan-hour row keeps the model\'s answer for that hour, not the owner\'s 
 });
 
 test('a plan-hour row does not judge the owner\'s reading', async () => {
-  // Reports in the plan's bucket that happen to fall inside the reading's live
-  // window. They describe the plan's hour, so they are no evidence about the
-  // reading on screen now.
+  // Reports in the plan's bucket that happen to fall inside the reading's live window.
   OWNER_ROWS = [ownerRow('PLAN_BAR_02', 95, 21)];
   FEEDBACK_ROWS = quietRoom('PLAN_BAR_02', 6, 21);
   const res = await batch([venue('PLAN_BAR_02')], { localHour: 21, localDay: 6 });

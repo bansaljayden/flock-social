@@ -1,37 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE NOVEMBER FILTER CACHE AS TRAINING ROWS, OFFLINE (the CSV route)
-// ---------------------------------------------------------------------------
-// Run (from backend/):
-//   node scripts/ml/train/importFilterCache.js --dry-run
-//        --cache-root=<the cache's filter-cache folder> --plan=<its tools/cities_1123.json>
-//        [--harvest-cache=<its harvest-cache folder>]        the training cities' peak hours
-//        [--identity-snapshot=<ml_venues.csv>]                identity rules and the 2 km rule
-//        [--export-dir=<the harvest-inclusive export's folder>] checked against the snapshot
-//        [--report-json=<file>] [--only=<key,...>]
-//        [--feedback-snapshot=<venue_feedback_verified.csv>]  the rows' feedback columns
-//   node scripts/ml/train/importFilterCache.js --write --out-dir=<dir> (the same inputs; the
-//        snapshot, --export-dir, --harvest-cache and --feedback-snapshot are required)
-//        [--accept-peak-flags=<key,...>]
-//   node scripts/ml/train/importFilterCache.js --parity --cache-dir=<one harvest-cache run folder>
-//        --cities=<the run's --city keys> --radius-km=<its radius> --identity-snapshot=<csv>
-//        --export-csv=<the harvest-inclusive training_data.csv> --expect-misses=<n>
-//        --written-before=<ISO UTC instant> --run-started=<ISO instant from the first run's log>
-//
-// NO KEY. No module this script loads reads a BestTime key variable or loads
-// backend/.env when it is loaded (harvestVenueFilter.js, collectWeekly.js,
-// discoverBestTime.js and addDemandVenues.js load that file only as their own
-// commands, and discoverBestTime.js reads its key only when it searches), and
-// what it prints is never screened against one. The only way a key can reach
-// this process is its environment, so every mode refuses to run while any
-// BESTTIME_API_KEY* variable is set, by name (its value is never read): as a
-// script, before any module of this repository is loaded, and again in run().
-// A run that goes on has had no key in its process at any point and has
-// read no key variable.
-//
-// THE SNAPSHOT (plan step C.4), one read-only query, as CSV with a header,
-// and beside it <the snapshot without .csv>.meta.json, written from the same
-// read-only REPEATABLE READ transaction:
 //   SELECT id, besttime_venue_id, google_place_id, name, latitude::text AS latitude, longitude::text AS longitude,
 //       city, besttime_status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
 //     FROM ml_venues ORDER BY id
@@ -51,265 +18,6 @@
 // seven columns; --parity needs the last two as well and refuses a snapshot
 // without them. Take it after the harvest-inclusive export has finished:
 // --write also refuses a snapshot that lacks any venue the export holds.
-//
-// MEMORY. A full dry run over the 185 folders holds every city's venues until
-// the global pass, then about 330k kept weeks of 168 bytes each. Measured
-// 2026-11-25 with --harvest-cache, under Node 25's default 4,288 MB heap:
-// 143 s, peak resident 1,890 MB, 371 MB of heap at the end; with the snapshot
-// (228,214 rows) and the 5.3 GB export as well, 260 s, 2,125 MB and 591 MB.
-// The first version kept 168 cell objects per venue and ran out of that heap;
-// if a run ever does again, `node --max-old-space-size=12288` is the
-// stopgap, never a smaller cache.
-//
-// WHAT THIS IS. BestTime's subscription ended on 2026-11-25. Before it did, a
-// read-only cacher (tools/cacheEverything.cjs, kept beside the cache, outside
-// this repository) asked the Venue Filter the harvest's own questions for the
-// cities in cities_1123.json and kept every answer on disk, one folder per
-// city, in THE CACHE's format (harvestVenueFilter.js), with progress.json
-// recording each city's state and 404 count. Nothing can be fetched again. This script turns those answers into rows of the exact shape
-// export_training_data.js writes (HEADER, rowToCsv), for appending to a
-// harvest-inclusive export's training_data.csv. It never opens a database
-// connection and never reaches the network (harvestVenueFilter.withNoNetwork
-// refuses every fetch while it runs): the production database is not where
-// these rows go. The decision and its costs are in the import plan (the CSV
-// route, steps C.1 to C.7); the rules below are that plan's, checked here.
-//
-// EACH CITY IS REPLAYED ALONE, EXACTLY AS THE CACHER ASKED. harvestVenueFilter
-// is driven with --offline semantics (harvestBox, harvestDay, fetchTile,
-// mergeDay, checkMarketDays, the same functions a harvest runs) around the
-// plan's own lat/lon and radiusKm, with the cacher's settings (CACHER below:
-// 20 km tiles, 100 a page, the 500 cap, all seven days, the 40 mapped types,
-// place ids asked). A question the city's folder has no answer for is an empty
-// box, as a 404 was, and a city is REFUSED unless:
-//   * the plan entry is not config:true, and its key is no config.js city
-//     (the holdout and beijing folders are never opened);
-//   * progress.json says the cacher finished it (state 'done') around the same
-//     centroid and radius, from the folder the plan names;
-//   * every answer file in its folder answered a question of the replay;
-//   * the replay's misses equal progress.json's notFound (the cacher never
-//     kept a 404, so only that many questions may lack an answer: Macau, cut
-//     by the 402 with 17 questions unasked, is refused here);
-//   * THE CACHER'S INVENTORY: the replay reproduces the counts progress.json
-//     kept for the city, each counted by the cacher's own rules
-//     (tools/cacheEverything.cjs): the questions it asked (requests +
-//     cachedPages; its run retried nothing, throttled and networkErrors 0,
-//     so a request is a question), the records listed (results), distinct
-//     venue ids, tiles, splits, leaves, boxes cut at the cap, and records
-//     naming another day. A box whose answers are gone together with every
-//     question below it (a saturated box and its quarters) leaves no unread
-//     file and adds only its own misses, which can equal 404s the subtree
-//     held; only these counts show it. Refused as inventoryMismatch, naming
-//     each count; noInventory when a count is missing or retries make
-//     requests not questions. All 184 accepted November cities reproduce
-//     every count exactly (macau does not: 25 questions to its 9);
-//   * no record named a day other than the one asked, and no weekday's
-//     records all left the day out (checkMarketDays): refused as dayCheck;
-//     nor did any one record leave it out (neither day_int nor
-//     day_info.day_int): refused as recordsWithoutDay, since beside another
-//     venue's record that names the day it passes checkMarketDays and its
-//     venue loses that day's 24 rows. No accepted November city has one;
-//   * the replay ran to its end (an answer with no venue list stops it):
-//     refused as replayAbort, with the harvester's message;
-//   * no record was malformed (no venue id, or no 24-hour curve) and no box
-//     reached the 500 cap at the smallest tile (venues there were never
-//     listed): the counts are printed for every city, accepted or not;
-//   * every record of every answer read, as it stands in the file (before
-//     duplicates and other days' records are set aside), carries a 24-slot
-//     curve, and every slot is a finite number from 0 to 100 (readHours would
-//     make any other value a hole: a row missing, with nothing counted):
-//     refused as invalidCurveShapes and invalidCurveValues, naming the city,
-//     the file, the record, the day and the slot. Every record of the
-//     November caches holds 24 whole numbers from 0 to 100 (2,649,365 records,
-//     63,584,760 slots in the accepted cities' answers);
-//   * no box's paging ended below the venues_n any of its pages declared (on
-//     a short page, or a question with no answer): refused as
-//     shortPageBelowTotal, naming the day, the page and the counts. Every
-//     answer of the November caches carries venues_n equal to its own page's
-//     length;
-//   * the month is the same in every time zone at every fetchedAt.
-//
-// ONE GLOBAL PASS, so a venue inside two cities' circles is one venue. Every
-// venue is placed with harvestVenueFilter.placeVenue (the PA rule first, then
-// the nearest centroid within MAX_KM) among every training city, the refused
-// four (the holdouts and beijing) and every cache city, accepted or not. A
-// venue placed in a training city, a holdout, beijing or a refused cache city
-// is dropped, by name, and so is one within MAX_KM of a holdout's or
-// beijing's centroid wherever it was placed (the plan's rule reads "nearest
-// centroid within 80 km"; a cache city near a holdout would otherwise keep
-// the venues between them). The rest go through harvestVenueFilter.planVenues:
-// with --identity-snapshot its identity rules 1 to 4 against ml_venues (a
-// venue the corpus already holds, by BestTime id, by Google place id or as a
-// near-duplicate, is dropped: the corpus has it), then the radius, the type
-// map, the name, the signal and the twin rule, as a harvest's new venues (the
-// near-duplicate, twin and 2 km searches read every grid cell their distance
-// can reach on kmBetween's sphere, at any latitude and across the
-// antimeridian: harvestVenueFilter's GRID SEARCHES). The
-// radius is every accepted circle's: a venue inside any accepted city's
-// circle passes, placed in its nearest city, even when that city's own
-// circle is smaller and does not reach it (814 venues of the November cache,
-// placed in eight smaller neighbours, 299 of them San Francisco's nearer San
-// Jose). With the snapshot, a venue within CORPUS_KEEP_AWAY_KM of any
-// ml_venues row, or of any venue the export holds (--export-dir), is dropped
-// too: these rows never reach serving, so a cache venue must never sit in a
-// corpus venue's neighbour box (+-0.0075 degrees, corners about 1.2 km away).
-// Without the snapshot both rules are reported as pending, never as passed,
-// and --write refuses.
-//
-// THE EXPORT (--export-dir, the folder holding the harvest-inclusive
-// training_data.csv and holdout_data.csv these rows are appended to). The
-// identity rules and the 2 km rule are only as good as the snapshot. Its meta
-// shows it is the whole table (THE SNAPSHOT); the export shows it is current
-// and from the right database: every venue id either export file holds must
-// be a snapshot row (a snapshot older than the export, or another
-// database's, is refused), neither file may hold a cache row already (an id
-// from SYNTHETIC_ID_BASE, or city world_cache), and the 2 km rule also reads the
-// export's own coordinates, which are what the neighbour box is built from.
-// Both files' SHA-256s go into the manifest.
-//
-// THE ROWS (rowToCsv, given a row shaped as the export's query returns one,
-// so the format cannot drift from it): one per held cell of the venue's week
-// (weekCells), in venue, day, hour order; city 'world_cache' on every row (one
-// more leave-one-city-out fold, sorted after every training city), the real
-// city key in the sidecar; venue ids SYNTHETIC_ID_BASE + n; month from the
-// answers' fetchedAt and its season (config.getSeason), as upsertWeek would
-// have stamped at write time; baseline_busyness the venue's own value (the
-// export's BASELINE_AGGREGATE_SQL over a slot holding one weekly row); empty
-// google_types and price as the harvester writes them; rating as NUMERIC(2,1)
-// stores it; events_observed false; is_holiday and is_school_break 0 (column
-// defaults); user feedback 0,0,0 (COALESCE over no reports).
-//
-// THE PEAK-HOUR CHECK (in place of the commit gate, which needs 20 known
-// venues and 179 of these cities have none). harvestVenueFilter's
-// peakHourHistogram per category for each city, against the training cities'
-// (every harvest-cache answer placed in a training city, by the same per-venue
-// peak). A city whose bar or nightclub mode moves PEAK_SHIFT_FLAG_HOURS or more
-// (on the 24-hour circle) is FLAGGED. --write refuses a flagged city unless
-// --accept-peak-flags names it; the dry run says which and how far. A city's
-// bar or nightclub comparison the reference cannot make (no readable
-// harvest-cache answer for a venue of that category placed in a training
-// city: an empty, unreadable or partial --harvest-cache) is UNAVAILABLE,
-// printed and reported as such, never as passed, and --write refuses while
-// any accepted city has one, unless that city has no venue of the category.
-//
-// --parity (plan step C.5): one harvest-cache run folder replayed with the
-// harvest's own tiling (config.js centroids, its cities and radius), and the
-// venues THIS FOLDER'S RUNS WROTE emitted under their stored ids and cities
-// by the same row builder and compared field by field, city aside, with those
-// venues' weekly rows in the export (is_realtime 0, label_provenance weekly;
-// a live row of the same venue is skipped and counted). Every November
-// harvest ran --new-only, so a venue's rows were written once, by the pass
-// that inserted it, from that pass's answers: the 20 km and 40 km passes
-// answered the same venue with different review counts and ratings on 3,557
-// of 22,975 venue-days in austin alone, so comparing a venue another pass
-// wrote would fail a correct generator. Which venues this folder wrote is
-// read from the snapshot's created_at: the replay is planned against the
-// corpus as it stood when the folder's FIRST run started (--run-started,
-// required, as that run's log recorded it: rows created before it, and rows
-// with no created_at), and a venue is compared when that plan calls it new,
-// its row is 'harvested', and the row was created after every answer of this
-// folder that lists the venue. The folder's earliest surviving answer is no
-// such bound: in a resumed folder, an earlier run's answers gone whole would
-// move it past the venues that run wrote. An answer fetched before
-// --run-started is refused (the start is wrong). A venue this folder's runs
-// wrote (planned new, 'harvested', created from --run-started until
-// --written-before) whose row is OLDER than an answer here that lists it is
-// INCONCLUSIVE and fails the proof: the replay merges a venue from every
-// answer listing it (the first record per day, in question order), so it
-// cannot regenerate the write from the answers the write was made from, and
-// what survives cannot tell those apart (an earlier run's answers may be
-// gone, and a run cut short writes whole leaves only). It is reported with
-// its created_at and every answer that lists it. The rest are
-// counted apart, by why, never as mismatches. A weekly cell of a compared
-// venue (venue, day, hour) that the export holds twice is a mismatch,
-// duplicateExportRow, and only its first row is compared. Exit 0 only when
-// every compared row matches, no cell is held twice, neither side has a
-// weekly row the other lacks, and nothing is inconclusive. The snapshot
-// needs its meta here too, and the meta proves the table whole at its
-// snapshotAt only, so the snapshot must be taken at or after
-// --written-before: a row written after snapshotAt is in no row of it, and
-// a write it lacks would be neither compared nor censused. The export
-// records no time of its own (training_data.csv carries none, and
-// go_no_go.txt only the date), so the export side is checked by what it
-// holds: every venue id of an export row that is of the run's cities, lies
-// inside the run's tiles or has no coordinates must be in the snapshot,
-// judged on every row before any is skipped (a venue whose first rows are
-// out of scope is judged again on each next one, and any row in scope
-// holds it), and one that is not refuses the proof. The November snapshot was taken 2026-11-25T19:31:05.168Z, after
-// every bound and after training_data.csv was last written (19:27:58Z by
-// its file time, which nothing checks). What
-// created_at alone cannot show: a row another writer (the other pass, a venue
-// search) created after this folder's last answer for the venue. So
-// --written-before=<instant> (required) bounds it: a venue is compared only
-// if its row was also created before that instant, and one created at or
-// after it is counted apart (writtenByALaterWriter), never as a mismatch. Set
-// it to the start of the next writer for those cities: the next pass's first
-// answer (the earliest fetchedAt in its folder) or the venue search's first
-// write there (the earliest created_at of a row a search run lists), whichever
-// came first. The November bounds: london-2026-11 2026-11-20T00:00:00Z (a
-// venue search wrote two of its venues on 11-20, the 40 km pass 265 on
-// 11-22); nyc-2026-11 2026-11-20T07:45:21.034Z and austin-2026-11
-// 2026-11-20T08:42:48.996Z, the venue searches' first rows in those cities
-// (they wrote 427 nyc and 21 austin venues before each 40 km pass began). The
-// nyc folder's own resumed run (2026-11-20 15:00 to 17:59) falls after its
-// bound, so its venues are counted apart, not compared. The November
-// run starts, from bt_usage-1123/harvest_rest_summary.log (each run's
-// "== <city> start" line; the run's own log says the folder held 0 answers
-// when it began): nyc 2026-11-18T12:15:12.6890105-05:00 (line 9; its commit
-// gate refused it, so a later run that evening committed the answers it had
-// cached, and the run of 2026-11-20 resumed the folder), austin
-// 2026-11-18T16:42:00.4031711-05:00 (line 33), london
-// 2026-11-18T21:48:53.4427359-05:00 (line 65).
-//
-// And the proof is checked against more than the answers that survive:
-//   * --expect-misses (required) is the 404s the run that filled the folder
-//     met, and the replay must find exactly that many questions unanswered;
-//   * the replay's damage counts must all be 0: malformed records, records
-//     naming no day, records without a 24-slot curve, curve slots no number
-//     from 0 to 100, boxes ended below their venues_n, boxes cut at the cap,
-//     unread files;
-//   * THE WRITES THE SNAPSHOT SHOWS: every row stored 'harvested' and
-//     created from --run-started until --written-before, taken from the
-//     snapshot alone, must be compared, whatever its city label says: one
-//     labelled with the run's cities, one under any label whose coordinates
-//     lie inside the run's tiles (every box the run asked lies in one, so
-//     every venue it could write does), and one with no coordinates to place
-//     it. A neighbouring writer's row inside the tiles is not excused: it
-//     fails the proof, named with its label. In the November windows every
-//     'harvested' row inside london's, nyc's and austin's tiles carries the
-//     run's own label, and none so labelled lies outside. One the replay found
-//     written before an answer here that lists it is counted inconclusive
-//     (above), never excused; any other is NOT REPRODUCED and fails the
-//     proof: a venue whose every answer is gone is in no answer here
-//     (inNoAnswerHere), and one the replay plans otherwise than the harvest
-//     did is named with the replay's reason.
-//
-// THE FEEDBACK SNAPSHOT (--feedback-snapshot=<csv>, required by --write): the
-// rows say avg_user_crowd 0, user_feedback_count 0, avg_prediction_error 0,
-// which is what the exporter writes for a venue with no verified
-// venue_feedback report in the 28 days before the row's hour (its LATERAL
-// join by google place id). The CSV is FEEDBACK_QUERY's answer, header
-// venue_place_id,verified_reports, and beside it <csv without .csv>.meta.json
-// from the same read-only REPEATABLE READ transaction, with table, query,
-// countQuery (FEEDBACK_COUNT_QUERY), isolation, snapshotAt,
-// tableVerifiedCount (that count), rowsWritten, verifiedReportsWritten and
-// csvSha256. It is refused unless the table is venue_feedback, the queries
-// are FEEDBACK_QUERY and FEEDBACK_COUNT_QUERY (spacing aside), the isolation
-// REPEATABLE READ READ ONLY, the CSV's SHA-256 its csvSha256, the meta a
-// JSON object, the place ids unique, their count rowsWritten, and the
-// reports they sum to both verifiedReportsWritten and tableVerifiedCount
-// exactly (venue_place_id is NOT NULL, migration 001, so every verified report
-// is in a group; a count above the CSV's is a report left out). --write
-// refuses while any kept venue's place id is in it. At the November export the table held no verified report
-// (taken 2026-11-25T22:02:43.886Z: 0 of its 6 rows).
-//
-// OUTPUTS (--write; each refused if it exists): cache_rows.csv (HEADER, then
-// the rows; append it to training_data.csv without its first line),
-// cache_venues.csv (synthetic id -> city key, BestTime and Google ids, name,
-// position, category, days, rows) and cache_manifest.json (inputs, the
-// export's files, the snapshot meta's snapshotAt, tableCount and csvSha256
-// and the feedback snapshot's included, and outputs with SHA-256s, the git
-// commit, every count).
-// ---------------------------------------------------------------------------
 
 // NO KEY (see the header), by name only, before anything else is loaded.
 const KEY_VARIABLE_RE = /^BESTTIME_API_KEY/i;
@@ -344,9 +52,6 @@ const PEAK_SHIFT_FLAG_HOURS = 3;
 const PEAK_FLAG_CATEGORIES = ['bar', 'nightclub'];
 // Reported beside a flag, never a reason to drop one.
 const PEAK_FEW_VENUES = 10;
-// cacheEverything.cjs's settings, spelled out rather than read from the
-// harvester's defaults: the replay must ask what the cacher asked even if a
-// default there ever moves.
 const CACHER = Object.freeze({
   tileKm: 20, pageSize: 100, resultCap: 500, days: Object.freeze([0, 1, 2, 3, 4, 5, 6]), allTypes: false, askPlaceId: true,
 });
@@ -393,9 +98,6 @@ const IDENTITY_DROPS = { known_bt: 'knownByBesttimeId', known_place: 'knownByPla
 const KEEP_AWAY_DROP = 'within2kmOfCorpusVenue';
 const NEAR_HOLDOUT_DROP = `within${MAX_KM}kmOfHoldoutOrBeijing`;
 
-// ---------------------------------------------------------------------------
-// Arguments.
-// ---------------------------------------------------------------------------
 function parseImportArgs(argv) {
   const args = argv.slice(2);
   const flags = ['--dry-run', '--write', '--parity'];
@@ -529,19 +231,14 @@ function parseImportArgs(argv) {
   return opts;
 }
 
-// A harvest-cache run folder's name is its run: the --city keys in the order
-// asked, joined by "," or "+", the month, and "-r<km>" when the radius was not
-// the default ("nyc-2026-11-r40", "denver,seattle,chicago,la-2026-11"). Null
-// when the name is not one of these.
+// Null when the name is not one of these.
 function runFolderScope(name) {
   const m = /^([a-z0-9]+(?:[,+][a-z0-9]+)*)-\d{4}-\d{2}(?:-r(\d+))?$/.exec(name);
   if (!m) return null;
   return { cities: m[1].split(/[,+]/), radiusKm: m[2] ? Number(m[2]) : H.DEFAULT_RADIUS_KM };
 }
 
-// ---------------------------------------------------------------------------
 // Inputs: the plan, the cacher's progress and its folders.
-// ---------------------------------------------------------------------------
 function sha256File(file) {
   const hash = crypto.createHash('sha256');
   const fd = fs.openSync(file, 'r');
@@ -588,9 +285,7 @@ function loadProgress(file) {
 
 const refuse = (city, reason, detail) => city.refused.push({ reason, detail });
 
-// Every plan entry, judged before a file is opened. `cacheCities` are the
-// entries the cacher reached (a progress record), the only ones that are
-// markets in the global pass; `replay` those whose folder is read.
+// Every plan entry, judged before a file is opened.
 function classifyCities(plan, progress, cacheRoot, { only = [] } = {}) {
   const folders = fs.readdirSync(cacheRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   // Whether the cacher's run ever retried a request (THE CACHER'S INVENTORY):
@@ -641,9 +336,7 @@ function classifyCities(plan, progress, cacheRoot, { only = [] } = {}) {
   return { all, cacheCities, replay, foldersNotRead };
 }
 
-// ---------------------------------------------------------------------------
 // The replay of one city (see the header).
-// ---------------------------------------------------------------------------
 const listCacheFiles = (dir) => fs.readdirSync(dir).filter((f) => CACHE_FILE_RE.test(f));
 
 // The calendar month every zone was in at every instant from minMs to maxMs,
@@ -664,14 +357,8 @@ function replayOptions({ dir, cities, radiusKm, days = CACHER.days, tileKm = CAC
   };
 }
 
-// Replays `cities` (one, for the import; a harvest run's, for --parity) from
-// `dir` through the harvester's own functions. `centroids` overrides
-// CENTROIDS (the import's plan centroid), null for config.js's own. Returns
-// the merged venues and what the folder answered; an abort the harvester
-// throws is returned as `abort` (its message) and `abortDayCheck` (true for a
-// record naming another day or a weekday that named none), not thrown. With
-// `venueAnswered`, also every answer listing each venue, by BestTime id, as
-// [file, fetchedAt ms] pairs (--parity).
+// Replays `cities` (one, for the import; a harvest run's, for --parity) from `dir`
+// through the harvester's own functions.
 async function replayFolder({ dir, cities, radiusKm, centroids = null, venueAnswered = false }) {
   const opts = replayOptions({ dir, cities, radiusKm });
   const tilePlan = centroids
@@ -688,9 +375,6 @@ async function replayFolder({ dir, cities, radiusKm, centroids = null, venueAnsw
   const invalidCurves = [];
   const shortPages = [];
   let lastFile = null;
-  // THE CACHER'S INVENTORY (see the header), counted by its own rules: every
-  // record with a venue_id, and every record whose integer day_int is not the
-  // day its question asked.
   const inventoryIds = new Set();
   let inventoryOtherDay = 0;
   const ctx = {
@@ -802,9 +486,8 @@ function slimVenue(v) {
   };
 }
 
-// THE CACHER'S INVENTORY (see the header): why the replay's counts are not
-// progress.json's, as { reason, detail }, or null. notFound is its own rule
-// (missesNotNotFound).
+// The cacher's inventory (see the header): why the replay's counts are not
+// progress.json's, as { reason, detail }, or null.
 const INVENTORY_FIELDS = ['requests', 'cachedPages', 'results', 'distinctVenues', 'tiles', 'splits', 'leaves', 'truncated',
   'otherDay', 'oddAnswers'];
 function inventoryRefusal(city, inv) {
@@ -857,9 +540,6 @@ async function replayCity(city) {
     refuse(city, 'malformedRecords', `${r.malformed} records had no venue id or no 24-hour curve: what else the answer `
       + 'left out cannot be told from the file');
   }
-  // checkMarketDays refuses a weekday no record named; one venue's record
-  // that names none, beside another's that does, is a venue-day set aside
-  // with nothing written for it (24 rows gone, the rest of its week kept).
   if (r.unverifiable > 0) {
     refuse(city, 'recordsWithoutDay', `${r.unverifiable} records named no day (neither day_int nor day_info.day_int): each `
       + 'was set aside, and its venue would be written without that day');
@@ -899,9 +579,7 @@ async function replayCity(city) {
   return r;
 }
 
-// ---------------------------------------------------------------------------
 // The identity snapshot (plan step C.4): ml_venues, read-only, as CSV.
-// ---------------------------------------------------------------------------
 
 // RFC 4180: fields split on commas, a quoted field may hold commas, doubled
 // quotes and line breaks. CRLF or LF between records.
@@ -957,9 +635,7 @@ function keepAwayIndex(rows) {
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(r);
   }
-  // The nearest row within `km`, or null. The search reaches every cell a
-  // point within `km` can be in on kmBetween's own sphere, at any latitude
-  // and across the antimeridian (harvestVenueFilter's GRID SEARCHES).
+  // The nearest row within `km`, or null.
   return (lat, lng, km = CORPUS_KEEP_AWAY_KM) => {
     const gy = Math.floor(lat / KEEP_AWAY_CELL_DEG);
     const reach = H.cellsWithin(lat, km, KEEP_AWAY_CELL_DEG);
@@ -977,9 +653,7 @@ function keepAwayIndex(rows) {
   };
 }
 
-// A timestamp as the snapshot's SELECT writes it (ISO 8601, UTC), or as
-// Postgres prints a timestamptz ("2026-11-18 23:45:12.123456+00"); ms, or
-// NaN. Microseconds are cut to milliseconds, as fetchedAt holds them.
+// Microseconds are cut to milliseconds, as fetchedAt holds them.
 const TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)$/;
 function parseTimestamp(text) {
   const m = TIMESTAMP_RE.exec(String(text).trim());
@@ -1006,9 +680,6 @@ function identitiesOf(rows) {
 const snapshotMetaFile = (file) => `${file.replace(/\.csv$/i, '')}.meta.json`;
 const sameQuery = (a, b) => typeof a === 'string' && a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
-// What the meta proves of the parsed snapshot: { file, present, snapshotAt,
-// tableCount, csvSha256, problems }, problems empty when it proves the CSV is
-// the whole table as SNAPSHOT_QUERY read it in one consistent transaction.
 function checkSnapshotMeta(s) {
   const file = snapshotMetaFile(s.file);
   if (!fs.existsSync(file)) return { file, present: false, problems: [] };
@@ -1100,9 +771,7 @@ function loadIdentitySnapshot(file) {
   return snapshot;
 }
 
-// Why the snapshot cannot be used, or null. `required` (--write, --parity):
-// only a meta that proves it whole will do; otherwise a meta that is there
-// must agree, and one that is not leaves completeness unproven.
+// Why the snapshot cannot be used, or null.
 function snapshotRefusal(snapshot, required) {
   const m = snapshot.meta;
   if (m.present && m.problems.length) {
@@ -1116,18 +785,13 @@ function snapshotRefusal(snapshot, required) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// THE FEEDBACK SNAPSHOT (--feedback-snapshot; see the header).
-// ---------------------------------------------------------------------------
+// The feedback snapshot (--feedback-snapshot; see the header).
 const FEEDBACK_QUERY = 'SELECT venue_place_id, COUNT(*)::int AS verified_reports FROM venue_feedback WHERE verified = true '
   + 'AND venue_place_id IS NOT NULL GROUP BY venue_place_id ORDER BY venue_place_id';
 // The count taken in the same transaction (the meta's countQuery).
 const FEEDBACK_COUNT_QUERY = 'SELECT COUNT(*) FROM venue_feedback WHERE verified = true';
 const FEEDBACK_HEADER = Object.freeze(['venue_place_id', 'verified_reports']);
 
-// The verified reports by Google place id, and what its meta proves: the
-// same shape as the ml_venues snapshot's (problems empty when the CSV is
-// FEEDBACK_QUERY's whole answer from one consistent transaction).
 function loadFeedbackSnapshot(file) {
   const bytes = fs.readFileSync(file);
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -1170,9 +834,6 @@ function loadFeedbackSnapshot(file) {
       need(typeof m.snapshotAt === 'string' && Number.isFinite(Date.parse(m.snapshotAt)), 'it has no snapshotAt');
       need(m.csvSha256 === sha256, `its csvSha256 ${m.csvSha256} is not the CSV's ${sha256}`);
       need(m.rowsWritten === reports.size, `the CSV holds ${reports.size} place ids; ${m.rowsWritten} were written`);
-      // Exactly: venue_place_id is NOT NULL (migration 001, never altered),
-      // so every verified report is in a group, and a count above the CSV's
-      // is a report the CSV left out.
       need(Number.isInteger(m.tableVerifiedCount) && m.tableVerifiedCount === total,
         `the table held ${m.tableVerifiedCount} verified reports; the CSV counts ${total}`);
       Object.assign(meta, { snapshotAt: m.snapshotAt, tableVerifiedCount: m.tableVerifiedCount, csvSha256: m.csvSha256 });
@@ -1195,9 +856,7 @@ function feedbackRefusal(fb, required) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
 // The harvest-inclusive export (--export-dir), read once, streamed.
-// ---------------------------------------------------------------------------
 
 // Each export file's lines as CSV records' text: a quoted field may hold a
 // line break, so a line with an odd count of quotes is joined to the next.
@@ -1274,13 +933,8 @@ function exportAgainstSnapshot(exp, snapshot) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
 // Peak hours (see the header).
-// ---------------------------------------------------------------------------
 
-// A venue's week-averaged busiest venue-local hour from per-hour sums and
-// counts, exactly as harvestVenueFilter.peakHourHistogram reads it from cells:
-// the first hour whose mean is the largest, none when every mean is 0.
 function peakFromSums(sum, cnt) {
   let peak = -1;
   let peakValue = 0;
@@ -1310,10 +964,6 @@ function hourShift(a, b) {
   return d > 12 ? d - 24 : d;
 }
 
-// Every harvest-cache answer (the training cities' November harvest), one
-// answer per venue and BestTime day (the first, as mergeDay keeps), placed
-// among the training cities and the refused ones; the venues placed in a
-// training city, by category, pooled and per city.
 async function trainingPeakReference(harvestCacheDir) {
   const acc = new Map();
   let files = 0;
@@ -1370,10 +1020,8 @@ async function trainingPeakReference(harvestCacheDir) {
   return { dir: harvestCacheDir, folders: folders.length, files, unreadable, venues, pooled, byCity };
 }
 
-// Each category's mode against the reference's; flagged when a
-// PEAK_FLAG_CATEGORIES mode moves PEAK_SHIFT_FLAG_HOURS or more. `unavailable`
-// names the PEAK_FLAG_CATEGORIES the city has venues of and the reference
-// has no mode for: a comparison not made, never one passed.
+// Each category's mode against the reference's; flagged when a PEAK_FLAG_CATEGORIES mode
+// moves PEAK_SHIFT_FLAG_HOURS or more.
 function comparePeaks(hist, reference) {
   const out = {};
   let flagged = false;
@@ -1391,13 +1039,7 @@ function comparePeaks(hist, reference) {
   return { categories: out, flagged, unavailable };
 }
 
-// ---------------------------------------------------------------------------
-// The rows.
-// ---------------------------------------------------------------------------
 
-// rating as NUMERIC(2,1) stores it: node-pg sends a number as String(n) and
-// Postgres rounds that decimal text half away from zero to one place; the
-// export reads it back as text with exactly one decimal ("4.0", "4.4").
 function numeric21(x) {
   if (x === null || x === undefined) return null;
   const n = Number(x);
@@ -1467,11 +1109,7 @@ function weeklyRow({ venue, category, month }, cell, { venueId, city }) {
   };
 }
 
-// A venue's week as weekCells reads its days (BestTime day order, the first
-// answer for a cell kept), in WEEK_SLOTS bytes: day_of_week * 24 + hour,
-// ABSENT where there is no cell. readHours rounds every value to 0..100, so
-// a byte holds it exactly. A full run keeps about 330k of these: as 168 cell
-// objects each, the first version ran out of a 4 GB heap.
+// readHours rounds every value to 0..100, so a byte holds it exactly.
 function weekOf(days) {
   const week = new Uint8Array(WEEK_SLOTS).fill(ABSENT);
   let rows = 0;
@@ -1496,9 +1134,6 @@ function cellsOfWeek(week) {
 
 const sortedCells = (venue) => cellsOfWeek(weekOf(venue.days).week);
 
-// harvestVenueFilter.peakHourHistogram over kept venues' weeks: each venue's
-// week-averaged busiest venue-local hour (peakFromSums, pinned equal to it
-// by the tests), counted by category.
 function peakHistogramOfWeeks(kept) {
   const byCategory = new Map();
   const sum = new Float64Array(24);
@@ -1519,18 +1154,13 @@ function peakHistogramOfWeeks(kept) {
   return byCategory;
 }
 
-// ---------------------------------------------------------------------------
 // The global pass (see the header).
-// ---------------------------------------------------------------------------
 
 function newDropCounter() {
   return {};
 }
 const countDrop = (counter, reason, n = 1) => { counter[reason] = (counter[reason] || 0) + n; };
 
-// The markets every venue is placed among: every training city and the
-// refused four (otherMarkets of every training city), then every cache city
-// the cacher reached, in key order.
 function globalMarkets(cacheCities) {
   const markets = { ...H.otherMarkets(H.ALL_CITIES) };
   for (const c of [...cacheCities].sort((a, b) => a.key.localeCompare(b.key))) {
@@ -1539,9 +1169,7 @@ function globalMarkets(cacheCities) {
   return markets;
 }
 
-// Why a venue placed in `cityKey` is dropped, or null. A config.js key is
-// judged before the accepted set, so a training city's key can never pass as
-// a cache city (classifyCities refuses one; this does not rely on it).
+// Why a venue placed in `cityKey` is dropped, or null.
 function placementDrop(cityKey, accepted) {
   if (!cityKey) return 'outsideMarkets';
   if (HOLDOUT_CITIES.includes(cityKey)) return 'placedInHoldoutCity';
@@ -1568,9 +1196,6 @@ function globalPass({ cacheCities, accepted, snapshot, nearestCorpus = snapshot 
   const insideRadius = (v, where) => where.km <= byKey.get(where.cityKey).radiusKm
     || accepted.some((c) => kmBetween(v.lat, v.lng, c.lat, c.lon) <= c.radiusKm);
 
-  // One record per venue: the city it is placed in's own, when that city
-  // found it, else the first city (by key) that did; days the record lacks
-  // are filled from the others.
   const found = new Map();
   for (const c of [...accepted].sort((a, b) => a.key.localeCompare(b.key))) {
     for (const v of c.replay.venues.values()) {
@@ -1651,9 +1276,7 @@ function globalPass({ cacheCities, accepted, snapshot, nearestCorpus = snapshot 
   return { kept, drops, homeCount, distinct: found.size, inTwoCircles, daysFilled, trainingPlaced };
 }
 
-// ---------------------------------------------------------------------------
 // The run (dry run and write).
-// ---------------------------------------------------------------------------
 const num = (n) => Number(n).toLocaleString('en-US');
 const dropText = (counter) => Object.entries(counter).filter(([, n]) => n > 0)
   .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${num(n)}`).join(', ');
@@ -1930,9 +1553,6 @@ async function runImport(opts, { log }) {
   return writeOutputs(opts, result, { log, cities, plan });
 }
 
-// ---------------------------------------------------------------------------
-// --write (plan step C.7).
-// ---------------------------------------------------------------------------
 function finished(stream) {
   return new Promise((resolve, reject) => {
     stream.on('error', reject);
@@ -2073,18 +1693,9 @@ async function writeOutputs(opts, result, { log }) {
   return { ...result, exitCode: 0, manifest };
 }
 
-// ---------------------------------------------------------------------------
-// --parity (plan step C.5).
-// ---------------------------------------------------------------------------
-// Which venues of a parity replay this folder's runs wrote (see the header):
-// `expected` by stored id, `inconclusive` (written by this folder's runs, and
-// listed by an answer fetched after the write, so not reproducible), and
-// every other venue the replay found, counted by why it is left out.
 function parityVenues(r, snapshot, cities, radiusKm, writtenBefore, runStarted) {
-  // The corpus as the folder's first run found it, at --run-started, which
-  // its log recorded: the earliest answer that survives is no bound, since a
-  // whole earlier run's answers can be the ones gone. A row with no
-  // created_at is taken as older: it can only make a venue known, never new.
+  // A row with no created_at is taken as older: it can only make a venue known, never
+  // new.
   const t0 = runStarted;
   const before = snapshot.list.filter((row) => row.createdAtMs === null || row.createdAtMs < t0);
   const all = [...r.venues.values()].filter((v) => v.days.size > 0);
@@ -2103,13 +1714,7 @@ function parityVenues(r, snapshot, cities, radiusKm, writtenBefore, runStarted) 
   // Why each venue the replay found is not compared, by BestTime id.
   const whyLeft = new Map();
   const leave = (venueId, why) => { left[why]++; whyLeft.set(venueId, why); };
-  // A row this folder's runs wrote (from --run-started, before
-  // --written-before) whose venue an answer fetched after the write lists
-  // too: the replay merges a venue from every answer that lists it, first
-  // record per day in question order, so it cannot regenerate the write from
-  // the answers it was made from, and those cannot be told apart by what
-  // survives (a run cut short writes whole leaves only). Never compared and
-  // never excused: the proof is inconclusive.
+  // Never compared and never excused: the proof is inconclusive.
   const inconclusive = [];
   for (const item of plan) {
     const id = item.venue.venueId;
@@ -2137,9 +1742,6 @@ function parityVenues(r, snapshot, cities, radiusKm, writtenBefore, runStarted) 
       cells: sortedCells(item.venue), seen: new Set(),
     });
   }
-  // A venue the corpus holds as harvested that this folder did not write:
-  // the other pass's, or a venue search's. Its rows are someone else's
-  // answers, so it is counted here and never compared.
   let harvestedElsewhere = 0;
   for (const v of all) {
     if (!planned.has(v.venueId)) leave(v.venueId, 'notPlannedNew');
@@ -2155,14 +1757,6 @@ const EDGE_MILLI = 1e-6;
 const inTileBox = (lat, lng, t) => lat * 1000 >= t.s - EDGE_MILLI && lat * 1000 <= t.n + EDGE_MILLI
   && [lng, lng - 360, lng + 360].some((x) => x * 1000 >= t.w - EDGE_MILLI && x * 1000 <= t.e + EDGE_MILLI);
 
-// THE WRITES THE SNAPSHOT SHOWS (--parity in the header), from the snapshot
-// alone: every row stored 'harvested', created from --run-started until
-// --written-before, and either labelled with one of the run's cities, or
-// under any label lying inside the run's tiles (`tiles`, every box the run
-// asked lies in one), or with no coordinates to place it. Each must be
-// compared. One the replay found but cannot reproduce (`inconclusive`, from
-// parityVenues) is counted as that, and fails the proof there; anything else
-// is a write the replay does not reproduce, named with its stored label.
 function unreproducedWrites(snapshot, cities, t0, writtenBefore, expected, whyLeft, inconclusive, tiles) {
   const out = { candidates: 0, otherLabel: 0, compared: 0, inconclusive: 0, unreproduced: [] };
   const notReproducible = new Set(inconclusive.map((w) => w.id));
@@ -2269,13 +1863,7 @@ async function runParity(opts, { log }) {
   let extra = 0;
   let nonWeeklySkipped = 0;
   let headerSeen = false;
-  // An export venue the snapshot lacks, of the run's cities, inside its
-  // tiles or with no coordinates to place it: the export saw a row the
-  // snapshot did not, so a write of the window may be missing from it.
-  // Judged on every row, before any is skipped: a venue whose rows so far
-  // were all out of scope is judged again on each next row, and one row in
-  // scope holds it (in scope always wins). `absentElsewhere` counts the rows
-  // of a venue none of whose rows has been in scope.
+  // `absentElsewhere` counts the rows of a venue none of whose rows has been in scope.
   const inSnapshot = new Set(snapshot.list.map((row) => row.id));
   const absent = new Map();
   const absentElsewhere = new Map();

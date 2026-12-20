@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE SERVER PROCESS RUNS IN UTC WHEREVER IT IS STARTED (2026-11-03).
-//
-// flocks.event_time and every created_at in migrations/000_bootstrap.sql are
-// naive TIMESTAMP columns holding UTC wall-clock, and config/database.js pins
-// each Postgres session to UTC so NOW() writes them that way. node-pg reads a
-// naive TIMESTAMP back in the Node process's own zone, so a backend started on
-// a machine in America/New_York served every plan four hours late (five since
-// the clocks went back on 2026-11-01). Local stacks filmed exactly that until
-// each one learned to set TZ=UTC for its child; Railway runs in UTC, which is
-// why production never showed it. server.js now pins the process zone itself.
-//
-// Pinned here:
-//   1. server.js sets process.env.TZ = 'UTC' as its first statement after
-//      the Sentry require (which __tests__/observability.test.js holds to the
-//      very top), and before anything else is required.
-//   2. That line, run in a process started under America/New_York, is what
-//      turns the stored 23:00 of a 7 PM plan back into 23:00 UTC instead of
-//      03:00 UTC the next day, and what makes a day read off local getters
-//      agree with the date toISOString writes for it.
-//   3. The two seeders that write naive columns from outside the backend's
-//      pool write UTC wall-clock too: the screenshot rig's seed client runs
-//      its session in UTC and sends plan times as instants, and
-//      seeds/demo-data.js sends its Dates as UTC on a UTC session. Both used
-//      the machine's zone, which only looked right while the backend read
-//      naive columns in that same zone.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -109,9 +81,6 @@ test('the seeders outside the backend\'s pool write UTC wall-clock, the way prod
 });
 
 test('a Date sent as UTC lands in a naive column as the UTC wall-clock a UTC server reads back', () => {
-  // What demo-data.js now does, measured: under America/New_York, with the
-  // flag a Date goes over in UTC, and without it in New York time, whose
-  // offset a naive column drops.
   const script = `const { prepareValue } = require('pg/lib/utils');
 const at = new Date(Date.UTC(2026, 10, 7, 1, 0));
 const local = prepareValue(at);

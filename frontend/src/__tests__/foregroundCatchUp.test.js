@@ -1,33 +1,9 @@
-/**
- * Coming back to the app with the socket gone.
- *
- * socket.js lets the connection go the moment the native app is hidden (after
- * a grace period on the web). Whatever was said in the open chat meanwhile
- * never arrived live, and the only thing that brought it in was the reconnect
- * sampler, up to two seconds after the handshake, after which the twelve
- * second minimum gap held the read back whenever the chat had been opened just
- * before leaving. Measured: the reply a push announced appeared a median 1.9 s
- * after the return, and 5 to 7 s in that case, for a read that takes under
- * 200 ms. And because the sampler compares consecutive samples, a drop it never
- * ticked through (iOS suspends timers in the background) ran no catch-up at
- * all.
- *
- * This pins, by running the lifted code:
- *   1. the return with a dead socket reads the open conversation at once, gap
- *      skipped, and cancels a read the gap had deferred;
- *   2. the return with a live socket reads nothing new;
- *   3. the lists are read on that return too, and the reconnect that
- *      follows defers its own read of them to the end of the same minimum
- *      gap the conversation keeps, rather than reading the pair twice;
- *   4. a drop is heard through socket.js's registry, so the next sample after
- *      the socket comes back is a reconnect even if no sample saw it down.
- */
+/** Coming back to the app with the socket gone. */
 const fs = require('fs');
 const path = require('path');
 
-// A fake socket.io-client, the same shape contentTakedownWiring uses, so the
-// real socket.js runs against it. Plain functions, not jest.fn(): react-scripts
-// resets mocks between tests.
+// A fake socket.io-client, the same shape contentTakedownWiring uses, so the real
+// socket.js runs against it.
 jest.mock('socket.io-client', () => {
   const instances = [];
   const io = () => {
@@ -125,10 +101,8 @@ function moduleConst(name) {
   }
   throw new Error(`moduleConst: ${name} unterminated`);
 }
-// What runCatchUp hands a loader as `anchor`: the rows on screen before the
-// socket dropped (chatEchoOrderAndRetraction.test.js pins that measure). No
-// sampler runs in these conversations, so there is no snapshot, and the
-// anchor is the empty set heldBeforeDrop answers with.
+// What runCatchUp hands a loader as `anchor`: the rows on screen before the socket
+// dropped (chatEchoOrderAndRetraction.test.js pins that measure).
 const heldBeforeDrop = (() => {
   const names = ['SERVER_ID_MAX', 'isServerId', 'heldServerIds', 'heldBeforeDrop'];
   // eslint-disable-next-line no-new-func
@@ -149,9 +123,6 @@ function fakeDocument(state = 'visible') {
 }
 const CATCHUP_MIN_GAP_MS = 12000;
 
-// ---------------------------------------------------------------------------
-// runCatchUp and the conversation's return handler, lifted and run
-// ---------------------------------------------------------------------------
 function conversation({ readAgoMs, screen = 'chatDetail', socketConnected = false, doc = fakeDocument() }) {
   const reads = [];
   const timers = new Map();
@@ -275,11 +246,8 @@ describe('the open conversation on the return', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The lists on the return
-// ---------------------------------------------------------------------------
-// The list reader, its reconnect effect and its return handler, lifted and run
-// against a clock and timers the test owns.
+// The lists on the return The list reader, its reconnect effect and its return handler,
+// lifted and run against a clock and timers the test owns.
 function lists({ socketConnected, pending = false }) {
   const doc = fakeDocument('hidden');
   const reads = [];
@@ -421,9 +389,8 @@ describe('the plan and DM lists on the return', () => {
   test('a flapping socket reads the pair at most once per window', () => {
     const l = lists({ socketConnected: true });
     l.doc.visibilityState = 'visible';
-    // A tick on every two-second sample for a minute, which the heard drop
-    // now makes possible. With no gap of its own that was thirty pairs; now
-    // it is the first tick and one at the end of each twelve-second window.
+    // A tick on every two-second sample for a minute, which the heard drop now makes
+    // possible.
     for (let elapsed = 0; elapsed < 60000; elapsed += 2000) {
       l.tick();
       l.advance(2000);
@@ -462,9 +429,6 @@ describe('the plan and DM lists on the return', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The sampler hears the drop
-// ---------------------------------------------------------------------------
 function sampler() {
   const state = { connected: true, ticks: 0, sample: null, onDrop: null, cleared: false, off: false };
   const socketAliveRef = { current: null };

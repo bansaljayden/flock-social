@@ -1,23 +1,4 @@
-/**
- * A FRIEND'S LINK, BOTH ENDS OF IT (2026-11-23).
- *
- * The QR and the share sheet carry https://www.flockcorp.com/add/<code>. That
- * address used to be the not-found page, so a friend's code was a dead end
- * for exactly the people it was meant to bring in. This pins:
- *
- *   1. the website's page (website/FriendLink.js), rendered: the code with a
- *      Copy button and the App Store badge, the two ways into the web app that
- *      keep the code first, a browser already signed in going straight to the
- *      app, and a link with no code in it said as such. It never names anybody
- *      and sends nothing.
- *   2. Where it is registered (src/index.js), and how the host answers it
- *      (cloudflare/_redirects and _headers are pinned in cloudflarePages).
- *   3. The app's end: the sheet that says whose code it is, with one button,
- *      in each of its answers (components/FriendCodeSheet.js).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false friendLinkPage
- */
+/** The QR and the share sheet carry https://www.flockcorp.com/add/<code>. */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -154,9 +135,7 @@ describe("the app's sheet for a friend's code", () => {
   });
 
   test("the disc behind an initial is the theme's face disc, which is never the sheet's own colour", () => {
-    // It was a fixed navy, #1e293b, which is exactly the dark sheet's
-    // --bg-card-solid: in the evening the initial floated on nothing. Drawn
-    // through react-dom/server, because jsdom drops a var() colour from an
+    // Drawn through react-dom/server, because jsdom drops a var() colour from an
     // element's style (accentBlush.test.js says the same).
     const host = document.createElement('div');
     host.innerHTML = renderToStaticMarkup(React.createElement(FriendCodeSheet, sheetProps({ code: 'FLOCK-NJQXUGUM', phase: 'ready', user: casey, status: 'none', busy: false })));

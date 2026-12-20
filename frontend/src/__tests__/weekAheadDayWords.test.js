@@ -1,25 +1,4 @@
-/**
- * THE ANALYTICS TAB SAYS "EVENING", "NIGHT" AND "TONIGHT" ONLY OF EVENINGS.
- *
- * GET /api/venue-dashboard/intelligence scanned 5 PM to midnight for every
- * venue until 2026-11-04, and this tab said so four times: "Tonight's Peak"
- * (the strongest of today's last eight bars), "Biggest Night Ahead", "Week
- * Ahead (projected evening peak)" and the six bars under it. A cafe open 7 to
- * 3 read a 6 PM peak on each. The server now reads each day on the venue's own
- * listed hours, or the window for its kind (backend routes/venueDashboard.js
- * dayScanHours, pinned in backend/__tests__/weekAheadWindow.test.js), and says
- * which words fit: `peakWindow` for the week and `today.window` for today.
- *
- * Pinned here, on the rendered screen: a cafe's tiles and card say "Today's
- * Peak", "Biggest Day Ahead" and "Week Ahead (projected peak)" with its own
- * morning numbers; a bar's say what they always did; a day the listing has
- * the venue closed says why it has no number and is never the biggest; today
- * closed says so; and an answer from before the server sent `today` keeps the
- * old reading of the last eight bars.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern weekAheadDayWords
- */
+/** A cafe open 7 to 3 read a 6 PM peak on each. */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';

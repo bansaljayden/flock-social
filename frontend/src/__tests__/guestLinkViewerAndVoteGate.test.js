@@ -1,23 +1,6 @@
 /**
- * THE INVITE PAGE, TWO THINGS IT TOLD THE SERVER WRONG.
- *
- * 1. WHO IS READING. GET /api/guest/:token narrows the page for a signed-in
- *    viewer (nobody they have a block with on the roster, no host name when
- *    the block is with the host; backend/routes/guest.js viewerFrom). The page
- *    talks to the guest routes with bare fetch and never sent the session, so
- *    that filter applied to nobody. It now sends the app's own session on the
- *    preview GET, the way services/api.js attaches it, and on nothing else. No
- *    session is the stranger's page, and a session the server will not take
- *    is asked again without it.
- *
- * 2. WHO MAY VOTE. A guest who said out could still vote, and the vote was
- *    counted on both tallies. The server now counts a guest vote only while the
- *    answer is in and refuses one from a guest who is out (NOT_IN). The page
- *    stops offering the rows as buttons to somebody who is out, says why, and
- *    takes the server's word when an answer changed on another device.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * The page talks to the guest routes with bare fetch and never sent the session, so that
+ * filter applied to nobody.
  */
 
 const fs = require('fs');

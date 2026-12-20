@@ -8,16 +8,6 @@ const path = require('path');
 const collect = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collectRealtime.js'), 'utf8');
 const svc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'bestTimeService.js'), 'utf8');
 
-// THE README SAYS WHICH VENUES THE COLLECTOR READ. It once said the collector
-// writes "exactly that reading every hour for the venues the app serves". A
-// run asked only about active venues with a vendor id, in a default scope of
-// Philadelphia and the Lehigh Valley, served venues first within this budget,
-// and stored a forecast row when the vendor had no live value; the app serves
-// a card for any place id, so most served venues were never polled. The
-// provider's subscription ended on 2026-11-25, so the docs tell it in the
-// past tense ("How collection worked") and never say the collector still asks.
-// The account moved from README.md to HOW-IT-WORKS.md on 2026-11-29, so both
-// files are read.
 test('the README describes the venues the collector actually polled', () => {
   const readme = ['README.md', 'HOW-IT-WORKS.md']
     .map((f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'))
@@ -34,13 +24,9 @@ test('the README describes the venues the collector actually polled', () => {
 
 test('a sweep stops calling after fifty minutes and says what it left', () => {
   assert.match(collect, /const RUN_TIME_BUDGET_MS = 50 \* 60 \* 1000;/);
-  // `now` is Date.now in production and a simulated clock in
-  // collectRealtimeConcurrency.test.js, which drives this exact check through a
-  // fifty-minute sweep and pins that no call starts after it.
   assert.match(collect, /const runClockStart = now\(\);/);
-  // Fifty minutes, plus what a sweep started between :07 and :12 started
-  // before :12 (runTimeBudgetMs, driven in collectRealtimeFillCities.test.js).
-  // Less any minutes a baseline rebuild took before the sweep (2026-11-19).
+  // Fifty minutes, plus what a sweep started between :07 and :12 started before :12
+  // (runTimeBudgetMs, driven in collectRealtimeFillCities.test.js).
   assert.match(collect, /const runBudgetMs = runTimeBudgetMs\(runClockStart - beforeMs, RUN_TIME_BUDGET_MS\) - beforeMs;/);
   assert.match(collect, /if \(budgetHit \|\| now\(\) - runClockStart > runBudgetMs\) \{/);
   assert.match(collect, /const blockBudgetMs = fillBlock \? runBudgetMs - fillEarlyStopMs : runBudgetMs;/);
@@ -52,41 +38,20 @@ test('a sweep stops calling after fifty minutes and says what it left', () => {
 });
 
 test('a run that will not end is ended, so the next hour can start', () => {
-  // The call budget bounds the calls; this bounds the process. A run that
-  // went quiet mid-loop and never exited kept the container alive, and a
-  // cron run does not start while the previous one is alive, so every hour
-  // after it was lost too. Past MAX_RUN_MS the process exits with its own
-  // code, and the timer is unref'd so it can never be what keeps a finished
-  // run open.
+  // The call budget bounds the calls; this bounds the process.
   assert.match(collect, /const MAX_RUN_MS = 3 \* 60 \* 60 \* 1000;/);
   assert.match(collect, /const WATCHDOG_EXIT_CODE = 3;/);
   assert.match(collect, /async function run\(\) \{\s*const watchdog = setTimeout\(/);
   assert.match(collect, /process\.exit\(WATCHDOG_EXIT_CODE\)/);
   assert.match(collect, /watchdog\.unref\(\);/);
-  // Far past any legitimate run: fifty minutes of calls plus a corpus-wide
-  // baseline refresh that can take a good part of an hour. A watchdog that
-  // could fire inside the refresh would roll it back every hour; one that
-  // fires at three hours catches only a run that has stopped doing anything.
+  // Far past any legitimate run: fifty minutes of calls plus a corpus-wide baseline
+  // refresh that can take a good part of an hour.
   const m = collect.match(/const MAX_RUN_MS = (\d+) \* 60 \* 60 \* 1000;/);
   assert.ok(m && Number(m[1]) >= 2 && Number(m[1]) <= 6, 'the watchdog must sit hours past a legitimate run, not minutes');
 });
 
 test('demanded venues lead each city, and the rest still start at a random one', () => {
-  // TWO PROPERTIES NOW, and the order between them is the point.
-  //
-  // The rotation still exists and still protects the tail: without it the same
-  // venues sit at the end of a fixed order and are cut by the time budget every
-  // single run, so they are never sampled at that hour at all. That was this
-  // test's original subject and it is unchanged.
-  //
-  // What is new is that the rotation applies to `rest` rather than to the whole
-  // city. Venues a real user has actually been shown a crowd card for go ahead
-  // of it, so the budget cannot cut them. 140 of the 1,365 venues in the hourly
-  // scope are in that set, and under a pure rotation they were in each run's
-  // collected half by luck. MODEL-METRICS.md section 4 is the reason: the model
-  // is weak at how ONE venue deviates from its own pattern, that is learned
-  // only by watching it repeatedly, and 26 live rows per venue across 168
-  // weekly slots is not repeatedly.
+  // Two properties now, and the order between them is the point.
   assert.match(collect, /const demanded = arr\.filter\(\(v\) => v\.demand_serves > 0\)/);
   assert.match(collect, /const rest = arr\.filter\(\(v\) => v\.demand_serves === 0\)/);
   assert.match(collect, /byCity\[k\] = demanded\.concat\(rest\.slice\(off\), rest\.slice\(0, off\)\);/);
@@ -121,11 +86,6 @@ test('a faster pace is a flag with a floor, refused rather than clamped below 50
 });
 
 test('the pace itself is untouched: one call STARTED per second', () => {
-  // Since 2026-09-25 the second is measured start to start by the call gate
-  // rather than slept after each call, so a slow answer no longer holds the
-  // queue. The number is the same one two account-wide 403s bought, and every
-  // call starts through the gate; the behaviour (never two starts inside one
-  // second, holds included) is pinned in collectRealtimeConcurrency.test.js.
   assert.match(collect, /const START_INTERVAL_MS = 1000;/);
   assert.match(collect, /const gate = createCallGate\(\{ maxInFlight, intervalMs: startIntervalMs, now, pause \}\);/);
   assert.match(collect, /startIntervalMs = START_INTERVAL_MS,/);
@@ -139,15 +99,6 @@ test('the pace itself is untouched: one call STARTED per second', () => {
   assert.strictEqual((collect.match(/gate\.holdOff\(2000\);/g) || []).length, 2);
 });
 
-// ---------------------------------------------------------------------------
-// 2026-09-04 16:56 UTC. The sweep stopped after 271 of 1414 calls having
-// written 149 rows, exited non-zero, and told the reader to go and check the
-// BestTime subscription. Every one of the ten errors that tripped the breaker
-// was "This operation was aborted", which is our own AbortController at twenty
-// seconds, and nine of the ten were consecutive Starbucks venues. Not one 403.
-// Not one 5xx in that run. The venue list groups chains together, so a run of
-// slow answers is the normal shape of this data, not a coincidence.
-// ---------------------------------------------------------------------------
 test('a timeout on our own clock is not evidence that BestTime is down', () => {
   // One definition of "network error", shared, so the two places that decide
   // cannot drift.
@@ -163,10 +114,8 @@ test('a timeout on our own clock is not evidence that BestTime is down', () => {
 });
 
 test('the refusal names what actually stopped the run', () => {
-  // The 403 story was printed on every abort, whatever caused it, because the
-  // 403 story is the one that cost 90 days. A refusal that misdiagnoses spends
-  // the reader's attention in the wrong place, and here it accused the paid
-  // subscription over ten client-side timeouts.
+  // A refusal that misdiagnoses spends the reader's attention in the wrong place, and
+  // here it accused the paid subscription over ten client-side timeouts.
   assert.match(collect, /let abortReason = null;/);
   for (const reason of ['fatal', 'throttled', 'network', 'upstream']) {
     assert.match(collect, new RegExp(`abortRun\\('${reason}'\\);`), `${reason} names itself`);
@@ -179,14 +128,7 @@ test('the refusal names what actually stopped the run', () => {
 });
 
 test('every enrichment column is written, including the one the comment miscounted', () => {
-  // enrichWithEvents.js declares nearest_event_attendance INTEGER DEFAULT 0, and
-  // the collector's own comment explains why the enrichment columns must be
-  // written explicitly: a default writes a measured absence where nothing was
-  // measured. It named six and there are seven. So every realtime row asserted
-  // the nearest event had nobody at it, beside an event_size that might say two
-  // hundred, and the model carries nearest_event_attendance and
-  // log_nearest_event_attendance as features. Realtime rows are the scarce live
-  // labels the hourly cadence exists to produce.
+  // Realtime rows are the scarce live labels the hourly cadence exists to produce.
   for (const col of [
     'has_nearby_event', 'total_nearby_events', 'total_nearby_attendance',
     'nearest_event_attendance', 'nearest_event_distance_km', 'nearest_event_type',
@@ -194,22 +136,7 @@ test('every enrichment column is written, including the one the comment miscount
   ]) {
     assert.ok(collect.includes("['" + col + "',"), col + ' is written explicitly');
   }
-  // THREE STATES, and the pin used to allow only two. `event_size || 0` met
-  // the letter of "never a defaulted zero when the lookup did not happen" and
-  // broke it the other way: Ticketmaster publishes capacity for almost nothing,
-  // eventService maps a missing capacity to null, and `null || 0` is 0 - so
-  // every live detection wrote "there is an event within 2 km and nobody is at
-  // it". All 1,052 such rows in the corpus say that. enrichWithEvents defaults
-  // the same quantity to 500, so the two writers disagreed by construction.
-  //
-  //   observed, nothing nearby        -> 0     (a real measurement)
-  //   observed, event of unknown size -> null  (we looked; they do not publish it)
-  //   not observed                    -> null  (we could not look)
-  //
-  // Since 2026-09-26 the six feature columns come from
-  // collectRealtime.eventFeatureColumns: serving's own values when the
-  // Ticketmaster listing can be replayed (mlEventCollectionParity.test.js), and
-  // these three-state rules for any other measured answer. Pinned by behaviour.
+  // All 1,052 such rows in the corpus say that.
   const { eventFeatureColumns } = require('../scripts/ml/collectRealtime');
   const cols = (e) => Object.fromEntries(eventFeatureColumns(e));
   assert.doesNotMatch(collect, /event_size \|\| 0/, '`event_size || 0` turns an unpublished capacity into a measured zero');
@@ -226,9 +153,7 @@ test('every enrichment column is written, including the one the comment miscount
   assert.match(collect, /The SEVEN enrichment columns are written EXPLICITLY/);
 });
 
-// ---------------------------------------------------------------------------
 // The event channel asked a different question than the corpus answers.
-// ---------------------------------------------------------------------------
 const eventSvc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'eventService.js'), 'utf8');
 const weekly = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collectWeekly.js'), 'utf8');
 const repair = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'repairFabricatedEventAbsence.js'), 'utf8');
@@ -236,11 +161,6 @@ const repair = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'repa
 const enrich = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'enrichWithEvents.js'), 'utf8');
 
 test('the WEEKLY insert names all seven enrichment columns too', () => {
-  // The same defect as the realtime one above, left behind in the other
-  // collector. nearest_event_attendance is INTEGER DEFAULT 0, so a fresh weekly
-  // row got a measured attendance of zero beside three NULLs and an honest
-  // events_observed = false - the exact pairing migration 045 and
-  // repairFabricatedEventAbsence exist to erase, recreated on every insert.
   const insert = weekly.slice(weekly.indexOf('INSERT INTO ml_training_data'));
   const cols = insert.slice(0, insert.indexOf('VALUES'));
   for (const col of [
@@ -256,14 +176,7 @@ test('the WEEKLY insert names all seven enrichment columns too', () => {
 });
 
 test('enrichWithEvents does not rewrite what collectRealtime measured live', () => {
-  // It reconstructs event context from ml_events, a historical table that ends
-  // in 2026-05. collectRealtime resolves the nearest event live and writes those
-  // columns itself. Unscoped, this script found no ml_events entry for any
-  // post-cutoff date and NULLed every live measurement to
-  // events_observed = false / 'no_events_on_date', while leaving
-  // collectRealtime's own event_nearby and event_size beside it, so the row
-  // contradicted itself. Every live detection in the corpus would have gone
-  // that way the first time it ran.
+  // collectRealtime resolves the nearest event live and writes those columns itself.
   assert.match(enrich, /collection_mode IS DISTINCT FROM 'realtime'/,
     'the rebuild is not scoped away from realtime rows');
   const select = enrich.slice(enrich.indexOf('SELECT t.id, t.day_of_week'));
@@ -272,17 +185,6 @@ test('enrichWithEvents does not rewrite what collectRealtime measured live', () 
 });
 
 test('a weekly venue whose insert failed is not stamped as collected', () => {
-  // The batch insert's catch logs and continues, so a venue whose 168-row
-  // statement died fell through to the last_collected_at stamp with zero rows
-  // written. --skip-collected and --skip-attempted then excluded it from every
-  // later pass, permanently, and consecutiveErrors was reset so ten such
-  // venues in a row could not trip the abort.
-  //
-  // The stamp is written once, inside the insert's own locked transaction,
-  // after the INSERT and only when it returned rows: a failed INSERT rolls it
-  // back with the rows, and nothing after COMMIT writes it (a stamp there let
-  // the venue repair unmap the venue in between; collectWeeklyStalest.test.js
-  // runs that race).
   const stamp = weekly.indexOf("UPDATE ml_venues SET last_collected_at = NOW()");
   assert.ok(stamp > -1, 'the collected stamp is gone');
   assert.strictEqual(weekly.indexOf("UPDATE ml_venues SET last_collected_at = NOW()", stamp + 1), -1,
@@ -304,11 +206,6 @@ test('a weekly venue whose insert failed is not stamped as collected', () => {
 });
 
 test('the collector means by "nearby" what the corpus and the model mean', () => {
-  // 5 km and no time filter at all: the nearest UPCOMING event was reported as
-  // happening now, so a concert next Saturday stamped has_nearby_event on a
-  // Tuesday afternoon observation and the channel became a proxy for "this
-  // venue is in a city". enrichWithEvents uses 2 km with an hour-range test and
-  // mlPredictor uses 2 km with a [hour - 3, hour + 1) window.
   assert.match(eventSvc, /const NEARBY_KM = 2;/);
   assert.match(eventSvc, /const EVENT_MAX_DURATION_H = 3;/);
   assert.match(eventSvc, /startDateTime: startDt,\s*endDateTime: endDt,/);
@@ -319,9 +216,6 @@ test('the collector means by "nearby" what the corpus and the model mean', () =>
 });
 
 test('one event-type vocabulary, the one the model was trained on', () => {
-  // This returned 'concert' and 'film' while the feature one-hots are
-  // music/sports/arts/family/other, so a music event produced has_nearby_event
-  // = 1 with all five etype slots at 0, a combination absent from the corpus.
   assert.match(eventSvc, /if \(seg\.includes\('music'\)\) return 'music';/);
   assert.match(eventSvc, /if \(seg\.includes\('family'\)\) return 'family';/);
   assert.doesNotMatch(eventSvc, /return 'concert';/);
@@ -329,16 +223,6 @@ test('one event-type vocabulary, the one the model was trained on', () => {
 });
 
 test('a row is stamped with the hour it was observed, not the hour the sweep began', () => {
-  // `local` is read once per city and a sweep runs up to fifty minutes, so the
-  // tail of a run crossing an hour boundary was filed under the previous hour.
-  // This is a delta model anchored on (venue, day_of_week, hour), so those rows
-  // were differenced against the wrong baseline cell, and the dedupe key is
-  // built from the same clock.
-  // Read when the call STARTS (`now()` is Date.now in production), and carried
-  // with the call, so an answer landing in the next hour is still filed under
-  // the hour it was asked in. One instant, read once: the row's clock comes
-  // from it, and the event lookup that runs when the answer lands is handed
-  // the same instant rather than taking the time again.
   assert.match(collect, /const startedAt = new Date\(now\(\)\);\s*const obs = getLocalTime\(venue\.timezone \|\| cityConfig\.tz, startedAt\);/);
   // The venue's city key rides along, to pick its city's hourly list
   // (ONE LIST PER CITY AND HOUR); it changes nothing about the clock.
@@ -354,9 +238,6 @@ test('a row is stamped with the hour it was observed, not the hour the sweep beg
 });
 
 test('the weekly upsert refreshes every column it inserts', () => {
-  // The invariant is stated three lines above the block and was broken: a
-  // re-collection flipped events_observed to the honest value while the SQL
-  // defaults survived beside it, undoing the repair script on that row.
   for (const col of ['event_nearby', 'has_nearby_event', 'total_nearby_events', 'total_nearby_attendance']) {
     assert.match(weekly, new RegExp(col + String.raw`\s*= EXCLUDED\.` + col), col + ' is refreshed');
   }
@@ -370,26 +251,7 @@ test('the repair script can see its own miss', () => {
   assert.match(repair, /left the SEVEN enrichment columns/);
 });
 
-// ---------------------------------------------------------------------------
-// 2026-09-04. scripts/ml/discoverBestTime.js, both halves, verified against the
-// 2026-09-03 production dump.
-//
-// It minted a pseudo google_place_id (`bt_<besttime_venue_id>`) and upserted on
-// it. ml_venues is UNIQUE on google_place_id and on nothing else, so a venue
-// already stored under its REAL Google place id conflicted with nothing and got
-// a SECOND row. 933 BestTime venue ids are held by two or more ml_venues rows;
-// 111 of those groups are active philly/lehigh venues, which is the hourly
-// realtime cron's whole scope, so each sweep pays two credits and writes two
-// rows for one building. Willow Grove Park is ml_venues 33840 ('park', rating
-// NULL, review_count 0) and 49000 ('mall', 4.4, 9,880 reviews), both active,
-// both philly, both handed 168 identical weekly rows on 2026-09-01.
-//
-// And the training rows it wrote were all rejected while it reported success:
-// `hour` held BestTime's day_raw ARRAY INDEX, six hours off the venue clock
-// with no day rollover for slots 18-23, hour_axis was never set, so migration
-// 023's axis CHECK raised 23514 on every row and the catch suppressed only
-// 23505. "Training rows inserted: 0", exit 0.
-// ---------------------------------------------------------------------------
+// It minted a pseudo google_place_id (`bt_<besttime_venue_id>`) and upserted on it.
 const discover = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'discoverBestTime.js'), 'utf8');
 const venueRepair = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'repairBestTimeDiscoveredVenues.js'), 'utf8');
 const mlConfig = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'config.js'), 'utf8');
@@ -411,9 +273,6 @@ test('the discovery collector upserts on the id BestTime issues, not on one it i
   assert.match(venueUpsert, /ON CONFLICT \(besttime_venue_id\) WHERE besttime_venue_id IS NOT NULL/,
     "the arbiter must be the BestTime id, with 060's partial predicate repeated verbatim so Postgres can infer it");
   // The conflict path must not push BestTime's blanks over Google's record.
-  // Willow Grove is a 'mall' with 9,880 reviews in one row and a 'park' with
-  // none in the other; the wrong DO UPDATE turns the duplicate-row defect into
-  // a quieter overwrite defect.
   const doUpdate = venueUpsert.slice(venueUpsert.indexOf('DO UPDATE SET'));
   assert.match(doUpdate, /DO UPDATE SET updated_at = NOW\(\)/);
   for (const col of ['venue_category', 'rating', 'review_count', 'name', 'google_place_id']) {
@@ -423,9 +282,6 @@ test('the discovery collector upserts on the id BestTime issues, not on one it i
 });
 
 test('the discovery collector refuses to spend credits it cannot store', () => {
-  // Same refusal collectWeekly.requireSlotIndex makes. Without it Postgres
-  // raises 42P10 once per venue and a run of thousands reports failed inserts
-  // with no stated cause.
   assert.match(discover, /const VENUE_ID_INDEX = 'ml_venues_besttime_venue_id_uniq';/);
   assert.match(discover, /await requireVenueIdIndex\(pool\);/);
   assert.match(discover, /await requireSlotIndex\(pool, WEEKLY_SLOT_INDEX\);/);
@@ -439,9 +295,6 @@ test('the discovery collector refuses to spend credits it cannot store', () => {
 });
 
 test('the discovery collector writes the venue wall clock, and says which clock it is', () => {
-  // IMPORTED, not reimplemented: migration 023's SQL is pinned against
-  // collectWeekly's exported transform by mlClockAxisBackfill.test.js, so a
-  // second copy here is how the two would drift.
   assert.match(discover, /bestTimeSlotToLocal[\s\S]{0,120}?\} = require\('\.\/collectWeekly'\);/);
   assert.ok(!/function bestTimeSlotToLocal/.test(discover), 'the slot transform is reimplemented here');
   assert.match(discover, /const local = bestTimeSlotToLocal\(slot, jsDayOfWeek\);/);
@@ -463,9 +316,6 @@ test('the discovery collector writes the venue wall clock, and says which clock 
 test('the discovery collector fabricates neither an event absence nor a review count', () => {
   const insert = discover.slice(discover.indexOf('INSERT INTO ml_training_data'));
   const cols = insert.slice(0, insert.indexOf('VALUES'));
-  // The SQL defaults are false/false/0/0, so a row that omits these asserts a
-  // measured "no event nearby" beside an honest "nothing was measured" - the
-  // pairing migration 045 and repairFabricatedEventAbsence.js exist to end.
   for (const col of [
     'events_observed', 'events_unavailable_reason',
     'event_nearby', 'has_nearby_event', 'total_nearby_events', 'total_nearby_attendance',
@@ -480,18 +330,14 @@ test('the discovery collector fabricates neither an event absence nor a review c
     assert.match(insert, new RegExp(col + '\\s*=\\s*EXCLUDED\\.' + col),
       col + ' is missing from the discovery DO UPDATE, so a refresh keeps the stale value');
   }
-  // month and season, the same way collectWeekly stamps them, from the venue's
-  // own clock - not omitted into the month = 0 corner the serving path cannot
-  // reach.
+  // month and season, the same way collectWeekly stamps them, from the venue's own clock
+  // - not omitted into the month = 0 corner the serving path cannot reach.
   assert.match(discover, /const calendar = venueCalendar\(\{ timezone: city\.tz \}\);/);
   assert.ok(cols.includes('month') && cols.includes('season'));
 
   // review_count: NULL, never 0. BestTime reports no review counts, and a
   // stored zero says "nobody has ever been here" - the far end of the range.
   assert.ok(!/^\s*0,\s*$/m.test(venueUpsert), 'a literal 0 is still written into the ml_venues insert');
-  // and the training rows copy the VENUE's stored metadata, so a row filed
-  // under a Google-enriched venue carries that venue's category and rating
-  // rather than BestTime's blanks.
   for (const col of ['venue_category', 'price_level', 'rating', 'review_count']) {
     assert.ok(discover.includes('dbVenue.' + col), col + ' is not read off the ml_venues row');
   }
@@ -514,14 +360,10 @@ test('requiring the discovery collector does not start a paid run', () => {
   assert.match(discover, /if \(require\.main === module\) \{/);
 });
 
-// ---------------------------------------------------------------------------
 // Migration 060 and the repair script that finishes what it cannot.
-// ---------------------------------------------------------------------------
 test('060 gives besttime_venue_id a unique key and refuses to take the boot down for it', () => {
   assert.match(migration060, /CREATE UNIQUE INDEX IF NOT EXISTS ml_venues_besttime_venue_id_uniq\s*\n\s*ON ml_venues \(besttime_venue_id\)\s*\n\s*WHERE besttime_venue_id IS NOT NULL;/);
-  // Production still holds the 933 groups. db/migrate.js runs the chain before
-  // server.listen() and exits 1 on a failure, so an unconditional build here
-  // would close the port rather than surface the problem.
+  // Production still holds the 933 groups.
   assert.match(migration060, /HAVING COUNT\(\*\) > 1/);
   assert.match(migration060, /IF dup_groups > 0 THEN\s*\n\s*RAISE NOTICE/);
   assert.match(migration060, /repairBestTimeDiscoveredVenues\.js/,
@@ -541,20 +383,14 @@ test('the repair merges the twins, and refuses to delete a venue Google knows ab
   // Report only by default, --commit to write, the shape both sibling repairs use.
   assert.match(venueRepair, /const commit = process\.argv\.includes\('--commit'\);/);
   assert.match(venueRepair, /Report only\. Re-run with --commit/);
-  // The merge: collisions resolved by migration 024's survivor rule BEFORE the
-  // move, because repointing venue_id is exactly what its two partial unique
-  // indexes forbid, and Willow Grove's two rows hold all 168 of the same cells.
   assert.match(venueRepair, /PARTITION BY day_of_week, hour\s*\n\s*ORDER BY collected_at DESC NULLS LAST,\s*\n\s*besttime_epoch DESC NULLS LAST,\s*\n\s*id DESC/);
   assert.match(venueRepair, /PARTITION BY day_of_week, hour, observed_date/);
   assert.match(venueRepair, /UPDATE ml_training_data t\s*\n\s*SET venue_id\s*= k\.id/);
   assert.match(venueRepair, /DELETE FROM ml_venues WHERE id = \$1/);
-  // The VENUE ROW survives in the 24 groups where two REAL Google places share
-  // one BestTime venue: it loses the mapping, never its identity. (Its training
-  // rows are another matter; see the F3 test further down.)
+  // The VENUE ROW survives in the 24 groups where two REAL Google places share one
+  // BestTime venue: it loses the mapping, never its identity.
   assert.match(venueRepair, /besttime_venue_id = NULL,\s*\n\s*besttime_status = 'duplicate'/);
-  // Batched and resumable, on a database an hourly cron is also using. The
-  // transaction is the shared helper's, which is what puts the corpus lock in
-  // front of every group; BEGIN and ROLLBACK live there now.
+  // Batched and resumable, on a database an hourly cron is also using.
   assert.match(venueRepair, /const BATCH = \d+;/);
   assert.match(venueRepair, /await withCorpusWriteLock\(pool, async \(client\) => \{/);
   assert.match(mlConfig, /await client\.query\('BEGIN'\);/);
@@ -568,11 +404,8 @@ test('the repair merges the twins, and refuses to delete a venue Google knows ab
 });
 
 test('a missing review count is imputed like a missing rating, not like a measured zero', () => {
-  // rating fills with the corpus median and stores it for the holdout;
-  // review_count filled with 0, the MINIMUM of its range. Paired with the
-  // median rating that is a learnable signature for "this row came from the
-  // discovery path", and both review_count and log_review_count are shipped
-  // features.
+  // rating fills with the corpus median and stores it for the holdout; review_count
+  // filled with 0, the MINIMUM of its range.
   assert.ok(!/df\['review_count'\] = df\['review_count'\]\.fillna\(0\)/.test(prepareFeatures),
     'review_count is still filled with a measured zero');
   assert.match(prepareFeatures, /median_review_count = df\['review_count'\]\.median\(\)/);
@@ -595,14 +428,8 @@ test('a missing review count is imputed like a missing rating, not like a measur
 });
 
 test('the weekly collector survives two Google places resolving to one BestTime venue', () => {
-  // Migration 060 makes besttime_venue_id unique, and the stamp at the top of
-  // the per-venue loop writes it. That is a route widening and a constraint
-  // arriving in the same change, which is the pairing 017's header says has
-  // nearly shipped three times: 24 pairs in the 2026-09-03 dump have two
-  // DIFFERENT Google places behind one BestTime venue id (a Bangkok "Taco Bell"
-  // at two addresses, "100 Gramm Bar" and "100 GRAMM Lounge"), so an unhandled
-  // 23505 there would become a per-venue error and ten in a row would end the
-  // run.
+  // Migration 060 makes besttime_venue_id unique, and the stamp at the top of the
+  // per-venue loop writes it.
   assert.match(weekly, /if \(err\.code !== '23505'\) throw err;/,
     'the besttime_venue_id stamp does not handle the collision its own new constraint creates');
   assert.match(weekly, /besttime_status = 'duplicate'/,
@@ -614,13 +441,6 @@ test('the weekly collector survives two Google places resolving to one BestTime 
   assert.match(weekly, /Left unmapped and marked duplicate/);
 });
 
-// ---------------------------------------------------------------------------
-// 2026-09-04 audit of the repair against the live cron. The
-// behavioural half of each of these is in mlCorpusDedupe.test.js and
-// mlClockAxisBackfill.test.js against a real server; what is pinned here is
-// the SHAPE that makes the behaviour hold, so a refactor that keeps the tests
-// green by accident still has to keep the lock in the right place.
-// ---------------------------------------------------------------------------
 test('every writer of the corpus takes one advisory lock, and the repair takes it before it reads a row', () => {
   // One name, one statement, defined once. Four callers spelling the key by
   // hand is four ways for one of them to hold a different lock.
@@ -647,10 +467,6 @@ test('every writer of the corpus takes one advisory lock, and the repair takes i
 
 test('both collectors re-resolve the venue inside the lock, immediately before the insert', () => {
   // Realtime: the id is always stored, so the check is an equality.
-  // review_count rides on the identity check since an earlier pass (2026-09-05): the venue list is read before the lock, and the venue
-  // repair's phase two nulls a synthetic zero under this same lock, so a value
-  // read before it would be written straight back. What the row says NOW is
-  // what is stored, and it is applied to the column list before the INSERT.
   const rtCheck = collect.indexOf("'SELECT review_count FROM ml_venues WHERE id = $1 AND besttime_venue_id = $2'");
   const rtRefresh = collect.indexOf("if (rc) rc[1] = still[0].review_count;");
   assert.ok(rtRefresh > rtCheck && rtRefresh < collect.indexOf("INSERT INTO ml_training_data (collection_mode,"),
@@ -662,9 +478,8 @@ test('both collectors re-resolve the venue inside the lock, immediately before t
   assert.match(collect, /if \(still\.length === 0\) return null;/);
   assert.match(collect, /let vanished = 0;/);
   assert.match(collect, /vanished\+\+;/);
-  // A retired venue is accounted for in the empty-run refusal, or an hour in
-  // which the repair retired every venue in scope would exit non-zero. So is a
-  // venue left uncalled because this local hour's row is already recorded.
+  // A retired venue is accounted for in the empty-run refusal, or an hour in which the
+  // repair retired every venue in scope would exit non-zero.
   assert.match(collect, /skipped \+ closedSkips \+ recordedSkips \+ vanished < venues\.length/);
   // Weekly: the id may have been learned this iteration, so it is the claimed
   // id, and NULL on both sides must still match.
@@ -681,9 +496,8 @@ test('both collectors re-resolve the venue inside the lock, immediately before t
 });
 
 test('collectWeekly asks the table who holds a BestTime id before claiming it, and does not rely on the index', () => {
-  // Migration 060 skips its index build while the duplicate groups exist,
-  // which is production's state until the repair runs. A stamp guarded only by
-  // 23505 was guarded by an error that could not fire.
+  // Migration 060 skips its index build while the duplicate groups exist, which is
+  // production's state until the repair runs.
   const holderLookup = weekly.indexOf('WHERE besttime_venue_id = $1 AND id <> $2');
   const claim = weekly.indexOf('SET besttime_venue_id = $1,');
   assert.ok(holderLookup > -1, 'the holder lookup is gone');
@@ -752,9 +566,7 @@ test('a baseline refresh is serialized, and its stamp is the evidence date of th
   assert.ok(!/GREATEST/.test(update), 'updated_at still takes GREATEST(old, new) independently of the value written');
   // The churn guard is unchanged, because it is what keeps re-runs free.
   assert.match(update, /AND \(b\.baseline IS DISTINCT FROM f\.baseline\s*\n\s*OR f\.updated_at > COALESCE\(b\.updated_at, 'epoch'::timestamptz\)\)/);
-  // And it decides which rows are written at all. ON CONFLICT DO UPDATE locks
-  // every conflicting row before its WHERE is read, a write to every row of a
-  // ~12M-row table per rebuild (2026-11-19: 90 minutes, two sweeps lost).
+  // And it decides which rows are written at all.
   const statements = require('../scripts/ml/buildBaselines');
   for (const name of ['FRESH_SQL', 'DELETE_STALE_SQL', 'UPDATE_CHANGED_SQL', 'INSERT_NEW_SQL',
     'FRESH_NOT_HARVESTED_SQL', 'DELETE_STALE_NOT_HARVESTED_SQL',
@@ -767,9 +579,6 @@ test('a baseline refresh is serialized, and its stamp is the evidence date of th
 
 
 test('the venue repair clears synthetic review counts under the same lock the collectors write under', () => {
-  // Phase two used to UPDATE ml_training_data on the pool with no lock, so a
-  // collector that had read the old zero could wait for the repair and then
-  // put the zero back (audit, 2026-09-05).
   const phase2 = venueRepair.slice(venueRepair.indexOf('async function phase2'), venueRepair.indexOf('async function indexState'));
   assert.match(phase2, /await withCorpusWriteLock\(pool, \(client\) => client\.query\(`/);
   assert.match(phase2, /SET review_count = NULL/);

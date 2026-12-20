@@ -1,10 +1,6 @@
 /**
- * AN UNBLOCK IS HEARD LIVE (UGC-loop audit, 2026-09-05). The server emits
- * unblocked_by to both sides; the client clears the thread's block flag and
- * re-reads an open thread with that person.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test unblockLive --watchAll=false
+ * The server emits unblocked_by to both sides; the client clears the thread's block flag
+ * and re-reads an open thread with that person.
  */
 const fs = require('fs');
 const path = require('path');

@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// FLOCK CHAT'S READ STATE IS A MONOTONIC ID WATERMARK, AND EVERY COUNT OVER
-// IT USES THE HISTORY READ'S OWN VISIBILITY FILTERS.
-//
-// Migration 056 gives flock_members a last_read_message_id cursor, the server
-// half the client's localStorage dot always lacked (its own comment called
-// this the handoff). Pinned here:
-//   1. The PUT is idempotent and order-proof: GREATEST means a late or
-//      repeated mark can only move the cursor forward, and membership is the
-//      UPDATE's own predicate, so a non-member learns only 404.
-//   2. The list's unread_count and the icon badge's flock count both carry
-//      the exact filter set the history read uses (hidden, unsent, blocked
-//      either way, deleted sender, never your own), because a count that
-//      includes a row the chat will not show is a badge that can never be
-//      cleared.
-//   3. The migration is a pure ALTER. A backfill UPDATE would move rows when
-//      migrationBootSafety replays the chain over live data.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -108,9 +91,6 @@ test('a non-integer watermark is refused before the database', async () => {
   assert.strictEqual(updates.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// Source pins.
-// ---------------------------------------------------------------------------
 const FLOCKS = fs.readFileSync(path.join(__dirname, '..', 'routes', 'flocks.js'), 'utf8');
 const PUSH = fs.readFileSync(path.join(__dirname, '..', 'services', 'pushHelper.js'), 'utf8');
 
@@ -121,9 +101,6 @@ function unreadCountBlock(src, startMarker) {
 }
 
 test('the list unread_count uses the history read filter set, capped', () => {
-  // The cap lives INSIDE the subquery as a LIMIT so the scan stops at 100
-  // rows; LEAST(COUNT(*), 100) computed the full count first (code review,
-  // 2026-09-01).
   const block = unreadCountBlock(FLOCKS, 'SELECT COUNT(*) FROM (');
   assert.match(block, /LIMIT 100/, 'the cap must stop the scan, not decorate the count');
   assert.match(block, /m\.id > COALESCE\(fm\.last_read_message_id, 0\)/);
@@ -132,9 +109,8 @@ test('the list unread_count uses the history read filter set, capped', () => {
   assert.match(block, /m\.is_hidden IS NOT TRUE/);
   assert.match(block, /m\.sender_deleted_at IS NULL/, 'an unsent message must not hold a badge');
   assert.match(block, /user_blocks/, 'a blocked sender the chat hides must not hold a badge');
-  // The history read drops every banned account (utils/blocks.js
-  // getInvisibleUserIds), so opening the chat can never move the cursor past a
-  // banned member's unread rows. Counted, they came back on every list read.
+  // The history read drops every banned account (utils/blocks.js getInvisibleUserIds), so
+  // opening the chat can never move the cursor past a banned member's unread rows.
   assert.match(block, /su\.id = m\.sender_id AND su\.is_banned IS TRUE/,
     'a banned sender the chat hides must not hold a badge');
   // The predicate belongs to the capped subquery, not somewhere after it.

@@ -1,16 +1,5 @@
-// WHICH RESULTS THE DISCOVER MAP FRAMES.
-//
-// clusterPoints is the map's long-standing rule for a new result set: fit to
-// the cluster around the median point, so one result on the other side of the
-// country does not zoom the map out to the continent. framePoints adds the
-// rule for a COMMITTED search (Return in the search box, See all, the count
-// chip): the results within 25 km of the person, when there are any, so a
-// search that found the place down the road and a namesake 125 km away frames
-// the one down the road, and a map left zoomed on one pin shows the rest
-// again. With none that close, the cluster rule.
-//
-// Points are [lng, lat]. Distances are the flat-earth approximation the map
-// already used; at 25 km it is well under a percent off.
+// Distances are the flat-earth approximation the map already used; at 25 km it is well
+// under a percent off.
 
 export const COMMITTED_FIT_RADIUS_KM = 25;
 

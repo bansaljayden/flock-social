@@ -1,22 +1,14 @@
-// The share-card signature, checked here before any request leaves for the
-// renderer. Same contract as cardSignature() in api/invite-preview.js and the
-// backend route: HMAC-SHA256 over "name\nwhen\ngoing" with OG_CARD_SECRET,
-// base64url, first 22 characters.
+// The share-card signature, checked here before any request leaves for the renderer.
 const encoder = new TextEncoder();
 let cachedSecret = null;
 let cachedKey = null;
 
-// Under this many characters (after trimming) the secret counts as unset,
-// as it does for the signer and the backend route: every preview publishes
-// n, w, g and the signature, so a short secret could be worked out offline
-// from one shared link.
 export const MIN_SECRET = 32;
 
 let shortSecretLogged = false;
 
-// The trimmed OG_CARD_SECRET from the Function's env, or '' when it is unset
-// or too short. The line it logs, once per isolate, names the length and
-// never the value.
+// The trimmed OG_CARD_SECRET from the Function's env, or '' when it is unset or too
+// short.
 export function cardSecret(env) {
   const secret = env && typeof env.OG_CARD_SECRET === 'string' ? env.OG_CARD_SECRET.trim() : '';
   if (secret.length >= MIN_SECRET) return secret;

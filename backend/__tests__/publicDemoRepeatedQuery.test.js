@@ -1,12 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GET /api/public/demo/venues?...&q=a&q=b — a repeated `q` is a 400, not a 500.
-//
-// Express parses a repeated query key into an array, and express-validator runs
-// trim() and isLength() on each element, so the array passed validation and
-// reached `.toLowerCase()`, which threw: a 500 from the unauthenticated door
-// for a malformed query string. The shape is settled first now, the way the
-// app's other routes do it (validators/shape.js scalarOnly).
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -48,9 +40,6 @@ test('a repeated q is refused as a bad request before anything is spent', async 
 });
 
 test('so is a repeated lat or lng, which reached a paid search with a null coordinate', async () => {
-  // isFloat() passes each element, `+['40.71', '41.0']` is NaN, and the Text
-  // Search went out with latitude null: a paid call Google can only refuse,
-  // recorded as a Places failure toward the outage alarm.
   for (const qs of ['lat=40.71&lat=41.0&lng=-74.00', 'lat=40.71&lng=-74.00&lng=-73.9']) {
     publicCrowd.__testables.resetDemoLimitsForTest();
     const res = await fetch(`${base}/api/public/demo/venues?${qs}&localHour=20&localDay=5`);

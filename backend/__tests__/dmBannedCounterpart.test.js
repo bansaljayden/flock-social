@@ -1,26 +1,4 @@
-// Run: node --test __tests__/dmBannedCounterpart.test.js  (from backend/)
-//
-// A BANNED COUNTERPART CLOSES THE WHOLE DM, THE READS BESIDE THE THREAD TOO.
-//
-// The thread read (GET /api/dm/:userId) refuses a banned counterpart exactly
-// the way it refuses a block, and every DM write door that asks
-// hasDmRelationship is told no for one (utils/relationships.js). Three routes
-// around the thread stopped at the block check:
-//
-//   * GET /api/dm/:userId/venue-votes, whose tally names its voters;
-//   * GET /api/dm/:userId/pinned-venue, which names whoever pinned it;
-//   * POST /api/dm/messages/:id/react, which still wrote a reaction into the
-//     banned account's thread and announced it.
-//
-// So a conversation with a banned account went blank in the thread while the
-// strip above it went on serving that account's name and pin. Each refusal is
-// pinned beside the ordinary pair, so a gate that refused everybody cannot
-// pass, and the ban question is checked to be about the counterpart rather
-// than the caller.
-//
-// No database: pool.query is a strict fixture dispatcher (an unscripted
-// statement throws rather than answering empty, so a query nobody modelled
-// cannot pass silently) and `io` is a recorder.
+// Run: node --test __tests__/dmBannedCounterpart.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -99,10 +77,8 @@ const NONE = { rows: [], rowCount: 0 };
 const REFUSED = { error: 'You can no longer interact with this user.' };
 
 /**
- * @param blocked  the pair's isBlockedBetween answer
- * @param banned   ids counterpartyIsBanned answers yes for. Keyed on the id it
- *                 is asked about, so a route that asked about the CALLER would
- *                 hear "not banned", go on to read, and fail its test.
+ * @param blocked the pair's isBlockedBetween answer @param banned ids
+ * counterpartyIsBanned answers yes for.
  */
 function script({ blocked = false, banned = [] } = {}) {
   on(/^SELECT 1 FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => (blocked ? ONE : NONE));
@@ -128,9 +104,6 @@ function script({ blocked = false, banned = [] } = {}) {
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const banAsks = () => ran(/is_banned IS TRUE$/).map((q) => Number(q.params[0]));
 
-// ---------------------------------------------------------------------------
-// 1. The venue-vote tally
-// ---------------------------------------------------------------------------
 
 test('the venue-vote tally still reads for an ordinary pair', async () => {
   script();
@@ -157,9 +130,6 @@ test('a blocked pair is refused before the ban is asked, with the same answer', 
   assert.strictEqual(ran(/FROM dm_venue_votes/).length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 2. The pinned venue
-// ---------------------------------------------------------------------------
 
 test('the pinned venue still reads for an ordinary pair', async () => {
   script();
@@ -184,10 +154,8 @@ test('the pinned venue is refused for a banned counterpart, as for a block', asy
   assert.deepStrictEqual(blocked.body, REFUSED, 'the answer this route already gave a block');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Reactions. The non-participant 404 lives in __tests__/objectAuthz.test.js
-//    beside its flock twin; this is the ban half.
-// ---------------------------------------------------------------------------
+// The non-participant 404 lives in __tests__/objectAuthz.test.js beside its flock twin;
+// this is the ban half.
 
 test('a reaction in an ordinary thread still lands and both sides are told', async () => {
   script();
@@ -207,11 +175,6 @@ test('a reaction on a banned counterpart\'s DM is refused and announced to nobod
   assert.deepStrictEqual(emits, [], 'and neither side hears of one');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Taking a reaction back. The removal is cleanup of your own row and stays
-//    allowed whatever the counterpart's standing; the EVENT that tells them is
-//    contact, and a banned account gets none, the add route's rule.
-// ---------------------------------------------------------------------------
 
 const REMOVE = `/api/dm/messages/${DM_FROM_BO}/react/${encodeURIComponent('🔥')}`;
 function scriptRemoval({ removed = true, ...rest } = {}) {

@@ -1,18 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE MODEL'S SIZE MOVES ONLY THROUGH ITS TWO SWITCHES, UNDER node --test.
-//
-// The November runbook (2026-11-25) lets the capacity probe choose a deeper or
-// longer model on training cities. That choice reaches every candidate and the
-// final refit through FLOCK_MAX_DEPTH and FLOCK_N_ESTIMATORS in train_model.py,
-// recorded in metadata.hyperparameters.size_switches and in best_params, which
-// final_refit_gate.py compares. This runs scripts/ml/train/test_size_switches.py:
-// unset is the registered 800 trees at depth 8; set, only depth and tree count
-// move and the fitted booster has that size; a malformed value or a switch
-// beside the search stops the run. Skipped, not failed, where Python with
-// pandas, scikit-learn and xgboost is absent.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Skipped, not failed, where Python with pandas, scikit-learn and xgboost is absent.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

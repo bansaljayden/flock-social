@@ -1,6 +1,4 @@
 /**
- * THE MAP'S GOOGLE MARK STANDS ABOVE A LEFT-DOCKED SOS (2026-11-06).
- *
  * While Places pins show, the Discover map carries one "Google Maps" mark in
  * its bottom left corner, 40px up (MapLibreMapView.js). SOS docks on the row
  * above the Filters row, 12px from the side, and the user can drag it to the
@@ -10,14 +8,6 @@
  * unreadable. Now App.js hands Discover how far up the docked row reaches on
  * that side, and the mark stands 8px above it, or above the POI notice when
  * that reaches higher. With SOS on the right, or Safety off, nothing changes.
- *
- * jsdom lays nothing out, so the geometry runs App.js's own constants and
- * expression, lifted from the source, and the mark's own offset from the map
- * module's helper. The mark itself is mounted for real against a fake engine
- * standing in for mapEngine.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapGoogleMarkClearsSos --watchAll=false
  */
 const fs = require('fs');
 const path = require('path');
@@ -95,11 +85,6 @@ const clearExpr = APP.match(/\n\s+const discoverMapLeftClear = ([^;\n]+);/);
 const clearOf = new Function('safetyOn', 'sosCorner', 'dockedRowHeight', `return (${clearExpr && clearExpr[1]});`);
 const discoverMapLeftClear = (sosCorner, safetyOn = true) => clearOf(safetyOn, sosCorner, dockedRowHeight);
 
-/* Boxes in the map's own frame: x from its left edge, y up from its bottom
-   edge, which on Discover is the top of the Filters row. The dock's bottom is
-   the tab bar, the Filters row and FAB_DOCK_GAP up from the frame, and the
-   map ends at the top of the Filters row, so a docked disc starts
-   FAB_DOCK_GAP above the map's bottom. */
 const SOS_DISC = { x0: FAB_EDGE, x1: FAB_EDGE + FAB_SIZE, y0: FAB_DOCK_GAP, y1: FAB_DOCK_GAP + FAB_SIZE };
 // The mark: left 10px, a 16px line and 1px padding above and below, and
 // "Google Maps" at 12px plus 6px padding a side is about 85px; 100 is

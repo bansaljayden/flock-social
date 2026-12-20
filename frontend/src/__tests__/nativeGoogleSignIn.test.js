@@ -1,42 +1,6 @@
 /**
- * NATIVE GOOGLE SIGN-IN ON iOS — the fix for a dead button that was in App
- * Review.
- *
- * THE DEFECT. All three auth screens drove "Continue with Google" with
- * `useGoogleLogin` from @react-oauth/google, which is Google Identity Services'
- * browser popup. Inside the iOS Capacitor WebView that cannot complete, twice
- * over: Capacitor's iOS WebViewDelegationHandler hands every `window.open` to
- * UIApplication.open and returns nil, so the popup leaves for Safari with no
- * opener to postMessage a token back to; and the WebView origin is
- * `capacitor://localhost`, which GIS refuses because it is not an http/https
- * origin registered in the Google Cloud console. Tapping the button threw the
- * user out of the app and nothing came back.
- *
- * THE FIX, and what these tests hold shut:
- *   1. On native iOS the tap runs Google's own SDK
- *      (@capgo/capacitor-social-login) and nothing else; everywhere else the
- *      existing GIS flow is untouched, down to the same api function.
- *   2. The ID token goes to the endpoint that already exists,
- *      POST /api/auth/google, in the field it already accepts — `credential`,
- *      which backend/routes/auth.js verifies with google-auth-library against
- *      GOOGLE_CLIENT_ID. No new route, no new token shape.
- *   3. The audience actually matches. An ID token minted for the iOS OAuth
- *      client would carry the iOS client id in `aud` and be rejected, so the
- *      plugin is initialized with iOSServerClientId = the WEB client id, which
- *      Google documents as becoming the token's audience.
- *   4. needsDob works identically on both paths: the server answers
- *      403 {needsDob:true} for a first-time OAuth account with no date of
- *      birth, and the screen must be able to read that off the raw error.
- *   5. The plugin is imported lazily, inside the handler, so the web bundle
- *      never pulls the native module in.
- *
- * The api layer is mocked because what is under test is which token reaches
- * which function; services/api.js's own contract (that googleLogin posts
- * `credential` to /api/auth/google) is asserted here as source, from the file
- * that decides it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * All three auth screens drove "Continue with Google" with `useGoogleLogin` from
+ * @react-oauth/google, which is Google Identity Services' browser popup.
  */
 
 const fs = require('fs');
@@ -44,9 +8,7 @@ const path = require('path');
 const React = require('react');
 const { render, fireEvent, waitFor, screen } = require('@testing-library/react');
 
-// ---------------------------------------------------------------------------
-// Mocks. CRA ships resetMocks: true, so implementations are set per test.
-// ---------------------------------------------------------------------------
+// CRA ships resetMocks: true, so implementations are set per test.
 jest.mock('../services/api', () => ({
   // The real one, so the sign-in buttons choose their words as in the app.
   userMessage: jest.requireActual('../services/api').userMessage,
@@ -115,9 +77,6 @@ const asNativeIos = () => {
 };
 const asWeb = () => { delete window.Capacitor; };
 
-// CRA substitutes each REACT_APP_* expression at build time; the hook reads
-// them through one-line getters so a test can set them per case without
-// reloading React (two React copies in one render is a null-dispatcher crash).
 const LoginScreen = require('../components/auth/LoginScreen').default;
 
 const loadLoginScreen = ({ ios = '', web = 'web-client-id.apps.googleusercontent.com' } = {}) => {
@@ -142,9 +101,6 @@ afterEach(() => {
 const googleButton = () => screen.queryByRole('button', { name: /Continue with Google/ });
 const clickGoogle = () => fireEvent.click(googleButton());
 
-// ---------------------------------------------------------------------------
-// 1. Which path runs where.
-// ---------------------------------------------------------------------------
 describe('the native path is used on native iOS and nowhere else', () => {
   test('native iOS runs the plugin and never the GIS browser flow', async () => {
     asNativeIos();
@@ -163,9 +119,6 @@ describe('the native path is used on native iOS and nowhere else', () => {
     await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith({ id: 7 }));
 
     expect(mockSocialLogin.login).toHaveBeenCalledTimes(1);
-    // Always a fresh sheet and a newly minted token: without forcePrompt the
-    // plugin hands back GIDSignIn's held ID token, which the server refuses as
-    // a replay for most of its hour (useGoogleAuth.js nativeGoogleIdToken).
     expect(mockSocialLogin.login).toHaveBeenCalledWith({ provider: 'google', options: { forcePrompt: true } });
     // The popup that leaves the app is exactly what must not happen.
     expect(mockWebStart).not.toHaveBeenCalled();
@@ -208,9 +161,7 @@ describe('the native path is used on native iOS and nowhere else', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. The token, the field name and the audience.
-// ---------------------------------------------------------------------------
+// The token, the field name and the audience.
 describe('the native token reaches the endpoint that already exists', () => {
   test('the ID token is posted through googleLogin, which sends `credential`', async () => {
     asNativeIos();
@@ -230,9 +181,6 @@ describe('the native token reaches the endpoint that already exists', () => {
     // The other half of the contract, read from the file that decides it: an
     // ID token is `credential`, and it goes to the route the web flow uses.
     const fn = API_SRC.slice(API_SRC.indexOf('export async function googleLogin(credential'));
-    // reconfirmField adds `reconfirm: true` only for the delete and export
-    // dialogs' "confirm it's you" sheet, and intentField the screen's intent;
-    // the token itself is `credential` either way.
     expect(fn).toMatch(/const body = \{ credential, \.\.\.reconfirmField\(opts\), \.\.\.intentField\(opts\) \}/);
     expect(fn.slice(0, fn.indexOf('export async function apple'))).toContain("'/api/auth/google'");
   });
@@ -276,9 +224,6 @@ describe('the native token reaches the endpoint that already exists', () => {
     render(React.createElement(Screen, { onLoginSuccess }));
     clickGoogle();
 
-    // The hook's "did not return a token" is a detail for the console; the
-    // screen says what happened in words for people (didNotFinish in
-    // useGoogleAuth.js).
     await waitFor(() => expect(screen.getByRole('alert').textContent)
       .toBe("Google sign-in didn't finish. Try again, or use email."));
     expect(warn).toHaveBeenCalledWith('[flock] error kept off the screen:', 'Google sign-in did not return a token');
@@ -304,9 +249,7 @@ describe('the native token reaches the endpoint that already exists', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. The age gate survives the platform split.
-// ---------------------------------------------------------------------------
+// The age gate survives the platform split.
 describe('needsDob is handled on the native path exactly as on the web one', () => {
   test('a 403 needsDob reveals the date field and the retry sends the date', async () => {
     asNativeIos();
@@ -342,9 +285,7 @@ describe('needsDob is handled on the native path exactly as on the web one', () 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. Shape of the change, so it cannot quietly regress.
-// ---------------------------------------------------------------------------
+// Shape of the change, so it cannot quietly regress.
 describe('the split is written once and the plugin stays out of the web bundle', () => {
   test('the plugin is imported lazily, inside the handler', () => {
     // A static import would put @capgo/capacitor-social-login (and the native
@@ -368,15 +309,7 @@ describe('the split is written once and the plugin stays out of the web bundle',
   });
 
   test('the Google provider is mounted on the auth screens, not at the root', () => {
-    // MOUNTING GoogleOAuthProvider IS WHAT FETCHES gsi/client. It used to wrap
-    // the whole app, so every launch pulled ~100 KB of third-party JavaScript,
-    // over a third-party DNS and TLS handshake, for a button a signed-in
-    // person never sees — and on iOS for a flow this very file proves cannot
-    // run in the WebView at all.
-    //
-    // It cannot be removed: useGoogleLogin is called unconditionally inside
-    // useGoogleAuth and all three screens use it. So the requirement is
-    // exactly this: present, and under the logged-out branch.
+    // MOUNTING GoogleOAuthProvider IS WHAT FETCHES gsi/client.
     const app = SRC('App.js');
 
     // The root component renders the motion providers and nothing Google.

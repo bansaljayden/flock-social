@@ -1,18 +1,5 @@
-// ---------------------------------------------------------------------------
-// A SILENT FEED MUST NOT DROP THE STRICT OFFSET A WEEK EARLY.
-//
-// recentDeviationEntry's `fresh` used to require the deviation row's updated_at
-// to be under seven days old. updated_at moves only when a collector run writes
-// a live row, so a silent provider feed retired every venue's strict offset
-// seven days after the last productive run, three weeks before the readings'
-// own 28-day window (trailingOffsetBefore) would have. Replayed on 28 outage
-// onsets, that cost 3.75 points of exact level on days 7 to 13 of a silence.
-// `fresh` now means the row was read; each reading still ages out on its own
-// clock, and the stored single offset (`data`, served with both switches off)
-// keeps the seven-day limit.
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Replayed on 28 outage onsets, that cost 3.75 points of exact level on days 7 to 13 of a
+// silence.
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-offset-silent-feed';
@@ -32,10 +19,6 @@ const READINGS = [
   { d: '2026-09-25', h: 21, dev: 12 }, { d: '2026-09-25', h: 20, dev: 12 },
 ];
 
-// A fixed clock after these readings and before the label quarantine's window
-// (services/labelQuarantine.json): a stored single offset built within 28 days
-// of that window is refused whatever its age, which is a different rule from
-// the one this file pins, and the wall clock would decide which one a test met.
 const NOW = Date.parse('2026-10-20T12:00:00Z');
 
 async function entryFor(row, env) {

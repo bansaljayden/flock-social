@@ -1,42 +1,7 @@
 #!/usr/bin/env node
 /**
- * make-og-image.mjs: regenerates frontend/public/og-image.png.
- *
- * This is the 1200x630 card every link preview shows: iMessage, Slack,
- * Twitter, Discord, anything that reads og:image. It carries the headline as
- * BAKED PIXELS, which is the whole reason this script exists.
- *
- * The card was previously made by hand, once, in August 2026, and nothing in
- * the repo recorded how. So when the hero headline changed on 2026-09-05 the
- * image kept rendering the retired line while index.html, marketing-page.js
- * and invite-preview.js all advertised the new one in og:image:alt. Alt text
- * that disagrees with its own image is worse than no alt text: a screen
- * reader announces a sentence that is not on the card, and every human sees
- * dead copy on the most-shared surface the product has.
- *
- * So the rule is: THE HEADLINE BELOW AND THE ONE IN LandingPage.js ARE THE
- * SAME SENTENCE, and `src/__tests__/ogImageCopy.test.js` fails if they drift.
- * Change the hero, run this, commit the PNG.
- *
- * Since 2026-11-29 the card is the home page's first screen, made small: the
- * night city behind the hero (public/hero-city-still.webp) under the hero's
- * navy, the tagline in the hero's cream Fraunces, one plain line saying what
- * Flock does ("Plan nights out with friends and bring people to venues."),
- * the address, and two real screens of the app on the right, cropped by the
- * card's bottom edge the way the hero's carousel runs under the fold. The
- * screens are the site's own captures (public/screenshots, -v4), whose venue
- * pictures are Flock's own generated photographs, so the card carries no
- * Google Maps photo. Before, it was the tagline on the site's off-white beside
- * an earlier chat capture with drawn venue pictures.
- *
- * Run:  node scripts/make-og-image.mjs          (from frontend/)
- *       node scripts/make-og-image.mjs --out=/tmp/preview.png
- *
- * Needs no network: both faces are the site's own files in src/fonts, inlined.
- * It still waits on document.fonts.ready and asserts both loaded, because a
- * silent fallback to Georgia would produce a plausible-looking card in the
- * wrong typeface and nobody would notice until it was public. The PNG is
- * palette-compressed to stay under the 300 KB the test allows.
+ * This is the 1200x630 card every link preview shows: iMessage, Slack, Twitter, Discord,
+ * anything that reads og:image.
  */
 
 import { fileURLToPath } from 'node:url';
@@ -51,11 +16,9 @@ const OUT = argOut
   ? path.resolve(argOut.slice('--out='.length))
   : path.join(FRONTEND_DIR, 'public', 'og-image.png');
 
-/* The card's copy. The headline is duplicated in the page and in the meta
-   tags, and the test named in the header is what keeps the three in
-   agreement. The address is plain text, never a button. */
+/* The headline is duplicated in the page and in the meta tags, and the test named in the
+   header is what keeps the three in agreement. */
 const HEADLINE = 'Nurturing friendship, one flock at a time.';
-/* What Flock does, in one plain line under the tagline. */
 const LINE = 'Plan nights out with friends and bring people to venues.';
 const SITE = 'flockcorp.com';
 

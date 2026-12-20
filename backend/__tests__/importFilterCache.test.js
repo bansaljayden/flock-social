@@ -1,69 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// scripts/ml/train/importFilterCache.js and harvestVenueFilter's --offline.
-//
-// The filter cache is all that is left of BestTime (the subscription ended on
-// 2026-11-25), and its rows are meant to train. What is pinned, and why:
-//   * --offline never reaches the network (fetch is stubbed to throw, and a
-//     run that tried would abort), reads no key status, counts a question
-//     the cache lacks as an empty box, and refuses a commit whose misses are
-//     not the 404s the filling run recorded;
-//   * the import replays a city from its folder alone, around the plan's own
-//     centroid, and refuses a city whose files are not all read, whose misses
-//     are not progress.json's notFound (a partial city, or one with no count),
-//     whose replay stopped (a record for another day, a weekday that named
-//     none, an answer with no venue list, each by its own name), with a
-//     malformed record, a curve slot that is no number from 0 to 100, a short
-//     page whose venues_n says more were there, a box still at the 500 cap at
-//     the smallest tile, whose month is not one, whose progress record
-//     disagrees with the plan, that the plan marks config:true or whose key is
-//     a holdout, beijing or a training city (those folders are never opened),
-//     or whose replay does not reproduce the cacher's own inventory (a
-//     saturated box gone with every box below it passes every other rule);
-//   * the import never holds a BestTime key: a key variable set before it
-//     loads, or loaded by a module, refuses it before any answer is read, and
-//     a clean run reads none and never loads a .env from its working folder
-//     (in child processes);
-//   * the twin rule and identity rule 4 reach every longitude cell 40 m spans,
-//     at 70 degrees too, and one cell either side wherever that is enough;
-//   * one global placement: a venue nearer a training city, a holdout, beijing
-//     or a refused cache city is dropped, and so is one within 80 km of a
-//     holdout or beijing wherever it is placed; one inside two cities' circles
-//     is one venue, its record the city it is placed in's, its missing days
-//     filled from the other; one inside a large circle but nearer a small
-//     neighbour is kept, under the neighbour;
-//   * with an identity snapshot, a venue ml_venues holds (by BestTime id,
-//     place id or as a near-duplicate) is dropped, and so is one within 2 km
-//     of any ml_venues row or of any venue the export holds; the 2 km search
-//     reaches every grid cell 2 km spans, at any latitude; without the
-//     snapshot both are "pending"; an export holding a venue the snapshot
-//     lacks, or cache rows already, is refused; --write and --parity refuse a
-//     snapshot without its meta, one row short of the table (an unlabelled
-//     venue no export shows), changed after its hash was taken, or taken with
-//     a WHERE, and a dry run says a snapshot without one is unproven;
-//   * the rows: the export's 48-column HEADER, city world_cache, synthetic ids
-//     from 1,000,000,000, no Google types or price, month 11 and fall, the
-//     venue's own value as its baseline, rating as NUMERIC(2,1) stores it;
-//     the sidecar and the manifest's SHA-256s, the export's among them;
-//   * the peak-hour check flags a city whose bar or nightclub mode moves 3 h
-//     or more from the training cities' (3 h flags, 2 h does not, in both
-//     directions and for nightclubs too), and --write leaves it out unless
-//     named; a comparison an empty, unreadable or partial reference cannot
-//     make is reported unavailable, and --write refuses;
-//   * END TO END: fixture answers written by the harvester's own --offline
-//     --commit into a real migrated Postgres, exported by the real exporter,
-//     and --parity finds every exported weekly row of the venues this folder
-//     wrote equal to the generator's, leaving out live rows and the venues
-//     another pass wrote (by the snapshot's created_at), never as mismatches;
-//     a correct row held twice fails it, so does a venue whose every answer is
-//     gone (the snapshot shows its write), and so does a verified report the
-//     exporter joins into the feedback columns; damaged answers or another
-//     miss count are refused; --write needs a whole feedback snapshot and
-//     refuses a kept venue that has a verified report.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/importFilterCache.test.js
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -94,9 +29,6 @@ const { bestTimeSlotToLocal } = require('../scripts/ml/collectWeekly');
 const { bestTimeDayToJsDay, VENUE_TARGETS } = require('../scripts/ml/config');
 const { kmBetween } = require('../scripts/ml/addDemandVenues');
 
-// The import refuses to run while any BESTTIME_API_KEY* variable is set (NO
-// KEY in its header), and none of the modules above brings one in: only the
-// shell running these tests could have.
 const KEY_NAME_RE = /^BESTTIME_API_KEY/i;
 for (const name of Object.keys(process.env)) if (KEY_NAME_RE.test(name)) delete process.env[name];
 
@@ -113,11 +45,8 @@ function tmp(prefix) {
   return d;
 }
 
-// ---------------------------------------------------------------------------
-// Fixture weeks and venues.
-// ---------------------------------------------------------------------------
-// BestTime day d slot s reads (seed + 24d + s) % 101: neighbouring cells
-// differ, so a shifted row cannot pass by coincidence.
+// BestTime day d slot s reads (seed + 24d + s) % 101: neighbouring cells differ, so a
+// shifted row cannot pass by coincidence.
 const weekFor = (seed) => Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, s) => (seed + 24 * d + s) % 101));
 // Every day busiest at venue-local `hour` (slot s is hour (s + 6) % 24).
 const peakWeek = (hour) => Array.from({ length: 7 }, () => Array.from({ length: 24 }, (_, s) => ((s + 6) % 24 === hour ? 80 : 10)));
@@ -138,10 +67,6 @@ function record(v, day) {
   return rec;
 }
 
-// A fake Venue Filter answering by box, day and page; `notFoundWhen` makes a
-// question 404, which the harvest (and the cacher) never cache; `omit` leaves
-// a venue out of one day's answers; `mutate` rewrites a record; `asked`
-// collects every filter URL in the order it was asked.
 function fakeFilter(venues, { notFoundWhen = () => false, omit = () => false, mutate = null, asked = null } = {}) {
   return async (input) => {
     const url = new URL(String(input));
@@ -162,13 +87,6 @@ function fakeFilter(venues, { notFoundWhen = () => false, omit = () => false, mu
 
 const answerFile = (url) => H.cacheFileName(H.cacheKeyUrl(url));
 
-// Fills `dir` the way the cacher did: the harvester's own questions, asked
-// online against the fake with --cache-dir, every answer kept. Returns the
-// 404 count, which is what progress.json records as notFound, the files of
-// the first and last questions asked, and the inventory the cacher would have
-// recorded for the run (its requests, cachedPages, results, distinct venue
-// ids, tiles, splits, leaves, boxes cut, records for another day), counted
-// as the fill went, before any test damages a file.
 async function fillCache(dir, {
   cities, radiusKm, centroids = null, venues, notFoundWhen, omit, mutate, fetchedAt = FETCHED_AT,
 }) {
@@ -231,9 +149,8 @@ const rewriteAnswer = (file, change) => {
   fs.writeFileSync(file, JSON.stringify(entry));
 };
 
-// A snapshot's meta as plan step C.4 writes it, from the CSV as it stands:
-// every count agrees with the file unless `overrides` says the table held
-// something else.
+// A snapshot's meta as plan step C.4 writes it, from the CSV as it stands: every count
+// agrees with the file unless `overrides` says the table held something else.
 function writeSnapshotMeta(file, overrides = {}) {
   const bytes = fs.readFileSync(file);
   const ids = I.parseCsv(bytes.toString('utf8')).slice(1).filter((r) => r.length > 1).map((r) => Number(r[0]));
@@ -281,9 +198,7 @@ async function singleCityRoot(c, venues, { notFoundWhen } = {}) {
   return { root: dir, plan: planPath, dir: path.join(dir, `${c.key}-2026-11-r${c.radiusKm}`), ...filled };
 }
 
-// ---------------------------------------------------------------------------
 // The fixture cache: a plan, its progress, its folders, a training reference.
-// ---------------------------------------------------------------------------
 const C = {
   testville: { key: 'testville', lat: 10.0, lon: 10.0, radiusKm: 10 },
   twintown: { key: 'twintown', lat: 10.0, lon: 10.16, radiusKm: 10 },
@@ -484,9 +399,6 @@ async function buildFixture() {
     entry.data.venues.push({ ...entry.data.venues[0], day_raw_whole: entry.data.venues[0].day_raw_whole.slice(0, 23) });
   });
   dupFile = twice;
-  // halfdaytown: one venue's Monday record names no day, the other venue's
-  // does, so Monday is verified and checkMarketDays passes; the first venue
-  // would be written with six days.
   const halfA = vn('ven_half_a', C.halfdaytown.lat, C.halfdaytown.lon, 'BAR', 'ChIJhalfdaytownA000001', weekFor(5));
   const halfB = vn('ven_half_b', C.halfdaytown.lat + 0.001, C.halfdaytown.lon, 'BAR', 'ChIJhalfdaytownB000001', weekFor(7));
   await fill(C.halfdaytown, [halfA, halfB], {
@@ -497,9 +409,6 @@ async function buildFixture() {
   });
   // haltedtown: the cacher stopped it before it made a folder.
   progress.cities.haltedtown = progressRecord(C.haltedtown, 0, 'stopped');
-  // A training city's key on a plan entry the plan forgot to mark config,
-  // and the holdout's folder: each holds something no reader could parse, so
-  // opening it at all would show.
   for (const [key, dir] of [['lehigh', 'lehigh-2026-11-r10'], ['miami', 'miami-2026-11-r40']]) {
     fs.mkdirSync(path.join(root, dir));
     fs.writeFileSync(path.join(root, dir, `${'0'.repeat(64)}.json`), 'not json');
@@ -562,9 +471,7 @@ const baseArgs = () => [`--cache-root=${root}`, `--plan=${planFile}`];
 const keptOf = (result, id) => result.kept.filter((k) => k.venue.venueId === id);
 const reasons = (c) => c.reasons.map((r) => r.reason).sort();
 
-// ---------------------------------------------------------------------------
 // Postgres, for the --offline harvest and the parity proof.
-// ---------------------------------------------------------------------------
 let pg;
 let pool;
 let roPool;
@@ -591,9 +498,6 @@ test.after(async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// Pure pieces.
-// ---------------------------------------------------------------------------
 test('rating is written as NUMERIC(2,1) stores the number node-pg sends', () => {
   const cases = [[4, '4.0'], [4.35, '4.4'], [4.25, '4.3'], [4.349, '4.3'], [3.9, '3.9'], [5, '5.0'], [0.05, '0.1'],
     [4.44, '4.4'], [4.45, '4.5'], [1.15, '1.2'], [null, null], [undefined, null]];
@@ -732,9 +636,8 @@ test('the arguments refuse what would make an import unsafe', () => {
   assert.deepEqual([inferred.cities, inferred.radiusKm], [['nyc'], 40]);
   assert.match(p('--parity', '--cache-dir=x/nyc-2026-11-r40', '--identity-snapshot=s', '--export-csv=e', '--radius-km=20').error,
     /would ask other questions/);
-  // --expect-misses, --written-before and --run-started (instants with their
-  // zone; a log's -05:00 reads as written) are required by --parity and
-  // belong to nothing else.
+  // expect-misses, --written-before and --run-started (instants with their zone; a log's
+  // -05:00 reads as written) are required by --parity and belong to nothing else.
   const parityArgs = ['--parity', '--cache-dir=x/nyc-2026-11', '--identity-snapshot=s', '--export-csv=e'];
   const ok = p(...parityArgs, ...bounded);
   assert.deepEqual([ok.writtenBefore, ok.runStarted], [Date.parse('2026-11-20T00:00:00Z'), Date.parse('2026-11-18T17:15:12.689Z')]);
@@ -756,16 +659,7 @@ test('the arguments refuse what would make an import unsafe', () => {
   assert.match(p(...parityArgs, ...bounded, '--feedback-snapshot=f').error, /not --parity/);
 });
 
-// ---------------------------------------------------------------------------
 // No key, ever (NO KEY in the importer's header).
-// ---------------------------------------------------------------------------
-// Preloaded into a child with -r. Any read of a BESTTIME_API_KEY* variable's
-// value through process.env is FORBIDDEN: it is recorded, with the file that
-// made it, and throws. Also recorded: every file named .env opened, whether
-// dotenv was ever loaded, and which of harvestVenueFilter.js and
-// discoverBestTime.js were. SPY_LOAD_KEY sets a key the moment collectWeekly.js
-// is loaded, as anything that brought one in after the first check would.
-// Reported to SPY_OUT at exit.
 const SPY = `
 const fs = require('fs');
 const path = require('path');
@@ -846,9 +740,8 @@ test('the import never holds or reads a key: cold start, refusals and error path
   assert.doesNotMatch(loaded.out, /canary|DRY RUN/);
   assert.deepEqual(loaded.spy.keyReads, []);
 
-  // A cold start that runs: every module loaded (discoverBestTime.js
-  // included), every refusal path of the fixture taken, and not one look at
-  // a key, a dotenv or a .env.
+  // A cold start that runs: every module loaded (discoverBestTime.js included), every
+  // refusal path of the fixture taken, and not one look at a key, a dotenv or a .env.
   const clean = child('clean', {});
   assert.equal(clean.status, 0, clean.out);
   assert.match(clean.out, /DRY RUN \(nothing is written\)/);
@@ -861,9 +754,6 @@ test('the import never holds or reads a key: cold start, refusals and error path
   assert.match(failed.out, /FAILED/);
   untouched(failed);
 
-  // The harvester's own --offline command, whose database is not there: the
-  // error is printed by logSafe with no key to screen for (an online run
-  // reads both to screen it).
   const offline = child('offline', { DATABASE_URL: 'postgresql://nobody:nothing@127.0.0.1:1/none', PGSSLMODE: 'disable' },
     [path.join(scripts, 'harvestVenueFilter.js'), '--city=philly', '--offline', `--cache-dir=${work}`]);
   assert.equal(offline.status, 1, offline.out);
@@ -882,9 +772,7 @@ test('the import never holds or reads a key: cold start, refusals and error path
   }
 });
 
-// ---------------------------------------------------------------------------
 // The dry run over the fixture cache.
-// ---------------------------------------------------------------------------
 test('a dry run refuses every city that fails a rule, by that rule, and never opens a holdout or training city\'s folder', async () => {
   const { result, out } = await runImport(['--dry-run', ...baseArgs()]);
   assert.equal(result.exitCode, 0, out);
@@ -911,10 +799,6 @@ test('a dry run refuses every city that fails a rule, by that rule, and never op
   // No notFound to check misses against: refused twice over, by each check.
   assert.deepEqual(reasons(c.nocounttown), ['missesNotNotFound', 'noNotFoundCount']);
   assert.equal(c.nocounttown.notFound, null);
-  // A record for another day in the very last answer, and a weekday whose
-  // records all left the day out: every file read, the day check alone.
-  // The record wrongdaytown's answer gained after it was cached is one the
-  // cacher never counted, so its inventory disagrees too.
   assert.deepEqual(reasons(c.wrongdaytown), ['dayCheck', 'inventoryMismatch']);
   assert.match(c.wrongdaytown.reasons.find((x) => x.reason === 'inventoryMismatch').detail,
     /records listed 8, progress\.json 7; distinct venue ids 2, progress\.json 1;.* records for another day 1, progress\.json 0/);
@@ -968,9 +852,6 @@ test('a dry run refuses every city that fails a rule, by that rule, and never op
     assert.deepEqual([c[key].malformed, c[key].truncatedTiles, c[key].strayFiles, c[key].invalidCurveShapes,
       c[key].invalidCurveValues, c[key].shortOfTotal], [0, 0, 0, 0, 0, 0], key);
   }
-  // Every replayed city reproduces the cacher's inventory unless its files
-  // were damaged after the fact (or brokentown's first answer, which stops
-  // the replay).
   const damagedAfter = ['missytown', 'wrongdaytown', 'duptown', 'brokentown'];
   for (const [key, city] of Object.entries(c)) {
     if (city.filesHeld === undefined) continue;
@@ -1019,9 +900,8 @@ test('a saturated box whose answers are gone with every box below it is refused 
   const dry = () => runImport(['--dry-run', `--cache-root=${single.root}`, `--plan=${single.plan}`]);
   const whole = (await dry()).result.report.cities.subtreetown;
   assert.equal(whole.state, 'accepted', JSON.stringify(whole.reasons));
-  // Every answer of the top box and of every box below it, gone: the replay
-  // asks the top box, finds nothing, and so asks nothing below it. Its seven
-  // misses stand in for the seven 404s below, and no file is left unread.
+  // Every answer of the top box and of every box below it, gone: the replay asks the top
+  // box, finds nothing, and so asks nothing below it.
   const inside = (u) => {
     const p = new URL(u).searchParams;
     const [s, w, n, e] = ['lat_min', 'lng_min', 'lat_max', 'lng_max'].map((k) => Math.round(Number(p.get(k)) * 1000));
@@ -1376,9 +1256,6 @@ test('the peak-hour check flags a bar or nightclub mode 3 hours or more off, eit
   assert.match(out, /PEAK FLAGS \(2/);
 });
 
-// ---------------------------------------------------------------------------
-// --write.
-// ---------------------------------------------------------------------------
 const writeArgs = (outDir) => ['--write', ...baseArgs(), `--identity-snapshot=${snapshotFile}`, `--export-dir=${exportDir}`,
   `--harvest-cache=${refDir}`, `--out-dir=${outDir}`, `--feedback-snapshot=${feedbackFile}`];
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
@@ -1491,12 +1368,7 @@ test('--write with a flag accepted: every row is the export\'s, ids from 1,000,0
   assert.deepEqual(manifest.outputs.syntheticIds, { first: 1000000000, last: 1000000009 });
 });
 
-// ---------------------------------------------------------------------------
 // harvestVenueFilter --offline, and the parity proof against the real export.
-// ---------------------------------------------------------------------------
-// Twenty-four venues the corpus holds by BestTime id, with the weekly rows
-// collectWeekly would have stored: the axis proof's evidence, as in
-// harvestVenueFilter.test.js. Two new ones the offline commit adds.
 const AXIS = Array.from({ length: 24 }, (_, i) => vn(`ven_axis_${String(i).padStart(2, '0')}`, 39.9200 + i * 0.001, -75.2000, 'BAR',
   `ChIJimportAxisPlace${String(i).padStart(3, '0')}`, weekFor(100 + i * 7)));
 const NEW1 = vn('ven_off_new_1', 39.94123456789012, -75.15001, 'RESTAURANT', 'ChIJimportOfflineNew01', weekFor(31),
@@ -1640,11 +1512,6 @@ test('--offline answers from the cache alone: no fetch, no key, misses counted a
   assert.match(dayOnly.summary.abortReason, /REFUSED: 0 records in --cache-dir were malformed .*, 0 had no 24-slot curve, 1 named no day, 0 curve slots/);
   assert.equal(dayOnly.fetches, 0);
   assert.equal(damaged.fetches, 0);
-  // A record with no venue id is set aside as malformed: its venue loses
-  // that day unseen, and a venue whose every record lost its id is gone while
-  // the curves, the days and the misses all check out (the other venues still
-  // carry the axis proof). Either alone refuses an offline commit before
-  // anything is planned or written.
   const new1In = (entry) => entry.data.venues.find((v) => v.venue_id === NEW1.id);
   const withNew1 = fs.readdirSync(phillyDir).filter((f) => new1In(JSON.parse(fs.readFileSync(path.join(phillyDir, f), 'utf8'))));
   assert.equal(withNew1.length, 7);
@@ -1670,20 +1537,13 @@ test('--offline answers from the cache alone: no fetch, no key, misses counted a
 
 test('--parity: every exported weekly row of the venues this folder wrote equals the generator\'s, another pass\'s venues are left out, and a changed field is caught', async () => {
   assert.ok(phillyDir, 'the --offline test runs first');
-  // The harvest stamps the month at write time; these were written by this
-  // test, today, and the parity fixture's answers say November. The real
-  // harvest wrote November's rows in November. Likewise when: the corpus
-  // rows long before the answers, the harvested ones an hour after.
+  // The real harvest wrote November's rows in November.
   await pool.query(`UPDATE ml_training_data t SET month = 11, season = 'fall' FROM ml_venues v
                      WHERE v.id = t.venue_id AND v.besttime_status = $1`, [H.HARVEST_STATUS]);
   await pool.query(`UPDATE ml_venues SET created_at = CASE WHEN besttime_status = $1
                       THEN TIMESTAMPTZ '2026-11-24T13:00:00Z' ELSE TIMESTAMPTZ '2026-10-01T00:00:00Z' END`, [H.HARVEST_STATUS]);
   const outDir = tmp('flock-import-export-');
   const exported = await exporter.runExport({ pool: roPool, outDir, includeHarvested: true, log: () => {} });
-  // The snapshot, as THE SNAPSHOT in the importer's header takes it: its
-  // query and the table's count and id range in one read-only REPEATABLE
-  // READ transaction, the CSV, then the meta. `createdAt` rewrites a venue's
-  // created_at in the CSV, as if another writer had made its row then.
   const client = await roPool.connect();
   let rows;
   let table;
@@ -1696,10 +1556,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
     client.release();
   }
   const csv = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  // `extra` adds rows after the table's, as if they were in it; `set`
-  // rewrites a venue's other columns ({ btId: { city: ..., latitude: ... } });
-  // `omit` leaves venues out, as if written after it was taken; `takenAt` is
-  // the meta's snapshotAt, by default the default bound itself.
   const snapshot = (name, {
     createdAt = {}, columns = 'all', meta = true, extra = [], set = {}, omit = [], takenAt = '2026-11-26T00:00:00.000Z',
   } = {}) => {
@@ -1722,9 +1578,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
     return file;
   };
   const snap = snapshot('snapshot.csv');
-  // All three required: the 404s the fill met, the next writer's start (none
-  // came here; a day after the harvested rows), and when the run that filled
-  // the folder started (an hour before its answers, fetched at 12:00).
   const parity = (exportCsv, {
     dir = phillyDir, snapFile = snap, misses = phillyNotFound, bound = '2026-11-26T00:00:00Z', started = '2026-11-24T11:00:00Z',
   } = {}) => runImport(['--parity', `--cache-dir=${dir}`, '--cities=philly', '--radius-km=20', `--identity-snapshot=${snapFile}`,
@@ -1745,10 +1598,7 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   // The snapshot, read alone, shows the same two writes.
   assert.deepEqual([ok.result.writes.candidates, ok.result.writes.compared, ok.result.writes.unreproduced], [2, 2, []]);
 
-  // A whole venue's answers gone (every record of NEW2 taken out of every
-  // answer, each answer's venues_n made to agree): nothing in what is left
-  // shows it, and its exported rows are no compared venue's extras. The
-  // snapshot shows the write, so the proof fails, naming it.
+  // The snapshot shows the write, so the proof fails, naming it.
   const { rows: [written2] } = await pool.query('SELECT id FROM ml_venues WHERE besttime_venue_id = $1', [NEW2.id]);
   const withoutDir = path.join(tmp('flock-import-philly-without-'), 'philly-2026-11');
   fs.cpSync(phillyDir, withoutDir, { recursive: true });
@@ -1765,11 +1615,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.deepEqual(without.result.writes.unreproduced, [{ id: written2.id, btId: NEW2.id, city: 'philly', why: 'inNoAnswerHere' }]);
   assert.match(without.out, new RegExp(`1 NOT REPRODUCED \\(${written2.id} ${NEW2.id} philly inNoAnswerHere\\)`));
   assert.match(without.out, /PARITY FAIL/);
-  // The same write filed under another city's label: the census goes by
-  // where the venue is, not what its row says, so NEW2, inside philly's
-  // tiles, is still the run's write and still fails the proof, named with
-  // its label. So does one with no coordinates to place it. One filed under
-  // another label far outside the tiles is another writer's: no candidate.
   const relabelled = await parity(exported.trainPath, {
     dir: withoutDir, snapFile: snapshot('relabelled.csv', { set: { [NEW2.id]: { city: 'lehigh' } } }),
   });
@@ -1791,17 +1636,7 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.deepEqual([elsewhere.result.writes.candidates, elsewhere.result.writes.otherLabel, elsewhere.result.writes.unreproduced],
     [1, 0, []]);
 
-  // A resumed folder whose first run's answers are gone whole. Run 1
-  // (started 11:00, answers at 12:00) asked one philly tile holding over 500
-  // venues, so it saturated and split, one quarter empty and 404ing on all
-  // seven days, and wrote that crowd at 13:00. Run 2 (answers at 14:00) asked
-  // the rest and wrote NEW1 and NEW2 at 15:00. Every answer of run 1's tile
-  // and of every box below it is deleted: the replay asks the tile, finds
-  // nothing and asks nothing below it, so its seven misses stand in for the
-  // seven 404s below, and nothing is damaged or unread. A census started at
-  // the earliest surviving answer begins after the crowd was written and
-  // passes on NEW1 and NEW2; --run-started, run 1's start, keeps the crowd in
-  // it, and the proof fails.
+  // A resumed folder whose first run's answers are gone whole.
   const known = [...AXIS, NEW1, NEW2];
   const holds = (k, v) => v.lat * 1000 >= k.s && v.lat * 1000 <= k.n && v.lng * 1000 >= k.w && v.lng * 1000 <= k.e;
   const quartersOf = (k) => H.splitTile(k).filter((q) => H.tileIntersects(q, ['philly'], 20));
@@ -1854,11 +1689,8 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   });
   assert.equal(late.result.exitCode, 1);
   assert.match(late.out, /PARITY REFUSED: an answer here was fetched at 2026-11-24T14:00:00\.000Z, before --run-started 2026-11-24T14:30:00\.000Z/);
-  // A row the run wrote after it started and before the answers here that
-  // list it (NEW2 at 11:30, its answers at 12:00): the corpus is taken at
-  // --run-started, so NEW2 is planned new, and written before its answers it
-  // cannot have been written from them: inconclusive. A corpus taken at the
-  // earliest answer would hold it already, and fail it as unreproduced.
+  // A corpus taken at the earliest answer would hold it already, and fail it as
+  // unreproduced.
   const between = await parity(exported.trainPath, {
     snapFile: snapshot('between.csv', { createdAt: { [NEW2.id]: '2026-11-24T11:30:00.000000Z' } }),
   });
@@ -1870,11 +1702,8 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
     between.result.writes.unreproduced], [2, 1, 1, []]);
   assert.match(between.out, /PARITY FAIL \(INCONCLUSIVE: 1 writes cannot be reproduced\)/);
 
-  // A write a later answer lists again, the review's case: NEW2's row is from
-  // 13:00, six of its seven days are gone from every answer, and the one day
-  // left is an answer fetched at 14:00 that says another review count. NEW1
-  // compares equal, and NEW2's write, whose own answers cannot be told from
-  // the later one's, is inconclusive: never excused as another pass's.
+  // NEW1 compares equal, and NEW2's write, whose own answers cannot be told from the
+  // later one's, is inconclusive: never excused as another pass's.
   const relistedDir = path.join(tmp('flock-import-philly-relisted-'), 'philly-2026-11');
   fs.cpSync(phillyDir, relistedDir, { recursive: true });
   const listing2 = [];
@@ -1987,12 +1816,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.match(dup.out, /duplicateExportRow 1/);
   assert.match(dup.out, /PARITY FAIL/);
 
-  // A snapshot taken between two writes, the review's case: NEW1 written at
-  // 13:00, the table snapshotted whole at 13:30, NEW2 written at 14:00, the
-  // next writer at 15:00, and the export holding both, NEW2's rows with
-  // another rating. NEW2 is in no row of the snapshot, so it would be left
-  // out as never written and NEW1's rows compared alone: refused, the
-  // snapshot being older than --written-before.
   const withExport = (rewrite) => {
     const out = [...lines];
     for (const i of linesOf(two.id)) {
@@ -2013,10 +1836,8 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   const staleWhole = await parity(exported.trainPath, { ...atThree, snapFile: snapshot('stale_whole.csv', { takenAt: '2026-11-24T13:30:00.000Z' }) });
   assert.equal(staleWhole.result.exitCode, 1);
   assert.match(staleWhole.out, /PARITY REFUSED: the snapshot was taken at 2026-11-24T13:30:00\.000Z, before --written-before/);
-  // A meta that dates the same rows 15:00: the export holds NEW2 and the
-  // snapshot does not, so the proof is refused before any row is skipped.
-  // Under another label inside philly's tiles, or with no coordinates, the
-  // same; under another label far outside them it is another city's matter.
+  // A meta that dates the same rows 15:00: the export holds NEW2 and the snapshot does
+  // not, so the proof is refused before any row is skipped.
   const lacking = snapshot('lacking.csv', { omit: [NEW2.id], takenAt: '2026-11-24T15:00:00.000Z' });
   const absentFor = async (exportCsv) => parity(exportCsv, { ...atThree, snapFile: lacking });
   const absent = await absentFor(rerated);
@@ -2041,9 +1862,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   })));
   assert.equal(awayAbsent.result.exitCode, 0, awayAbsent.out);
   assert.deepEqual([awayAbsent.result.venues, awayAbsent.result.absentElsewhere], [1, 1]);
-  // Out of scope on its first row (lehigh, far outside the tiles) and in
-  // scope on the rows after it: every row is judged, in scope wins, and
-  // every row of the venue is counted.
   const mixed = [...lines];
   const [firstOfTwo] = linesOf(two.id);
   const away = I.parseCsv(mixed[firstOfTwo])[0];
@@ -2072,10 +1890,7 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.equal(early.result.venues, 1);
   assert.deepEqual([early.result.left.heldBeforeTheRun, early.result.harvestedElsewhere], [25, 1]);
 
-  // Or a later writer (the next pass, a venue search) wrote NEW2 after
-  // every answer here, as London's 40 km pass did: created_at alone takes it
-  // for this folder's, and --written-before, the next writer's start, does
-  // not. A row created at the bound itself is the later writer's.
+  // A row created at the bound itself is the later writer's.
   const laterSnap = snapshot('later.csv', { createdAt: { [NEW2.id]: '2026-11-25T00:00:00.000000Z' } });
   assert.equal((await parity(otherPassCsv, { snapFile: laterSnap })).result.exitCode, 1, 'with a bound after it NEW2 is compared');
   for (const bound of ['2026-11-24T18:00:00Z', '2026-11-25T00:00:00Z']) {
@@ -2090,10 +1905,8 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.equal(tooEarly.result.exitCode, 1);
   assert.equal(tooEarly.result.left.writtenByALaterWriter, 2);
 
-  // Or after the folder's first answer but before its answers for NEW2 here
-  // (fetched at 14:00; NEW2's row is from 13:00, NEW1's from 15:00). Inside
-  // the window only this folder's runs wrote, so NEW2 is one of its writes
-  // that a later answer lists again: inconclusive, not another pass's.
+  // Or after the folder's first answer but before its answers for NEW2 here (fetched at
+  // 14:00; NEW2's row is from 13:00, NEW1's from 15:00).
   const laterDir = path.join(tmp('flock-import-philly-later-'), 'philly-2026-11');
   fs.cpSync(phillyDir, laterDir, { recursive: true });
   for (const name of fs.readdirSync(laterDir)) {
@@ -2110,10 +1923,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.deepEqual(mid.result.inconclusive.map((w) => [w.btId, w.answers.length]), [[NEW2.id, 7]]);
   assert.deepEqual([mid.result.writes.candidates, mid.result.writes.compared, mid.result.writes.inconclusive,
     mid.result.writes.unreproduced.length], [2, 1, 1, 0]);
-  // A row from --written-before on is the later writer's even when an answer
-  // here lists its venue after it was written, as nyc's resumed run listed
-  // venues the searches had written past its bound: left out, not
-  // inconclusive.
   const searchFirst = await parity(otherPassCsv, {
     dir: laterDir, bound: '2026-11-24T13:30:00Z',
     snapFile: snapshot('search_first.csv', { createdAt: { [NEW2.id]: '2026-11-24T13:45:00.000Z' } }),
@@ -2122,10 +1931,6 @@ test('--parity: every exported weekly row of the venues this folder wrote equals
   assert.deepEqual([searchFirst.result.venues, searchFirst.result.left.writtenByALaterWriter, searchFirst.result.inconclusive],
     [1, 1, []]);
 
-  // A verified report for NEW1, a day before its rows were collected: the
-  // exporter joins it into the feedback columns of every row of NEW1, and the
-  // generator's 0, 0, 0 no longer match. (Which is why --write needs the
-  // feedback snapshot to show no kept venue has one.)
   const { rows: [tz] } = await pool.query('SELECT timezone FROM ml_venues WHERE id = $1', [one.id]);
   await pool.query(
     `INSERT INTO venue_feedback (venue_place_id, venue_name, crowd_level, predicted_score, day_of_week, hour, verified, created_at)

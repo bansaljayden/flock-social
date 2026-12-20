@@ -1,24 +1,12 @@
-// Attendance and the reliability score, traced 2026-09-04. Source contracts.
-//
-// The score is the anti-flake feature, and attendance is the only thing that
-// writes it. Everything pinned here is a place where the client and the server
-// disagreed about what had been recorded.
+// The score is the anti-flake feature, and attendance is the only thing that writes it.
 const fs = require('fs');
 const path = require('path');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
-// THE SHEET ITSELF MOVED on 2026-09-13. It is
-// components/overlays/AttendanceModal.js now, fetched in its own chunk the first
-// time a host opens it, and the Confirm handler went with it. Read beside App.js
-// so every contract below still covers the code that runs; `app` alone is kept
-// for the things that stayed, which is readReliability and the seeding.
 const sheet = read('components/overlays/AttendanceModal.js');
 const appAndSheet = app + sheet;
 const detail = read('screens/FlockDetail.js');
-// The card a map pin opens left App.js on the same day for
-// components/venue/ConsumerVenueCard.js, carrying the check-in count sentence
-// below it.
 const card = read('components/venue/ConsumerVenueCard.js');
 const admin = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'admin.js'), 'utf8');
 
@@ -32,11 +20,8 @@ test('the sheet reopens showing what was recorded, not everybody ticked', () => 
 });
 
 test('a saved sheet clears the banner that asks for it', () => {
-  // attendanceOwed tests for 'unmarked', so the save has to write the answer
-  // into the roster this screen holds or the prompt survives its own answer.
-  // isDone, not isCompleted: isCompleted covers a cancelled plan, and the
-  // server refuses attendance on anything but 'completed', so a banner gated
-  // on it could never be answered.
+  // attendanceOwed tests for 'unmarked', so the save has to write the answer into the
+  // roster this screen holds or the prompt survives its own answer.
   expect(detail).toMatch(/const isDone = flock\.status === 'completed';/);
   expect(detail).toMatch(/const attendanceOwed = isDone && acceptedMembers\.some\(m => typeof m === 'object' && \(m\.attendance \|\| 'unmarked'\) === 'unmarked'\);/);
   expect(appAndSheet).toMatch(/\{ \.\.\.m, attendance: attendanceChecks\[m\.id\] \? 'attended' : 'no_show' \}/);
@@ -54,9 +39,6 @@ test('a reliability score of exactly zero is a score', () => {
   expect(app).toMatch(/const readReliability = \(v\) => \{/);
   expect(app).toMatch(/return Number\.isFinite\(n\) \? n : null;/);
   // All three readers go through it, and none of them coalesce on falsiness.
-  // The third one is in the sheet's own file since 2026-09-13, and it reaches
-  // readReliability as a prop rather than re-implementing it, which is the whole
-  // point: one definition of "0 is a score", three readers, still counted.
   expect((appAndSheet.match(/setReliabilityScore\(readReliability\(/g) || []).length).toBe(3);
   expect(appAndSheet).not.toMatch(/setReliabilityScore\((?:d|data)\.reliabilityScore \|\| null\)/);
   // And the sheet takes the helper instead of carrying a copy of it.
@@ -75,11 +57,7 @@ test('a report from somebody the host marked absent is not verified evidence', (
 });
 
 test('the post-hangout thank-you says whether the report counts', () => {
-  // Not every report counts, so thanking everybody identically claimed
-  // otherwise. A member who had said yes by an hour after the plan began has
-  // until noon the day after it, venue time (backend routes/feedback.js, the
-  // plan window); after that the server says the window shut and when, and
-  // the thanks names that moment.
+  // Not every report counts, so thanking everybody identically claimed otherwise.
   expect(detail).toMatch(/const filed = await submitVenueFeedback\(\{/);
   expect(detail).toMatch(/showToast\(filed\?\.verified/);
   expect(detail).toMatch(/Thanks\. Real reports sharpen the forecast for everyone\./);
@@ -90,11 +68,8 @@ test('the post-hangout thank-you says whether the report counts', () => {
 });
 
 test('a tap in the app is not reported as a tap on a tag', () => {
-  // routes/sensors.js counts venue_checkins with no checkin_source filter, and
-  // the in-app Check in button writes 'manual'.
-  // The sentence is on the card, which has its own file since 2026-09-13. The
-  // negative reads both files, so the old wording cannot come back by moving
-  // one file across.
+  // routes/sensors.js counts venue_checkins with no checkin_source filter, and the in-app
+  // Check in button writes 'manual'.
   expect(card).toMatch(/check-in\{sensorData\.recent_checkins === 1 \? '' : 's'\} here in the last hour/);
   expect(app + card).not.toMatch(/by tag in the last hour/);
 });

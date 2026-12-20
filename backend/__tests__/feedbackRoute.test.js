@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// routes/feedback.js — the post-hangout venue feedback surface.
-//
-// What makes this route worth pinning: a row written here is not inert. It is
-// read back by routes/crowd.js (live calibration of the score users see),
-// services/mlPredictor.js, the ML training export, and the per-venue aggregate
-// in this same file. A forged or mis-bucketed row moves a number a user is
-// asked to believe. Every test below is written from that angle: not "does the
-// happy path return 201", but "can a wrong number get in, and does a wrong
-// number get out".
-//
-// No database. pool.query / pool.connect are replaced by a fixture dispatcher
-// that answers only the statements this route actually issues; anything
-// unmodelled is rejected loudly rather than answered with an empty result,
-// which would let a test pass for the wrong reason.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -38,11 +23,7 @@ function reset() {
     qualifyingFlock: false,  // accepted membership in a >=2-person, non-cancelled flock here
     timezone: null,          // ml_venues.timezone for the place id
     tzQueryFails: false,     // the timezone lookup errors out
-    // served_predictions rows for (user, venue), NEWEST FIRST. Real rows, not
-    // a score: migration 038 gave the log a `source` and a venue-local clock,
-    // and the route's WHERE clause is the thing under test, so the fake has to
-    // filter the way Postgres would rather than hand back whatever it is
-    // holding. Build them with servedRow() below.
+    // served_predictions rows for (user, venue), NEWEST FIRST.
     servedRows: [],
     servedQueryFails: false, // the served-prediction lookup errors out
     aggregate: null,         // row returned by the GET overall query
@@ -61,9 +42,7 @@ function dispatch(sql, params) {
   if (/^(BEGIN|COMMIT|ROLLBACK)/i.test(text)) return Promise.resolve({ rows: [] });
   if (/pg_advisory_xact_lock/i.test(text)) return Promise.resolve({ rows: [{}] });
 
-  // The plan window's read (PLAN_FACTS_SQL). No plan facts in this file's
-  // fixture: every case here is on the rules that predate the window, which
-  // __tests__/feedbackPlanWindow.test.js covers on pinned clocks.
+  // The plan window's read (PLAN_FACTS_SQL).
   if (/FROM flocks f JOIN flock_members fm/i.test(text)) {
     return Promise.resolve({ rows: [] });
   }
@@ -89,11 +68,7 @@ function dispatch(sql, params) {
   }
   if (/FROM served_predictions/i.test(text)) {
     if (state.servedQueryFails) return Promise.reject(new Error('relation "served_predictions" does not exist'));
-    // The four clauses the route ships, applied for real. `source = 'detail'`
-    // is an allowlist, so a NULL source (every row written before 038) drops
-    // out here exactly as `NULL = 'detail'` does in Postgres, and so does
-    // 'batch'. The clock equality is the other half: a serve is only a
-    // denominator for a report about the same venue-local hour.
+    // The four clauses the route ships, applied for real.
     const [, , day, hour] = params;
     const qualifying = state.servedRows.filter((r) => (
       r.source === 'detail' && r.local_day === day && r.local_hour === hour
@@ -190,11 +165,7 @@ const base_payload = () => ({
   crowd_level: 2,
 });
 
-// The venue-local clock these provenance cases are pinned to. ml_venues has no
-// timezone for PLACE in this fixture, so the route falls through to the body's
-// local_day/local_hour — which makes the clock a FIXTURE rather than whatever
-// hour the suite happens to run at, and stops a test that straddles an hour
-// boundary from failing for a reason that has nothing to do with the rule.
+// The venue-local clock these provenance cases are pinned to.
 const CLOCK = { day: 5, hour: 20 }; // Friday, 8pm
 const clocked_payload = () => ({ ...base_payload(), local_day: CLOCK.day, local_hour: CLOCK.hour });
 
@@ -209,12 +180,7 @@ const servedRow = (o = {}) => ({
   ...o,
 });
 
-// ── The nulls the shipping client actually sends ────────────────────────────
-// frontend App.js posts price_worth: null / rating: null whenever the user
-// answers only the crowd question, and predicted_score: null when no
-// prediction is on screen. express-validator 7's bare .optional() only skips
-// `undefined`, so every one of those was a 400 and the report was dropped on
-// the client's catch. This is the single highest-volume path in the feature.
+// This is the single highest-volume path in the feature.
 test('explicit nulls for the optional fields are accepted, not 400', async () => {
   const r = await call('POST', '/api/feedback', {
     ...base_payload(),
@@ -252,13 +218,6 @@ test('a non-numeric flock_id is a 400', async () => {
   }
 });
 
-// express-validator 7 validates an array field element by element, so an EMPTY
-// array satisfies every rule in the chain (there is nothing to check) and the
-// raw array survives into req.body. `crowd_level: []` therefore passed
-// isInt({min:1,max:3}) and reached a SMALLINT column as the array literal '{}',
-// which Postgres rejects with 22P02 — a 500 handed to any authenticated user
-// for a malformed request. `venue_name: []` skipped a `min: 1` length check the
-// same way, so a "required" field was not required.
 test('an array value in any scalar field is a 400 and never reaches SQL', async () => {
   const fields = [
     'venue_place_id', 'venue_name', 'crowd_level', 'price_worth',
@@ -316,10 +275,8 @@ test('a flock the user does belong to is accepted', async () => {
   assert.equal(inserted[1], 10);
 });
 
-// A cancelled plan is an explicit "we did not go". The presence check already
-// refuses to verify a report against one; the report itself was still filed,
-// and the person thanked, for a night that never happened. The sweep cancels
-// every plan nobody locked in, so this is the usual ending, not an edge.
+// The sweep cancels every plan nobody locked in, so this is the usual ending, not an
+// edge.
 test('a report on a plan that was called off is refused, and nothing is written', async () => {
   state.flockStatus[10] = 'cancelled';
   const r = await call('POST', '/api/feedback', { ...base_payload(), flock_id: 10 });
@@ -407,9 +364,6 @@ test('the flock half of the presence rule requires accepted, uncancelled, and 2+
   assert.match(presence.text, /fm\.status = 'accepted'/);
   // A cancelled flock is an explicit "we did not go".
   assert.match(presence.text, /f\.status IS DISTINCT FROM 'cancelled'/);
-  // A solo flock is self-certification: creating one is a single free POST
-  // with a client-supplied venue_id, so it would mint verified for any place
-  // id on earth from one account.
   assert.match(presence.text, /COUNT\(\*\) FROM flock_members m[\s\S]*>= 2/);
 });
 
@@ -437,11 +391,6 @@ test('dedupe, cap, presence and insert all run inside one locked transaction', a
   const ins = idx(/^INSERT INTO venue_feedback/i);
   const commit = idx(/^COMMIT/i);
 
-  // The timezone and served-prediction lookups are reference data that no
-  // invariant depends on, and they sit OUTSIDE the transaction on purpose:
-  // inside, any failure of either (missing table, statement timeout) aborts
-  // the transaction in Postgres and the feedback is lost over a bucket label
-  // or a provenance tag.
   assert.ok(tz >= 0 && tz < begin, 'timezone lookup runs before BEGIN');
   assert.ok(served >= 0 && served < begin, 'served-prediction lookup runs before BEGIN');
   assert.ok(begin === served + 1, 'BEGIN opens the transaction');
@@ -460,12 +409,8 @@ test('the advisory lock is namespaced per user, with an int4-safe key', async ()
   }
 });
 
-// ── The clock the buckets are written on ────────────────────────────────────
-// day_of_week / hour are lookup keys, and routes/crowd.js looks them up with
-// the VENUE's local day and hour. Writing them from the database server clock
-// (UTC on Railway) filed a 9pm Friday Austin report as Saturday 02:00: the
-// Friday lookup found nothing and the Saturday-small-hours lookup found a
-// crowd level from a different part of the week.
+// The clock the buckets are written on day_of_week / hour are lookup keys, and
+// routes/crowd.js looks them up with the VENUE's local day and hour.
 test('venueLocalDayHour resolves a venue timezone to its own wall clock', () => {
   // Fri 2026-07-03 02:00 UTC == Thu 21:00 in Chicago (UTC-5 in July).
   const at = new Date('2026-07-03T02:00:00Z');
@@ -597,21 +542,7 @@ test('a malformed place id on the aggregate is a 400 and never reaches SQL', asy
   assert.equal(queries.length, 0);
 });
 
-// ── predicted_score provenance (migrations 032 and 038) ─────────────────────
-// The denominator of every calibration feature used to be whatever the client
-// asserted. routes/crowd.js now records every score it publishes in
-// served_predictions, and this route prefers its own record: a QUALIFYING
-// served row for (user, venue) in the last 12 hours wins outright, the
-// client's claim is kept verbatim beside it, and predicted_score_source says
-// which one the calibration layer is looking at.
-//
-// "Qualifying" is migration 038 and it is the substance of these cases. 032
-// trusted the row because the SERVER wrote it, which is not the same claim as
-// the server CHOOSING it: POST /api/crowd/batch scores venues out of a
-// client-assembled body, so a caller could pick the inputs, have the server
-// publish and record the score they engineered, and then report the opposite
-// here — a forged (prediction, reality) pair carrying 'server' provenance into
-// the live calibration blend and the training export.
+// "Qualifying" is migration 038 and it is the substance of these cases.
 test('a served prediction overrides the client claim, and the row says so', async () => {
   state.servedRows = [servedRow({ score: 40, id: 4711 })];
   const r = await call('POST', '/api/feedback', { ...clocked_payload(), predicted_score: 95 });
@@ -632,25 +563,19 @@ test('the served lookup is keyed to THIS caller, THIS venue and THIS hour, newes
   assert.deepEqual(lookup.params, [1, PLACE, CLOCK.day, CLOCK.hour],
     'must be scoped to the authenticated user, the reported venue and the reported hour');
   assert.match(lookup.text, /INTERVAL '12 hours'/, 'a stale served score must not become the denominator');
-  // An ALLOWLIST, checked as source code and not only through the fake: a
-  // blocklist (`source <> 'batch'`) would silently re-open this hole the day a
-  // third write path is added, and would let NULL-source pre-038 rows through
-  // in the meantime.
   assert.match(lookup.text, /source = 'detail'/,
     "provenance must be an allowlist of trusted write paths, not a list of the untrusted ones");
   assert.doesNotMatch(lookup.text, /source\s*(<>|!=)/, 'no blocklist');
-  // The log is append-only (routes/crowd.js), so a night holds many serves for
-  // one (user, venue). Without the ordering, "some serve from tonight" stands
-  // in for "the score on screen at submit time".
+  // The log is append-only (routes/crowd.js), so a night holds many serves for one (user,
+  // venue).
   assert.match(lookup.text, /ORDER BY served_at DESC\s+LIMIT 1/i, 'must take the NEWEST serve, not an arbitrary one');
 });
 
 // ── THE FORGERY (038) ───────────────────────────────────────────────────────
 // The whole attack, end to end, in the shape an attacker would run it.
 test('a batch-sourced serve can never become server provenance, however fresh it is', async () => {
-  // Step 1 of the attack, already done: POST /api/crowd/batch with a real bar
-  // and { rating: 1.0, userRatingCount: 3, utcOffsetMinutes: <4am> }. The
-  // server scored the caller's own inputs, published ~5, and wrote this row.
+  // Step 1 of the attack, already done: POST /api/crowd/batch with a real bar and {
+  // rating: 1.0, userRatingCount: 3, utcOffsetMinutes: <4am> }.
   const forged = servedRow({ id: 9001, score: 5, source: 'batch' });
   state.servedRows = [forged];
 
@@ -662,17 +587,13 @@ test('a batch-sourced serve can never become server provenance, however fresh it
     'a score computed from a client-assembled body must never be laundered into server provenance');
   assert.equal(inserted[8], 'client', 'it falls back to the claim it always was');
   assert.equal(inserted[10], null, 'and it must not name the forged serve as its source either');
-  // The forged number can still land — it is the client's claim and always
-  // was. What it cannot do is arrive wearing the server's name, which is the
-  // flag the calibration readers are about to start filtering on.
   assert.equal(inserted[7], 5);
   assert.equal(inserted[9], 5);
 });
 
 test('a batch row does not shadow the honest card serve sitting underneath it', async () => {
-  // Otherwise the attack survives in a weaker form: mint one batch row and the
-  // NEWEST-row rule drops the real serve, disabling server provenance for any
-  // venue on demand. Newest QUALIFYING, not newest-then-check.
+  // Otherwise the attack survives in a weaker form: mint one batch row and the NEWEST-row
+  // rule drops the real serve, disabling server provenance for any venue on demand.
   state.servedRows = [
     servedRow({ id: 9002, score: 5, source: 'batch' }),   // newest
     servedRow({ id: 4712, score: 62, source: 'detail' }), // the real card serve
@@ -685,9 +606,8 @@ test('a batch row does not shadow the honest card serve sitting underneath it', 
 });
 
 test("the detail card's own client-clock fallback is not trusted either", async () => {
-  // Google returned no utcOffsetMinutes, so the card was scored on the hour the
-  // CALLER named. Venue facts are Google's; the clock is not — and the clock is
-  // the single biggest lever on the score.
+  // Venue facts are Google's; the clock is not — and the clock is the single biggest
+  // lever on the score.
   state.servedRows = [servedRow({ id: 9003, score: 5, source: 'detail_client_clock' })];
   const r = await call('POST', '/api/feedback', { ...clocked_payload(), predicted_score: 5 });
   assert.equal(r.status, 201, r.text);
@@ -697,8 +617,7 @@ test("the detail card's own client-clock fallback is not trusted either", async 
 
 test('a pre-038 row, with no source recorded at all, is untrusted rather than assumed good', async () => {
   // NULL = 'detail' is NULL in Postgres, so these fall out of the allowlist by
-  // construction. No backfill is possible: the old rows genuinely do not record
-  // which door they came out of.
+  // construction.
   state.servedRows = [servedRow({ id: 9004, score: 5, source: null })];
   const r = await call('POST', '/api/feedback', { ...clocked_payload(), predicted_score: 5 });
   assert.equal(r.status, 201, r.text);
@@ -707,9 +626,7 @@ test('a pre-038 row, with no source recorded at all, is untrusted rather than as
 });
 
 test('a serve for a DIFFERENT hour is not a denominator for this report', async () => {
-  // The card was read at 8pm; the report is filed at 2am. Pairing them teaches
-  // the calibration layer the model was wrong by the width of a night. This
-  // costs real coverage on purpose.
+  // This costs real coverage on purpose.
   state.servedRows = [servedRow({ id: 9005, score: 40, local_hour: (CLOCK.hour + 6) % 24 })];
   const r = await call('POST', '/api/feedback', { ...clocked_payload(), predicted_score: 90 });
   assert.equal(r.status, 201, r.text);
@@ -761,10 +678,6 @@ test('the lookup runs OUTSIDE the transaction, so its failure cannot abort the i
 });
 
 test('the clock the lookup matches on is the clock the row is bucketed on', async () => {
-  // Two numbers that must never drift apart: the day/hour written into
-  // venue_feedback, and the day/hour the serve had to match to be believed.
-  // If they were resolved separately, the pairing rule would be checking
-  // something other than the hour the report is filed against.
   state.servedRows = [servedRow({ score: 40 })];
   const r = await call('POST', '/api/feedback', { ...clocked_payload(), predicted_score: 95 });
   assert.equal(r.status, 201, r.text);

@@ -1,35 +1,6 @@
-// ---------------------------------------------------------------------------
-// A CRASH REPORT THE PERSON CHOOSES TO SEND
-// ---------------------------------------------------------------------------
-// The crash screen (components/ErrorBoundary.js, and the screen-level
-// fallbacks in App.js) offers "Send this to Flock". Nothing leaves the device
-// until it is pressed, and each press sends one report. Sentry stays off: it
-// would report every crash on its own, which is a different promise (see the
-// privacy policy's error reports section and SUBMIT-CHECKLIST.md).
-//
-// WHAT IS SENT. The boundary label, the error's name, its message clamped to
-// 200 characters with invite tokens, reset tokens, coordinates and email
-// addresses removed, the build, and whether this is the phone app or the
-// website. No account: the request carries no Authorization header and no
-// cookie, so the server could not attach one if it tried.
-// backend/routes/clientCrash.js scrubs the message again, because a report is
-// caller data to it, and tells one crash from another by the boundary, the
-// error's name and the message.
-//
-// COMPONENT NAMES ONLY FROM A BUILD THAT KEEPS THEM. React names each frame
-// of the component stack by the component's displayName, or else its
-// function name. The production build minifies function names, so there the
-// stack reads "at Xe", "at Ot", and a minified name that starts in lower case
-// is dropped as if it were a host element like "div". Sending those would put
-// unreadable names in the operator's email and could name a parent as the
-// component that threw. So a production build sends no component names, and
-// the boundary label says which part of the app broke. A development build,
-// where the names are the ones in the source, still sends up to eight.
-//
-// A plain fetch, not services/api.js. This module is reached from the crash
-// screen, which is in the entry chunk, and api.js is not; importing it here
-// would move all of it into the first download of every visit.
-// ---------------------------------------------------------------------------
+// A crash report the person chooses to send The crash screen
+// (components/ErrorBoundary.js, and the screen-level fallbacks in App.js) offers "Send
+// this to Flock".
 import { scrubUrlTokens } from '../lib/scrubUrlTokens';
 import { detectNativeShell } from '../lib/nativeShell';
 
@@ -49,12 +20,8 @@ function cleanLabel(label) {
   return /^[A-Za-z0-9]/.test(s) ? s : `b${s}`.slice(0, 40);
 }
 
-// React writes one frame per line, "    at Name (url:1:2)" in React 19 and
-// "    in Name (at file.js:12)" before it. Host elements (div, span) are
-// lower case and say nothing about which screen broke, so only component
-// names, which start with a capital, are kept, and a name repeated on the
-// next frame is kept once. That capital rule holds only for source names,
-// which is why a minified build does not call this.
+// React writes one frame per line, " at Name (url:1:2)" in React 19 and " in Name (at
+// file.js:12)" before it.
 export function componentNames(componentStack) {
   const out = [];
   for (const line of String(componentStack || '').split('\n')) {
@@ -69,9 +36,7 @@ export function componentNames(componentStack) {
   return out;
 }
 
-// Which build crashed, read off the page itself: the entry bundle's file
-// name carries the build's content hash (static/js/main.<hash>.js), so no
-// build variable is needed. Null on a development server, which has none.
+// Null on a development server, which has none.
 export function buildId(doc = typeof document === 'undefined' ? undefined : document) {
   try {
     const scripts = doc && doc.scripts ? Array.from(doc.scripts) : [];

@@ -1,44 +1,3 @@
-/**
- * THE STREAM CARDS AND SYSTEM ROWS.
- *
- * WHAT IS UNDER TEST. The six components and one stylesheet in
- * `src/components/chat/cards/`, which replace the stack of banners that sits
- * today between the chat header and the first message. Every one of them is
- * presentational and takes its whole world as props, so unlike the App.js
- * suites in this folder these are real renders rather than source scans. The
- * source-scanning block at the bottom covers the four rules a render cannot
- * see: no em dashes, no hardcoded hex, every new token defined in both
- * themes, and no fetching hidden inside a card.
- *
- * THE THREE THINGS THIS SUITE EXISTS TO CATCH, in the order they are most
- * likely to come back:
- *
- *   1. A FIGURE THE PROPS DID NOT SUPPLY. routes/billing.js sends null for
- *      every money field on a shell bill whose flock has fallen under three
- *      non-skipped budget submissions, because a per-head figure derived from
- *      the budget ceiling IS the ceiling. A card that prints "$null", "$" or
- *      "$0.00" there has reopened a privacy door the server closed. The same
- *      rule covers a vote count nobody sent, a rating a venue does not have,
- *      a distance with no position behind it and a countdown with no end
- *      time. Each card is rendered with the figure withheld and the whole
- *      card is asserted free of digits.
- *
- *   2. A SETTLED CLAIM THAT COUNTS THE WRONG ARRAY. `bill.shares` is block
- *      filtered and `shareCount` / `settledCount` / `fullySettled` are not, so
- *      a card that counts its own array declares a three way split square
- *      while a third of it is owed. There is a test for exactly that shape.
- *
- *   3. THE COPY DRIFTING. "2 of 5 settled", "All settled up", "Waiting on 3",
- *      "You're settled", "Pre-committed", "Settle up", "Mark as paid",
- *      "Undo", "Lock it in", "Locked: Kome". These are the plan's words and
- *      they are asserted verbatim. "View" is asserted ABSENT as an action,
- *      because the whole card is the tap target and a View button teaches the
- *      reader that it is not.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false chatCards
- */
-
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
@@ -57,19 +16,14 @@ const CARDS_DIR = path.join(__dirname, '..', 'components', 'chat', 'cards');
 const readCard = (file) => fs.readFileSync(path.join(CARDS_DIR, file), 'utf8');
 const CARD_JS = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.js'));
 
-// jsdom 16 has no PointerEvent, and @testing-library falls back to a bare
-// Event when the constructor is missing, which drops clientX and makes a
-// swipe test silently prove nothing. A MouseEvent carries clientX and takes
-// any type name, and React reads clientX off the native event either way.
+// A MouseEvent carries clientX and takes any type name, and React reads clientX off the
+// native event either way.
 const pointer = (el, type, clientX) => {
   fireEvent(el, new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX }));
 };
 
 const textOf = (el) => (el.textContent || '');
 
-// ===========================================================================
-// formatMoney
-// ===========================================================================
 describe('formatMoney', () => {
   test('prints cents when there are cents and drops a bare .00', () => {
     expect(formatMoney(84.5)).toBe('$84.50');
@@ -83,9 +37,7 @@ describe('formatMoney', () => {
     expect(formatMoney(undefined)).toBeNull();
     expect(formatMoney(Number.NaN)).toBeNull();
     expect(formatMoney(Infinity)).toBeNull();
-    // A numeric STRING is not a number. The server sends null, never "40",
-    // and accepting a string here would let a parseFloat somewhere upstream
-    // decide what the card prints.
+    // A numeric STRING is not a number.
     expect(formatMoney('40')).toBeNull();
   });
 
@@ -94,9 +46,6 @@ describe('formatMoney', () => {
   });
 });
 
-// ===========================================================================
-// SystemRow
-// ===========================================================================
 describe('SystemRow', () => {
   test('draws the parts it was given and accents the value that changed', () => {
     const { container } = render(
@@ -166,23 +115,14 @@ describe('SystemRow', () => {
     );
     const btn = screen.getByRole('button', { name: 'Jump to the pinned message' });
     expect(btn.className).toContain('hit44');
-    // A REAL box, not only the overlay. .chat-system-row sets overflow:
-    // hidden for its ellipsis, and index.css's own note on .hit44 says a host
-    // that clips its overflow swallows the pseudo element and has to carry
-    // the 44px itself. 12 + the 20 pitch + 12 is exactly 44.
+    // A REAL box, not only the overlay.
     expect(btn.style.minHeight).toBe('44px');
     fireEvent.click(btn);
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
   test('a notice is drawn at the measured notice type, not at a size of its own', () => {
-    // CHAT-REBUILD-PLAN.md, Measurements: "System notices centred, uppercase,
-    // 10 pt ... 20 pt pitch". chat.css already holds those as
-    // --chat-notice-size / --chat-notice-line / --chat-notice and
-    // MessageGroup draws the plain system sentence from them, so an event
-    // that arrives as message text and the same event drawn through this
-    // component have to land on the same three values. The check is a source
-    // read because jsdom drops a var() off an inline style.
+    // The check is a source read because jsdom drops a var() off an inline style.
     const src = readCard('SystemRow.js');
     [
       'var(--chat-notice-size)',
@@ -199,9 +139,6 @@ describe('SystemRow', () => {
   });
 });
 
-// ===========================================================================
-// CardShell and MemberAvatar, the two primitives the cards share
-// ===========================================================================
 describe('CardShell and MemberAvatar', () => {
   test('a card with an onOpen is the whole tap target, by mouse and by keyboard', () => {
     const onOpen = jest.fn();
@@ -219,13 +156,8 @@ describe('CardShell and MemberAvatar', () => {
   });
 
   test('a key pressed on a control inside the card belongs to that control', () => {
-    // Every card in this folder puts real buttons inside the shell, and their
-    // keydown bubbles to it. The shell used to preventDefault on Enter and
-    // Space for any of them, which cancels the focused button's own
-    // activation, so Settle up, Commit, Vote, Pin, Stop and Lock it in were
-    // all unreachable by keyboard on any card that was given an onOpen. The
-    // cards' stop() helpers only cover click, which is why the mouse path
-    // never showed it.
+    // Every card in this folder puts real buttons inside the shell, and their keydown
+    // bubbles to it.
     const onOpen = jest.fn();
     render(
       <CardShell onOpen={onOpen} ariaLabel="Open the bill">
@@ -243,9 +175,6 @@ describe('CardShell and MemberAvatar', () => {
   });
 
   test('the SOS card gets a tone of its own, and an unknown tone still paints', () => {
-    // The rebuild plan puts SOS in the stream as "a red system card", and
-    // these six components are the whole set of stream cards, so the tone has
-    // to exist here or the integration pass has nothing to post it with.
     const { container, unmount } = render(<CardShell tone="alert">Ava pressed SOS</CardShell>);
     expect(container.querySelector('[data-card-tone="alert"]')).not.toBeNull();
     unmount();
@@ -268,9 +197,6 @@ describe('CardShell and MemberAvatar', () => {
   });
 });
 
-// ===========================================================================
-// NudgeRow
-// ===========================================================================
 describe('NudgeRow', () => {
   const base = {
     text: 'Nobody has voted yet',
@@ -323,13 +249,8 @@ describe('NudgeRow', () => {
   });
 
   test('a press that starts on a control never becomes a drag', () => {
-    // The row takes pointer capture on every pointerdown, including ones that
-    // start on the chip or the X. Capture retargets the compatibility mouse
-    // events and the click that follows them to the capture element, so on
-    // device the tap was dispatched at the row and the button never saw it.
-    // jsdom has no setPointerCapture, so the capture never happens here and
-    // this test proves the guard rather than the retarget: a press on a
-    // control starts no drag and settles nothing.
+    // The row takes pointer capture on every pointerdown, including ones that start on
+    // the chip or the X.
     const onDismiss = jest.fn();
     const { container } = render(<NudgeRow {...base} onDismiss={onDismiss} />);
     const row = container.querySelector('[data-nudge-row="true"]');
@@ -353,12 +274,6 @@ describe('NudgeRow', () => {
   });
 
   test('the fading row takes both controls out of the tab order, and dismisses once', () => {
-    // aria-hidden over content that can still be tabbed to is a flat WCAG
-    // 4.1.2 failure: opacity and pointer-events remove nothing from the tab
-    // order, so during the fade, and for as long as a parent leaves the row
-    // mounted, a keyboard user could reach an invisible chip and an invisible
-    // X. The X also still holds focus after the first press, so a second Enter
-    // on it used to call the parent twice.
     const onDismiss = jest.fn();
     const { container } = render(<NudgeRow {...base} onDismiss={onDismiss} />);
     const row = container.querySelector('[data-nudge-row="true"]');
@@ -390,10 +305,6 @@ describe('NudgeRow', () => {
   });
 
   test('a row nobody is listening to offers no dismiss, and never fades in place', () => {
-    // The fade keeps the box: cards.css animates opacity to 0 and holds it
-    // there, so a row that entered the leaving state with no handler behind
-    // it was an invisible strip in the stream still swallowing taps and still
-    // holding focusable controls. Neither route is offered now.
     const { container } = render(
       <NudgeRow text="Nobody has voted yet" actionLabel="Open the vote" onAction={() => {}} />
     );
@@ -414,9 +325,6 @@ describe('NudgeRow', () => {
   });
 });
 
-// ===========================================================================
-// BillCard
-// ===========================================================================
 const realBill = (over = {}) => ({
   id: 7,
   flockId: 3,
@@ -555,9 +463,6 @@ describe('BillCard while one of its actions is on the wire', () => {
   });
 
   test('whatever is on the wire holds the control that stands in its place', () => {
-    // Mark as Paid from the sheet flips the row to Paid on the tap; the Undo
-    // that appears in its place is held until the server answers, rather
-    // than taking a tap the screen is going to ignore.
     const onUndo = jest.fn();
     render(<BillCard bill={realBill()} viewerId={2} onSettle={() => {}} onUndo={onUndo} pendingAction="paid" />);
     const undo = screen.getByRole('button', { name: 'Undo' });
@@ -599,9 +504,6 @@ describe('BillCard, the ghost state before a payer exists', () => {
   });
 
   test('the estimate is the settled number the budget shows, even over an older committed row', () => {
-    // A shell left over from before the budget was started over can hold a
-    // row at the old cap ($40) while the budget now says $30. The card used
-    // to prefer the row and quote the old cap beside the new one.
     const bill = shell({
       shares: [{ userId: 3, name: 'Ava', amount: 40, paidAmount: 0, outstanding: 40, committed: true, settled: false }],
     });
@@ -657,11 +559,8 @@ describe('BillCard, the ghost state before a payer exists', () => {
 });
 
 describe('BillCard, a posted bill whose payer deleted their account', () => {
-  // paid_by is ON DELETE SET NULL, so GET /api/billing/:flockId serves this
-  // bill with hasPayer false, like a shell, and with estimate false, which a
-  // shell never has. Its figures are what the dinner cost. The card used to
-  // take hasPayer false for a shell and print the budget's $40 as the viewer's
-  // "Estimated share" over a $180 bill two people had already paid on.
+  // paid_by is ON DELETE SET NULL, so GET /api/billing/:flockId serves this bill with
+  // hasPayer false, like a shell, and with estimate false, which a shell never has.
   const payerGone = (over = {}) => realBill({
     hasPayer: false,
     estimate: false,
@@ -716,12 +615,8 @@ describe('BillCard, a posted bill whose payer deleted their account', () => {
 });
 
 describe('BillCard, a quarantined bill from before August 27', () => {
-  // routes/billing.js quarantines a bill from before August 27 (migration
-  // 089), when an early pre-commit could copy one person's budget answer into
-  // it. GET sends its members' names and every amount, total, settled flag
-  // and count as null, to everyone, the share's own member included, and
-  // refuses every change to it. So the card draws its title and the names,
-  // and no figure, count, second line or action, whatever the parent hands in.
+  // routes/billing.js quarantines a bill from before August 27 (migration 089), when an
+  // early pre-commit could copy one person's budget answer into it.
   const frozen = (over = {}) => ({
     id: 7,
     flockId: 3,
@@ -806,9 +701,6 @@ describe('isEstimateBill and shellEstimate', () => {
   });
 });
 
-// ===========================================================================
-// PollCard
-// ===========================================================================
 const pollOptions = () => ([
   { id: 'a', name: 'Kome', rating: 4.5, voteCount: 3, voted: false },
   { id: 'b', name: 'Bolete', rating: null, voteCount: 2, voted: false },
@@ -897,11 +789,7 @@ describe('PollCard', () => {
   });
 
   test('Enter on Lock it in never casts a vote for the row it sits in', () => {
-    // The lock button is rendered inside the vote row, and the row's own
-    // keydown handler ran for anything that bubbled into it: preventDefault
-    // cancelled the button's activation and onVote fired instead, so a host
-    // reaching for the lock with the keyboard voted and onLock was never
-    // called. A tie is exactly when both controls share a row.
+    // A tie is exactly when both controls share a row.
     const onVote = jest.fn();
     const onLock = jest.fn();
     render(
@@ -918,9 +806,6 @@ describe('PollCard', () => {
   });
 
   test('a tally the parent has not loaded is not a tally', () => {
-    // Number(null) is 0 and it is finite, so the old guard printed "0 of 8
-    // voted" for a figure the server had not answered, under a live region
-    // that reads it out loud.
     const { container, unmount } = render(
       <PollCard options={pollOptions()} votedCount={null} memberCount={8} />
     );
@@ -961,9 +846,6 @@ describe('PollCard, sitting on screen as its deadline passes', () => {
   });
 
   test('the card closes itself at the deadline, on one timeout and not a tick', () => {
-    // The clock used to be read only during render, so a poll already on
-    // screen kept printing "Closes 9:00" and kept a live vote handler under
-    // role="button" until something unrelated re-rendered the stream.
     const onVote = jest.fn();
     const soon = new Date(Date.now() + 60 * 1000).toISOString();
     render(
@@ -1005,19 +887,12 @@ describe('PollCard, sitting on screen as its deadline passes', () => {
   });
 });
 
-// ===========================================================================
-// VenueCardRow
-// ===========================================================================
 describe('VenueCardRow', () => {
   const venue = { name: 'Kome', addr: '17 W Broad St', photo_url: null, place_id: 'p1' };
 
   test('the card is one message tall, not one screen tall', () => {
-    // THE ARITHMETIC THIS CARD IS BUILT TO. On a 390pt phone the card is 358pt
-    // wide after the gutters, and the visible stream with the keyboard up is
-    // about 327pt. At 16:9 the photo alone was 201pt and the whole card 331,
-    // so a single shared venue was the entire screen. A fixed band is what
-    // keeps that from coming back: a ratio grows the photo with the width, and
-    // the constraint here is the stream's HEIGHT, which does not grow with it.
+    // On a 390pt phone the card is 358pt wide after the gutters, and the visible stream
+    // with the keyboard up is about 327pt.
     const css = fs.readFileSync(
       path.join(__dirname, '..', 'components', 'chat', 'cards', 'cards.css'), 'utf8'
     ).replace(/\r\n/g, '\n');
@@ -1057,13 +932,7 @@ describe('VenueCardRow', () => {
     // The action does not also open the card underneath it.
     expect(onOpen).toHaveBeenCalledTimes(1);
 
-    // IT IS AN ICON AT THE TRAILING EDGE, not a footer and not a worded pill.
-    // A full-width footer cost the card 44pt of height in a stream only about
-    // 327pt tall with the keyboard up, and spelling the word cost about 72pt
-    // of width, which came out of the line of facts and truncated the
-    // category. No app surveyed (iMessage, WhatsApp, Telegram, Signal,
-    // Discord, Messenger, Instagram) puts a persistent full-width button
-    // inside an inline card at all.
+    // It is an icon at the trailing edge, not a footer and not a worded pill.
     const action = screen.getByRole('button', { name: 'Vote' });
     expect(action.className).toContain('chat-venue-action');
     // A sibling of the picture and the words, not inside either.
@@ -1096,10 +965,6 @@ describe('VenueCardRow', () => {
   });
 
   test('the address is not drawn at all, and survives in the accessible name', () => {
-    // It used to be its own line under the name. Every app surveyed draws a
-    // title and at most ONE meta line in an inline card, and the address is a
-    // tap away on the venue's own page, which is where you go to navigate. So
-    // the line went, and with it 21pt of a card that had to fit in about 327.
     const { container } = render(
       <VenueCardRow venue={venue} onOpen={() => {}} onAction={() => {}} />
     );
@@ -1120,10 +985,7 @@ describe('VenueCardRow', () => {
   });
 
   test('a relative photo path goes through the resolver the screen hands in', () => {
-    /* A venue photo often arrives as an api path that only resolves against
-       the API host. Rendered raw it 404s and the card shows a broken box, so
-       the screen hands in its own resolver rather than this module reaching
-       for a BASE_URL it has no business knowing. */
+    /* A venue photo often arrives as an api path that only resolves against the API host. */
     const { container } = render(
       <VenueCardRow
         venue={{ ...venue, photo_url: '/api/places/photo?ref=abc' }}
@@ -1168,9 +1030,8 @@ describe('VenueCardRow', () => {
   });
 
   test('with no picture the square stays, so the row keeps its height', () => {
-    // Losing it would sit this card at a different height from every other one
-    // in the thread, which reads as a rendering fault rather than a card with
-    // no photo.
+    // Losing it would sit this card at a different height from every other one in the
+    // thread, which reads as a rendering fault rather than a card with no photo.
     const { container } = render(<VenueCardRow venue={venue} onAction={() => {}} />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.chat-venue-thumb--empty')).toBeTruthy();
@@ -1185,9 +1046,6 @@ describe('VenueCardRow', () => {
     render(<VenueCardRow venue={venue} rating={4.5} price="$$" crowd={62} onAction={() => {}} />);
     expect(screen.getByText('4.5')).toBeTruthy();
     expect(screen.getByText('$$')).toBeTruthy();
-    // The crowd is a dial now: the ring carries the capacity figure and the
-    // accessible name carries the ladder's word, so the number a reader sees
-    // still arrives with a scale attached for anyone who cannot see it.
     expect(screen.getByText('62')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Steady. 62% of capacity.' })).toBeTruthy();
   });
@@ -1224,9 +1082,7 @@ describe('VenueCardRow', () => {
   });
 
   test('a price_level with no price string still draws its band', () => {
-    // Birdie's share path writes price_level and no price. The old card in
-    // App.js derived the band and the rebuild dropped the derivation, so every
-    // card Birdie shared lost its price silently.
+    // Birdie's share path writes price_level and no price.
     render(<VenueCardRow venue={{ ...venue, price_level: 2 }} onAction={() => {}} />);
     expect(screen.getByText('$$')).toBeTruthy();
   });
@@ -1256,12 +1112,8 @@ describe('VenueCardRow', () => {
   });
 
   test('a category that is a LIST becomes its first item, not a cut word', () => {
-    /* Most venues reach this from categorizeVenue, which answers from a short
-       closed set and always fitted. An owner-claimed venue does not:
-       venue_profiles.category is free text somebody typed, and "Bar & grill"
-       is the obvious thing to type. On the 88pt row it shared its meta line
-       with a rating, a price band and a vote count and rendered as "Bar & g...",
-       which is not a shortened category, it is a word cut in half. */
+    /* Most venues reach this from categorizeVenue, which answers from a short closed set
+       and always fitted. */
     for (const [raw, expected] of [
       ['Bar & grill', 'Bar'],
       ['Bar/Restaurant', 'Bar'],
@@ -1277,17 +1129,11 @@ describe('VenueCardRow', () => {
   });
 
   test('a single concept that happens to be long is left whole', () => {
-    // There is nothing to drop from "Coffee shop", so it keeps all of itself
-    // and ellipsises only if the row is genuinely too tight, which is the
-    // right outcome for a name with no list in it.
     render(<VenueCardRow venue={{ ...venue, category: 'coffee shop' }} onAction={() => {}} />);
     expect(screen.getByText('Coffee shop')).toBeTruthy();
   });
 
   test('and none of the three when the data does not carry them', () => {
-    // Nothing but the name and Google's attribution for it: no rating, no
-    // price, no category, no crowd, no vote count, and no address line any
-    // more.
     const { container } = render(<VenueCardRow venue={venue} onAction={() => {}} />);
     expect(textOf(container)).toBe('KomeGoogle Maps');
   });
@@ -1311,9 +1157,7 @@ describe('VenueCardRow', () => {
   });
 
   test('a venue with nothing to open is not announced as a button', () => {
-    /* A card with no place_id has no page behind it. Announced as a button it
-       is a promise the card cannot keep: a screen reader calls it a button, a
-       finger presses it, and nothing happens. */
+    /* A card with no place_id has no page behind it. */
     const onOpen = jest.fn();
     const { container } = render(
       <VenueCardRow venue={{ name: 'Kome', addr: '17 W Broad St' }} onOpen={onOpen} onAction={() => {}} />
@@ -1329,9 +1173,6 @@ describe('VenueCardRow', () => {
   });
 });
 
-// ===========================================================================
-// LocationCard
-// ===========================================================================
 describe('LocationCard', () => {
   test('the countdown helper says minutes then hours', () => {
     const now = 1700000000000;
@@ -1349,10 +1190,8 @@ describe('LocationCard', () => {
     expect(distanceLabel(12.3)).toBe('12 mi away');
     expect(distanceLabel(null)).toBeNull();
     expect(distanceLabel(undefined)).toBeNull();
-    // Number(null) and Number('') are both 0, which is finite and not
-    // negative, so a guard that coerced first answered "less than 0.1 mi
-    // away" for a peer the app has no position for. A numeric string is not a
-    // number either, for the same reason formatMoney refuses one.
+    // A numeric string is not a number either, for the same reason formatMoney refuses
+    // one.
     expect(distanceLabel('')).toBeNull();
     expect(distanceLabel('0.4')).toBeNull();
     expect(distanceLabel(Number.NaN)).toBeNull();
@@ -1415,10 +1254,6 @@ describe('LocationCard', () => {
   });
 
   test('a share that is extended gets its own expiry, not the first one', () => {
-    // The latch that stops onExpire firing twice used to be set once and
-    // never released, so a card whose endsAt moved (the sharer extends, or
-    // the slot is reused for the next share) never told the parent the second
-    // window had ended and sat in the stream claiming a live share.
     const onExpire = jest.fn();
     const { rerender } = render(
       <LocationCard mode="own" endsAt={new Date(Date.now() - 60000).toISOString()} onExpire={onExpire} />
@@ -1437,9 +1272,6 @@ describe('LocationCard', () => {
   });
 });
 
-// ===========================================================================
-// WhoIsHereCard
-// ===========================================================================
 describe('WhoIsHereCard', () => {
   const members = [
     { id: 1, name: 'Maya', status: 'near' },
@@ -1485,9 +1317,6 @@ describe('WhoIsHereCard', () => {
   });
 });
 
-// ===========================================================================
-// The rules a render cannot see
-// ===========================================================================
 describe('the folder as a whole', () => {
   test('the six components and the stylesheet are all there and nothing else is', () => {
     expect(fs.readdirSync(CARDS_DIR).sort()).toEqual([
@@ -1502,7 +1331,7 @@ describe('the folder as a whole', () => {
     ]);
   });
 
-  test('DESIGN-STANDARD A2: not one em dash or en dash anywhere in the module', () => {
+  test('house rules A2: not one em dash or en dash anywhere in the module', () => {
     ['cards.css', ...CARD_JS].forEach((file) => {
       const src = readCard(file);
       // Written as escapes so this file is itself clean, and so a reader does
@@ -1548,10 +1377,8 @@ describe('the folder as a whole', () => {
       ...(css.match(/--[a-z0-9-]+(?=:)/g) || []),
       '--text-primary', '--text-secondary', '--text-tertiary',
       '--bg-tertiary', '--focus-ring',
-      // Declared on :root in the module's own chat.css, which is bundled with
-      // every chat surface these cards render inside. SystemRow and NudgeRow
-      // read them ON PURPOSE rather than restating 10 and 20 here, so the
-      // notice a card draws and the notice MessageGroup draws cannot drift.
+      // Declared on :root in the module's own chat.css, which is bundled with every chat
+      // surface these cards render inside.
       '--chat-notice-size', '--chat-notice-line', '--chat-notice',
       '--accent-green-text', '--accent-amber-text', '--accent-red-text',
       '--t-body', '--t-label', '--t-meta', '--t-micro', '--t-title', '--t-display',
@@ -1596,26 +1423,8 @@ describe('the folder as a whole', () => {
     });
   });
 
-  test('every card opens with a comment saying what it is and what it replaces', () => {
-    CARD_JS.forEach((file) => {
-      const src = readCard(file);
-      expect({ file, opensWithABlock: src.startsWith('/**') }).toEqual({ file, opensWithABlock: true });
-      expect({ file, saysWhatItReplaces: /WHAT IT REPLACES|WHAT IT IS|WHAT THIS IS/.test(src.slice(0, 2000)) })
-        .toEqual({ file, saysWhatItReplaces: true });
-    });
-  });
-
   test('money becomes a string in exactly one place', () => {
-    // A dollar sign that is not part of a template interpolation is one
-    // somebody typed into a string, which is how "$undefined", "$16.9" and a
-    // bare "$" have each shipped in this app before. formatMoney in
-    // SystemRow.js is the only place allowed to write an AMOUNT.
-    //
-    // VenueCardRow.js is allowed exactly one, and it is not an amount: Places
-    // grades a venue's price 1 to 4 and the band is that grade repeated, so
-    // `'$'.repeat(n)` is a conversion, not a number becoming a string. The
-    // count stays exact on purpose. A second dollar sign in either file is a
-    // real money string and still fails this.
+    // formatMoney in SystemRow.js is the only place allowed to write an AMOUNT.
     CARD_JS.forEach((file) => {
       const code = readCard(file)
         .split('\n')

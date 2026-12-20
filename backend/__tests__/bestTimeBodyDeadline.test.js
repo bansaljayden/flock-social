@@ -1,25 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// A BESTTIME ANSWER WHOSE BODY NEVER FINISHES IS CUT AT THE CALL'S DEADLINE.
-//
 // `await fetch()` resolves when the response headers arrive, and the wrapper in
-// scripts/ml/bestTimeService.js cleared its abort timer at that moment. The
-// `.json()` after it had no deadline, so a body that trickled in after prompt
-// headers held the call for as long as the connection stayed open. In the
-// realtime sweep a call like that holds a slot the drain waits for, which could
-// keep the collector alive until its three-hour watchdog.
-//
-// The fake fetch below answers headers at once with a body that never
-// finishes, and fails the body read the way undici does once the request's
-// signal aborts. That behaviour was checked against a real local server that
-// trickles one byte every 200 ms: with a one second deadline, the old wrapper
-// was still waiting at four seconds and the fixed one failed at one. The
-// timers here are node:test's mock clock, so twenty and thirty seconds pass at
-// once and nothing real is left running.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/bestTimeBodyDeadline.test.js
-// ---------------------------------------------------------------------------
+// scripts/ml/bestTimeService.js cleared its abort timer at that moment.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -30,9 +11,6 @@ const { fetchLiveBusyness, fetchWeeklyForecast, NETWORK_ERR_RE } = require('../s
 const realFetch = global.fetch;
 test.afterEach(() => { global.fetch = realFetch; });
 
-// Headers at once. The body arrives `bodyAfterMs` later on the mocked clock, or
-// never when that is null; either way its read fails with the signal's reason
-// as soon as the request is aborted.
 function fakeBestTime({ body = { status: 'OK' }, bodyAfterMs = null } = {}) {
   const seen = { calls: 0, signal: null };
   global.fetch = async (url, options = {}) => {

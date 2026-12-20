@@ -1,21 +1,4 @@
-// Run: node --test __tests__/birdieStallRetry.test.js  (from backend/)
-//
-// ONE RETRY AFTER A STALL (routes/ai.js).
-// A Birdie Gemini call that dies on our own twelve-second deadline is sent once
-// more, and nothing else is. Pinned through the real route with Gemini faked:
-//   * a stall, then a good reply: the turn answers, and both attempts are
-//     charged to the spend ledger before they go;
-//   * a second stall ends the turn exactly as one stall always has;
-//   * one retry a turn;
-//   * a 402, 429, 503, or a timeout Google itself reported, is never retried
-//     as a stall, and a retry Google answers with a 503 is not tried again;
-//   * no retry while Birdie's or Roost's outage breaker is open;
-//   * no retry whose deadline would end past the turn's cap, and the cap
-//     leaves the app's own 75 s wait room;
-//   * the daily spend ceiling still refuses a retry that does not fit;
-//   * one log line per stall, numbers and fixed words, no user text;
-//   * Roost's model calls (the chip phrasing and a typed question) are still
-//     never retried on a timeout.
+// Run: node --test __tests__/birdieStallRetry.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -36,20 +19,14 @@ delete process.env.POSTHOG_API_KEY;
 process.env.ADVISOR_PHRASING_ENABLED = 'true';
 delete process.env.ROOST_PLAYBOOK_FIRST;
 
-// The spend ledger keys its day on the UTC date and these cases charge it and
-// read it back, so the clock is pinned to the middle of a UTC day before
-// anything loads (helpers/pinnedClock.js says why).
 const { pinClock } = require('./helpers/pinnedClock');
 const PINNED_AT = Date.UTC(2026, 6, 15, 12, 0, 0);
 const pinnedClock = pinClock(PINNED_AT);
 test.after(() => pinnedClock.restore());
 const { withSteppingClock } = require('./helpers/steppingClock');
 
-// THE DEADLINE, SHORTENED FOR THIS FILE ONLY, before the route takes the
-// function (the eval's --gemini-deadline does the same). A fake can then stall
-// on the real signal and reject with what the SDK rejects with when our
-// deadline fires: the signal's own TimeoutError. UPSTREAM_TIMEOUT_MS is not
-// touched, so the turn's cap is computed on the real twelve seconds.
+// The deadline, shortened for this file only, before the route takes the function (the
+// eval's --gemini-deadline does the same).
 const STALL_MS = 40;
 const upstream = require('../utils/upstream');
 const { UPSTREAM_TIMEOUT_MS } = upstream;
@@ -88,11 +65,8 @@ global.fetch = (url, opts) => (String(url).startsWith('http://127.0.0.1')
   : Promise.resolve({ ok: false, status: 500, json: async () => ({}) }));
 test.after(() => { global.fetch = realFetch; });
 
-// --- The spend ledger, watched -------------------------------------------
-// routes/ai.js destructures these at load, so the module object is wrapped
-// before the router is required. Both call through to the real ledger, and
-// every charge and every send lands on one timeline, so "charged before it
-// goes" is read off the order.
+// The spend ledger, watched routes/ai.js destructures these at load, so the module object
+// is wrapped before the router is required.
 const birdieUsage = require('../services/birdieUsage');
 const realAllow = birdieUsage.allowGeminiCall;
 const realSettle = birdieUsage.settleGeminiCall;
@@ -223,9 +197,6 @@ const totals = (counts) => `This process: ${counts.stalls} stalls, ${counts.sent
   + `${counts.stalledAgain} stalled again, ${counts.failed} failed, ${counts.refused} refused by the spend ledger, ${counts.notSent} not sent`;
 const ZERO = { stalls: 1, sent: 0, answered: 0, stalledAgain: 0, failed: 0, refused: 0, notSent: 0 };
 
-// ===========================================================================
-// 1. A stall, then an answer
-// ===========================================================================
 
 test('a stall on our deadline is sent once more, and the reply answers the turn', async () => {
   const words = 'meet me by the zephyr quartz fountain, somewhere quiet?';
@@ -278,9 +249,6 @@ test('both attempts are charged to the spend ledger, each before it goes', async
   assert.strictEqual(geminiSpendStatus(r.userId).globalUsed, spent(r.userId), 'the process-wide day pays for both too');
 });
 
-// ===========================================================================
-// 2. A second stall ends the turn exactly as one always has
-// ===========================================================================
 
 test('a second stall on the first call answers 500 and hands the chirp back, as one stall did', async () => {
   sendImpl = (p) => stallOnSignal(p);
@@ -323,9 +291,6 @@ test('one retry a turn: a stall after the retry answered is not retried again', 
   assert.ok(said[1].endsWith(totals({ ...ZERO, stalls: 2, sent: 1, answered: 1, notSent: 1 })), said[1]);
 });
 
-// ===========================================================================
-// 3. Google's answers keep their own handling
-// ===========================================================================
 
 for (const [label, error, sends, status, code] of [
   ['a 402', () => geminiError(402, 'Your prepayment credits are depleted.'), 1, 429, 'BIRDIE_OFFLINE'],
@@ -370,9 +335,6 @@ test('the stall test is narrow: our deadline\'s own error, never one with a stat
   assert.strictEqual(geminiStalled(null), false);
 });
 
-// ===========================================================================
-// 4. Never into an open breaker
-// ===========================================================================
 
 test("no retry once Birdie's breaker opens: another turn's 402 lands while this one stalls", async () => {
   let stalledStarted;
@@ -414,19 +376,11 @@ test("no retry while Roost's breaker is open: the two call Gemini on one key", a
   assert.ok(stallLines(lines)[0].startsWith('[AI] Birdie stall retry: not sent (an outage breaker is open). '));
 });
 
-// ===========================================================================
-// 5. The cap
-// ===========================================================================
 
 test('the cap is the turn budget, so the longest turn still fits inside the app\'s 75 s', () => {
   const aiSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
   const budget = Number(/const BIRDIE_TURN_BUDGET_MS = ([\d_]+);/.exec(aiSrc)[1].replace(/_/g, ''));
   assert.strictEqual(BIRDIE_STALL_RETRY_CAP_MS, budget);
-  // After a retry that ends inside the cap, one more call may start at the
-  // budget's last moment, fail fast, pause and be retried once as a
-  // transient, and that second attempt may run its whole deadline. That is
-  // the longest turn, with or without a stall retry, and the app has to still
-  // be waiting at the end of it.
   assert.match(aiSrc, /await new Promise\(r => setTimeout\(r, 800\)\);/);
   const longestTurn = budget + 2 * UPSTREAM_TIMEOUT_MS.gemini + 800;
   const apiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'src', 'services', 'api.js'), 'utf8');
@@ -439,9 +393,8 @@ for (const [label, stalledAtMs, retried] of [
   ['a retry whose deadline would end past the cap is not sent', 34_000, false],
 ]) {
   test(label, async () => {
-    // The stall moves the clock to where it ends, so the route decides with
-    // the turn that far along. The real deadline is 12 s, so the line between
-    // the two cases is 33 s into the turn (45 s less 12 s).
+    // The stall moves the clock to where it ends, so the route decides with the turn that
+    // far along.
     await withSteppingClock(PINNED_AT, async (clock) => {
       sendImpl = (_p, n) => {
         if (n === 1) {
@@ -468,9 +421,6 @@ for (const [label, stalledAtMs, retried] of [
   });
 }
 
-// ===========================================================================
-// 6. The spend ceiling still applies before the retry
-// ===========================================================================
 
 test('the daily spend ceiling refuses a retry that does not fit, and the turn says so', async () => {
   // What this conversation costs a call, from one that answers.
@@ -513,9 +463,6 @@ test('a retry the ledger refuses mid-turn keeps what the tools delivered and nam
   assert.strictEqual(sendCalls.length, 2);
 });
 
-// ===========================================================================
-// 7. Roost is not Birdie
-// ===========================================================================
 
 const ROOST_TIMEOUT = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
 function roostSees() {

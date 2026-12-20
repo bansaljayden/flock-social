@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-auth.md, R4-A2: POST /api/auth/login was
-// unauthenticated CPU exhaustion, because the thing that makes it safe is also
-// what makes it expensive.
-//
-// The route deliberately costs ONE bcrypt compare on every path, including for
-// an address with no account — it compares against DUMMY_PASSWORD_HASH, a real
-// hash at the same cost factor — because a route that skips the compare when
-// the address is unknown answers "no such user" in a fraction of the time and
-// is an account-enumeration oracle. That decision is correct and this file
-// keeps it pinned.
-//
-// The problem was WHERE the cost was paid. `bcryptjs` is a pure-JavaScript
-// implementation, so the work runs ON the single V8 thread. An earlier change measured
-// 48.5 ms per compare with 40 ms of event-loop lag, on hardware faster than a
-// Railway shared vCPU. The per-account throttle is keyed on the address the
-// ATTACKER picks, so rotating addresses gives every attempt a fresh bucket; the
-// only real bound is authLimiter at 10/min per IP, which is 0.8% of the thread
-// per source address. ~60 rotating IPs — about ten dollars a month of proxies —
-// hold the entire single-threaded API down, with no account and no knowledge.
-// While it is held, every other route and every socket handshake is queued
-// behind bcrypt.
-//
-// The fix is the native `bcrypt` package: same algorithm, same `$2a$`/`$2b$`
-// stored format, work handed to libuv's threadpool instead of run on the event
-// loop. The concurrency ceiling becomes UV_THREADPOOL_SIZE instead of one.
-//
-// That swap is only safe if two things are true, and BOTH are proved here
-// rather than assumed:
-//   1. every hash `bcryptjs` ever wrote to users.password still verifies, or
-//      the deploy locks out every password account at once;
-//   2. the constant-cost path for unknown addresses survives, or the fix for a
-//      DoS reopens the enumeration oracle it was built on top of.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'login-thread-parity-secret';
@@ -47,16 +14,11 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 
-// The library that WAS in use, still a dependency (routes/users.js and several
-// suites use it). It is what generated every password hash in the production
-// database, so it is the right thing to generate the "old hash" fixtures with.
+// The library that WAS in use, still a dependency (routes/users.js and several suites use
+// it).
 const bcryptjs = require('bcryptjs');
 
-// ---------------------------------------------------------------------------
-// The counting interposer, installed BEFORE routes/auth.js loads. It has to
-// stub the module routes/auth.js actually requires — stubbing the other one
-// would still load, still pass its own assertions, and count nothing.
-// ---------------------------------------------------------------------------
+// The counting interposer, installed BEFORE routes/auth.js loads.
 const nativeBcryptPath = require.resolve('bcrypt');
 const nativeBcrypt = require('bcrypt');
 let compareLog = [];
@@ -80,9 +42,6 @@ const { canonicalEmail, clearLoginFailures } = authRouter.__testing;
 
 const authSource = () => fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
 
-// ---------------------------------------------------------------------------
-// In-memory users table
-// ---------------------------------------------------------------------------
 let users = [];
 
 const realQuery = pool.query;
@@ -148,9 +107,6 @@ function seed() {
   compareLog = [];
 }
 
-// ===========================================================================
-// 1. Which library, and is it deployable
-// ===========================================================================
 
 test('R4-A2: routes/auth.js uses the NATIVE bcrypt, not pure-JS bcryptjs', () => {
   const src = authSource();
@@ -161,11 +117,8 @@ test('R4-A2: routes/auth.js uses the NATIVE bcrypt, not pure-JS bcryptjs', () =>
 });
 
 test('R4-A2: the native package ships prebuilt binaries for the platforms we deploy on', () => {
-  // bcrypt@6 bundles N-API prebuilds INSIDE the npm tarball (prebuildify +
-  // node-gyp-build), so `npm ci` on Railway needs no compiler and no
-  // install-time download, and the binary survives Node major upgrades. A
-  // version bump that loses these turns a deploy into a build failure, which is
-  // the only real risk this swap carries — so it is pinned.
+  // A version bump that loses these turns a deploy into a build failure, which is the
+  // only real risk this swap carries — so it is pinned.
   const prebuilds = path.join(__dirname, '..', 'node_modules', 'bcrypt', 'prebuilds');
   assert.ok(fs.existsSync(prebuilds), 'bcrypt must ship prebuilt binaries, not require a compiler');
   for (const target of ['linux-x64/bcrypt.glibc.node', 'linux-x64/bcrypt.musl.node', 'win32-x64/bcrypt.node']) {
@@ -177,10 +130,6 @@ test('R4-A2: the native package ships prebuilt binaries for the platforms we dep
     'node-pre-gyp-style installs fetch a binary over the network at deploy time; node-gyp-build reads the bundled one');
 });
 
-// ===========================================================================
-// 2. Existing hashes still verify — proved against a hash bcryptjs generated,
-//    not assumed from "both implement the same algorithm"
-// ===========================================================================
 
 test('R4-A2: a bcryptjs-generated hash still verifies under the native library', async () => {
   assert.match(LEGACY_BCRYPTJS_HASH, /^\$2[aby]\$/, 'fixture must be a real bcrypt hash');
@@ -217,18 +166,11 @@ test('R4-A2: a user whose stored hash was written by bcryptjs still logs in thro
     'the compare must have run against the stored legacy hash, not a re-hash');
 });
 
-// ===========================================================================
-// 3. The timing property survives — an unknown address is indistinguishable
-//    from a wrong password
-// ===========================================================================
 
 test('R4-A2: login does not distinguish an unknown address from a wrong password', async () => {
   seed();
 
-  // Wall-clock assertions pass by accident on a fast machine and flake on a
-  // slow one. What actually has to hold is that the three causes do the SAME
-  // WORK and say the SAME THING: one compare each, against a real hash at the
-  // same cost factor, and byte-identical responses.
+  // Wall-clock assertions pass by accident on a fast machine and flake on a slow one.
   const attempts = [
     { label: 'no such address', email: 'nobody-at-all@example.com', password: 'WrongPass1' },
     { label: 'exists, signs in with Google', email: 'oauthonly@example.com', password: 'WrongPass1' },
@@ -277,22 +219,10 @@ test('R4-A2: the equal-cost dummy compare is still the shape of the route', () =
     'lowering the cost factor is the wrong lever for R4-A2 and is explicitly ruled out');
 });
 
-// ===========================================================================
-// 4. The actual finding: the compare no longer holds the only thread
-// ===========================================================================
 
 test('R4-A2: concurrent compares do not starve the event loop', async () => {
-  // Measured through the library routes/auth.js requires, not through HTTP: an
-  // HTTP round trip generates its own loop activity and would mask the thing
-  // under test. The route's use of this library is pinned by the source test
-  // at the top of this file.
-  //
-  // An earlier change's numbers on the audit machine, 16 concurrent compares: bcryptjs
-  // 704 ms wall with TWO turns of unrelated event-loop work in that window (one
-  // 703 ms head-of-line gap); native bcrypt 163 ms wall with 173,062 turns and
-  // a 0.8 ms maximum gap. The threshold below is three orders of magnitude
-  // below the native figure and two above the pure-JS one, so it separates the
-  // two implementations without depending on how fast this machine is.
+  // Measured through the library routes/auth.js requires, not through HTTP: an HTTP round
+  // trip generates its own loop activity and would mask the thing under test.
   const hash = LEGACY_BCRYPTJS_HASH;
   let ticks = 0;
   let stopped = false;
@@ -310,10 +240,7 @@ test('R4-A2: concurrent compares do not starve the event loop', async () => {
 
 test('R4-A2: eight concurrent logins all complete, and each still costs one compare', async () => {
   seed();
-  // Fired without awaiting in between, the way an attacker sends them. Under
-  // bcryptjs these serialise on the one thread; the assertion here is about
-  // correctness under concurrency, not speed — the compare count per request
-  // must not change just because requests overlap.
+  // Fired without awaiting in between, the way an attacker sends them.
   const inFlight = [];
   for (let i = 0; i < 8; i += 1) {
     inFlight.push(post('/api/auth/login', { email: `ghost${i}@example.com`, password: 'WrongPass1' }));

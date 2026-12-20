@@ -1,37 +1,5 @@
 'use strict';
-// Run: node --test __tests__/oauthAccountConflictsRealDb.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// WHEN A GOOGLE OR APPLE SIGN-IN MEETS AN ACCOUNT IT DID NOT EXPECT
-// ---------------------------------------------------------------------------
-//
-// Reproduced on an iPhone emulation of App Store build 53 against the real
-// backend, and pinned here on POST /api/auth/google and POST /api/auth/apple:
-//
-//   - an address held by the OTHER provider is answered with which button opens
-//     it, when the provider vouched for the address, and with the old sentence
-//     when it did not;
-//   - an unconfirmed email-and-password account with friends, plans, messages
-//     or Flock Pro in it is not evicted on the first tap: the first tap is told
-//     what is there, and only the same Google or Apple identity tapping again
-//     within ten minutes starts the new account. An empty one is evicted as
-//     before;
-//   - `created: true` on the response of a sign-in that made the account, and
-//     on no other;
-//   - `intent: 'signin'` refuses to create an account, before anything is
-//     asked, written or spent, so the same credential can come back as 'create';
-//   - build 53's "Confirm it's you" with Google, which re-sends the token its
-//     sign-in spent, is accepted with that account's own session and refused
-//     with anything less;
-//   - a "Confirm it's you" with a Google account or Apple ID that no Flock
-//     account signs in with is answered noAccount, whatever holds its address,
-//     and writes and spends nothing.
-//
-// Everything is real except where the providers' public keys come from (and,
-// for Apple, its token endpoint): every Google token is an RS256 JWT verified
-// by google-auth-library's own verifyIdToken, every Apple token by
-// jsonwebtoken, and every row is read back from a migrated Postgres.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/oauthAccountConflictsRealDb.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -49,9 +17,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('oauthAccountConflictsRealDb');
 const DB_NAME = 'flock_oauth_conflicts';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -154,9 +119,8 @@ test.after(async () => {
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
-// `app: true` sends the iPhone app's Origin and User-Agent
-// (utils/clientShell.js), which is what lets a new account be made with no
-// date of birth.
+// `app: true` sends the iPhone app's Origin and User-Agent (utils/clientShell.js), which
+// is what lets a new account be made with no date of birth.
 async function call(url, { app = true, session, body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (app) {
@@ -341,9 +305,8 @@ test('B: Google on an unconfirmed account with a friend: warned once, nothing wr
 
 test('B: each kind of activity counts, money included; a declined friendship and a NULL is_premium do not', async () => {
   const cases = [
-    // Money is the one thing most unconfirmed rows can hold: UNVERIFIED_DENY
-    // keeps them out of friends and flocks, and web checkout is not gated.
-    // Evicted, the row kept its subscription and nobody could reach it.
+    // Money is the one thing most unconfirmed rows can hold: UNVERIFIED_DENY keeps them
+    // out of friends and flocks, and web checkout is not gated.
     ['Flock Pro', async (u) => {
       await pool.query('UPDATE users SET is_premium = TRUE WHERE id = $1', [u.id]);
     }],
@@ -404,10 +367,7 @@ test('B: a different Google identity is warned again, and so is the same one aft
   assert.equal(otherTap.body.unconfirmedAccount, true, 'another identity has not been warned');
   assert.equal((await rowById(old.id)).email, who.email);
 
-  // Ten minutes and a second on the clock the warning reads. google-auth-library
-  // reads `new Date()`, not Date.now, so the token's own times are still
-  // checked against the real clock.
-  // Minted before the clock moves, so its own iat is a real one.
+  // Ten minutes and a second on the clock the warning reads.
   const lateCredential = googleToken(who);
   const realNow = Date.now;
   Date.now = () => realNow() + authTesting.WARNED_EVICTION_TTL_MS + 1000;
@@ -668,17 +628,8 @@ test("E: an account's own session does not unlock another Google identity's spen
   assert.equal(r.status, 401, r.text);
 });
 
-// ── F. "Confirm it's you" with a provider account no Flock account uses ──────
-//
-// The delete and export dialogs (frontend OAuthReconfirm.js) send reconfirm:
-// true and hold one provider's button. Picking a Google account or Apple ID
-// there that no Flock account signs in with is answered noAccount, which the
-// dialog turns into "That Google account is not the one this Flock account
-// uses". It used to go on to the address lookup first, so an address another
-// provider's account holds was answered with which button opens THAT account
-// (a button the dialog does not have, for an account nobody is confirming),
-// and an address a confirmed password account holds was CLAIMED: converted to
-// the picked provider, its password cleared, inside a confirmation.
+// The delete and export dialogs (frontend OAuthReconfirm.js) send reconfirm: true and
+// hold one provider's button.
 
 const RECONFIRM_NO_GOOGLE = { error: 'No Flock account uses this Google account.', noAccount: true };
 const RECONFIRM_NO_APPLE = { error: 'No Flock account uses this Apple ID.', noAccount: true };
@@ -979,9 +930,8 @@ test('H: an address change in flight when Apple claims the account moves nothing
 test('H: a password change in flight when the account is frozen as under 13 writes nothing and opens no session', async () => {
   const who = person();
   const { row, session } = await typedPasswordAccount(who.email);
-  // What a sign-in with an under-13 date does (enforceDobOnLogin): the date is
-  // stored and every session is ended. Neither the provider nor the password
-  // moves.
+  // What a sign-in with an under-13 date does (enforceDobOnLogin): the date is stored and
+  // every session is ended.
   const restore = justBefore(PROFILE_WRITE, () => pool.query(
     "UPDATE users SET date_of_birth = (NOW() - INTERVAL '10 years')::date, token_version = token_version + 1 WHERE id = $1",
     [row.id]
@@ -1004,9 +954,8 @@ test('H: a password change in flight when the account is frozen as under 13 writ
 test('H: a save that arrives just after the sessions were ended is answered as an ended session', async () => {
   const who = person();
   const { row, session } = await typedPasswordAccount(who.email);
-  // The request has passed its sign-in check and is about to read the account
-  // when the freeze lands. The read then sees the new version, the password
-  // still matches, and nothing has moved since that read.
+  // The request has passed its sign-in check and is about to read the account when the
+  // freeze lands.
   const restore = justBefore(/^SELECT \* FROM users WHERE id = \$1$/, () => pool.query(
     "UPDATE users SET date_of_birth = (NOW() - INTERVAL '10 years')::date, token_version = token_version + 1 WHERE id = $1",
     [row.id]

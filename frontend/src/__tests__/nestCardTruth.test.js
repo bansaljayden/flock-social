@@ -1,40 +1,6 @@
 /**
- * TWO THINGS THE NEST TAB SAID THAT WERE NOT TRUE.
- *
- *   1. "NEEDS YOUR VOTE" NEVER CLEARED. The card at the top of the home screen
- *      is addressed to the person reading it, it names one flock, and tapping
- *      it opens that flock. Its whole content is a claim about YOU. It was
- *      built from `flocks.filter(f => f.status === 'voting')`, which is a
- *      claim about the FLOCK, so somebody who had voted an hour ago was still
- *      being told their vote was needed, and would be for as long as the vote
- *      stayed open. `tools/e2e/venue.spec.js` drove it: vote in the panel, go
- *      back to Nest, the demand is still there.
- *
- *   2. ACCEPTING AN INVITE PROMOTED A PREVIEW INTO THE REAL LIST.
- *      `GET /api/flocks` collapses a flock you have only been invited to down
- *      to a name, a venue, a time and two counts. That is deliberate: a
- *      membership row is not acceptance, and an invitee is not shown the
- *      inside of a plan. `handleAcceptFlockInvite` took that trimmed object and
- *      spread it into `flocks` with memberStatus flipped, so the accepted
- *      flock had `budgetEnabled: false`, no ghost mode, no coordinates and no
- *      budget context. A budget flock showed "Split the Bill" where the budget
- *      form belongs until the next full reload, which is exactly the screen a
- *      lot of people accept an invite in order to reach.
- *
- * WHY THESE ARE EXECUTED RATHER THAN PINNED. Both fixes are one expression
- * each, and one expression is the easiest thing in the world to pin in a shape
- * that a rewrite quietly escapes. So the vote predicate and the accept handler
- * are both LIFTED out of `App.js` as source text and RUN against stand in
- * collaborators, which is the move `chatSurface` and `contentTakedownWiring`
- * already use here. Deleting either fix lets a real call reach a real
- * assertion.
- *
- * Every free name a lifted body reads is supplied by name, so a body that
- * starts reading something this file does not hand it is a ReferenceError
- * rather than a silent undefined that passes.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestCardTruth --watchAll=false
+ * The card at the top of the home screen is addressed to the person reading it, it names
+ * one flock, and tapping it opens that flock.
  */
 
 const fs = require('fs');
@@ -43,9 +9,8 @@ const path = require('path');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
 /**
- * Balanced-delimiter scan from the first `=` after `start`, stopping at the
- * `;` that closes the declaration. Skips comments and string literals, so a
- * brace inside either cannot end the lift early.
+ * Balanced-delimiter scan from the first `=` after `start`, stopping at the `;` that
+ * closes the declaration.
  */
 function liftFrom(source, start) {
   let i = source.indexOf('=', start) + 1;
@@ -97,9 +62,6 @@ function liftCallback(name) {
   return liftFrom(APP, at);
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   1. Has this reader voted
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 const hasCastMyVote = (() => {
   const source = liftModuleConst('hasCastMyVote');
@@ -156,9 +118,6 @@ describe('the question the home card should have been asking', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   1b. Which vote is the reader's, when a flockmate has the same name
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 const normalizeVotes = (() => {
   const source = liftModuleConst('normalizeVotes');
@@ -167,10 +126,8 @@ const normalizeVotes = (() => {
 })();
 
 describe('the reader\'s vote is found by who they are, not by their name', () => {
-  // The vote POST reply and every new_vote event carry voter NAMES, and two
-  // members can share one. The server marks the row that holds the reader's
-  // own vote (`mine`); the name alone decided before, so the other Alex's
-  // vote read as 'You'.
+  // The vote POST reply and every new_vote event carry voter NAMES, and two members can
+  // share one.
   const me = { id: 7, name: 'Alex' };
 
   it('the lift found a real function, not an empty slice', () => {
@@ -209,18 +166,9 @@ describe('the reader\'s vote is found by who they are, not by their name', () =>
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   2. The card is built from that question
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('the home screen stops asking once the vote is cast', () => {
-  /** The real predicate from App.js, run over fixtures.
-   *
-   *  LIFTED AS A PAIR. The question moved into its own helper when the flock
-   *  list read started answering it: a flock whose tally has not been read
-   *  this session now falls back to the list's own `iVoted` instead of staying
-   *  silent for ever, which is what kept this card off the screen it lives on.
-   *  The filter alone no longer runs, so both lines come across together. */
+  /** The real predicate from App.js, run over fixtures. */
   const liftPredicate = () => {
     const from = APP.indexOf('const needsMyVote = (f) =>');
     expect(from).toBeGreaterThan(-1);
@@ -240,9 +188,7 @@ describe('the home screen stops asking once the vote is cast', () => {
   })();
 
   test('a flock whose votes were never loaded this session is not accused', () => {
-    // Cold boot seeds votes as [], so before this gate the card said
-    // "Needs your vote" about plans the person voted in yesterday until
-    // they happened to open one. An unloaded [] is not evidence.
+    // An unloaded [] is not evidence.
     const src = liftPredicate();
     // eslint-disable-next-line no-new-func
     const build = new Function('liveFlocks', 'hasCastMyVote', 'votesLoadedRef', `${src}
@@ -285,20 +231,11 @@ return needsAction;`);
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   3. Accepting an invite ends with the real row
-   ═══════════════════════════════════════════════════════════════════════════ */
 
-// api.js's userMessage, the real one, for the handlers below: an error's
-// text is shown only when api.js wrote it for people, so the refusals here are
-// shaped the way api.js hands a server's sentence over (userFacing).
 const USER_MESSAGE = jest.requireActual('../services/api').userMessage;
 
 describe('joining from an invite card', () => {
-  /**
-   * Build the real handler with stand ins. `useCallback` is the identity, and
-   * the returned harness reports everything the handler touched.
-   */
+  /** Build the real handler with stand ins. */
   function buildAccept({ acceptRejects = null, invite, heldGuestTokens = [], acceptGate = null, loadGate = null } = {}) {
     const calls = {
       accepted: [], carried: [], identityAsked: [], toasts: [], loadFlocks: 0, verifyChecked: [], buzzes: 0,
@@ -359,9 +296,8 @@ describe('joining from an invite card', () => {
       (fn) => { flocks = typeof fn === 'function' ? fn(flocks) : fn; },
       (message, type) => calls.toasts.push({ message, type }),
       () => {
-        // loadFlocks resolves when the list has landed. The count moves when
-        // it lands, not when it is asked, so "opened after the refetch" is
-        // something this harness can tell apart from "opened after asking".
+        // The count moves when it lands, not when it is asked, so "opened after the
+        // refetch" is something this harness can tell apart from "opened after asking".
         const land = () => { calls.loadFlocks += 1; };
         return loadGate ? loadGate.then(land) : Promise.resolve().then(land);
       },
@@ -418,9 +354,8 @@ describe('joining from an invite card', () => {
   });
 
   it('the accept carries the link answers this device holds for this person, so they are not counted twice', () => {
-    // Somebody who answered the plan's share link by name and then accepted
-    // the invite here stayed on the plan as a guest AND a member. The server
-    // retires the guest row it is handed (POST /api/flocks/:id/join).
+    // Somebody who answered the plan's share link by name and then accepted the invite
+    // here stayed on the plan as a guest AND a member.
     const held = ['11111111-2222-4333-8444-555555555555'];
     const h = buildAccept({ invite: PREVIEW, heldGuestTokens: held });
     return h.handler(41).then(() => {
@@ -430,9 +365,6 @@ describe('joining from an invite card', () => {
   });
 
   it('a successful join refetches the list, so the full row replaces the preview', () => {
-    // THE FIX. Without this the trimmed preview IS the accepted flock until
-    // something else reloads, and every field the route withheld reads as
-    // absent rather than as unknown.
     const h = buildAccept({ invite: PREVIEW });
     return h.handler(41).then(() => {
       expect(h.calls.accepted).toEqual([41]);
@@ -509,9 +441,6 @@ describe('joining from an invite card', () => {
       'useCallback', 'acceptFlockInvite', 'declinedFlockInvites', 'setDeclinedFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',
       'refusedInvitesRef', 'acceptingInviteRef', 'setAcceptingInviteId', 'joinNavRef', 'openChatAfterJoin', 'hapticSuccess',
-      // A decline still on the wire is waited out first (none here), a
-      // refused decline's card is taken off the invites on a join, and the
-      // toast goes through api.js's userMessage.
       'decliningInvitesRef', 'setPendingFlockInvites', 'userMessage',
       `${liftCallback('handleRejoinDeclinedFlock')}\nreturn handleRejoinDeclinedFlock;`
     )(
@@ -542,9 +471,6 @@ describe('joining from an invite card', () => {
     });
   });
 
-  // A plan that is over has no way back in, so its Re-join could only be
-  // refused: the declined list leaves it out, and a plan that ended after the
-  // list loaded leaves on the server's 409 (app audit 2026-10-03).
   it('a declined plan that is over offers no Re-join', () => {
     const load = liftCallback('loadFlocks');
     expect(load).toMatch(/setDeclinedFlockInvites\(mapped\.filter\(f => f\.memberStatus === 'declined' && !f\.finished && f\.status !== 'completed' && f\.status !== 'cancelled' && !refused\(f\)\)\);/);
@@ -558,9 +484,6 @@ describe('joining from an invite card', () => {
       'useCallback', 'acceptFlockInvite', 'declinedFlockInvites', 'setDeclinedFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',
       'refusedInvitesRef', 'acceptingInviteRef', 'setAcceptingInviteId', 'joinNavRef', 'openChatAfterJoin', 'hapticSuccess',
-      // A decline still on the wire is waited out first (none here), a
-      // refused decline's card is taken off the invites on a join, and the
-      // toast goes through api.js's userMessage.
       'decliningInvitesRef', 'setPendingFlockInvites', 'userMessage',
       `${liftCallback('handleRejoinDeclinedFlock')}\nreturn handleRejoinDeclinedFlock;`
     )(
@@ -602,11 +525,6 @@ describe('joining from an invite card', () => {
     }
   });
 
-  // ── The tap answers at once, and the join ends inside the plan ──────────
-  //
-  // The check mark did nothing visible until the server replied, which invites
-  // a second tap, and a join then left the person on the list to find the new
-  // row before they could vote or answer the budget.
 
   it('the card is marked joining from the tap until the server answers, then cleared', async () => {
     const g = gate();
@@ -679,11 +597,8 @@ describe('joining from an invite card', () => {
   });
 
   it('the invite LINK still opens through inviteHandoff, not through the card\'s callback', () => {
-    // A local named openJoinedFlock inside the component would shadow the
-    // import of the same name, so loadFlocks's `openJoinedFlock(invite)` for a
-    // redeemed invite link would call the card's two-argument callback
-    // instead. The build's unused-import warning is the only other thing that
-    // notices, so nothing in App.js may declare that name.
+    // The build's unused-import warning is the only other thing that notices, so nothing
+    // in App.js may declare that name.
     expect(APP).toMatch(/import \{[^}]*\bopenJoinedFlock\b[^}]*\} from '\.\/services\/inviteHandoff';/);
     expect(APP).not.toMatch(/const openJoinedFlock\b/);
     expect(APP).toMatch(/\n\s+openJoinedFlock\(invite\);/);

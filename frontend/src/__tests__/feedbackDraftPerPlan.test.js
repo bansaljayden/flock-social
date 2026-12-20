@@ -1,19 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE "HOW WAS IT?" ANSWERS BELONG TO THE PLAN THEY WERE PICKED ON.
-//
-// App.js holds one feedback draft for every plan screen. Answers picked on one
-// plan's card and left there were drawn on the next plan's card, and Submit
-// there filed them under that plan's id: a crowd report about a night the
-// person may not have rated at all. Skip put the card away and left the
-// answers standing for the next one. The draft now carries its plan's id and
-// reads as empty on any other plan, and Skip empties it.
-//
-// Rendered for real from FlockDetail's own parameter list, the way
-// endedPlanAsks.test.js does it.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test feedbackDraftPerPlan --watchAll=false
-// ---------------------------------------------------------------------------
+// App.js holds one feedback draft for every plan screen.
 
 const fs = require('fs');
 const path = require('path');

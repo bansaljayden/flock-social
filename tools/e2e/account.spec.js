@@ -1,18 +1,4 @@
-/* THE ACCOUNT SURFACE, driven through the screen.
- *
- * Profile, settings, blocking, safety and SOS, the data export, and account
- * deletion. Every test signs up its own account through the real signup screen
- * and only ever touches accounts it created, because the database is shared
- * with four other suites running at the same time.
- *
- * ONE THING HAPPENS OUTSIDE THE BROWSER, and only one: marking an address
- * confirmed. Signup mails a link, the local stack has no Resend key, and the
- * link is printed to the server's console where a browser cannot reach it.
- * Opening a link in your own inbox happens outside the app anyway, so
- * confirmEmail() does what that link does, for the one address the test just
- * created. Nothing a test ASSERTS is set up that way; it is all driven through
- * the screen.
- */
+/* The account surface, driven through the screen. */
 'use strict';
 
 const path = require('path');
@@ -51,13 +37,7 @@ async function newPhone(browser) {
   return { context, page };
 }
 
-/**
- * Sign up and land INSIDE the app.
- *
- * The signup screen ends on "Confirm your email", which is where a person stops
- * until they open the link. The account already holds a session, so a reload is
- * what happens next with the app still in front of them.
- */
+/** Sign up and land INSIDE the app. */
 async function enterApp(page, name) {
   const errors = [];
   failOnPageErrors(page, errors);
@@ -68,15 +48,7 @@ async function enterApp(page, name) {
   return { ...acct, errors };
 }
 
-/**
- * Get back to the settings screen from wherever the test currently is: the tab
- * if the tab bar is on screen, and back out of a full screen (Add Friends) or a
- * settings sub-screen (Blocked accounts) first if it is not.
- */
 async function openSettings(page) {
-  // Case-insensitive, like Add friends below: the settings rows are in
-  // sentence case since 2026-11-06 ("Edit profile"), and a role matcher that
-  // finds nothing waits out its timeout rather than saying which word moved.
   const editRow = page.getByRole('button', { name: /^Edit profile/i });
   for (let i = 0; i < 6; i += 1) {
     if (await editRow.isVisible().catch(() => false)) return;
@@ -97,13 +69,8 @@ async function openEditProfile(page) {
 /** The find-people screen, searched by name. Returns the row for that person. */
 async function searchPeople(page, name) {
   await openSettings(page);
-  // CASE-INSENSITIVE, and that is the whole fix for three specs that hung for
-  // their full 150 second timeout here. The settings row reads "Add friends"
-  // now; a sentence-case copy pass moved the F, and this was the only matcher
-  // in the suite spelling it "Add Friends" without an /i. A role matcher that
-  // finds nothing does not fail, it waits, so the three blocked-account specs
-  // reported "Test timeout of 150000ms exceeded" with a correct Nest on screen
-  // and nothing naming the locator that was starving.
+  // CASE-INSENSITIVE, and that is the whole fix for three specs that hung for their full
+  // 150 second timeout here.
   await page.getByRole('button', { name: /^add friends/i }).click();
   await page.getByRole('tab', { name: 'Search', exact: true }).click();
   const box = page.getByRole('textbox', { name: 'Search by name' });
@@ -166,12 +133,8 @@ test('a wide photo sits in the cropper the way it will be cut', async ({ page })
   await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(wide);
   await expect(page.getByRole('heading', { name: 'Crop Photo' })).toBeVisible({ timeout: 15_000 });
 
-  /* THE SAVE FITS A WIDE PICTURE TO THE CIRCLE BY ITS HEIGHT, so that is how
-     the circle has to show it. It showed every picture fitted by its width: a
-     wide one sat as a band across the middle with empty space above and below,
-     and Confirm then saved the middle of it at the full height, which is
-     nearly twice as close. What is measured is the picture's own box against
-     the circle it sits in. */
+  /* The save fits a wide picture to the circle by its height, so that is how the circle
+     has to show it. */
   const measure = () => page.getByAltText('Crop').evaluate((el) => {
     const r = el.getBoundingClientRect();
     const circle = el.parentElement;
@@ -198,10 +161,7 @@ test('Edit photo on a generated avatar offers the photo options, not a cropper t
   await page.getByRole('button', { name: /generate ai avatar/i }).click();
   await expect(page.getByText('Profile picture updated.')).toBeVisible({ timeout: 15_000 });
 
-  /* A generated avatar is a link on the API's host. The cropper can show it
-     and cannot read it back off its canvas, so its Confirm answered "That
-     photo couldn't be read. Pick another." every time, on a sheet with nothing
-     to pick with. Edit photo goes to the options for a picture like that. */
+  /* A generated avatar is a link on the API's host. */
   await page.getByRole('button', { name: 'Edit photo', exact: true }).click();
   await expect(page.getByRole('heading', { name: /profile picture/i })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Crop Photo' })).toHaveCount(0);
@@ -246,13 +206,7 @@ test('the bio you saved is still in the box when you come back', async ({ page }
   expect(errors).toEqual([]);
 });
 
-// The Edit Profile "no editable Username box" guard lived here. It was a stale
-// spec (57661bb) that filled a Username box and expected the value to survive;
-// A8 (68a29f5) deleted that dead control, because there is no username column.
-// signup.spec.js "the profile has no Username field, because there is no column
-// behind one" now defends the absence from the same screen and also checks the
-// fields that DO persist, so a second copy here was pure duplication and was
-// removed on 2026-08-27 rather than kept as a weaker twin.
+// The Edit Profile "no editable Username box" guard lived here.
 
 /* ═══ BLOCKING ═════════════════════════════════════════════════════════════ */
 
@@ -282,12 +236,8 @@ test('a block shuts the chat on the other screen while it is open, and empties s
     await openDmWith(alpha.page, betaName);
     await alpha.page.getByRole('textbox', { name: 'Message' }).fill('are you out tonight');
     await alpha.page.getByRole('textbox', { name: 'Message' }).press('Enter');
-    // TWO PLACES HOLD THIS SENTENCE for a moment, and a bare getByText is a
-    // strict-mode violation across them rather than a wait. The stream paints
-    // the sent line optimistically, and the composer is a controlled textarea
-    // whose value clears on the next commit, so there is a frame where the
-    // words are in both. The claim is about the message, so this names the
-    // one in the stream: it comes first in the document, the composer last.
+    // Two places hold this sentence for a moment, and a bare getByText is a strict-mode
+    // violation across them rather than a wait.
     await expect(alpha.page.getByText('are you out tonight').first()).toBeVisible({ timeout: 15_000 });
     await expect(alpha.page.getByText('Sending')).toHaveCount(0, { timeout: 15_000 });
 
@@ -301,9 +251,7 @@ test('a block shuts the chat on the other screen while it is open, and empties s
     await beta.page.getByRole('button', { name: new RegExp(`^Block ${alphaName}`) }).click();
     await expect(beta.page.getByText(`${alphaName} blocked`)).toBeVisible({ timeout: 15_000 });
 
-    // Alpha has not touched anything. The chat that was open in front of them
-    // has to close itself and say why, rather than sitting there accepting
-    // messages that go nowhere.
+    // Alpha has not touched anything.
     await expect(alpha.page.getByText(`You can no longer message ${betaName}`)).toBeVisible({ timeout: 20_000 });
     await expect(alpha.page.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
 
@@ -314,17 +262,8 @@ test('a block shuts the chat on the other screen while it is open, and empties s
     await expect(await searchPeople(alpha.page, betaName)).toHaveCount(0, { timeout: 15_000 });
     await expect(alpha.page.getByText(`No one called "${betaName}" yet`)).toBeVisible();
 
-    // The friendship is gone with it, on Alpha's side too. That edge is what
-    // every "who is free tonight" read is joined against, so a block that left
-    // it standing would leave a blocked person's status and free-text note
-    // still arriving.
-    //
-    // Read off the You screen's Friends tile, which prints the count as a
-    // number whatever it is. The Nest stat line this used to read is no longer
-    // drawn for an account with no flocks and no friends ("0 flocks · 0
-    // friends" over an empty state that already says so), so "0 friends" is
-    // never on the Nest for Alpha now, friendship or none. The tile reads a
-    // dash until the count lands, so this waits for the real number.
+    // Read off the You screen's Friends tile, which prints the count as a number whatever
+    // it is.
     await openSettings(alpha.page);
     const friendsTile = alpha.page.getByText('Friends', { exact: true }).locator('..');
     await expect(friendsTile.locator('p').first()).toHaveText('0', { timeout: 15_000 });
@@ -440,9 +379,7 @@ test('the settings row says how many accounts you have blocked', async ({ browse
     await beta.page.getByRole('button', { name: new RegExp(`^Block ${alphaName}`) }).click();
     await expect(beta.page.getByText(`${alphaName} blocked`)).toBeVisible({ timeout: 15_000 });
 
-    // The row on the settings screen prints a count precisely so somebody can
-    // check that a block took. "None", straight after blocking somebody, is the
-    // one answer it must never give.
+    // "None", straight after blocking somebody, is the one answer it must never give.
     await openSettings(beta.page);
     await expect(beta.page.getByRole('button', { name: /Blocked accounts\s*1 person/ })).toBeVisible({ timeout: 15_000 });
 
@@ -494,9 +431,7 @@ test('turning Location services off stops the app asking, and Discover says so',
   await expect(page.getByText(/location services are off/i)).toHaveCount(0, { timeout: 15_000 });
   expect(await page.evaluate(() => window.__geoCalls)).toBeGreaterThan(0);
 
-  // And the choice survives the app being closed and reopened. The wait is the
-  // settings sync's own debounce, so this is a person who turned it off and put
-  // their phone down, not a race.
+  // And the choice survives the app being closed and reopened.
   await openSettings(page);
   await page.getByRole('switch', { name: 'Location services' }).click();
   await page.waitForTimeout(2500);
@@ -508,10 +443,8 @@ test('turning Location services off stops the app asking, and Discover says so',
 
 /* ═══ USAGE ANALYTICS ══════════════════════════════════════════════════════ */
 
-// The app asks no analytics question on screen: signed-in analytics is part of
-// the service agreed to at signup, and this switch is where it is turned off.
-// The answer lives on the account, so a reload and another device both find
-// it. The website keeps its own bar for anonymous visitors.
+// The app asks no analytics question on screen: signed-in analytics is part of the
+// service agreed to at signup, and this switch is where it is turned off.
 test('the app asks nothing about analytics, and Share usage analytics is kept on the account', async ({ page, browser }) => {
   const { email, errors } = await enterApp(page, 'Analytics Tester');
   await expect(page.getByRole('dialog', { name: 'Analytics choice' })).toHaveCount(0);
@@ -642,26 +575,8 @@ function toastOnTop(text) {
   });
 }
 
-/* THE STAND-DOWN ANSWERS, BY DAY AND AT NIGHT.
- *
- * This account never sent an alert, so the server has nothing to withdraw and
- * says so (routes/safety.js, nothingToCancel). The app shows that sentence as
- * a toast, drops the stale band and forgets the timestamp. The assertion reads
- * that sentence INSIDE THE TOAST REGION.
- *
- * It used to look anywhere on the page for /told|ok|no recent alert|could not/.
- * The server's sentence matches none of those, and the band's own line, "They
- * have not been told anything since.", matches "told". So the test passed when
- * the server answered after Playwright's first look (on the band, the sentence
- * that says the alert is STILL out) and failed when it answered before it.
- * That is why it went green at 19:12 and red at 21:18 on 2026-11-06, on the
- * same commit. NIGHT on the failing screen was a coincidence: the trace held
- * the toast, in the night theme, with the server's sentence in it.
- *
- * Both hours run on every run anyway (clock.js moves the browser's zone and
- * leaves its clock alone). Auto mode repaints the whole app at 20:00, and a
- * safety confirmation that went missing at night would be found here.
- */
+/* This account never sent an alert, so the server has nothing to withdraw and says so
+   (routes/safety.js, nothingToCancel). */
 for (const [when, hour, theme, part] of [['by day', 13, 'light', 'afternoon'], ['at night', 22, 'dark', 'night']]) {
   test.describe(when, () => {
     test.use({ timezoneId: zoneForLocalHour(hour) });
@@ -674,9 +589,6 @@ for (const [when, hour, theme, part] of [['by day', 13, 'light', 'afternoon'], [
       await page.evaluate(() => window.localStorage.setItem('flock.sosAlertAt', String(Date.now() - 60_000)));
       await page.reload();
       await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
-      // The hour took in the app, not only in the browser: auto mode's theme,
-      // and the Nest's own day line over the name (lib/nestTime.js dayLine),
-      // "{Weekday} afternoon" at 13:00 and "{Weekday} night" at 22:00.
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('[data-nest-band="header"] p').first()).toHaveText(new RegExp(`^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day ${part}$`));
 
@@ -703,17 +615,8 @@ for (const [when, hour, theme, part] of [['by day', 13, 'light', 'afternoon'], [
   });
 }
 
-/* A TOAST THAT IS UP AT 20:00 IS STILL UP AFTER IT.
- *
- * Auto mode turns the app dark at 20:00 on a 60 second check (ThemeContext),
- * which re-renders everything under the theme. If anything above the toast
- * region ever remounted on a theme change, every toast on screen at that
- * moment would vanish. The one this matters most for is a failed stand-down:
- * the alert is still out, and its error toast holds until it is dismissed. So
- * the phone sits on that toast across 20:00 here. The wire is cut for the one
- * request, the way a bar basement cuts it, because the local stack cannot make
- * the server fail.
- */
+/* Auto mode turns the app dark at 20:00 on a 60 second check (ThemeContext), which
+   re-renders everything under the theme. */
 const SUNSET = localTime(19, 50);
 test.describe('across 20:00', () => {
   test.use({ timezoneId: SUNSET.timezoneId });

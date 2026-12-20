@@ -1,60 +1,3 @@
-/**
- * CALENDAR SCREEN (simplified)
- *
- * The Plans tab: the month grid, the weather module over the selected day,
- * the events on that day, the add-an-event form and the seven-day look-ahead.
- *
- * It was 279 lines of App.js, declared as an arrow function inside
- * FlockAppInner and CALLED rather than mounted, which is the same shape the
- * venue dashboard, the flock chat, the DM thread, Add Friends, the profile
- * and settings screen, the flock detail screen, the create screen and past
- * flocks were in before they moved out. App.js is the bulk of the boot chunk,
- * and every byte of this screen was downloaded by people who never open the
- * Plans tab.
- *
- * WHY THIS ONE IS LAZY
- *
- * currentScreen starts at 'main' (or 'nfcCheckin' on a tag) with currentTab
- * at 'home', never at 'calendar', and nothing routes here from a URL, so this
- * screen cannot be on screen at first paint. It is reached by a deliberate
- * tap on Plans in the bottom nav, and the idle prefetch in App.js warms the
- * chunk once the Nest has painted, so that tap resolves from the module cache
- * and renders in the same commit. The boot path gets the saving and the tab
- * still opens instantly.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 44 names. Forty-one are declared in
- * FlockAppInner or at App.js module scope: the month and the selected day,
- * the four pieces of new-event form state and the flag that opens the form,
- * the calendar and flocks loaders with their loading and error flags, the
- * three date helpers and the events lookup, the two write handlers, the
- * navigation setters, the scroll-memory entry for this feed, the themed
- * colors and styles objects, the dark-mode flag, the live reading and the
- * forecast, the press feedback helper, and the shared components App.js keeps
- * for screens other than this one. Those are the parameters below, built at
- * the call site with object shorthand so the name there and the parameter
- * here cannot drift apart. The other three (BirdNote, WARM_BIRD, Icons) are
- * module imports App.js already pulls from '../components/ui/BirdieBird' and
- * '../components/ui/Icons', so this file imports them straight from the
- * source rather than taking them as props. The list came from a Babel scope
- * walk of the block, every referenced identifier whose binding resolves
- * outside it, not from reading the page.
- *
- * No hook is called anywhere in the block, so nothing about the move changes
- * hook order in FlockAppInner.
- *
- * The state and the effects behind these props deliberately did NOT move.
- * They live in FlockAppInner, which does not unmount when the user leaves
- * this tab, so the month you had scrolled to, the day you had selected and a
- * half-typed new event all survive a trip elsewhere exactly as they did
- * before.
- *
- * The body below is the old block verbatim, including its original
- * four-space indentation, so it can be diffed against the deleted lines
- * character for character. Nothing was renamed, reformatted or improved on
- * the way across, and no defect was fixed in transit: this is a move.
- */
 import React from 'react';
 import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -129,10 +72,6 @@ export default function CalendarScreen({
     const setBox = React.useCallback((el) => { boxRef.current = el; if (rememberPlace) rememberPlace(el); }, [rememberPlace]);
     useScrollBoxKeyboard(boxRef, kbSpacerRef);
 
-    // ADD SHOWS ITS FORM. The form used to be drawn under everything else on
-    // the day, which on a phone is below the bottom of the screen: the tap
-    // changed nothing the person could see. It opens under the day's name now,
-    // and the box is brought to it, past the weather.
     React.useLayoutEffect(() => {
       const box = boxRef.current;
       const head = dayHeadRef.current;
@@ -140,9 +79,8 @@ export default function CalendarScreen({
       box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
     }, [showAddEvent]);
 
-    // With the form open the month folds to the week of the day being added
-    // to, which is the room the form needs. Turning to another month opens it
-    // again, so any day can still be picked.
+    // With the form open the month folds to the week of the day being added to, which is
+    // the room the form needs.
     const selectedWeek = showAddEvent
       && selectedDate.getFullYear() === calendarMonth.getFullYear()
       && selectedDate.getMonth() === calendarMonth.getMonth()
@@ -173,9 +111,6 @@ export default function CalendarScreen({
     // Weather data — live for today, forecast for future dates
     const isSelectedToday = selectedDateStr === todayStr;
     const forecastForDate = weatherForecast.find(f => f && f.date === selectedDateStr);
-    // Only what the reading carries is drawn (lib/weatherCard.js): without a
-    // temperature there is no card, and a number that did not arrive has no
-    // cell, where the card used to print "NaN°", "0°" or a bare "%".
     const weatherData = weatherForCard(isSelectedToday ? liveWeather : forecastForDate);
     const weatherReady = !!weatherData;
 
@@ -191,21 +126,7 @@ export default function CalendarScreen({
             </div>
             <button aria-label="Next month" className="hit44" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowRight('white', 16)}</button>
           </div>
-          {/* TODAY QUICK JUMP, drawn only when it has somewhere to jump to.
-              The Plans tab opens with calendarMonth and selectedDate both set
-              to `new Date()`, so in the DEFAULT state this full-width control
-              offered to take you to the day you were already looking at. Its
-              translucent fill reads as disabled besides, so the first thing on
-              the screen was a large grey bar that appeared dead and, if
-              tapped, did nothing observable.
-
-              Hidden rather than disabled or restyled, which is the rule this
-              app already follows elsewhere: BillCard withholds its undo
-              control instead of drawing one the server would refuse, because
-              "a control that exists only to be rejected is a dead one".
-
-              The row is kept as the wrapper so the header's spacing does not
-              move when the button appears; only the button goes. */}
+          {/* Today quick jump, drawn only when it has somewhere to jump to. */}
           <div style={{ display: 'flex', gap: '8px' }}>
             {(calendarMonth.getMonth() !== today.getMonth()
               || calendarMonth.getFullYear() !== today.getFullYear()
@@ -278,9 +199,8 @@ export default function CalendarScreen({
                   <div style={{ textAlign: 'right' }}>
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{localeDate(selectedDate, 'en-US', { weekday: 'long' })}</p>
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{localeDate(selectedDate, 'en-US', { month: 'long', day: 'numeric' })}</p>
-                    {/* No LIVE / FORECAST pill (2026-11-06). The day and date
-                        above say which day this is: today's conditions, or the
-                        forecast for a day ahead. */}
+                    {/* The day and date above say which day this is: today's conditions,
+                        or the forecast for a day ahead. */}
                   </div>
                 </div>
                 {/* One cell per number the reading carries, so the row is as
@@ -382,10 +302,7 @@ export default function CalendarScreen({
             </div>
           ) : showAddEvent ? null : (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '16px 20px 24px' }}>
-              {/* 120, not the default 160: steps is nearly 3:1, so at this
-                  width object-fit already renders the birds ~110px tall and a
-                  160px box just adds letterbox that pushes the copy off screen
-                  under the calendar. The birds are the same size either way. */}
+              {/* The birds are the same size either way. */}
               <EmptyMark name="steps" height={120} />
               <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>Nothing on this day</h3>
               <button className="hit44" onClick={() => { setCurrentTab('home'); setCurrentScreen('create'); }} style={{ marginTop: '10px', minHeight: '44px', padding: '10px 14px', background: 'none', border: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Start a flock</button>

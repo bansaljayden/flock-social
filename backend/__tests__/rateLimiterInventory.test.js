@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE STANDING CONTROL BEHIND THE RATE LIMITERS
-// ---------------------------------------------------------------------------
-// utils/cacheKeyInventory.js has enforced its list of Maps since an earlier change, and
-// the reason it works is that __tests__/cacheKeyInventory.test.js refuses to
-// let a new Map land without a row. The express-rate-limit limiters sat in the
-// same file as PROSE, enforced by remembering, and the difference showed: that
-// comment named five limiters and server.js had ten. advisorLimiter,
-// advisorQuestionLimiter, venueDashboardLimiter, venueProfileLimiter and
-// digestOptOutLimiter all landed after it was written, and none of them
-// changed it, because nothing could fail when they did not.
-//
-// This is the forcing function for the other half of the layer. It checks four
-// things a comment cannot:
-//
-//   1. PRESENCE — every rateLimit() in server.js has a row.
-//   2. AGREEMENT — each row's windowMs, max and user-visible message equal the
-//      literals in server.js. A ceiling cannot move without the row moving.
-//      This is the check the Maps inventory deliberately does NOT have, and it
-//      is available here only because a limiter's configuration is data.
-//   3. COVERAGE — every mount in server.js either names a limiter or is on the
-//      written-down list of mounts allowed to have none. "This route has no
-//      ceiling" has to be a decision somebody made, not a line nobody noticed.
-//   4. ARITHMETIC — the backstop is >= the sum of everything it backs, so it
-//      stays a backstop rather than quietly becoming the tightest limit in the
-//      app, and one request charges one unit rather than up to four.
-//
-// What it deliberately does NOT check, for the reason the Maps inventory gives:
-// no test can decide whether a ceiling is the RIGHT number. It can only make
-// sure the number is written down once, is the number actually enforced, and
-// has an argument attached.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -80,16 +48,9 @@ function moduleConst(name) {
   try { return Function(`"use strict"; return (${m[1]});`)(); } catch { return undefined; }
 }
 
-// Evaluate an options-object expression, resolving any bare identifiers in it
-// against server.js's own module constants. `15 * 60 * 1000` needs nothing;
-// `IMAGE_SCREEN_WINDOW_MS` needs one lookup.
+// Evaluate an options-object expression, resolving any bare identifiers in it against
+// server.js's own module constants.
 function evalOption(expr) {
-  // Self-contained first. A string literal and `15 * 60 * 1000` both evaluate
-  // with nothing in scope, and taking this path is not an optimisation: hunting
-  // identifiers inside a message turns its WORDS into parameter names, and
-  // 'Too many requests, please try again later' contains `try`, which is a
-  // reserved word — so the whole evaluation threw and every message in the file
-  // silently read as undefined.
   try { return Function('"use strict"; return (' + expr + ');')(); } catch { /* names to resolve */ }
 
   const names = [...new Set(expr.match(/[A-Za-z_$][\w$]*/g) || [])]
@@ -102,9 +63,6 @@ function evalOption(expr) {
   }
 }
 
-// Every `rateLimit({ ... })` in server.js, with the binding it is assigned to.
-// Brace-matched rather than regexed to the closing paren, because the options
-// object contains braces of its own (`message: { error: ... }`).
 function readLimiters() {
   const out = [];
   const NEEDLE = 'rateLimit({';
@@ -143,10 +101,8 @@ function readLimiters() {
   return out;
 }
 
-// Every `app.use('/path', ...)` / `app.get('/path', ...)` with a literal path,
-// in source order, plus the rest of that line so a limiter name can be spotted
-// in it. Path-less mounts (`app.use(cors(...))`, `app.use((req,res,next)=>...)`)
-// are app-wide and are described by their row's `mounts` entry instead.
+// Every `app.use('/path', ...)` / `app.get('/path', ...)` with a literal path, in source
+// order, plus the rest of that line so a limiter name can be spotted in it.
 function readMounts() {
   const out = [];
   const RE = /^app\.(use|get|post|put|patch|delete|all)\('([^']+)',(.*)$/gm;
@@ -260,25 +216,8 @@ test('the backstop allows at least as much as everything it backs', () => {
   assert.ok(backstop, 'there is no app-wide backstop limiter. Before one existed, /api/revenuecat, '
     + '/api/email-events, GET /api/health and every unmatched path had no ceiling at all.');
 
-  // Deliberately the SUM OF EVERYTHING, with no cleverness about which limiters
-  // sit behind which. A sharper model is available — imageSpendLimiter and
-  // advisorQuestionLimiter are extra gates on requests already counted
-  // elsewhere, and mount order decides whether the bare /api catch-alls charge
-  // a request before its real mount does — but a backstop derived from a subtle
-  // model is a backstop that is wrong the first time somebody reorders a mount.
-  // The plain sum is close enough to an upper bound to be the right number,
-  // and it is worth being exact about how it is NOT one. express-rate-limit's
-  // MemoryStore starts a key's window at that key's FIRST HIT (see resetClient
-  // in the 7.5.1 source), so the ten windows below are not aligned with each
-  // other or with the backstop's. A caller who bursts at the seam of every one
-  // of them can therefore fit sixteen one-minute windows, not fifteen, into a
-  // fifteen-minute backstop window, and two whole apiLimiter windows into one
-  // of these: about 11,800 rather than 8,403. That is a real gap in the claim
-  // 'cannot refuse a caller every per-route limiter would have allowed', and it
-  // is deliberately not fixed by raising the number, because the only caller
-  // who reaches it is one sustaining thirteen requests a second across every
-  // surface of the app at the same time, and the cost of being wrong in that
-  // direction is a 429 telling them to try again.
+  // Deliberately the SUM OF EVERYTHING, with no cleverness about which limiters sit
+  // behind which.
   const lanes = LIMITERS.filter((l) => l !== backstop);
   const perWindow = (l) => Math.round(l.max * (backstop.windowMs / l.windowMs));
   const sum = lanes.reduce((t, l) => t + perWindow(l), 0);
@@ -320,25 +259,8 @@ test('the backstop runs before the body parsers, and reuses billedImageKey rathe
 });
 
 test('nothing cors answers or refuses gets past the backstop, because the backstop is mounted first', async () => {
-  // WHAT WENT WRONG, 2026-08-26. The backstop landed below `app.use(cors(...))`
-  // and was described as app-wide. It was not, and cors is the reason: it does
-  // not set headers and fall through, it ANSWERS. Two classes never reached the
-  // limiter at all.
-  //
-  //   * A preflight. cors defaults preflightContinue to false, so it writes 204
-  //     and ends the request on its own line.
-  //   * ANY request carrying an Origin the allowlist does not hold. server.js's
-  //     origin callback hands `new Error('Not allowed by CORS')` to next(),
-  //     which jumps to the error handlers at the very bottom of the file, past
-  //     every mount in between.
-  //
-  // The second is strictly worse than the unrouted-404 hole this limiter was
-  // written to close. That Error carries no `status`, so
-  // Sentry.setupExpressErrorHandler captures it and the handler below logs the
-  // stack: one extra request header, on any URL, from any address, with no
-  // account, bought an unbounded stream of Sentry events. "Nothing guarded the
-  // app as a whole" was still true for anything a caller could get cors to
-  // decide.
+  // cors defaults preflightContinue to false, so it writes 204 and ends the request on
+  // its own line.
   const cors = require('cors');
   const ALLOWED = 'https://flockcorp.com';
 
@@ -443,10 +365,8 @@ test('nothing cors answers or refuses gets past the backstop, because the backst
 });
 
 test('the backstop key function answers every hostile Authorization header without throwing', () => {
-  // A limiter whose keyGenerator throws is a 500 on every request, and this one
-  // is now the FIRST middleware in the app, so it would be a 500 on every
-  // request including the health check. billedImageKey is lifted from the file
-  // rather than restated, for the reason its own comment gives.
+  // billedImageKey is lifted from the file rather than restated, for the reason its own
+  // comment gives.
   const fn = /function billedImageKey\(req\) \{[\s\S]*?\n\}/.exec(SRC);
   assert.ok(fn, 'billedImageKey is gone; the backstop has no key to compute');
   const jwt = require('jsonwebtoken');
@@ -493,29 +413,18 @@ test('the backstop key function answers every hostile Authorization header witho
 // ── 5. One request, one unit ────────────────────────────────────────────────
 
 test('one request charges a limiter exactly one unit, whatever the mount order or the spelling', async () => {
-  // countOncePerRequest is lifted from server.js rather than restated, for the
-  // reason billedImageKey's comment gives: two copies of one rule is how the
-  // rule comes to be true in one place only.
   const fn = /function countOncePerRequest\(limiter, label\) \{[\s\S]*?\n\}/.exec(SRC);
   assert.ok(fn, 'countOncePerRequest is gone from server.js. Without it, `app.use(\'/api\', apiLimiter, router)` '
     + 'charges every request that falls through it, and the shared 3000/15min bucket drains at one to '
     + 'four units per request depending on which route was asked for.');
   const countOncePerRequest = Function(`"use strict"; ${fn[0]}; return countOncePerRequest;`)();
 
-  // And apiLimiter has to actually BE wrapped in it. Lifting the helper and
-  // applying it here would prove only that the helper works — the first version
-  // of this test did exactly that and passed happily with the wrapper deleted
-  // from the declaration, which is the "the control exists on paper" failure
-  // utils/cacheKeyInventory.js was written to stop.
+  // And apiLimiter has to actually BE wrapped in it.
   const wrapped = /const apiLimiter = countOncePerRequest\(/.test(SRC);
   assert.ok(wrapped,
     'apiLimiter is no longer wrapped in countOncePerRequest, so it charges once per mount it '
     + 'falls through rather than once per request.');
 
-  // server.js's real mount order, with stub routers that authenticate nothing
-  // and match nothing, so every request falls all the way through — which is
-  // exactly what an authenticated request to a route the catch-alls do not
-  // define already does.
   const app = express();
   let charged = 0;
   const raw = (_req, _res, next) => { charged++; next(); };
@@ -532,13 +441,6 @@ test('one request charges a limiter exactly one unit, whatever the mount order o
   await new Promise((r) => server.listen(0, r));
   const port = server.address().port;
 
-  // One representative path per mount, plus the unrouted case (which used to
-  // cost two units for a 404), plus the spellings a caller picks when they are
-  // trying to make a request cost NOTHING. EXACTLY one, not at most one: a
-  // limiter that charges once per request is worthless if a request can be
-  // spelled so that it charges zero, and "at most one" is equally satisfied by
-  // a hole. Every one of these reaches a handler through a mount that carries
-  // apiLimiter, so every one of them owes it a unit.
   const probes = [
     ...new Set(mounts.filter((m) => m.verb === 'use').map((m) => `${m.path}/probe`)),
     '/api/nothing-here',
@@ -574,18 +476,8 @@ test('one request charges a limiter exactly one unit, whatever the mount order o
 
 // ── 6. The address every ip-keyed row rests on ──────────────────────────────
 
-// Every `keyKind: 'ip'` row above is worth exactly what req.ip is worth, and
-// req.ip is decided by one line: `app.set('trust proxy', 1)`. Get that wrong in
-// either direction and the consequence is total rather than partial.
-//
-//   TOO PERMISSIVE (`true`, or a number larger than the real hop count) and
-//   req.ip becomes whatever the CLIENT put at the front of X-Forwarded-For, so
-//   every per-address limit in the app is defeated by one header.
-//   TOO STRICT (`false`, or no setting) and req.ip is Railway's own internal
-//   proxy address, identical for everyone, so every per-address limit becomes
-//   one global bucket and a single reconnect loop locks the whole user base out.
-//   That second one is not hypothetical here: an earlier change shipped it on the socket
-//   handshake, which is why socketClientIp exists.
+// Every `keyKind: 'ip'` row above is worth exactly what req.ip is worth, and req.ip is
+// decided by one line: `app.set('trust proxy', 1)`.
 test('trust proxy is set so req.ip is the address the platform appended, not one the caller chose', async () => {
   assert.match(SRC, /^app\.set\('trust proxy', 1\);$/m,
     'server.js no longer trusts exactly one forwarding hop. Every keyKind:\'ip\' row in the limiter '
@@ -617,11 +509,8 @@ test('trust proxy is set so req.ip is the address the platform appended, not one
 });
 
 test('the socket handshake derives the client address the same way Express does', () => {
-  // Express and Socket.IO reach req.ip by completely different routes — the
-  // engine intercepts /socket.io/ on the raw http.Server, so `trust proxy`
-  // never applies to it — and two derivations of "who is this" is the bug
-  // billedImageKey's comment warns about. socketClientIp has to land on the
-  // same hop or socketConnections is metering a different population.
+  // socketClientIp has to land on the same hop or socketConnections is metering a
+  // different population.
   const fn = /function socketClientIp\(socket\) \{[\s\S]*?\n\}/.exec(SRC);
   assert.ok(fn, 'socketClientIp is gone; the socket connection limiter has no client address to key on');
   assert.match(fn[0], /hops\[hops\.length - 1\]/,

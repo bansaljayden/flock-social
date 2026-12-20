@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE SHARE-MY-LOCATION EMAIL KEEPS THE PRIVACY POLICY'S PROMISE.
-// ===========================================================================
-// frontend/src/website/PrivacyPolicy.js, "Email, and how to stop it", names
-// three kinds of transactional email: the verification link at sign-up, a
-// password reset, and SOS alerts to trusted contacts. "Everything else is
-// optional and every message carries an unsubscribe link that works without
-// signing in."
-//
-// POST /api/safety/share-location broke that three ways. Its email went out
-// as 'transactional', so the do-not-mail list let it through for an address
-// that had unsubscribed; it carried no unsubscribe link and no List-Unsubscribe
-// header; and it never said who had typed the address into a Safety screen,
-// which is the only thing a stranger receiving it would want to know first.
-//
-// Pinned here, through the real routers with only Postgres and the mail
-// provider faked:
-//   1. every location email names who added the recipient and carries that
-//      recipient's own signed stop link, in the body, in the text part and in
-//      the RFC 8058 header pair;
-//   2. the link's GET only renders and its POST writes, and once it has, later
-//      location emails to that address are refused server side while the
-//      other contacts still get theirs;
-//   3. an SOS alert still reaches that address;
-//   4. the token is verified: missing, edited, forged or foreign tokens stop
-//      nothing;
-//   5. the opt-out is one row on the do-not-mail list, which stops optional
-//      mail and never a password reset or an SOS, and a contact who used it
-//      is not shown to their friend as a failing address.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -55,9 +24,7 @@ let queries;
 function answer(text, params) {
   const sql = String(text);
   queries.push({ sql, params });
-  // Every authenticated route loads the caller's row first. Any id is a real
-  // account here, so a test can share as a second person without waiting out
-  // the first one's ten-minute cooldown.
+  // Every authenticated route loads the caller's row first.
   if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) {
     return { rows: [{ ...ME, id: params[0] }], rowCount: 1 };
   }
@@ -217,9 +184,6 @@ function stopPathIn(payload) {
 
 const wroteSuppression = () => queries.some((q) => /INSERT INTO email_suppressions/.test(q.sql));
 
-// ===========================================================================
-// 1. What the email says and carries
-// ===========================================================================
 
 test('every location email names who added the recipient and carries their own stop link', async () => {
   resetWorld();
@@ -295,9 +259,6 @@ test('with no signing key there is no dead link and no header: the email says to
   } finally { cap.restore(); r.restore(); }
 });
 
-// ===========================================================================
-// 2. The stop link: GET renders, POST writes, and later shares obey it
-// ===========================================================================
 
 test('the stop link stops later location emails to that address, and only that address', async () => {
   resetWorld();
@@ -390,9 +351,6 @@ test("a mail client's one-click POST works: no Origin, the fixed RFC 8058 body",
   assert.strictEqual(twice.status, 200);
 });
 
-// ===========================================================================
-// 3. An SOS is not optional
-// ===========================================================================
 
 test('an SOS alert still reaches an address that stopped location emails', async () => {
   resetWorld();
@@ -419,9 +377,6 @@ test('an SOS alert still reaches an address that stopped location emails', async
   } finally { cap.restore(); r.restore(); }
 });
 
-// ===========================================================================
-// 4. The token is the whole authorisation, so it is checked
-// ===========================================================================
 
 test('a missing, garbled, edited, forged or foreign token stops nothing, on either verb', async () => {
   resetWorld();
@@ -452,9 +407,6 @@ test('a missing, garbled, edited, forged or foreign token stops nothing, on eith
   } finally { cap.restore(); }
 });
 
-// ===========================================================================
-// 5. What the row stops, and what it does not
-// ===========================================================================
 
 test('the do-not-mail list: an unsubscribe stops optional mail and never a reset or an SOS', async () => {
   resetWorld();
@@ -484,9 +436,8 @@ test('the do-not-mail list: an unsubscribe stops optional mail and never a reset
 });
 
 test('a location email refused by the list is the list working: no lockout alarm', async () => {
-  // The lockout alarm is for a person who cannot verify their address or reset
-  // their password. A location email refused for an address that stopped
-  // them, or that bounced, says nothing about anybody's account.
+  // The lockout alarm is for a person who cannot verify their address or reset their
+  // password.
   for (const [address, reason] of [['stopped.contact@example.com', 'unsubscribe'], ['gone.contact@example.com', 'bounce']]) {
     resetWorld();
     suppressionRows.set(address, reason);
@@ -509,9 +460,6 @@ test('a location email refused by the list is the list working: no lockout alarm
 
 test('location_share is capped on its own, so a share loop cannot spend a password reset', async () => {
   // __tests__/emailDeliverability.test.js measures the other three categories.
-  // This is the fourth, and the same decision: 300 a day per address, counted
-  // apart from transactional mail, so whatever happens to location emails to
-  // an address cannot be why a reset to that address is refused.
   resetWorld();
   const cap = silence();
   try {
@@ -558,9 +506,6 @@ test('the waitlist page no longer says "nothing else changes", because the same 
   assert.match(page.text, /SOS alert from someone who named this address as a trusted contact/);
 });
 
-// ===========================================================================
-// 6. The promise, held to the page that makes it
-// ===========================================================================
 
 test('the privacy policy promise this file pins is still the one on the page, and the code keeps it', () => {
   const policy = fs.readFileSync(

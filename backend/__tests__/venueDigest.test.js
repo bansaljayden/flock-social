@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE MONDAY VENUE DIGEST SAYS ONLY WHAT THE FACT ENGINE SAID, AND SENDS
-// ONLY WHEN EVERY GATE PASSES.
-//
-// services/venueDigest.js + templates/venueDigestEmail.js render the advisor
-// card stack as one Monday email. This file pins the four properties the
-// build is not allowed to lose:
-//
-//   * rendering is a pure function of the fact fixtures: no digit appears in
-//     the output that is absent from the input (the fabricated Pro Tips box
-//     rule, made mechanical), and no em dash appears anywhere (design rule 1);
-//   * tiers: Roost (stored 'pro', and a stored 'premium' resolves to it)
-//     renders the full stack, free renders nothing;
-//   * DIGEST_ENABLED unset means the sweep touches nothing and sends nothing;
-//   * notification_prefs.weekly gates every send, and the opt-out token
-//     flips it off with no login.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -110,11 +92,8 @@ function resetWorld() {
   digest._setCardLoaderForTests(async () => FIXTURE_CARDS);
 }
 
-// --- fixtures ----------------------------------------------------------------
-// The exact shape GET /api/venue/advisor/cards serves (routes/advisor.js,
-// pinned by advisorCards.test.js): cards {id,title,facts,status}, facts made
-// by advisorFacts.makeFact with the sentence in `label`. Values chosen so
-// every digit is distinctive enough for the no-invented-digit sweep to bite.
+// Values chosen so every digit is distinctive enough for the no-invented-digit sweep to
+// bite.
 const FIXTURE_CARDS = [
   {
     id: 'week_ahead',
@@ -183,9 +162,7 @@ function eligibleVenueRow(overrides = {}) {
   };
 }
 
-// Every run of digits in the rendered output must exist somewhere in the
-// input fixture. Styling numbers inside HTML attributes are exempted by
-// checking TEXT content: tags are stripped first for the HTML variant.
+// Every run of digits in the rendered output must exist somewhere in the input fixture.
 function digitRuns(s) {
   return (s.match(/\d+/g) || []);
 }
@@ -195,7 +172,7 @@ function assertNoInventedDigits(rendered, input) {
     assert.ok(
       allowed.includes(run),
       `rendered digest contains "${run}", which appears nowhere in the fact fixtures. ` +
-      'Every figure must come from a fact object (design rule 5; the Pro Tips precedent).'
+      'Every figure must come from a fact object (house rule 5; the Pro Tips precedent).'
     );
   }
 }
@@ -211,25 +188,9 @@ function stripTags(html) {
     .replace(/&amp;/g, '&');
 }
 
-// ============================================================================
-// Rendering
-// ============================================================================
 
-// The source chip on every line ended in a raw ISO date, because factAsOf
-// trimmed `2026-08-24T12:00:00Z` to `2026-08-24` and printed that. Every fact
-// the engine builds sets `asOf: now.toISOString()`, so EVERY line of EVERY
-// digest carried one, in an email a bar owner reads on a Monday morning, while
-// the same dates inside the fact labels were formatted properly by
-// advisorFacts.shortDate. advisorFacts' own comment predicted this: "a date
-// helper that lives in one of three files that all print dates is a raw ISO
-// string waiting to reappear in the other two."
 test('no raw ISO date reaches the reader: the source chips read Aug 24, not 2026-08-24', () => {
   resetWorld();
-  // The chip is the parenthesised `(source, as-of)` suffix this file appends;
-  // the sentence in front of it is the fact engine's label, whose own dates are
-  // formatted by advisorFacts.shortDate (a couple of fixtures here quote raw
-  // ISO strings that the real builders do not produce, which is why the
-  // assertion is scoped to what THIS file writes).
   const text = tpl.renderDigestText(RENDER_INPUT_PRO);
   const html = stripTags(tpl.renderDigestHtml(RENDER_INPUT_PRO));
   for (const out of [text, html]) {
@@ -281,9 +242,7 @@ test('pro digest renders all four cards, one anomaly block, recap before heads-u
   assert.ok(text.includes(RENDER_INPUT_PRO.optOutUrl));
   assert.ok(html.includes('Stop these emails'));
 
-  // The footer names the switch by the name the dashboard gives it. It said
-  // "weekly reports" while the switch, the unsubscribe page and the legal
-  // pages used three other names for the same send.
+  // The footer names the switch by the name the dashboard gives it.
   for (const body of [text, html]) {
     assert.ok(body.includes('because the Monday email is turned on for'), 'the footer names the Monday email');
     assert.ok(!/weekly reports|digest/i.test(body.replace(/https?:\/\/\S+/g, '')),
@@ -292,9 +251,6 @@ test('pro digest renders all four cards, one anomaly block, recap before heads-u
 });
 
 test('a stored premium gets the whole Roost digest, not a cut-down one', () => {
-  // 'premium' is the value the retired middle plan left in the tier columns,
-  // and it is Roost (VENUE-PRICING.md section 4). There is no lower paid plan
-  // for a smaller email to belong to.
   resetWorld();
   const input = { ...RENDER_INPUT_PRO, tier: 'premium' };
   const text = tpl.renderDigestText(input);
@@ -306,11 +262,6 @@ test('a stored premium gets the whole Roost digest, not a cut-down one', () => {
 });
 
 test('the busy-days gate the fact engine emits earns the anomaly slot', () => {
-  // factGateFires looked for busy_nights_agreement and sharedNights, and the
-  // fact engine emits busy_days_agreement with { youSaid, curveSays,
-  // sharedDays } (services/advisorFacts.js, buildListingReadBack). So a week
-  // where the owner's busy days and the Google curve disagreed never got its
-  // "Worth a look" block.
   resetWorld();
   const engine = fs.readFileSync(require.resolve('../services/advisorFacts'), 'utf8');
   assert.match(engine, /id: 'busy_days_agreement',\s*value: \{ youSaid: ownerBusyDays, curveSays: curveDays, sharedDays: shared \}/,
@@ -364,7 +315,7 @@ test('no digit in the rendered digest is absent from the fixtures, both tiers, b
   }
 });
 
-test('no em dash anywhere in the rendered digest (design rule 1)', () => {
+test('no em dash anywhere in the rendered digest (house rule 1)', () => {
   resetWorld();
   for (const tier of ['pro', 'premium']) {
     const input = { ...RENDER_INPUT_PRO, tier };
@@ -401,9 +352,6 @@ test('a quiet week reads quiet week, with no urgency and no upsell', () => {
   assert.ok(!/upgrade|unlock|don't miss|act now/i.test(text));
 });
 
-// ============================================================================
-// The sweep
-// ============================================================================
 test('DIGEST_ENABLED unset: the sweep runs no queries and sends nothing', async () => {
   resetWorld();
   venueRows = [eligibleVenueRow()];
@@ -501,12 +449,8 @@ test('a skipped send (no RESEND_API_KEY) releases its marker too', async () => {
   assert.strictEqual(markerDeletes.length, 1);
 });
 
-// The duplicate-send guard. sendEmail carries an 8s abort deadline, so a Resend
-// call accepted at 8.1 seconds comes back here as a plain error having ALREADY
-// queued the message. Releasing the marker on that let the next sweep inside
-// the 07:00-11:59 window claim it again and mail the same digest a second time,
-// billed a second time, up to five times on one Monday. An outcome nobody can
-// prove was not sent keeps its marker.
+// sendEmail carries an 8s abort deadline, so a Resend call accepted at 8.1 seconds comes
+// back here as a plain error having ALREADY queued the message.
 test('an ambiguous failure keeps its marker, so an aborted-but-accepted send cannot be mailed twice', async () => {
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
@@ -517,18 +461,6 @@ test('an ambiguous failure keeps its marker, so an aborted-but-accepted send can
   assert.strictEqual(markerDeletes.length, 0, 'the marker must survive an outcome nobody can prove was not sent');
 });
 
-// ============================================================================
-// THE SEND WINDOW IS FIVE HOURS WIDE AND THE SWEEP IS HOURLY, SO A MAILED
-// VENUE IS WALKED FOUR MORE TIMES.
-//
-// Building the card stack is not cheap and it is not local: buildAroundYou
-// probes Ticketmaster once per day of the week through mlPredictor's shared
-// event cache and daily budget, buildWeekAhead runs a seven-day model forecast,
-// and the verdict and readings cards each aggregate the venue's own history.
-// Doing all of that and THEN losing the claim, four times per venue, turns
-// Monday breakfast into the heaviest hour of the product's week on work that by
-// construction cannot produce an email.
-// ============================================================================
 test('a venue already mailed this Monday does not rebuild its advisor cards on the next hourly sweep', async () => {
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
@@ -576,13 +508,6 @@ test('a released marker is retried, so a refused send still gets its next hour',
   assert.strictEqual(second.alreadySent, 0);
 });
 
-// ============================================================================
-// A SCHEDULED JOB THAT STOPS DOING ITS JOB LOOKS EXACTLY LIKE ONE WITH NOTHING
-// TO DO. The sweep used to print a line only when something was sent or failed,
-// so a Monday on which it mailed nobody was byte-identical in the log to a
-// Tuesday, to a sweep whose venue query threw, and to a process where the timer
-// was never registered at all.
-// ============================================================================
 test('a Monday sweep says how many venues were due even when it mails none of them', async () => {
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
@@ -687,9 +612,6 @@ test('unverified email, banned owner, unmailable address: all skipped', async ()
   assert.strictEqual(sentEmails.length, 0);
 });
 
-// ============================================================================
-// Opt-out
-// ============================================================================
 test('the opt-out token flips notification_prefs.weekly to false', async () => {
   resetWorld();
   const token = digest.optOutToken(7);
@@ -713,17 +635,12 @@ test('a token without the digest purpose is refused, even when validly signed', 
   assert.strictEqual(prefUpdates.length, 0);
 });
 
-// the opt-out family and the session family must be
-// separable by KEY, not only by a claim. The purpose check held one direction;
-// the other direction held by accident (a digest token reaching
-// middleware/auth.js verifies its signature and is rejected only because it
-// carries no userId to look up). A derived key closes both directions for good.
+// A derived key closes both directions for good.
 test('an opt-out token and a session token cannot cross, in either direction', async () => {
   resetWorld();
 
-  // Direction 1: correctly-shaped claims signed with the RAW session secret
-  // must not unsubscribe anything. Before the derived key this was accepted:
-  // the signature verified and the purpose claim was right.
+  // Direction 1: correctly-shaped claims signed with the RAW session secret must not
+  // unsubscribe anything.
   const forged = jwt.sign({ vp: 7, purpose: 'venue_digest_optout' }, process.env.JWT_SECRET);
   const r1 = await digest.applyOptOut(forged);
   assert.strictEqual(r1.ok, false, 'a JWT_SECRET-signed opt-out claim must not verify here');
@@ -763,17 +680,7 @@ test('garbage and empty tokens are refused without touching the database', async
   assert.strictEqual(prefUpdates.length, 0);
 });
 
-// ============================================================================
 // The link in the email: GET RENDERS, POST WRITES.
-//
-// A GET that unsubscribed on arrival was an unsubscribe that anything could
-// fire. Microsoft Defender Safe Links, Proofpoint URL Defense and Gmail's
-// scanner all follow every href in a message unattended, so the first thing
-// to reach that link would have been a robot, and the owner's only evidence
-// would be a dashboard switch that turned itself off. These tests pin the
-// split: the GET touches no write, the POST is the whole mutation, and a
-// second POST is a success rather than an error.
-// ============================================================================
 function openRouter() {
   const app = express();
   app.use('/api/venue-digest', require('../routes/venueDigest'));
@@ -914,10 +821,6 @@ test('a stale link whose venue_profiles row is gone is refused, not confirmed', 
   }
 });
 
-// ============================================================================
-// The email itself carries no em dash either (the sweep path, not just the
-// template unit): render through the sweep and check what sendEmail got.
-// ============================================================================
 test('the mailed HTML carries no em dash and no digits foreign to the facts', async () => {
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
@@ -941,12 +844,6 @@ test('the mailed HTML carries no em dash and no digits foreign to the facts', as
   }
 });
 
-// ============================================================================
-// RFC 8058. List-Unsubscribe alone gets the mail client's own unsubscribe
-// affordance shown; the -Post header is what makes it a one-click POST instead
-// of a browser trip, which is the pairing that makes a GET that refuses to
-// mutate safe to ship AND the deliverability signal Gmail grades on.
-// ============================================================================
 test('the mailed digest carries the one-click unsubscribe headers, pointing at the signed link', async () => {
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
@@ -984,37 +881,6 @@ test('a header value carrying a CRLF cannot smuggle a second header into the mes
   assert.strictEqual(safeHeaders(undefined), null);
 });
 
-// ============================================================================
-// THE ROUTER HAS TO BE REACHABLE, AND EVERY TEST ABOVE MOUNTS IT ON A BARE APP.
-//
-// Security an earlier change found the whole file dead in the product. server.js mounts
-// two routers on the bare `/api` prefix — routes/moderation.js and
-// routes/messages.js — and both call `router.use(authenticate)`, so they answer
-// EVERY unauthenticated /api/* request 401 before any router registered after
-// them runs. `/api/venue-digest` was registered after them.
-//
-// The measured effect on the live preview stack, before the fix:
-//
-//   GET  /api/venue-digest/opt-out?token=<valid>   ->  401 {"error":"No token provided"}
-//   POST /api/venue-digest/opt-out?token=<valid>   ->  401 {"error":"No token provided"}
-//   ... and with an unrelated venue owner's session Bearer attached, the same
-//   request rendered the page perfectly. So the one authorisation this router
-//   is built around — a signed, purpose-labelled token in the query string,
-//   held by a recipient who by construction has no Flock session in the mail
-//   client fetching it — was the one thing that could not get in.
-//
-// That is the confirm page not rendering, RFC 8058 one-click unsubscribe
-// failing for Gmail and Apple Mail (the deliverability signal this file's last
-// test exists to protect), and the CAN-SPAM path off the list being "sign in to
-// the dashboard".
-//
-// Every test above mounts routes/venueDigest.js on its own express app, which
-// is why none of them could see it. This one reads server.js instead, and pins
-// the ONE property those tests cannot: the mount is registered before the first
-// bare-/api catch-all. Source text is compared by index into the whole file
-// rather than by line, so it does not care how this checkout ends its lines
-// (core.autocrlf=true; commit 19039ee is the last test that got that wrong).
-// ============================================================================
 test('server.js mounts /api/venue-digest ahead of the bare /api catch-alls, or the emailed link 401s', () => {
   const src = fs.readFileSync(require.resolve('../server.js'), 'utf8');
 
@@ -1040,13 +906,8 @@ test('server.js mounts /api/venue-digest ahead of the bare /api catch-alls, or t
   );
 });
 
-// ============================================================================
-// The switch is "Monday email" on the dashboard, in the email and on the
-// unsubscribe pages. The operator's notes had kept the old names: the
-// DIGEST_ENABLED entry in .env.example sent whoever turns the send on to a
-// "Weekly reports" switch that no longer exists, and the money hub's venue
-// cost note called the send "the Monday digest".
-// ============================================================================
+// The switch is "Monday email" on the dashboard, in the email and on the unsubscribe
+// pages.
 test('the operator notes call the Monday email by the name the dashboard shows', () => {
   const path = require('node:path');
   const dashboard = fs.readFileSync(

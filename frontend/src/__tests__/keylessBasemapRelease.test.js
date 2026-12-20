@@ -1,19 +1,6 @@
 /**
- * A RELEASE NEVER REQUESTS CARTO'S KEYLESS BASEMAP TILES.
- *
- * Since 2026-09-29 CARTO's basemap terms want a CARTO-issued key for every
- * use. The map used to fall back to CARTO's keyless styles whenever a build
- * had no MapTiler key, a release included, and codemagic.yaml lists that key
- * among the variables whose absence still ships a build. Now the fallback is
- * for development builds only (components/map/keylessBasemap.js): a release
- * without a MapTiler key builds no map, fetches no engine and no tile, and
- * shows the could-not-load panel; the landing demo shows its list.
- *
- * keylessBasemapDev.test.js holds the other half: a development build with no
- * key still draws the map on CARTO.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test keylessBasemapRelease --watchAll=false
+ * keylessBasemapDev.test.js holds the other half: a development build with no key still
+ * draws the map on CARTO.
  */
 const fs = require('fs');
 const path = require('path');

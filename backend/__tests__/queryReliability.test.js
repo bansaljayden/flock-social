@@ -1,52 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// QUERY RELIABILITY — routes/flocks.js, routes/messages.js, routes/venues.js
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// Railway gives this service roughly twenty Postgres connections. That number is
-// the whole reason this file exists: a handler whose ROUND TRIP COUNT scales
-// with a membership list does not merely get slow, it holds a pool slot for the
-// duration and takes the service down under load that a constant-round-trip
-// version would not notice.
-//
-// So these tests count the queries a request actually issues. Not the SQL text —
-// text assertions pass a rewrite that reintroduces the loop under a different
-// name. The load-bearing assertion in each case is the same shape:
-//
-//     the number of queries for N items must equal the number for 1 item
-//
-// which is the definition of "not N+1" and cannot be satisfied by accident.
-//
-// The three fixed defects, all of which this file goes red on if reverted:
-//
-//   1. POST /api/flocks/:id/invite issued up to FOUR round trips per submitted
-//      id — membership lookup, user lookup, isBlockedBetween (which talks to the
-//      POOL, so it briefly holds a SECOND connection while the request already
-//      holds one), and the write. 25 ids, the validator's own cap, was 103
-//      queries and 1594ms at a 4ms round trip. POST /api/flocks had already
-//      batched these exact three reads; this route was the copy left behind.
-//      BATCHED 2026-08-14: 7 queries, 105ms, and the count no longer moves with
-//      the size of the list.
-//
-//   2. POST /api/flocks/:id/attendance issued one UPDATE per entry plus THREE
-//      queries per affected member, ALL on a checked-out client with an open
-//      transaction: ~202 round trips for a 50-person flock, holding a pool slot
-//      and `users` row locks for the whole chain.
-//
-//   3. GET /api/dm selected the other party's `profile_image_url` inside a
-//      per-MESSAGE subquery and collapsed it with DISTINCT ON afterwards, so a
-//      base64 avatar was carried once per DM in the account's entire history —
-//      the exact amplification every other read in that file guards against —
-//      and the list had no LIMIT at all.
-//
-// Plus one ordering defect: POST /api/dm/:userId made the BILLED Vision call
-// before the free reply-target lookup that would have refused the request.
-//
-// No database. pool.query is a fixture dispatcher that records every call. Where
-// a test needs wall-clock evidence rather than a count, QUERY_LATENCY_MS gives
-// each dispatched query a simulated round trip, because a round trip is the
-// thing being counted and a local fixture is otherwise free.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -60,9 +12,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 let QUERY_LATENCY_MS = 0;
-// Connections currently checked out of the pool but not released. One leaked
-// client per failed request is what takes a 20-slot pool down, so every test
-// that borrows one asserts this is back to zero afterwards.
+// Connections currently checked out of the pool but not released.
 let checkedOut = 0;
 let peakCheckedOut = 0;
 
@@ -105,9 +55,8 @@ pool.connect = async () => {
 
 function on(re, fn) { handlers.push([re, fn]); }
 
-// Data queries only — BEGIN/COMMIT/ROLLBACK are round trips too, but counting
-// them would let a refactor that merely moved work out of a transaction look
-// like a win. These counts are about the work itself.
+// Data queries only — BEGIN/COMMIT/ROLLBACK are round trips too, but counting them would
+// let a refactor that merely moved work out of a transaction look like a win.
 function dataQueries() { return log.filter((q) => !q.txControl); }
 function countMatching(re) { return dataQueries().filter((q) => re.test(q.sql)).length; }
 
@@ -170,40 +119,9 @@ async function call(method, p, body) {
   return { status: res.status, body: json, text };
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. POST /api/flocks/:id/invite — the fan-out that WAS an N+1
-// ═════════════════════════════════════════════════════════════════════════════
-//
-// Read the long comment above the loop in routes/flocks.js first. It issued up
-// to four round trips per submitted id; it now issues three set-based reads and
-// at most two array writes, whatever the length of the list.
-//
-// WHAT REPLACED THE OLD CEILING, and why the replacement is not weaker.
-//
-// This section used to assert `countForMany === 103` and "one block query per
-// invitee". Those two pinned the N+1 as a deliberate ceiling: the point was that
-// if the per-id work ever got WORSE — a fifth query in the loop — it would go
-// red. No batched implementation can satisfy them, so they are gone, and what
-// replaced them is the assertion the rest of this file already uses:
-//
-//     the number of queries for 25 invitees must equal the number for 1
-//
-// which is strictly tighter than any constant ceiling. 103 permitted a fifth
-// per-id query as long as somebody edited the number; equality permits no per-id
-// query at all. The absolute count is still pinned too (<= 8), so a batched
-// rewrite that quietly added a constant read would also be caught, and the
-// wall-clock guard the attendance section uses is now applied here as well —
-// a count can be gamed by moving work into one enormous statement, elapsed time
-// under a simulated round trip cannot.
-//
-// The one thing genuinely NOT carried over: the old numbers were evidence of the
-// defect, and evidence of a fixed defect belongs in the header, not in an
-// assertion. They are recorded at the top of this file.
+// Read the long comment above the loop in routes/flocks.js first.
 
-// `missing` = ids with no `users` row at all. `displayNames` overrides the
-// generated name for an id, including with null — a user whose display name is
-// NULL is an EXISTING user, and the per-id version pushed that null straight
-// through to the response.
+// `missing` = ids with no `users` row at all.
 function scriptInvite({
   existing = new Map(), blocked = new Set(), seated = 1,
   missing = new Set(), displayNames = new Map(),
@@ -214,9 +132,8 @@ function scriptInvite({
     (p) => ({ rows: [{ id: Number(p[0]), name: 'Friday', status: 'planning' }], rowCount: 1 }));
   on(/COUNT\(\*\)::int AS n FROM flock_members WHERE flock_id = \$1/, () => ({ rows: [{ n: seated }], rowCount: 1 }));
 
-  // The three set-based reads. Each answers exactly what the per-id shape it
-  // replaced answered, id for id, so every behaviour assertion below is
-  // comparing like with like.
+  // Each answers exactly what the per-id shape it replaced answered, id for id, so every
+  // behaviour assertion below is comparing like with like.
   on(/SELECT user_id, status FROM flock_members WHERE flock_id = \$1 AND user_id = ANY\(\$2::int\[\]\)/, (p) => {
     const rows = (p[1] || [])
       .map(Number)
@@ -225,9 +142,7 @@ function scriptInvite({
     return { rows, rowCount: rows.length };
   });
   on(/SELECT id, name FROM users WHERE id = ANY\(\$1::int\[\]\)/, (p) => {
-    // Answers for every element of the array and nothing else. An id in
-    // `missing` gets no row, which is how a directory says "no such user" — the
-    // per-id branch said it by returning zero rows.
+    // Answers for every element of the array and nothing else.
     const rows = (p[0] || [])
       .map(Number)
       .filter((id) => !missing.has(id))
@@ -235,13 +150,8 @@ function scriptInvite({
     return { rows, rowCount: rows.length };
   });
   on(/SELECT blocker_id, blocked_id FROM user_blocks/, (p) => {
-    // `blocked` is a set of INVITEE ids, exactly as it was when it drove the
-    // per-pair `SELECT 1`. That query returned a bare 1 and so was direction
-    // blind; this one returns the pair, so a direction has to be chosen — and a
-    // real user_blocks row only ever exists in ONE direction. Alternating on
-    // parity means both arms of the route's blocker/blocked ternary are
-    // exercised by the same fixture. Read a hit as "these two are invisible to
-    // each other", which is what utils/blocks.js means by it.
+    // Alternating on parity means both arms of the route's blocker/blocked ternary are
+    // exercised by the same fixture.
     const me = Number(p[0]);
     const rows = (p[1] || [])
       .map(Number)
@@ -252,9 +162,6 @@ function scriptInvite({
     return { rows, rowCount: rows.length };
   });
 
-  // Tripwires, the same shape scriptAttendance uses: the per-id statements no
-  // longer exist, so issuing one is the loop coming back rather than a fixture
-  // gap, and it must fail loudly instead of falling through to an empty result.
   on(/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => {
     throw new Error('PER-ID membership lookup issued — the invite loop is back');
   });
@@ -291,18 +198,13 @@ test('invite: the round trip count does not grow with the size of the list', asy
   assert.strictEqual(many.body.invited.length, 25);
   const countForMany = dataQueries().length;
 
-  // This is the definition of "not N+1", and it is what the old
-  // `countForMany === 103` was standing in for. It cannot be satisfied by
-  // accident and it cannot be satisfied by a rewrite that reintroduces the loop
-  // under a different name.
   assert.strictEqual(
     countForMany, countForOne,
     `25 invitees issued ${countForMany} queries and 1 invitee issued ${countForOne}; ` +
     'a per-invitee query has come back'
   );
-  // And the absolute count, so a batched version that added a constant read is
-  // caught too. 3 setup + roster + directory + blocks + one write = 7; a call
-  // that both re-invites and invites pays one more write, hence 8.
+  // And the absolute count, so a batched version that added a constant read is caught
+  // too.
   assert.strictEqual(countForOne, 7,
     'setup(3) + roster/directory/blocks(3) + one write. Was 3 + 4 per id.');
   assert.ok(countForMany <= 8, `expected a handful of queries, got ${countForMany}`);
@@ -310,15 +212,7 @@ test('invite: the round trip count does not grow with the size of the list', asy
 });
 
 test('invite: 25 invitees do not cost 100 round trips of latency', async () => {
-  // A count alone can be gamed by folding the same work into one enormous
-  // statement, so the wall clock is checked too: every dispatched query gets a
-  // simulated round trip, and 103 of them cannot hide.
-  //
-  // The load-bearing form is a RATIO, not a bound. Test files run in parallel,
-  // so an absolute millisecond ceiling measures the machine as much as the code
-  // and flakes on a busy one; the ratio between two requests taken in the same
-  // process, under the same latency, does not. Measured: 1594ms for 25 against
-  // 142ms for 1 before (11.2x), 105ms against 130ms after (0.8x).
+  // The load-bearing form is a RATIO, not a bound.
   const timedInvite = async (n) => {
     log = [];
     handlers = [];
@@ -350,11 +244,6 @@ test('invite: 25 invitees do not cost 100 round trips of latency', async () => {
 });
 
 test('invite: the block rule is asked ONCE, for the whole list', async () => {
-  // The per-id block check was a fresh pool.query per id, so a 25-id invite was
-  // 25 sequential checkouts of a ~20-slot pool interleaved with 75 other
-  // queries. One set-based read replaces all of them — and it is deliberately
-  // the SAME statement POST /api/flocks issues, because two spellings of one
-  // safety rule is how these two paths drift apart.
   scriptInvite();
   await call('POST', '/api/flocks/7/invite', { user_ids: [2, 3, 4] });
   assert.strictEqual(countMatching(/SELECT blocker_id, blocked_id FROM user_blocks/), 1,
@@ -407,24 +296,14 @@ test('invite: a concurrent duplicate cannot 23505 the whole request', async () =
     'threw a 500 for the WHOLE request after earlier ids had already been written and notified'
   );
 
-  // A TEXT assertion, deliberately, and the one place in this file where text is
-  // the only thing that can carry the fact. In INSERT ... SELECT (unlike
-  // INSERT ... VALUES) Postgres does NOT infer a parameter's type from the target
-  // column, so an uncast $1 resolves to text and the insert fails on the integer
-  // column at runtime. No fixture can reproduce that — a scripted pool answers a
-  // cast and an uncast statement identically — so the cast is pinned as written.
+  // A TEXT assertion, deliberately, and the one place in this file where text is the only
+  // thing that can carry the fact.
   assert.match(
     ins.sql, /SELECT \$1::int, t\.uid, 'invited' FROM UNNEST\(\$2::int\[\]\)/,
     "the flock id must keep its ::int cast in the INSERT ... SELECT, and the id array its ::int[]"
   );
 });
 
-// The four tests below were added with the batching, because four route
-// mutations survived the suite without them: deleting the existence check,
-// reading existence by truthiness instead of presence, deleting the seat
-// ceiling, and deleting the id-range filter. All four are properties the per-id
-// loop also had and nothing pinned; batching moved the code they live in, so
-// they are pinned here now rather than left to the next rewrite to notice.
 
 test('invite: an id with no user behind it gets no row and no name', async () => {
   scriptInvite({ missing: new Set([3]) });
@@ -439,9 +318,6 @@ test('invite: an id with no user behind it gets no row and no name', async () =>
 });
 
 test('invite: a user whose display name is NULL is still a user', async () => {
-  // `names.has(uid)`, not `names.get(uid)`. Read by truthiness, a NULL display
-  // name reads as "no such user" and a real account silently stops being
-  // invitable — which is exactly what the per-id `rows.length === 0` did not do.
   scriptInvite({ displayNames: new Map([[3, null]]) });
   const res = await call('POST', '/api/flocks/7/invite', { user_ids: [3] });
   assert.strictEqual(res.status, 200, res.text);
@@ -450,9 +326,8 @@ test('invite: a user whose display name is NULL is still a user', async () => {
 });
 
 test('invite: the seat ceiling bites in the MIDDLE of a call, not only at the top', async () => {
-  // Every other seat-cap test in the suite fills the flock first, so it is
-  // refused by the pre-loop check and the in-loop one is never reached. This is
-  // the in-loop one: 49 seats taken, so exactly one of three invitees fits.
+  // Every other seat-cap test in the suite fills the flock first, so it is refused by the
+  // pre-loop check and the in-loop one is never reached.
   scriptInvite({ seated: 49 });
   const res = await call('POST', '/api/flocks/7/invite', { user_ids: [2, 3, 4] });
   assert.strictEqual(res.status, 200, res.text);
@@ -462,9 +337,8 @@ test('invite: the seat ceiling bites in the MIDDLE of a call, not only at the to
 });
 
 test('invite: an unusable id never reaches the int4 array', async () => {
-  // 9999999999 is past INT4_MAX and used to come back as a 500 ("integer out of
-  // range") from the per-id lookup. In an ARRAY parameter it is worse: it poisons
-  // the whole statement, so one bad id in a list of 25 fails everybody.
+  // In an ARRAY parameter it is worse: it poisons the whole statement, so one bad id in a
+  // list of 25 fails everybody.
   scriptInvite();
   const res = await call('POST', '/api/flocks/7/invite', {
     user_ids: [9999999999, 0, -5, 'nope', null, 2],
@@ -492,9 +366,6 @@ test('invite: still refuses blocked pairs, dupes, self and the already-invited',
   );
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1b. GET /api/flocks — the home list
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('flock list: is bounded, and the counts still come from unfiltered COUNTs', async () => {
   let listSql = null;
@@ -519,9 +390,6 @@ test('flock list: is bounded, and the counts still come from unfiltered COUNTs',
     'counts stay unfiltered plain COUNTs; only member_previews carries a block predicate');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. POST /api/flocks/:id/attendance — the reliability recompute
-// ═════════════════════════════════════════════════════════════════════════════
 
 function scriptAttendance(memberIds, { tally } = {}) {
   on(/SELECT creator_id, status, name FROM flocks WHERE id = \$1/,
@@ -619,11 +487,6 @@ test('attendance: scores are computed from the same two predicates as before', a
 });
 
 test('attendance: a member the tally returns no row for still gets a result', async () => {
-  // The aggregate LEFT JOINs so every requested uid comes back, but the JS also
-  // falls back with `row?.joined ?? 0`. Both, deliberately: a member missing
-  // from the result would otherwise be dropped from `results` entirely, which
-  // means no score write, no reliability_updated socket event and no push —
-  // silently, for the one member whose numbers actually changed.
   scriptAttendance([1, 2], { tally: (uid) => (uid === 1 ? { joined: 2, attended: 1 } : null) });
   const res = await call('POST', '/api/flocks/7/attendance', {
     attendance: [{ userId: 1, attended: true }, { userId: 2, attended: false }],
@@ -636,9 +499,7 @@ test('attendance: a member the tally returns no row for still gets a result', as
 });
 
 test('attendance: a null element is skipped, not a 500', async () => {
-  // body('attendance').isArray() says nothing about the ELEMENTS. The write
-  // loop always read `entry?.userId`; the recompute read `a.userId` and threw a
-  // TypeError inside the transaction, rolling back every other member's mark.
+  // body('attendance').isArray() says nothing about the ELEMENTS.
   scriptAttendance([1, 2]);
   const res = await call('POST', '/api/flocks/7/attendance', {
     attendance: [null, { userId: 2, attended: true }],
@@ -689,22 +550,10 @@ test('attendance: the pool client is released when the transaction throws', asyn
   assert.strictEqual(peakCheckedOut, 1, 'and only one was ever taken');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. GET /api/dm — the conversation list
-// ═════════════════════════════════════════════════════════════════════════════
 
 const BIG_AVATAR = 'data:image/png;base64,' + 'A'.repeat(13000);
 
-// A synthetic direct_messages table.
-//
 // It INTERPRETS THE SQL rather than replaying the behaviour the route wants.
-// The first version of this fixture applied the block filter, the ordering and
-// the LIMIT unconditionally, which meant three mutations — delete `LIMIT $3`,
-// delete the block predicate, flip DESC to ASC — all stayed green, because the
-// fixture was quietly supplying the behaviour the query had stopped asking for.
-// A fixture that models what you meant instead of what you wrote tests nothing.
-// So each clause is applied only if the statement actually contains it, the way
-// Postgres would.
 function scriptDm(corpus, { avatars = new Map() } = {}) {
   on(/blocked_id AS id FROM user_blocks/, () => ({ rows: [], rowCount: 0 }));
   on(/DISTINCT ON \(other_id\)/, (p, sql) => {
@@ -794,9 +643,6 @@ test('dm list: query count does not grow with the conversation count', async () 
 });
 
 test('dm list: the avatar is fetched once per PARTNER, not once per message', async () => {
-  // The old query selected u.profile_image_url inside a per-message subquery and
-  // let DISTINCT ON collapse it afterwards, so the sort carried one copy of a
-  // base64 avatar per DM in the account's entire history.
   scriptDm(dmCorpus(2, 40), { avatars: new Map([[2, BIG_AVATAR], [3, 'small.jpg']]) });
   const res = await call('GET', '/api/dm');
   assert.strictEqual(res.status, 200, res.text);
@@ -861,9 +707,6 @@ test('dm list: unread counts survive, and are asked only for the partners return
     'the aggregate used to group every sender in the account history and throw most of it away');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. POST /api/dm/:userId — free refusals before the billed call
-// ═════════════════════════════════════════════════════════════════════════════
 
 const A_PHOTO = 'data:image/png;base64,' + 'A'.repeat(2048);
 

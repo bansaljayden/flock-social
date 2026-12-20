@@ -1,20 +1,5 @@
-// ---------------------------------------------------------------------------
-// The avatar upload's request bounds: routes/users.js
-// ---------------------------------------------------------------------------
-// `POST /api/users/upload-image` is the only multipart endpoint in the app, and
-// multipart is the one transport express.json() does not bound. Its ceiling is
-// whatever multer's `limits` says, and every limit multer is not TOLD about
-// defaults to Infinity.
-//
-// The hole this suite pins closed: `fileSize` bounded the FILE and nothing
-// bounded the REQUEST. A multipart body of ordinary text fields with no file
-// part at all is accumulated into req.body one allocation per field, forever, on
-// one connection. The billed-image limiter in server.js refuses requests, and
-// that is one request, so it cannot help. On a Railway container that is an OOM
-// and a restart, which is every user offline.
-//
-// Nothing here asserts a byte-for-byte error string; what matters is that the
-// stream stops being read, which is what a MulterError means.
+// The hole this suite pins closed: `fileSize` bounded the FILE and nothing bounded the
+// REQUEST.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
@@ -53,9 +38,7 @@ const JPEG = Buffer.concat([
   Buffer.from([0xFF, 0xD9]),
 ]);
 
-// A bare harness around the SAME multer instance the route uses. Driving the
-// route itself would need auth, a database and a Vision stub; what is under test
-// is the middleware's limits, so the middleware is what gets driven.
+// A bare harness around the SAME multer instance the route uses.
 let server;
 let base;
 let received;
@@ -112,9 +95,7 @@ test('an ordinary single-file upload still works', async () => {
 });
 
 test('a body of nothing but text fields is refused instead of buffered without end', async () => {
-  // The shape of the OOM: no file part at all, just fields. Before the limits
-  // were named this returned 200 with 5,000 fields in req.body, and 5,000 is
-  // only where this test stops, not where multer would have.
+  // The shape of the OOM: no file part at all, just fields.
   const parts = [];
   for (let i = 0; i < 5000; i++) parts.push(textPart(`f${i}`, 'x'.repeat(200)));
   parts.push(closing());
@@ -159,22 +140,11 @@ test('a file over 5 MB is refused, and the refusal is the one the route names', 
 });
 
 test('every limit that defaults to Infinity is named', () => {
-  // The actual defect was an unnamed default, not a wrong number, so this reads
-  // the config rather than re-testing behaviour: a future edit that drops one of
-  // these silently restores Infinity, and no behavioural test would fail until
-  // the container was already dying.
-  //
-  // multer keeps its options on the middleware factory it returns; reaching for
-  // them is a test-only liberty, and the assertions below are about which keys
-  // exist, not about multer's internals staying stable.
   const limits = upload.limits || {};
   for (const key of ['fileSize', 'files', 'parts', 'fields', 'fieldSize', 'fieldNameSize']) {
     assert.strictEqual(typeof limits[key], 'number', `limits.${key} is unset, so it is Infinity`);
     assert.ok(limits[key] > 0 && Number.isFinite(limits[key]), `limits.${key} must be finite`);
   }
-  // The file ceiling and the stored-avatar ceiling are different numbers on
-  // purpose (5 MB raw upload, 600 KB stored data URL); this only pins that the
-  // raw one has not drifted somewhere absurd.
   assert.strictEqual(limits.fileSize, 5 * 1024 * 1024);
   assert.strictEqual(limits.files, 1);
 });

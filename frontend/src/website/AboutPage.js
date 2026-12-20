@@ -12,24 +12,6 @@ import { FLOCK_DESCRIPTION } from './flockDescription';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 
-// /about, rebuilt on the landing page's system (.lp tokens, SiteNav) on
-// 2026-10-21, in the order the best company About pages use: who and what,
-// the story, the people, the timeline, where things stand, how to reach it.
-// Honors and competitions (2026-11-06) follow the timeline. "What Flock holds
-// to" came off on 2026-11-28.
-//
-// THE RULE FOR THIS PAGE: every fact is real and on the record, and anything
-// not yet written is a placeholder that says it is coming, never invented copy.
-//   Flock Social LLC, a Pennsylvania company, organized September 2026   PA entity record
-//   Jayden Bansal, solo technical founder and CEO, an 11th grader in      the pitch video's own description, and the company's own title for the role
-//     Pennsylvania who builds all of it, from the app to the Flux sensor  the company's IP assignment: nobody else has contributed code, design or art
-//   Asad Ali, growth and competitions lead since late August 2026         Asad Ali's own description of the role, Oct 2026
-//   1st place in Innovation Plan at Pennsylvania DECA States, 2026        on the site since August; its sources are with HONORS in competitions.js
-//   the timeline, each dot dated by month                                 the code history, Apple, the state record, the model and sensor logs, the honors (see TIMELINE)
-//   the competitions and their statuses, and the honors                   competitions.js, which names its sources
-// No team member's school is named anywhere on the page (a Diamond Challenge
-// rule). The competitions' organizers are named, and some are universities;
-// none is that school.
 //   on the App Store since November 4, 2026                               Apple released 1.0; apps.apple.com/app/id6781442127
 //   Roost sold in the venue dashboard since November 10, 2026 (VENUE_BILLING_ENABLED=true);
 //     Flock Pro on sale on the web since November 13, 2026 (PAYWALL_ENABLED=true)
@@ -45,20 +27,9 @@ const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 // to 25) is not quoted here: those readings were generated from the
 // provider's own weekly forecast, and the result was withdrawn on 2026-11-27
 // (the paper's 7.2; /research says so).
-// The story and the bios were filled out on 2026-11-13 from the record (see
-// PEOPLE and STORY); Asad's photo went up that day and the maintainer's on 2026-12-18.
-// The names are in the title and description because the page is what a
-// search for either name, or for the company, should land on.
 const DESCRIPTION = 'Flock brings friends together and venues to life. It is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).';
 
-// The people. Every sentence is a fact the site already states
-// elsewhere (the timeline, the competitions, the product) or the record holds;
-// nothing about either of them is made up, and no school is named. Asad's
-// photo is the one he sent, cropped round and lightly sharpened
-// (public/people/asad-ali-*.webp). the maintainer's (public/people/jayden-bansal-*.webp,
-// 2026-12-18) is the one he sent and touched up himself: set square, the
-// backdrop carried to the corners, and the whole picture warmed. A person
-// with no photo shows their initials in the same circle.
+// A person with no photo shows their initials in the same circle.
 const PEOPLE = [
   {
     name: 'Jayden Bansal',
@@ -89,21 +60,6 @@ const STORY = [
   'Asad Ali joined in August 2026 to grow it and take it to competitions. The timeline below has the rest, from the first website to the App Store.',
 ];
 
-// Commitments the product already keeps, each one enforced in code, which is
-// why they can be stated here as fact rather than as aspiration.
-// THE TIMELINE: the company's story in ten dots, where
-// it started, grew, changed and became. It replaced "Milestones so far", a
-// dated log that grew to seventeen lines and, dated to the day, read as
-// everything happening at once; so each dot is a stage with a month. Every
-// dot is a fact from the company's own records (the code history, Apple's
-// emails, the state record, the model and sensor logs, the honors in
-// competitions.js). No accuracy figures (the model-metrics rule), no user
-// counts.
-//   December 2025    Flock started in December 2025
-//   Early 2026       1st place in Innovation Plan at Pennsylvania DECA States,
-//                    on the site since August; the state conference runs
-//                    before April's international one, and its month is not
-//                    on the record (see HONORS in competitions.js)
 //   June 2026        the iPhone app rebuilt on the web app's code (June 17),
 //                    first TestFlight build June 18
 //   August 2026      flockcorp.com and Starling both went live August 12
@@ -191,9 +147,6 @@ export default function AboutPage() {
               <h2 id="ab-h-story">How it started</h2>
               {STORY.map((s) => <p key={s}>{s}</p>)}
             </div>
-            {/* Not lazy: on a phone this wren is the largest thing in the
-                first screen (the page's LCP), and lazy loading held it back
-                1.3 s in Lighthouse on 2026-10-29. */}
             <img
               className="lp-art ab-story-art"
               src="/art/spot-wren-perch-240.webp"
@@ -209,10 +162,7 @@ export default function AboutPage() {
         <section className="lp-sec lp-sec-sand" aria-labelledby="ab-h-people">
           <div className="lp-wrap">
             <h2 id="ab-h-people">Who makes it</h2>
-            {/* Each person's portrait above their name, round. A person
-                without a photo gets their initials in the same circle, so
-                the two columns stay level. The photo's alt is empty: the name
-                is the heading right under it. */}
+            {/* Each person's portrait above their name, round. */}
             <div className="ab-people">
               {PEOPLE.map((p) => (
                 <div key={p.name} className="ab-person">
@@ -258,8 +208,7 @@ export default function AboutPage() {
               alt=""
             />
             <h2 id="ab-h-timeline">Timeline</h2>
-            {/* One dot to a stage on a line down the left; the stage's name,
-                its month, what happened; a competition's logo beside its dot.
+            {/*
                 Spans, not paragraphs, inside each item, with a space between
                 them, so the item reads as one line ("Went live August 2026
                 flockcorp.com went live ...") to a screen reader and in the
@@ -293,20 +242,13 @@ export default function AboutPage() {
           </div>
         </section>
 
-        {/* Honors, from competitions.js, on the stone band between the
-            milestones' paper and the competitions' navy. The DECA result that
-            was a milestone labelled "Award" lives here. If HONORS were empty
-            the section would render nothing, never an empty heading or a
-            "coming soon". */}
+        {/* Honors, from competitions.js, on the stone band between the milestones' paper
+            and the competitions' navy. */}
         {HONORS.length > 0 && (
           <section className="lp-sec lp-sec-sand" aria-labelledby="ab-h-honors">
             <div className="lp-wrap">
               <h2 id="ab-h-honors">Honors</h2>
-              {/* The rosette is generated art (2026-11-07): a navy
-                  ribbon with the fairywren in its medallion, no words in it.
-                  It is decoration beside the list, which says what the honor
-                  is, so it is hidden from screen readers. Drawn at 66 x 96,
-                  with a 2x file. */}
+              {/* Drawn at 66 x 96, with a 2x file. */}
               <div className="ab-honors-row">
                 <img
                   className="ab-honors-badge"
@@ -334,13 +276,7 @@ export default function AboutPage() {
           </section>
         )}
 
-        {/* Competitions: a ledger on the navy, one entry to a row, from
-            competitions.js. Each is the organizer's logo on a white tile, then the name with who runs it and who entered
-            it, then where it stands. The logo's alt is empty: the organizer is
-            named in words right beside it, so a screen reader would only hear
-            it twice. The line on what went in came off the same day. An entry
-            with two logos (AwardX and LaunchX, 2026-11-13) stacks a tile for
-            each in the same column. */}
+        {/* Competitions: a ledger on the navy, one entry to a row, from competitions.js. */}
         <section className="lp-sec lp-sec-navy lp-on-navy" aria-labelledby="ab-h-comps">
           <div className="lp-wrap">
             <h2 id="ab-h-comps">Competitions</h2>

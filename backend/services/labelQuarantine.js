@@ -1,21 +1,7 @@
 'use strict';
 
-// ---------------------------------------------------------------------------
-// THE LABEL QUARANTINE (2026-11-27).
-//
-// From 23 October 2026 the data provider's live endpoint answered with values
-// made from its own weekly forecast while still flagging them as live. They
-// sit in ml_training_data as label_source 'live', indistinguishable row by
-// row from the real readings before them. labelQuarantine.json names the
-// window and the evidence; this module is the one reading of it, so serving,
-// the export, preparation and the evaluation scripts cannot disagree about
-// which readings are real.
-//
-// A window is closed (from_date and through_date both set) on what was found.
-// The file refuses an open window: "everything from here on" is a decision
-// about readings nobody has looked at yet, and the guard for those is the
-// repetition check in train/prepare_features.py, not a date.
-// ---------------------------------------------------------------------------
+// From 23 October 2026 the data provider's live endpoint answered with values made from
+// its own weekly forecast while still flagging them as live.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,9 +9,6 @@ const path = require('path');
 
 const QUARANTINE_PATH = path.join(__dirname, 'labelQuarantine.json');
 const QUARANTINE_ENV = 'FLOCK_ALLOW_QUARANTINED_LABELS';
-// One read of the file: the windows this process applies and the SHA-256 it
-// stamps and checks come from the same bytes, so a stamp can never name a
-// version of the file other than the one that decided what was quarantined.
 const BYTES = fs.readFileSync(QUARANTINE_PATH);
 const RAW = JSON.parse(BYTES.toString('utf8'));
 const SNAPSHOT_SHA256 = crypto.createHash('sha256').update(BYTES).digest('hex');
@@ -33,8 +16,7 @@ const SNAPSHOT_SHA256 = crypto.createHash('sha256').update(BYTES).digest('hex');
 const DAY_MS = 86400000;
 
 // 'YYYY-MM-DD' -> whole days since 1970-01-01 UTC, the same day number
-// mlPredictor.slotDayNumber gives a stored reading's date. Null for anything
-// that is not a real calendar date.
+// mlPredictor.slotDayNumber gives a stored reading's date.
 function dayNumber(dateStr) {
   if (typeof dateStr !== 'string') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
@@ -82,22 +64,14 @@ function isQuarantinedDate(dateStr, labelSource = 'live', windows = WINDOWS) {
   return windowForDay(dayNumber(dateStr), windows) !== null;
 }
 
-// A parsed reading list (mlPredictor.parseOffsetReadings / parseRecentReadings:
-// entries carry slot = day * 24 + hour) without its quarantined readings. Null
-// stays null, so "no list" and "an empty list" keep their meanings.
+// A parsed reading list (mlPredictor.parseOffsetReadings / parseRecentReadings: entries
+// carry slot = day * 24 + hour) without its quarantined readings.
 function withoutQuarantinedSlots(list, windows = WINDOWS) {
   if (!Array.isArray(list)) return list;
   return list.filter((r) => !(r && Number.isInteger(r.slot) && windowForDay(Math.floor(r.slot / 24), windows)));
 }
 
-// Whether the span [fromMs, toMs] (instants) can hold a reading dated inside a
-// window. A window's dates are the venue's local calendar (observed_date), and
-// a venue-local date differs from the UTC date of the same instant by at most
-// one day either way (UTC-12 to UTC+14), so the span is widened by a day on
-// each side before the calendar days are compared: a Los Angeles reading dated
-// 25 November at 20:00 was taken on 26 November in UTC. Used where a number
-// was built from readings nobody can list any more (the stored single offset):
-// erring wide there refuses a median, which serving answers with no offset.
+// Whether the span [fromMs, toMs] (instants) can hold a reading dated inside a window.
 function overlapsQuarantine(fromMs, toMs, windows = WINDOWS) {
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return false;
   const a = Math.floor(Math.min(fromMs, toMs) / DAY_MS) - 1;
@@ -105,15 +79,7 @@ function overlapsQuarantine(fromMs, toMs, windows = WINDOWS) {
   return windows.some((w) => a <= w.throughDay && b >= w.fromDay);
 }
 
-// THE REPLAY STAMP. bandEval.js --rows-out writes every scored row to a CSV
-// that later scripts compare (train/compareCandidates.js,
-// train/hour_ranking_served.py) without reading the export again. A replay
-// written before the quarantine, or against another version of this file, may
-// score generated readings or carry predictions their offsets steered, so the
-// replay gets a stamp beside it (<file>.label-trust.json, the SHA-256 of
-// labelQuarantine.json it was scored under) and the readers refuse one
-// without a current stamp. FLOCK_ALLOW_QUARANTINED_LABELS=true reads it anyway,
-// for an analysis. The Python side is features_io.require_replay_stamp.
+// FLOCK_ALLOW_QUARANTINED_LABELS=true reads it anyway, for an analysis.
 const REPLAY_STAMP_SUFFIX = '.label-trust.json';
 
 // The SHA-256 of a file; for the quarantine file itself, the snapshot this
@@ -123,9 +89,6 @@ function quarantineSha256(file = QUARANTINE_PATH) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-// The stamp names the replay it certifies by the replay's own SHA-256, so a
-// current stamp left beside an older CSV copied over the new one certifies
-// nothing.
 function writeReplayStamp(replayFile) {
   fs.writeFileSync(replayFile + REPLAY_STAMP_SUFFIX, `${JSON.stringify({
     quarantine_sha256: quarantineSha256(), replay_sha256: quarantineSha256(replayFile),

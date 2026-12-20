@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A VENUE OWNER'S REPLY, REPORTED ON ITS OWN, ON A REAL DATABASE (migration
-// 114, backend audit 2026-10-03).
-//
-// The owner's public answer under a review could only be reported by
-// reporting the review, which named the reviewer: the reviewer was told they
-// could not report their own content, and a moderator's Warn, Ban and Hide all
-// landed on the reviewer. 'venue_reply' reports the reply: its author is the
-// owner, its takedown hides the reply and leaves the review, and the owner can
-// answer again.
-//
-// Walked here through the real report, admin and venue routers on an embedded
-// Postgres, so the widened CHECK, the new column and every statement are real.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -231,9 +218,6 @@ test('a report on one owner\'s reply cannot act on the next owner\'s', async () 
   assert.deepStrictEqual(flags, { venue_reply: 'Second owner words', venue_reply_hidden: false });
 });
 
-// A review taken down on its own report is a different takedown from the
-// reply's. The reply's card keeps offering Hide, and a reply hidden there stays
-// hidden when the review is restored (review 2026-10-03).
 test('a reply under a hidden review still offers Hide, and stays down when the review comes back', async () => {
   const owner = await user('Owner6', 'venue_owner');
   const reviewer = await user('Reviewer6');
@@ -290,9 +274,7 @@ test('reporting the review still reaches the reviewer, not the owner', async () 
   assert.strictEqual(row.reported_user_id, reviewer.id);
 });
 
-// The duplicate check and the insert used to be two statements with nothing
-// between them, so identical reports landing together each read "no open
-// report" and each inserted. A double-tap filed two rows and paged twice.
+// A double-tap filed two rows and paged twice.
 test('the same report filed five times at once is one row', async () => {
   const reviewer = await user('Reviewer7');
   const stranger = await user('Stranger7');
@@ -301,9 +283,8 @@ test('the same report filed five times at once is one row', async () => {
     `INSERT INTO venue_reviews (google_place_id, user_id, rating, text) VALUES ($1, $2, 1, 'Spam spam') RETURNING id`,
     [place, reviewer.id]
   )).rows[0].id;
-  // Requests this small finish one after another, so the gap is widened on
-  // purpose: every duplicate check waits 300 ms before it answers. Without a
-  // lock, all five read "no open report" inside that wait and all five insert.
+  // Requests this small finish one after another, so the gap is widened on purpose: every
+  // duplicate check waits 300 ms before it answers.
   const origQuery = pool.query;
   const origConnect = pool.connect;
   const isDupeCheck = (text) => /SELECT id, status, created_at FROM content_reports/.test(String(text));
@@ -340,11 +321,8 @@ test('the same report filed five times at once is one row', async () => {
   assert.ok(answers.every((a) => a.body.report && a.body.report.id === rows[0].id), 'every answer names the one row');
 });
 
-// A GUEST ANSWER RETIRED BECAUSE ITS PERSON JOINED THE PLAN (migration 098,
-// utils/guestRsvp.js) is hidden, and no moderator hid it. The queue carried
-// is_hidden alone, so the console drew it as taken down, offered Restore (which
-// un-retires it: the person then counts as a member and as a guest) and never
-// Hide, which the route supports on a retired row. The queue now says which.
+// A guest answer retired because its person joined the plan (migration 098,
+// utils/guestRsvp.js) is hidden, and no moderator hid it.
 test('a guest answer retired when its person joined reads as retired in the queue, and a hide makes it a takedown', async () => {
   const host = await user('Host8');
   const reporter = await user('Reporter8');

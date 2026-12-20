@@ -1,18 +1,6 @@
 /**
- * A PLAN-LIST REFRESH KEEPS WHAT THE OPEN CHAT READ.
- *
- * GET /api/flocks answers with list rows, which carry no pins and no read
- * receipt roster: both come from the history read (GET /:id/messages). The
- * list is re-read on every reconnect, the ordinary background-and-return
- * path, and its merge in loadFlocks carries what the detail reads added
- * (guests, momentum, the reconfirm window) but dropped `pins` and `readers`.
- * So an open chat lost its pinned bar and every "Opened" receipt until the
- * next history read.
- *
- * This runs the merge as App.js writes it, lifted out of loadFlocks.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test flockListRefreshKeepsPins --watchAll=false
+ * GET /api/flocks answers with list rows, which carry no pins and no read receipt roster:
+ * both come from the history read (GET /:id/messages).
  */
 
 const fs = require('fs');

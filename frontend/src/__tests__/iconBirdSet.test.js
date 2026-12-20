@@ -1,23 +1,4 @@
-/**
- * THE BIRD SET (2026-11-07): the tab glyphs and what the Nest asks for, held to
- * the rules they were drawn by.
- *
- * components/ui/Icons.js draws the five tabs as pairs, outline when idle and
- * filled when selected (nest, discover, plans, messages, you), plus the egg
- * (startFlock, nestEgg), the receipt (splitBill), Flock Pro's two gulls (pro)
- * and the plain marks folded in from stray inline SVGs. The rules are in the
- * Icons.js header and components/ui/icons/README.md. What a rule cannot see,
- * whether a birdhouse reads as home, was judged by eye on specimen sheets at
- * 16 to 48 px; this file holds the parts of it that are geometry.
- *
- * The drawings are rendered, then read back as geometry: every path is parsed
- * (M, L, A and Z, absolute, which is all the set uses) and sampled, so the
- * grid, the silhouette of each filled twin, the optical centre and the clear
- * gaps are measured on what the app actually paints.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test iconBirdSet --watchAll=false
- */
+/** The rules are in the Icons.js header and components/ui/icons/README.md. */
 
 const fs = require('fs');
 const path = require('path');
@@ -49,11 +30,6 @@ const TAB_PAIRS = [
   ['you', 'youFilled'],
 ];
 const TAB_KEYS = TAB_PAIRS.flat();
-// Redrawn 2026-11-07 from the concept sheets (the second pass over
-// the whole set): each takes one detail from the bird set's closed list, or
-// becomes its own picture where it had shared another key's.
-// Each is drawn somewhere in the app (USAGE in the commit that added this):
-// award and thumbsUp were redrawn too and went back, having no caller.
 const REDRAWN_1107 = ['beer', 'clock', 'cloud', 'cocktail', 'coffee', 'gamepad', 'image', 'lock', 'vote', 'wine'];
 const SET_KEYS = [...TAB_KEYS, 'startFlock', 'nestEgg', 'splitBill', 'pro', 'helpCircle', 'locate', 'maximize', 'minimize', 'menuLines'];
 // Stroke width in viewBox units at every size above 10.5 px, where sw() is
@@ -153,8 +129,8 @@ function lineSamples(seg, step = 0.1) {
 }
 
 /**
- * Every painted element of a rendered glyph, as geometry: its sampled
- * outline, the numbers its author typed, and whether it carries the stroke.
+ * Every painted element of a rendered glyph, as geometry: its sampled outline, the
+ * numbers its author typed, and whether it carries the stroke.
  */
 function shapes(span) {
   const svg = span.querySelector('svg');
@@ -210,9 +186,8 @@ describe('every key of the set exists and paints in currentColor only', () => {
     const paints = [...span.querySelectorAll('*')].flatMap((el) => ['fill', 'stroke', 'color', 'stop-color']
       .map((a) => el.getAttribute(a)).filter((v) => v !== null));
     paints.forEach((v) => expect(['currentColor', 'none', 'transparent']).toContain(v));
-    // Called with no colour, the wrapper hands the glyph currentColor: nine
-    // older keys default to a hue (starFilled amber, zap amber, ...); a key of
-    // this set never does.
+    // Called with no colour, the wrapper hands the glyph currentColor: nine older keys
+    // default to a hue (starFilled amber, zap amber, ...); a key of this set never does.
     const bare = draw(key, 20, undefined);
     expect(bare.getAttribute('style')).toMatch(/color:currentColor/);
     expect(span.outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|gradient/i);
@@ -244,10 +219,7 @@ describe('every key of the set exists and paints in currentColor only', () => {
   });
 
   test('one drawing per meaning: user is the You bust, chat and messageSquare the Messages bubble', () => {
-    // A new account with no photo saw `user` (a head resting on its shoulders)
-    // in the Nest's header over the tab bar's `you`, and Open Chat drew a
-    // stock bubble while the Messages tab drew the beak. The old names stay,
-    // so every caller draws the set's glyph with no edit of its own.
+    // The old names stay, so every caller draws the set's glyph with no edit of its own.
     expect(Icons.user).toBe(Icons.you);
     expect(Icons.chat).toBe(Icons.messages);
     expect(Icons.messageSquare).toBe(Icons.messages);
@@ -276,10 +248,6 @@ describe('the five tab glyphs come in pairs', () => {
   });
 
   test('the selected bubble keeps its two lines of text, carved where the outline draws them', () => {
-    // Solid and empty, messagesFilled read as a plain square slab and the
-    // unread badge on its corner fused with it. The outline's two lines are
-    // carved out of it: each slit shows 1.5 units or more once the stroke has
-    // eaten half a stroke from each of its edges, on the line it stands for.
     const lines = shapes(draw('messages')).find((s) => !s.filled && s.segs.length === 2);
     const lineYs = lines.segs.map((seg) => seg.from[1]);
     const body = shapes(draw('messagesFilled')).find((s) => s.filled);
@@ -360,9 +328,6 @@ describe('separate parts stay 1.5 units clear, across the set', () => {
         dist[b][a] = d;
       }
     }
-    // Shapes that touch are one part (the walls meet the roof, the hangers
-    // meet the box, the bridge meets the barrels, the locate ticks meet its
-    // ring); only parts that do not touch at all are held to the gap.
     const root = [...Array(n).keys()];
     const find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
     for (let a = 0; a < n; a += 1) for (let b = a + 1; b < n; b += 1) if (dist[a][b] < 0.06) root[find(a)] = find(b);
@@ -429,9 +394,7 @@ describe('the egg and the rest of the set', () => {
   });
 
   test('the round holes the set punches are the door, the glass and the pebble, never an eye', () => {
-    // An eye is Birdie's alone (the README's cue rules). The holes this set
-    // does punch are the birdhouse's door, the binoculars' glass and the
-    // pebble, each on a named key; a round hole anywhere else is a new face.
+    // An eye is Birdie's alone (the README's cue rules).
     const punched = SET_KEYS.filter((key) => /A[\d.]+ [\d.]+ 0 1 [01]/.test(
       [...draw(key).querySelectorAll('path[fill-rule="evenodd"]')].map((p) => p.getAttribute('d')).join(' ')
     ));
@@ -549,9 +512,8 @@ describe('where the set is drawn', () => {
   });
 
   test('an egg glyph handed to a component clears the floor at the size the component draws it', () => {
-    // FlockProfileSheet's Row draws its glyph at 17 and ComposerPlusSheet's
-    // Tile at its default 22, sizes no call above names. Any other way of
-    // drawing an egg has to be added here before it can ship.
+    // FlockProfileSheet's Row draws its glyph at 17 and ComposerPlusSheet's Tile at its
+    // default 22, sizes no call above names.
     const handed = [];
     for (const [file, text] of ALL) {
       for (const m of text.matchAll(/Icons\.(startFlock|nestEgg)\b(?!\()/g)) {
@@ -583,9 +545,8 @@ describe('where the set is drawn', () => {
 });
 
 describe('the stray stock SVGs are folded into the set', () => {
-  // Each of these screens drew its own Feather-style mark (a 2 px stroke,
-  // rounded rectangles, one in an off-palette blue) beside the set's glyphs.
-  // They draw Icons.js keys now; none keeps an inline <svg> for an icon.
+  // Each of these screens drew its own Feather-style mark (a 2 px stroke, rounded
+  // rectangles, one in an off-palette blue) beside the set's glyphs.
   test('the map controls: locate, zoom, and the map/satellite switch', () => {
     const map = read('components', 'map', 'MapLibreMapView.js');
     const controls = map.slice(map.indexOf('{/* My Location button.'), map.lastIndexOf('export default MapLibreMapView'));
@@ -628,9 +589,8 @@ describe('the tab bar draws the pairs', () => {
   });
 
   test('the unread badge is ringed in the bar\'s colour, so it never fuses with the filled bubble', () => {
-    // Selected, messagesFilled is a solid shape under the badge's corner; with
-    // no ring the two read as one dark block. A 2 px ring in the tab's own
-    // background keeps them apart (this bar or the Nest redesign's).
+    // A 2 px ring in the tab's own background keeps them apart (this bar or the Nest
+    // redesign's).
     const at = APP.indexOf("{t.id === 'chat' && messagesTabUnread > 0 && (");
     expect(at).toBeGreaterThan(-1);
     const badge = APP.slice(at, APP.indexOf('</div>', at));
@@ -638,9 +598,8 @@ describe('the tab bar draws the pairs', () => {
   });
 
   test('a tap never bounces a tab past full size', () => {
-    // The old tab-bounce went 0.92, 1.04, 1. A tap may press the tab in and
-    // let it go (tabPress, 0.94 back to 1), or draw no motion at all; any
-    // keyframe the bar keeps stays at or under full size.
+    // A tap may press the tab in and let it go (tabPress, 0.94 back to 1), or draw no
+    // motion at all; any keyframe the bar keeps stays at or under full size.
     expect(APP).not.toMatch(/tabBounce|tab-bounce/);
     const at = APP.indexOf('@keyframes tabPress {');
     const frames = at < 0 ? '' : APP.slice(at, APP.indexOf('\n        }\n', at));

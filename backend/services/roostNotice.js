@@ -1,49 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE ROOST NOTICE: one email per venue account that existed before Terms 9.6
-// put a price on Roost, and the 30 days that email starts.
-//
-// Terms 9.6 used to say nothing in the venue dashboard costs money and promised
-// at least 30 days' notice at the account's email before any venue was charged
-// anything. The section that replaced it keeps that promise for every venue
-// account created before ROOST_PRICED_FROM (services/venueEntitlements.js):
-//
-//   * this file emails each of them once, and the email names a date
-//     ROOST_NOTICE_DAYS out (templates/roostNoticeEmail.js);
-//   * venue_roost_notices (migration 077) records that date, and until it
-//     arrives the venue keeps everything it has today, which is every feature,
-//     as while enforcement is off (getVenueEntitlement reads the window);
-//   * a venue that subscribes inside the window is never charged before that
-//     date (services/venueBilling.js sets the Stripe trial_end from it, sends
-//     this notice first if it has not gone out yet, and makes no checkout
-//     while no notice is on record).
-//
-// A venue account created on or after ROOST_PRICED_FROM signed up under the
-// priced Terms: no notice, the ordinary 14-day trial, ordinary enforcement.
-//
-// NOTHING SENDS WHILE VENUE_BILLING_ENABLED IS OFF. The flag is the moment the
-// price becomes real, so it is also the moment the notice goes out, from the
-// sweep that runs at boot (a Railway variable change restarts the service) and
-// once a day after.
-//
-// A ROW ONLY FOR A SEND THE PROVIDER ACCEPTED. A refusal, a skip (no
-// RESEND_API_KEY) or an unknown outcome writes nothing, and the next run tries
-// again. The window only starts when a row exists, so a send that did not
-// happen can never shorten anybody's 30 days; it can only mean a second copy of
-// the same email if an unknown outcome had in fact gone out.
-//
-// TRANSACTIONAL, NOT MARKETING. This is notice about the venue's own account
-// and what it will cost, the kind of message an unsubscribe from a marketing
-// list does not reach. A bounce or a spam complaint still stops it, inside
-// sendEmail, exactly as for every other message (services/emailSuppression.js),
-// and a venue that cannot be reached that way simply stays in its window: it
-// keeps everything and cannot be charged until a notice gets through.
-//
-// WHO IS MAILED: the owner of a venue profile created before the cutoff, not
-// banned, with a verified, mailable address. The same address bar the Monday
-// digest holds, so a venue account signed up on somebody else's address is not
-// what mails that somebody. An unverified owner stays in the window.
-// ---------------------------------------------------------------------------
+// One email per venue account that existed before Terms 9.6 put a price on Roost, and the
+// 30 days that email starts.
 
 const pool = require('../config/database');
 const { venueBillingEnabled, ROOST_PRICED_FROM, ROOST_NOTICE_DAYS } = require('./venueEntitlements');
@@ -52,18 +9,12 @@ const { roostNoticeSubject, renderRoostNoticeHtml, renderRoostNoticeText } = req
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOTICE_MS = ROOST_NOTICE_DAYS * DAY_MS;
-// Once a day, plus the boot run. The notice is one email per venue for the
-// life of the product, so a day's delay on a retry costs nothing: the venue
-// is inside its window the whole time.
+// Once a day, plus the boot run.
 const ROOST_NOTICE_SWEEP_INTERVAL_MS = DAY_MS;
-// Venues per run. A venue that can never be mailed (a bounced address) stays
-// due forever, so the batch is sized well above the number of venue accounts
-// that exist, and the log says when it is full.
 const SWEEP_BATCH = 200;
 
-// Accounts whose notice is being sent right now, so the sweep and a checkout
-// landing in the same second cannot mail one owner twice. The app runs on one
-// instance.
+// Accounts whose notice is being sent right now, so the sweep and a checkout landing in
+// the same second cannot mail one owner twice.
 const inflight = new Set();
 
 const DUE_WHERE = `vn.user_id IS NULL
@@ -161,12 +112,8 @@ async function runRoostNoticeSweep(now = new Date()) {
   return tally;
 }
 
-// A pre-existing venue starting checkout before the sweep has reached it: send
-// its notice now, so its window has an end and its first charge a floor.
-// Answers the date the notice named, or null when no notice could be sent, and
-// the caller then makes no checkout. It used to floor the charge at 30 days
-// from now and go ahead, and the notice the sweep sent later named a date
-// after that floor, so Stripe charged before the date the venue was told.
+// A pre-existing venue starting checkout before the sweep has reached it: send its notice
+// now, so its window has an end and its first charge a floor.
 async function sendNoticeForCheckout(userId, now = Date.now()) {
   if (!venueBillingEnabled()) return null;
   const r = await pool.query(ONE_SQL, [ROOST_PRICED_FROM, userId]);

@@ -1,21 +1,6 @@
 /**
- * A FULL RUN OF THE SCREENSHOT RIG LEAVES WIRING.md ALONE (2026-11-04).
- *
- * public/screenshots/WIRING.md says what the shipped captures show and where
- * each one is used, and it was corrected by hand on 2026-11-03: the crowd
- * figures are Flock's estimates from typical patterns, not the crowd model's;
- * two of the names in the frames are real people's; the plates paint at about
- * 190 to 310 CSS px. But scripts/capture-screenshots.mjs rewrote that file on
- * every full run (no --out) from a template of its own, the swap plan from its
- * first run, so the next run would have put older, false text back. The
- * manifest.json beside it still said the friends were invented and the crowd
- * figures the model's.
- *
- * The rig now writes manifest.json alone, with a note that only points at
- * WIRING.md, and the committed manifest carries the same note and generator,
- * so a run changes neither file's words. This runs the rig's own writer,
- * lifted from its source, against a stand-in for fs that records each write.
- * FRONTEND test (jest via react-scripts).
+ * This runs the rig's own writer, lifted from its source, against a stand-in for fs that
+ * records each write.
  */
 const fs = require('fs');
 const path = require('path');
@@ -33,11 +18,6 @@ function lift(signature) {
   return RIG.slice(start, RIG.indexOf('\n}\n', start) + 2);
 }
 
-// The rig's writeManifest, handed public/screenshots as its output directory:
-// it may read the committed manifest (it merges into it), and every write it
-// makes is recorded here instead of reaching the disk. The folder it checks
-// for files left is public/screenshots as it is plus what this run wrote, with
-// nothing archived.
 function runWriteManifest(runCaptures) {
   const src = lift('writeManifest(manifest)');
   const writes = [];
@@ -89,10 +69,6 @@ test('the manifest a run writes carries the committed note and generator: a poin
 });
 
 test('after a full run the manifest names what public/ still holds, not the captures the archive step moved out', () => {
-  // The rig's last step, with the archive step and the manifest writer it
-  // calls, run against a stand-in for public/screenshots: the committed files,
-  // plus what this run wrote. Two of the run's captures are a fresh take of a
-  // shipped frame; two are referenced nowhere, so the archive step moves them.
   const src = ['archiveUnshipped()', 'writeManifest(manifest)', 'finishInPublic(manifest)'].map(lift).join('\n');
   const committed = committedManifest();
   const archive = path.join(FRONTEND, 'screenshots');

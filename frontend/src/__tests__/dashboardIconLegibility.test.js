@@ -1,40 +1,8 @@
-/**
- * DASHBOARD ICON LEGIBILITY — the four icon defects that shipped to the venue
- * and admin dashboards, locked shut.
- *
- * WHY THIS FILE EXISTS. The venue and admin dashboard icons were reported as
- * "outdated and bad" twice. An earlier audit answered the wrong question: it
- * checked that the icons came FROM components/ui/Icons.js and reported 26 of 26
- * did. They did. The complaint was about the drawings and the choices, and a
- * grep cannot see either. What follows are the specific, checkable failures
- * found by rendering the whole set and looking at it. Each one is a thing a
- * future edit can silently reintroduce, which is the only reason it is a test.
- *
- * WHAT THIS FILE CANNOT DO. It cannot tell you an icon reads as a gift rather
- * than a shopping bag; that took eyes on a contact sheet. Every assertion here
- * is a proxy for something that was judged visually, and each one names the
- * judgement it stands in for so a failure is actionable rather than mysterious.
- *
- * Source-scanning, not rendering, wherever the thing under test is a CHOICE
- * made at a call site — jsdom would happily render two identical icons and
- * report success, because two identical icons are not a rendering error.
- */
-
 const fs = require('fs');
 const path = require('path');
 const Icons = require('../components/ui/Icons').default;
 const { sw } = require('../components/ui/Icons');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the "icon: Icons.ban" block-mark row went with
-// it, so that file is read here too.
-// The admin costs and revenue console left on 2026-08-27 too, for
-// screens/RevenueScreen.js, and the adminTabs array this file scans went with
-// it, so that file is read here as well.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8')
@@ -60,21 +28,12 @@ function tabIconNames(name) {
 
 describe('stroke weight actually is size-independent', () => {
   /**
-   * Icons.js's header claims stroke width is derived from render size "so
-   * optical weight is comparable at 10px and at 40px". Under the old five-band
-   * sw() that claim was false and measurably so: the size-to-stroke ratio ran
-   * 9.3:1 at 14px and 12.8:1 at 32px, a 38% spread, and it was NOT monotonic —
-   * 14px came out heavier than 12px. On screen that is why a 24 or 32px icon
-   * looked hairline next to a 14px one in the dashboard headers.
-   *
-   * If someone reintroduces bands, this goes red with the offending ratio.
+   * Icons.js's header claims stroke width is derived from render size "so optical weight
+   * is comparable at 10px and at 40px".
    */
   /**
-   * Read the sizes out of App.js rather than hardcoding them, so this stays
-   * true as call sites move, and so adding a size the clamps bite at (say a
-   * 64px hero icon) surfaces here instead of silently breaking the invariant.
-   * Icons.js's own per-glyph defaults are folded in for the calls that pass no
-   * size at all.
+   * Icons.js's own per-glyph defaults are folded in for the calls that pass no size at
+   * all.
    */
   const SIZES_IN_USE = [
     ...new Set([
@@ -93,13 +52,8 @@ describe('stroke weight actually is size-independent', () => {
   });
 
   it('holds one size:stroke ratio across every size the app calls', () => {
-    // 10px is excluded on purpose: sw() clamps at a 1px floor there, because a
-    // sub-1px stroke stops resolving into a visible line. That clamp is a
-    // deliberate exception and is asserted separately below. Nothing else is
-    // excluded — the 4.5 ceiling deliberately does not engage until 47px, which
-    // is clear of 40, the largest size any call site in App.js asks for. If
-    // this fails naming a size at the top of the range, the ceiling has started
-    // biting a size the app actually draws, and the ceiling is what to move.
+    // Nothing else is excluded — the 4.5 ceiling deliberately does not engage until 47px,
+    // which is clear of 40, the largest size any call site in App.js asks for.
     const ratios = SIZES_IN_USE.filter((s) => s > 10).map((s) => ({
       size: s,
       stroke: sw(s),
@@ -108,9 +62,7 @@ describe('stroke weight actually is size-independent', () => {
     const values = ratios.map((r) => r.ratio);
     const spread = Number((Math.max(...values) / Math.min(...values)).toFixed(4));
 
-    // 1.5% is the headroom for rounding sw() to 2dp. The five hard bands this
-    // replaced scored 1.38 here. Failure prints every size so the offender is
-    // named rather than inferred.
+    // The five hard bands this replaced scored 1.38 here.
     expect({ spread, ratios }).toEqual({ spread: expect.any(Number), ratios });
     expect(spread).toBeLessThan(1.015);
   });
@@ -134,27 +86,16 @@ describe('stroke weight actually is size-independent', () => {
 });
 
 describe('no tab bar offers two tabs you cannot tell apart', () => {
-  /**
-   * THE BUG. The admin dashboard's three tabs were
-   *   Revenue -> Icons.dollar, Money -> Icons.barChart, Research -> Icons.barChart
-   * so two of three tabs carried the IDENTICAL glyph, and the two labels that
-   * needed distinguishing most ("Revenue" and "Money") were near-synonyms. A
-   * tab bar whose icons repeat is a tab bar with no icons.
-   */
+  /** A tab bar whose icons repeat is a tab bar with no icons. */
   it('admin tabs are four distinct glyphs', () => {
-    // Four since Costs landed (2026-08-20). The count is here for the same
-    // reason the venue-tab count is: a fifth tab has to say what glyph it
-    // brings, rather than quietly reusing one and rebuilding the bug above.
     const names = tabIconNames('adminTabs');
     expect(names).toHaveLength(4);
     expect(new Set(names).size).toBe(4);
   });
 
   it('venue tabs are seven distinct glyphs', () => {
-    // Six since the Map tab landed (2026-08-20), seven since Tables did
-    // (2026-10-23). Tables brings Icons.users, a party at a table, and is in
-    // the bar only for a venue whose sensor reports tables. The count is here
-    // so an eighth tab has to say what glyph it brings.
+    // Tables brings Icons.users, a party at a table, and is in the bar only for a venue
+    // whose sensor reports tables.
     const names = tabIconNames('venueTabs');
     expect(names).toHaveLength(7);
     expect(new Set(names).size).toBe(7);
@@ -179,15 +120,6 @@ describe('no tab bar offers two tabs you cannot tell apart', () => {
 });
 
 describe('glyphs that collided with each other', () => {
-  /**
-   * `calendar` was an open-bottom box carrying THREE dots on one row. At the 14
-   * and 16px the dashboard draws it at, three dots in a rounded container is an
-   * ellipsis — the typing indicator — and `chat` was at the time also an
-   * open-bottom box. The two were the same picture. Both containers have since
-   * closed (2026-08 geometry), but the header rule is still what stops a boxed
-   * row of dots reading as a speech bubble, and an ellipsis needs three dots,
-   * so calendar carries two.
-   */
   it('calendar carries a header rule', () => {
     const block = ICONS_SRC.slice(
       ICONS_SRC.indexOf('calendar: make('),
@@ -214,14 +146,6 @@ describe('glyphs that collided with each other', () => {
 
   it('dollar is a real S — two bowls and a full-height riser', () => {
     // Same guarded judgement as the pin this replaces: "reads as $ at 14px".
-    // The old glyph delivered that with 0/90 bars whose spacing barely
-    // survived (at 5 units apart it rendered as a double-dagger), and its own
-    // comment conceded the honest limit: a $ that reads instantly needs the
-    // curved bowls of a real S. The 2026-08 geometry allows curves where
-    // identity needs them, and this glyph is the canonical case: two r=3.5
-    // semicircular bowls making the S-motion, crossed by the riser. If the
-    // bowls degrade back to bars or the riser stops spanning the glyph, the
-    // double-dagger failure is on its way back.
     const block = ICONS_SRC.slice(
       ICONS_SRC.indexOf('dollar: make('),
       ICONS_SRC.indexOf('doorOpen: make(')
@@ -233,10 +157,8 @@ describe('glyphs that collided with each other', () => {
 
 describe('the block mark is the system one', () => {
   /**
-   * App.js carried a hand-rolled `blockGlyph`: round caps, a hardcoded 2px
-   * stroke at every size, r=10 ring. Three departures from the system, on the
-   * Blocked-accounts screen — the screen an App Review reviewer opens to check
-   * Guideline 1.2. Icons.ban is that mark drawn to the system.
+   * App.js carried a hand-rolled `blockGlyph`: round caps, a hardcoded 2px stroke at
+   * every size, r=10 ring.
    */
   it('no local blockGlyph survives in App.js', () => {
     expect(APP).not.toMatch(/const blockGlyph\s*=/);
@@ -252,14 +174,8 @@ describe('the block mark is the system one', () => {
 
 describe('rating stars are visible and are announced', () => {
   /**
-   * Every star row in the app drew its EMPTY stars in colors.disabled
-   * (#e5e7eb), which measures 1.2:1 on the white card they sit on. The unearned
-   * stars were not dim, they were absent — so a 2-star review rendered as a
-   * 2-star SCALE and looked like a perfect score. --star-empty is the token
-   * that exists for exactly this and it holds in both themes.
-   *
-   * The rows were also five aria-hidden glyphs and nothing else, so a screen
-   * reader reached a review and heard no rating at all.
+   * Every star row in the app drew its EMPTY stars in colors.disabled (#e5e7eb), which
+   * measures 1.2:1 on the white card they sit on.
    */
   it('no star row paints empty stars in colors.disabled', () => {
     expect(APP).not.toMatch(/Icons\.star\(colors\.disabled/);
@@ -285,11 +201,6 @@ describe('rating stars are visible and are announced', () => {
 });
 
 describe('an icon that is the only content of a control has a name', () => {
-  /**
-   * The venue logo uploader was a <div onClick> whose entire affordance was a
-   * 10px camera glyph, with its meaning in a `title` — a tooltip, which is not
-   * an accessible name and does not exist on touch at all.
-   */
   it('the venue logo control is a real button with an accessible name', () => {
     // (It opens the listing-photo picker now, not a file input, but the
     // accessibility requirement is the same.)
@@ -301,8 +212,8 @@ describe('an icon that is the only content of a control has a name', () => {
   });
 
   it('is the picture itself, with no camera badge on it', () => {
-    // The camera badge came off on 2026-10-27. The round picture is the whole control and its aria-label
-    // (asserted above) carries the meaning, so a badge must not come back.
+    // The round picture is the whole control and its aria-label (asserted above) carries
+    // the meaning, so a badge must not come back.
     const start = APP.indexOf('onClick={() => openVenueLogoPicker()}');
     expect(start).toBeGreaterThan(-1);
     const end = APP.indexOf('</button>', start);

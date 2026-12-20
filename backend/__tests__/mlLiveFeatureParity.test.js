@@ -1,34 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE LIVE FEATURES ARE ONE COMPUTATION, AND SERVING'S IS THE REFERENCE.
-//
-// last_live_dev, last_live_age_h, recent_offset, recent_offset_n and
-// curve_prev_hour are what mlPredictor.liveFeatureValues returns from the
-// venue's stored offset row (the newest readings buildRecentDeviation.js keeps,
-// migrations 092 and 093) and the served curve an hour earlier. A model trained
-// on them is only served what it learned if prepare_features.add_live_features
-// computes the same five numbers from the export.
-//
-// This builds one random grid of venues, weekly curves (with slots that have
-// no row and rows holding 0) and live readings (with forecast-labelled ones,
-// readings at slots whose curve is not positive, gaps past the lag cap and the
-// offset's 28-day window, midnight and week wraps, and dates that are not
-// calendar dates), and runs:
-//
-//   serving   the real liveFeatureValues, over exactly the lists the builder
-//             would have stored right after each row's own hourly sweep (the
-//             row's own reading INCLUDED in them, as it is in production),
-//             with the curve blended by the real blendBaselineRows;
-//   training  prepare_features.build_neighbor_table / build_live_reading_table
-//             / smooth_baseline_hours / add_live_features over the same rows
-//             written as export rows;
-//
-// and requires every value to agree on every row, before and after the
-// float32 cast the model sees. It also runs test_live_features.py, which
-// pins that nothing at or after a row's slot reaches its features.
-//
-// Skipped, not failed, where Python with pandas is absent (the
-// mlSmoothingParity.test.js rule). Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// A model trained on them is only served what it learned if
+// prepare_features.add_live_features computes the same five numbers from the export.
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-live-parity';

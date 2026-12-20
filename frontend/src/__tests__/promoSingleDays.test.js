@@ -1,17 +1,6 @@
 /**
- * THE DEAL FORM CAN SAY "EVERY MONDAY" (2026-11-03).
- *
- * Roost's answer to "How do I fill a slow Monday?" advises one fixed,
- * recurring reason to come in every Monday, and the promotion editor's Days
- * Active menu offered only Daily, Weekdays, Weekends and Fri-Sun, so a Monday
- * quiz night posted as "Weekdays" unless the owner found Custom and typed it.
- * The menu now offers each day of the week on its own, Mondays through
- * Sundays, worded like Weekdays and Weekends, between the groups and Custom.
- *
- * The server side is backend/__tests__/promotionSingleDays.test.js: the
- * routes take every one of them and the drink-deal rule reads them the way it
- * reads Daily.
- * FRONTEND test (jest via react-scripts).
+ * The menu now offers each day of the week on its own, Mondays through Sundays, worded
+ * like Weekdays and Weekends, between the groups and Custom.
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';

@@ -1,27 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE STREAMED FEATURE PREPARATION WRITES WHAT THE IN-MEMORY ONE WRITES, UNDER
-// node --test.
-//
-// A training export of tens of millions of rows does not fit the training PC
-// as one frame, so prepare_features.main() hands such an export to
-// main_streamed(), which reads training_data.csv in slices and writes X to a
-// memory-mapped .npy beside features_train.pkl (FLOCK_PREP_STREAM,
-// FLOCK_PREP_STREAM_MIN_ROWS, FLOCK_PREP_CHUNK_ROWS). Nothing about that may
-// change a number. This runs scripts/ml/train/test_stream_prep.py, which builds a
-// synthetic export holding every trap a slice can fall into (types inferred per
-// parser chunk, sums in another order, value_counts ties), prepares it both
-// ways and requires model_metadata.json and features_holdout.pkl byte-identical,
-// every key of features_train.pkl equal (X bit for bit), and the string columns
-// sharing str objects as the in-memory pickle's do (with X put back inline the
-// pickle is the same bytes). It also requires the time holdout's cutoff to count
-// a live reading that only a holdout city has, and the in-memory outputs to
-// match goldens written by the code from before the streamed path (a mismatch
-// under numpy or pandas versions other than the goldens' is reported as SKIP,
-// shown here as a diagnostic). Skipped, not failed, where Python with pandas is
-// absent.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Nothing about that may change a number.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

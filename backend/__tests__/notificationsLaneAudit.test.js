@@ -1,12 +1,3 @@
-/**
- * NOTIFICATIONS LANE (audit 2026-09-05): an attended device gets no banner,
- * a browser's sign-out cannot delete the phone's token, a quiet hold does not
- * keep the debounce, and a retry row that waits for morning becomes a quiet
- * row so the merge finds it.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/notificationsLaneAudit.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

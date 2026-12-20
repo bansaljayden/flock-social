@@ -1,19 +1,4 @@
-/**
- * THE TONIGHT PULSE GOES OUT WHEN IT EXPIRES.
- *
- * Friday at 8 PM somebody taps Down, and the pulse expires at 4 AM. The app
- * stays open (a web tab, or a phone that kept it alive in the background). On
- * Saturday evening the Nest still lit Down, because the viewer's own pulse was
- * read once at mount and nothing compared it with its expires_at, while the
- * server had stopped showing it to friends at 4 AM. Tapping Down to be sure
- * then CLEARED it: the toggle took the lit button to mean "tap again to unset".
- *
- * lib/pulse.js holds the rule and is tested directly. handleSetPulse is
- * compiled out of App.js and run, so the tap is tested as it ships.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test tonightPulseExpiry --watchAll=false
- */
+/** Friday at 8 PM somebody taps Down, and the pulse expires at 4 AM. */
 import { livePulse, pulseEndsAt, pulseTapAction } from '../lib/pulse';
 
 const fs = require('fs');

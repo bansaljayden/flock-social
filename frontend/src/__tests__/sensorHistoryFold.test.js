@@ -1,11 +1,4 @@
-/**
- * A live sensor reading is folded into the hourly history the way the server
- * builds it: door counts SUMMED, everything else AVERAGED over the readings
- * (venue audit 2026-10-03). Both venue screens used to replace the hour's
- * bucket with the one reading, so the owner's "Today's Door Count" fell from
- * 412 to 184 on the next reading and came back on a refresh.
- * FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 import { foldSensorReading, sameHour } from '../lib/sensorHistory';
 
 const HOUR = new Date(2026, 9, 3, 21, 0, 0).toISOString();

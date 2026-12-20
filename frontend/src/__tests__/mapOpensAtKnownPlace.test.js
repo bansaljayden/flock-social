@@ -1,10 +1,4 @@
-/**
- * The Discover map opens at once where the app already knows the person is,
- * and eases to the fresh fix when it lands (app audit 2026-10-03). It used to
- * wait for a fresh high-accuracy fix before building at all (maximumAge 0, an
- * 8 s timeout, then the service's coarse retry): indoors, "Loading map" sat
- * there for about twenty seconds. FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 const fs = require('fs');
 const path = require('path');
 

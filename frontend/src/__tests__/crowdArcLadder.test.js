@@ -1,11 +1,6 @@
 /**
- * THE DIAL'S ARC IS COLOURED BY THE SAME LADDER AS EVERY OTHER CROWD SURFACE.
- *
- * crowdArcFor (src/lib/crowd.js, the chat venue card's dial) carried its own
- * cut points and turned red above 69, so a Busy 75 drew a red arc while App.js
- * crowdBandFor, the site and the server keep Busy (70-84) amber and red for
- * Packed at 85 and up. The arc now reads its colour off crowdLabelFor, and this
- * pins it to the word at every score and to App.js's bands at every score.
+ * The arc now reads its colour off crowdLabelFor, and this pins it to the word at every
+ * score and to App.js's bands at every score.
  */
 const fs = require('fs');
 const path = require('path');
@@ -16,9 +11,7 @@ const AMBER = '#FBBF24';
 const RED = '#F87171';
 const BAND_OF_ARC = { [GREEN]: 'green', [AMBER]: 'amber', [RED]: 'red' };
 
-// App.js's own band function, read as source because App.js cannot be imported
-// into a test without mounting the app. weekAheadChartLayout.test.js reads the
-// same definition the same way.
+// weekAheadChartLayout.test.js reads the same definition the same way.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 const bandSource = APP.match(/const crowdBandFor = \(score\) => \{[\s\S]*?\n\};/);
 // eslint-disable-next-line no-new-func

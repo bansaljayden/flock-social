@@ -1,39 +1,11 @@
-// ---------------------------------------------------------------------------
-// COST HEARTBEAT (2026-09-01)
-// ---------------------------------------------------------------------------
-// The order given the day the first real Google invoice was paid: keep the
-// expense picture current, constantly. Two things on that picture can go
-// stale or go wrong silently, and each is checked here once a day.
-//
-//   1. The reconciled lines in services/costModel.js (Google Cloud off an
-//      invoice, Railway off its own estimated bill) are hand-entered. The
-//      Google one stood at a mid-month snapshot for twelve days before anyone
-//      noticed, and the panel said so only in a date nobody read. If any line
-//      is older than RECONCILED_STALE_DAYS, one email names every stale line
-//      and where its next figure comes from.
-//
-//   2. The photo budget in services/photoStore.js is the largest line on the
-//      Google bill and it is a hard monthly ceiling. Reaching it does not
-//      break anything, it stops NEW venues being bought until the 1st, which
-//      is a quiet degradation. If the month has spent PHOTO_WARN_FRACTION of
-//      the budget, one email says so while there is still time to raise it.
-//
-// Same shape as collectionHeartbeat.js on purpose: watch the state rather
-// than the job, one email per condition per day, dedupe in ops_alert_ledger
-// rather than in RAM so a redeploy cannot re-mail, release the claim if the
-// send fails, and never let the sweep take the app down. The sweep runs every
-// SWEEP_INTERVAL_MS but the ledger keys are per calendar day, so the effect
-// is at most one alert per condition per day regardless of the interval. The
-// claim and the send are services/opsAlert.js's, which also pushes the alert
-// to each ADMIN_USER_IDS account.
-// ---------------------------------------------------------------------------
+// The reconciled lines in services/costModel.js (Google Cloud off an invoice, Railway off
+// its own estimated bill) are hand-entered.
 
 const pool = require('../config/database');
 const { opsAlert } = require('./opsAlert');
 const costModel = require('./costModel');
-// Accessed through the module object rather than destructured, so a test can
-// stub photoStore.photoSpendStatus after this file is loaded and the sweep
-// sees the stub. A destructured binding is captured once and never moves.
+// Accessed through the module object rather than destructured, so a test can stub
+// photoStore.photoSpendStatus after this file is loaded and the sweep sees the stub.
 const photoStore = require('./photoStore');
 
 const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -46,9 +18,7 @@ function costHeartbeatEnabled() {
   return String(process.env.HEARTBEAT_DISABLED || '').toLowerCase() !== 'true';
 }
 
-// Days since a YYYY-MM-DD string, or null if it cannot be read. A date that
-// cannot be read is treated as stale by the caller, since an unreadable
-// reconciliation date is not a current one.
+// Days since a YYYY-MM-DD string, or null if it cannot be read.
 function daysSince(isoDate, now = new Date()) {
   if (typeof isoDate !== 'string') return null;
   const t = Date.parse(`${isoDate}T00:00:00Z`);
@@ -56,16 +26,8 @@ function daysSince(isoDate, now = new Date()) {
   return Math.floor((now.getTime() - t) / 86400000);
 }
 
-// The two checks, split out so a test can drive each with plain inputs and
-// no clock or database.
-//
-// THE RECONCILED CHECK JUDGES EVERY LINE ON ITS OWN DATE (2026-09-28). The
-// block holds two vendors read on different days, and the block's own `asOf`
-// is the NEWEST of their dates. Judging that one date would let a Railway
-// figure recorded this week hide a Google invoice months old, so each line is
-// aged separately. They share one ledger key, so however many lines are stale
-// the owner gets at most one email a day, and it names all of them. A block
-// with no lines, or a line with no readable date, is stale, never current.
+// The two checks, split out so a test can drive each with plain inputs and no clock or
+// database.
 function reconciledFinding(reconciled, now = new Date()) {
   const lines = reconciled && Array.isArray(reconciled.lines) ? reconciled.lines : [];
   const stale = [];
@@ -145,9 +107,6 @@ async function runCostHeartbeat() {
     }
     findings.push(photoFinding(photo));
 
-    // One alert per finding, each under its own ledger key, through the sender
-    // every ops alert shares (services/opsAlert.js). A failed send releases
-    // that finding's claim and never stops the next finding from going out.
     for (const f of findings) {
       if (!f) continue;
       await opsAlert({ key: f.key, subject: f.subject, text: f.lines.join('\n'), tag: '[COST-HEARTBEAT]' });

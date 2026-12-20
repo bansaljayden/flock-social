@@ -1,13 +1,4 @@
-/* A venue owner's way in, through the screen.
- *
- * A new owner signs up at the venue portal and is told to confirm their
- * email. The link in that email loads the app afresh: signed in, an ordinary
- * account until onboarding finishes, and with nothing in memory saying where
- * it came from. That load used to open the consumer home screen, which has no
- * door to venue onboarding at all.
- *
- * Each test has its own client address, for the reason signup.spec.js gives.
- */
+/* A venue owner's way in, through the screen. */
 'use strict';
 
 const { test, expect } = require('@playwright/test');

@@ -1,14 +1,5 @@
-// Venue-clock consistency for the three surfaces that were still scoring on the
-// server (UTC) clock: the venue-owner dashboard (routes/venueDashboard.js), the
-// Birdie concierge (routes/ai.js), and the proactive crowd-alert sweep
-// (services/crowdAlerts.js). routes/crowd.js was fixed first; these mirror it.
-//
-// The dashboard and Birdie build their scoring timestamp inline inside route
-// handlers wired to Google + the ML predictor + auth, so they are covered by
-// the shared crowdEngine helpers they now call (venueLocalNow / weekdayOffset,
-// already tested in crowdReaudit). The genuinely NEW logic is in crowdAlerts:
-// it has no Google fetch, so it derives the offset from ml_venues.timezone.
-// That derivation is what this file pins down.
+// The genuinely NEW logic is in crowdAlerts: it has no Google fetch, so it derives the
+// offset from ml_venues.timezone.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,10 +64,7 @@ test('venueWallClock builds a Date whose wall clock is the venue\'s hour and day
 });
 
 test('west-of-UTC venue near UTC midnight is scored on YESTERDAY\'s date', () => {
-  // Just past midnight UTC on Saturday. A Los Angeles venue is still on Friday
-  // evening. The DATE (not just the hour) must be Friday, because holiday and
-  // special-night features key off it. This is the exact class of bug the
-  // weekdayOffset fix addresses.
+  // Just past midnight UTC on Saturday.
   const instant = new Date('2026-07-04T00:30:00Z'); // Sat 00:30 UTC
   const r = venueWallClock(instant, -420); // PDT -> Fri 17:30 local
   const expected = venueLocalNow(-420, instant);

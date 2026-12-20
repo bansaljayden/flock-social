@@ -1,20 +1,4 @@
-/**
- * BIRDIE'S SHARE PICKER (S18, 2026-11-06).
- *
- * Share on a Birdie card opened "Send <venue> / Choose a flock" over the panel.
- * For an account with no flocks it drew the bird, "No flocks to send this to
- * yet" and "Start a flock here", and the button was cut in half by the panel's
- * bottom edge: the sheet was held to 60% of a panel that can be 380px tall.
- * It now sizes itself up to the panel less a 16px strip, its body scrolls, the
- * empty state is tighter, and the people this account already messages are
- * offered under it: a tap sends the venue's card into that DM and opens it.
- * The geometry itself is checked in a browser at 320 and 390 wide (the
- * screenshots of this change); jsdom lays nothing out, so this file pins the
- * rules and the behaviour.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=birdieSharePicker
- */
+/** Share on a Birdie card opened "Send <venue> / Choose a flock" over the panel. */
 const React = require('react');
 const { render, screen, fireEvent, within } = require('@testing-library/react');
 
@@ -156,12 +140,6 @@ test('with flocks and people: the flocks first, then at most five people', () =>
   expect(within(friends).getAllByRole('button').length).toBe(5);
 });
 
-// Review, 2026-11-06: the subtitle named flocks only when friends were offered
-// too, friend rows drew initials though the Messages list carries photos, and a
-// pair the server refuses to carry (a block, or two accounts not connected) was
-// offered, so a tap sent the card into a thread that could only be refused.
-// The subtitle itself went with the app's fine print on 2026-11-28: the sheet
-// is its heading and its rows.
 test('with people offered: no subtitle, a photo shows over the initial, and a refused pair is not offered', () => {
   const p = props({
     directMessages: [

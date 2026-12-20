@@ -1,59 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE PERCENTAGE ON THE VENUE CARD MUST BE A NUMBER SOMEBODY MEASURED, ON THE
-// ROWS THIS CODE IS ACTUALLY ASKED TO SCORE.
-//
-// services/mlPredictor.js published metadata.training_metrics.within_15 as the
-// card's `confidence`. scripts/ml/MODEL-METRICS.md section 2 counts that
-// population: 1,565,912 of 1,934,988 rows are weekly popular_times snapshots
-// whose label equals the baseline by construction, so a delta model's correct
-// answer on them is zero and it gets them free. The same run, same model, two
-// populations:
-//
-//     all_rows (the blend)   within-15  87.3%   <- what users were told
-//     realtime_served        within-15  33.3%   <- what production scores
-//
-// scripts/ml/WITHIN-CITY-EVAL.md scored the serving population a second way
-// (within-city, forward in time) and got within-10 20.7% against the blend's
-// 85.1%, so the gap is not an artifact of one split.
-//
-// What this file pins is the rule that follows, in three states:
-//
-//   measured    the served slice is there -> publish it, named
-//   unmeasured  no slice (every artifact exported before 2026-08-15, including
-//               the one production runs) -> STILL LOAD, still serve per-venue
-//               baselines, and publish 'unmeasured' instead of the blend
-//   malformed   a slice that exists and is garbage -> refuse at load
-//
-// The middle state is the one with teeth. Refusing an old artifact would unload
-// this module and take getBaseline with it, dropping every venue back to
-// crowdEngine's category prior — a large user-visible downgrade shipped to fix
-// a label. So the claim degrades and the model keeps serving.
-//
-// Sections 1 to 5 assert no tuned constant: every accuracy figure they check
-// is read out of the artifact under test, so a retrain that moves the number
-// moves the assertion with it. What is asserted is which population the
-// number came from and that nothing was invented to fill a gap.
-//
-// SECTION 6 (2026-11-27) PINS ONE MORE RULE. 2.8.0-starling's own served
-// slice (92.6% within 15 on 1,481,472 rows) is 89.3% readings the data
-// provider generated from its own weekly forecast after 2026-10-23, so it
-// describes agreement with the provider, not real crowds. An artifact named in
-// mlPredictor's REAL_READINGS_MEASURED publishes the figure measured on real
-// readings instead (2.8.0-starling: 37.4% on 9,893 Miami readings, a city it
-// never trained on, served with no reading input); every other artifact publishes exactly what it did
-// before; and every number whose only figure was measured on generated
-// readings (a zero-curve hour, the month average, the category table)
-// publishes 'unmeasured'. Those figures ARE constants, measured once on the
-// only real readings there are, so section 6 pins them as such. Sections 1
-// to 5 run on a copy of the artifact under a version that table does not
-// name (UNLISTED), because they are about an artifact's own figure.
-//
-// The sibling pins live in __tests__/mlPredictorHarness.test.js (the fallback
-// ladder and the response contract) and __tests__/predictorCorrectness.test.js
-// (verifyModelShape). This file only owns the confidence question.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// services/mlPredictor.js published metadata.training_metrics.within_15 as the card's
+// `confidence`.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -64,12 +10,6 @@ const path = require('path');
 // override itself.
 delete process.env.TICKETMASTER_API_KEY;
 delete process.env.ML_SHIP_GATE_OVERRIDE;
-// The score quantile map is ARMED BY DEFAULT in production since 2026-08-28.
-// This suite pins the reconstruction stage BENEATH the map (clamp, push,
-// rounding, confidence provenance), whose contracts are unchanged by the
-// arming; the map itself, its default, and its published-figure switch are
-// pinned end to end by dispersionReconstruction.test.js. The kill switch here
-// keeps these fixtures scoring the stage they were written to hold still.
 process.env.CROWD_QMAP_ENABLED = 'false';
 
 
@@ -85,12 +25,7 @@ const META_FILE = path.join(MODELS_DIR, 'model_metadata.json');
 const INCUMBENT_META_FILE = path.join(MODELS_DIR, 'incumbent', 'model_metadata.json');
 const META = JSON.parse(fs.readFileSync(META_FILE, 'utf8'));
 
-// ---------------------------------------------------------------------------
-// Plumbing: a fresh predictor instance with the metadata rewritten on the way
-// in and onnxruntime stubbed, so the load path can be exercised without the
-// real 11 MB artifact and without any state leaking into another test.
 // (Same module-boundary seam mlPredictorHarness.test.js uses.)
-// ---------------------------------------------------------------------------
 
 function stubOrt(runImpl, meta = META) {
   const inputName = meta.onnx_input_name || 'input';
@@ -143,14 +78,6 @@ async function withFreshPredictor({ ort, db = EMPTY_DB, mutateMeta } = {}, fn) {
   }
 }
 
-// The checked-in artifact carries ship_gate.overall_pass:false (the retrain of
-// 2026-08-15 failed criterion 3 — MODEL-METRICS.md section 5), so nothing loads
-// it as it stands. These tests are about the confidence figure, not the gate, so
-// they pass the gate explicitly and leave the gate's own pins to the harness.
-//
-// The copy is also given a version mlPredictor's REAL_READINGS_MEASURED does
-// not name (UNLISTED): these sections pin what an artifact publishes from its
-// own metadata, which is what every artifact outside that table publishes.
 // Section 6 pins the table under the version on disk.
 const UNLISTED = `${META.model_version}-unlisted`;
 const shipped = (over = {}) => (m) => ({
@@ -176,13 +103,6 @@ const venueWithBaseline = (fill = 50, over = {}) => ({
 const WEATHER = { temp: 70, humidity: 55, windSpeed: 4, isRaining: false, conditionId: 800 };
 const TS = new Date(2026, 7, 14, 20, 0, 0, 0); // Fri 8 PM venue wall clock
 
-// WHICH ARTIFACT IS ON DISK CHANGES UNDER THIS FILE'S FEET — v2.5.0-starling
-// (no slice) and the 2026-08-15 retrain (slice) were both checked in within the
-// same hour. So the measured-path tests INJECT a served slice rather than
-// reading one, and only the two tests that are explicitly about the on-disk
-// artifact look at META. These are the numbers MODEL-METRICS.md section 2
-// reports for the retrain, used here as fixture input, never as a constant the
-// code may fall back to.
 const SERVED_FIXTURE = { rows: 369076, mae: 27.5426, within_5: 11.9, within_10: 22.8, within_15: 33.3 };
 
 const withServed = (slice = SERVED_FIXTURE) => (m) => ({
@@ -190,10 +110,7 @@ const withServed = (slice = SERVED_FIXTURE) => (m) => ({
   training_metrics_by_population: { ...(m.training_metrics_by_population || {}), realtime_served: slice },
 });
 
-// ---------------------------------------------------------------------------
-// 1. The artifact says two different things about how accurate it is. Which one
-//    gets published is the whole question.
-// ---------------------------------------------------------------------------
+// The artifact says two different things about how accurate it is.
 
 test('whatever artifact is on disk is classified, and its blend is never the answer', () => {
   const onDisk = readServedAccuracy(META);
@@ -211,11 +128,7 @@ test('whatever artifact is on disk is classified, and its blend is never the ans
     // weekly slice is the majority of the rows and is close to tautological.
     const byPop = META.training_metrics_by_population;
     if (byPop.weekly_anchor) {
-      // The majority of the artifact's own rows. This asked for twice the
-      // served slice while v2.6.0-starling was on disk (1,565,912 weekly rows
-      // against 369,076 served, 81% of its 1,934,988). 2.8.0-starling trains
-      // on four times the live readings: 2,052,008 weekly rows of 3,533,480,
-      // 58%, against 1,481,472 served. Still the majority, which is the claim.
+      // The majority of the artifact's own rows.
       assert.ok(byPop.weekly_anchor.rows > byPop.all_rows.rows / 2, 'the blend is majority weekly rows');
       assert.ok(byPop.weekly_anchor.within_15 > 99,
         'a weekly row\'s label equals its baseline by construction, so the model gets it free');
@@ -227,10 +140,8 @@ test('whatever artifact is on disk is classified, and its blend is never the ans
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. readServedAccuracy: three states, and the difference between "this
-//    artifact never measured it" and "this artifact's field is broken".
-// ---------------------------------------------------------------------------
+// readServedAccuracy: three states, and the difference between "this artifact never
+// measured it" and "this artifact's field is broken".
 
 test('readServedAccuracy reports the served slice verbatim, and names what it is', () => {
   const meta = { training_metrics: { within_15: 83.6 }, training_metrics_by_population: { realtime_served: SERVED_FIXTURE } };
@@ -314,16 +225,8 @@ test('a served slice that exists and is garbage is malformed, and never yields a
 });
 
 test('whatever artifact is on disk loads and reports the verdict its own metrics earn', () => {
-  // This used to assert the on-disk incumbent was 'unmeasured', which was true
-  // of v2.5.0-starling and stopped being true the moment v2.6.0-starling was
-  // built carrying training_metrics_by_population. The file is gitignored, so it
-  // differs per machine and is absent on a fresh clone, and pinning a verdict to
-  // one artifact generation made this test go red for a model upgrade rather
-  // than for a defect. The invariant worth holding is the one the load gate
-  // exists for: a loadable artifact must keep serving whatever it can or cannot
-  // claim, because refusing it unloads getBaseline and drops every corpus venue
-  // back to a category curve. The synthetic cases above already pin each verdict
-  // in isolation, so this one pins the real file against the same contract.
+  // The synthetic cases above already pin each verdict in isolation, so this one pins the
+  // real file against the same contract.
   if (!fs.existsSync(INCUMBENT_META_FILE)) return;
   const incumbent = JSON.parse(fs.readFileSync(INCUMBENT_META_FILE, 'utf8'));
   const got = readServedAccuracy(incumbent);
@@ -344,18 +247,7 @@ test('whatever artifact is on disk loads and reports the verdict its own metrics
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. The load gate refuses GARBAGE ONLY.
-//
-// The first version of this change refused an artifact that merely lacked the
-// slice. That was a production regression dressed as an honesty fix: refusing
-// an artifact does not just drop the delta layer (WITHIN-CITY-EVAL prices that
-// at +0.3 points of within-10), it unloads this module and getBaseline with it,
-// so every venue in the corpus loses its own measured curve and gets
-// crowdEngine's generic category prior instead. KOME in Lehigh goes from 65 at
-// 6 PM off its own baseline to a restaurant-shaped guess. These tests pin that
-// an old artifact keeps serving and only the CLAIM degrades.
-// ---------------------------------------------------------------------------
+// The load gate refuses GARBAGE ONLY.
 
 const withoutSlice = (m) => { const c = shipped()(m); delete c.training_metrics_by_population; return c; };
 
@@ -389,11 +281,8 @@ test('a served slice with an out-of-range or unusable within_15 is refused', asy
 });
 
 test('AN OLDER ARTIFACT STILL LOADS, AND ITS PER-VENUE BASELINE STILL ANSWERS', async () => {
-  // The regression the first draft would have shipped. The proof that the model
-  // is really serving is the score itself: the venue's own baseline is 80 here,
-  // the stubbed delta is +5, and the delta model reconstructs 85. The rule
-  // engine, asked the same question, does not produce that number — it has no
-  // access to this venue's curve at all.
+  // The proof that the model is really serving is the score itself: the venue's own
+  // baseline is 80 here, the stubbed delta is +5, and the delta model reconstructs 85.
   await withFreshPredictor({
     ort: stubOrt(async () => ({ variable: { data: [5] } })),
     mutateMeta: withoutSlice,
@@ -404,10 +293,8 @@ test('AN OLDER ARTIFACT STILL LOADS, AND ITS PER-VENUE BASELINE STILL ANSWERS', 
     const r = await fresh.predictBusyness(venue, WEATHER, TS);
     assert.equal(r.predictionMethod, 'ml', 'the model answers');
     assert.equal(r.modelVersion, UNLISTED);
-    // 86, not 85: baseline 80 + delta 5 reconstructs to 85, and 85 sits above
-    // the extremes-push band [25, 65], so the dispersion-lab push (2026-08-19,
-    // see reconstructScore) adds the one point. The assertion's point is
-    // untouched — this number is reachable only from the venue's OWN curve.
+    // The assertion's point is untouched — this number is reachable only from the venue's
+    // OWN curve.
     assert.equal(r.score, 86, 'baseline 80 + delta 5, pushed: the venue\'s OWN curve, not a category prior');
     assert.notEqual(r.score, crowdEngine.calculateCrowdScore(venue, WEATHER, TS).score,
       'and that is a different answer from the category curve, which is the whole point');
@@ -442,19 +329,14 @@ test('an older artifact publishes "unmeasured", never the blend', async () => {
     assert.notEqual(r.confidence, 87, 'THE REGRESSION: the blend must never be published as accuracy');
     assert.notEqual(r.confidence, Math.round(META.training_metrics.within_15));
 
-    // The number it does carry is the rule engine's own input-completeness
-    // ladder for this venue: the same quantity, for the same venue, that
-    // routes/crowd.js already labels 'input_completeness' on the fallback path.
-    // Not an accuracy, and nothing invented.
     assert.equal(r.confidence, crowdEngine.calculateCrowdScore(venue, WEATHER, TS).confidence);
     assert.ok(Number.isInteger(r.confidence) && r.confidence >= 0 && r.confidence <= 100);
   });
 });
 
 test('an unmeasured artifact applies no second weather penalty', async () => {
-  // The ladder already adds 15 for a live reading, so subtracting 15 again
-  // would double-count one outage. The measured branch does subtract it,
-  // because its figure knows nothing about weather.
+  // The ladder already adds 15 for a live reading, so subtracting 15 again would
+  // double-count one outage.
   await withFreshPredictor({
     ort: stubOrt(async () => ({ variable: { data: [5] } })),
     mutateMeta: withoutSlice,
@@ -470,9 +352,6 @@ test('an unmeasured artifact applies no second weather penalty', async () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. What the payload says when the model does answer.
-// ---------------------------------------------------------------------------
 
 async function withLoadedModel(fn, mutate = withServed()) {
   await withFreshPredictor({
@@ -536,9 +415,8 @@ test('a weather outage is published as an adjustment, not folded into the measur
 });
 
 test('a retrain that moves the served figure moves the card with it', async () => {
-  // The number is not pinned anywhere in this file or that one: it is read from
-  // the artifact. A better model publishes a better number without an edit here,
-  // and a worse one cannot hide behind a stale constant.
+  // The number is not pinned anywhere in this file or that one: it is read from the
+  // artifact.
   for (const percent of [12.5, 33.3, 61, 99.9]) {
     await withLoadedModel(async (fresh) => {
       const r = await fresh.predictBusyness(venueWithBaseline(), WEATHER, TS);
@@ -548,11 +426,7 @@ test('a retrain that moves the served figure moves the card with it', async () =
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. The override hatch cannot become a back door for a garbage number.
-//    ML_SHIP_GATE_OVERRIDE exists for local debugging and forces promotion past
-//    every other gate. It must not force a percentage into existence.
-// ---------------------------------------------------------------------------
+// The override hatch cannot become a back door for a garbage number.
 
 test('under ML_SHIP_GATE_OVERRIDE a malformed slice loads but still publishes nothing', async () => {
   process.env.ML_SHIP_GATE_OVERRIDE = 'true';
@@ -564,9 +438,8 @@ test('under ML_SHIP_GATE_OVERRIDE a malformed slice loads but still publishes no
       assert.equal(await fresh.init(), true, 'the override does promote the artifact');
       const venue = venueWithBaseline();
       const r = await fresh.predictBusyness(venue, WEATHER, TS);
-      // The prediction refuses at the point the number would be invented, and
-      // the existing catch answers with the rule engine, honestly tagged. The
-      // old code put `58` here instead.
+      // The prediction refuses at the point the number would be invented, and the
+      // existing catch answers with the rule engine, honestly tagged.
       const direct = crowdEngine.calculateCrowdScore(venue, WEATHER, TS);
       assert.equal(r.predictionMethod, 'rule_engine_fallback');
       assert.equal(r.modelVersion, null);
@@ -591,15 +464,8 @@ test('no invented confidence constant survives anywhere in the serving path', ()
     'confidence must be derived from a measurement, never assigned a literal');
 });
 
-// ---------------------------------------------------------------------------
-// 6. A figure measured on real readings, and none measured on generated ones
-//    (2026-11-27).
-//
-// From 2026-10-23 the data provider's "live" readings were generated from its
-// own weekly forecast, not measured. A figure measured on them says how
-// closely a number reproduces the provider's, not how often a card is right,
-// so it is never published as accuracy.
-// ---------------------------------------------------------------------------
+// A figure measured on them says how closely a number reproduces the provider's, not how
+// often a card is right, so it is never published as accuracy.
 
 const { REAL_READINGS_MEASURED, artifactFigure, servedConfidence, noCurveFallbackResponse, NOWCAST_WEIGHTS } = mlPredictor._internals;
 // The served artifact since 3.0.0-starling (2026-11-28); 2.8.0-starling's figure stays in the table.
@@ -700,9 +566,6 @@ test('the version a figure is published for moves the claim and nothing else: sc
 });
 
 test('an artifact the table does not name publishes exactly what it did before', async () => {
-  // The artifact on disk under another version: its own served slice, as
-  // 2.8.0-starling itself published until 2026-11-27 (93, and 78 without a
-  // live temperature reading).
   const own = META.training_metrics_by_population.realtime_served;
   await withLoadedModel(async (fresh) => {
     const withWx = await fresh.predictBusyness(venueWithBaseline(), WEATHER, TS);
@@ -719,9 +582,8 @@ test('an artifact the table does not name publishes exactly what it did before',
       weatherPenalty: 0,
     });
   }, withServed({ ...own }));
-  // artifactFigure hands back readServedAccuracy's own answer, the same
-  // object, for every version it does not name, and never turns a malformed
-  // slice into a figure.
+  // artifactFigure hands back readServedAccuracy's own answer, the same object, for every
+  // version it does not name, and never turns a malformed slice into a figure.
   for (const version of [undefined, null, '', 'toString', '2.6.0-starling', '2.9.0-starling', UNLISTED]) {
     const acc = readServedAccuracy({ training_metrics_by_population: { realtime_served: SERVED_FIXTURE } });
     assert.equal(artifactFigure(acc, version), acc, String(version));
@@ -823,9 +685,6 @@ test('every number whose only figure describes generated readings publishes unme
     assert.equal(r.confidence, ladder);
     assert.equal(r.score, 62);
   }
-  // Every population any of those published: none is dated after the last
-  // day the provider's readings were measurements, so none calls readings
-  // after 2026-10-23 live.
   assert.ok(published.size >= 4, [...published].join(' | '));
   for (const population of published) {
     for (const d of datesIn(population)) {

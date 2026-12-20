@@ -1,25 +1,5 @@
-// Run: node --test  (from backend/)
-//
-// ADVERSARIAL ROUND — AUTHENTICATION AND SESSION LIFECYCLE.
-//
-// Previous rounds attacked sockets, uploads, XSS, migrations, email, the AI
-// valve, cohort privacy and object-level authorization. This file attacks the
-// thing that decides WHO a request is and for HOW LONG: the JWT and its `tv`
-// claim, password reset, email verification, the two OAuth sign-ins, and the
-// ban-evasion tombstones.
-//
-// Every test here is an ATTACK, not a unit test. Each one names the exploit it
-// is trying to run and asserts the observable refusal. A test that passes
-// because a fixture returned zero rows is worthless, so the pool dispatcher
-// below records every statement it did not recognise and every test calls
-// assertQueriesUnderstood(): an unrecognised statement fails the test that
-// provoked it, and a test that provoked NO database work at all fails too.
-//
-// Nothing here touches a real database or a real network.
+// Run: node --test (from backend/)
 
-// Env must be set before ANY require: routes/auth.js reads GOOGLE_CLIENT_ID at
-// module load, services/emailService.js reads the two public URLs, and
-// routes/users.js reads BAN_TOMBSTONE_SECRET when it digests an identity.
 process.env.JWT_SECRET = 'test-secret-for-auth-lifecycle-attack';
 process.env.GOOGLE_CLIENT_ID = 'flock-attack.apps.googleusercontent.com';
 process.env.PUBLIC_WEB_URL = 'https://web.flock.test';
@@ -40,9 +20,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE the routers load.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -102,18 +80,12 @@ const appleIdentityToken = (claims, key = APPLE_PRIV) => jwt.sign(
   { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
 );
 
-// ===========================================================================
-// FIXTURE-BACKED POOL DISPATCHER
-// ===========================================================================
 let users = [];
 let verifications = [];
 let resets = [];
 let resetRequests = [];
 let bannedIdentities = [];
-// Refresh credentials the sign-in doors issued (migration 097). The exchange
-// runs on a real Postgres in __tests__/sessionRenewal.test.js; here they are
-// recorded, so a test can say what a sign-in handed out and when it said the
-// person signed in.
+// Refresh credentials the sign-in doors issued (migration 097).
 let refreshRows = [];
 let nextId = 1;
 let unknownQueries = [];
@@ -122,10 +94,6 @@ let understoodQueries = 0;
 // that decision rather than assume it).
 let banLookupThrows = false;
 // How many times the statement that actually FLIPS email_verified committed.
-// The race test below counts writes, not 200s: consumeVerification deliberately
-// answers a spent token with "already confirmed" when the account is verified
-// (mailbox scanners prefetch links), so the status code cannot tell a winner
-// from a loser. The write can.
 let verifyWrites = 0;
 
 const byCanonical = (email) => {
@@ -134,9 +102,7 @@ const byCanonical = (email) => {
   return users.find((u) => canonicalEmail(u.email) === canonicalEmail(email)) || null;
 };
 
-// A clause is applied only if the statement that arrived actually says to apply
-// it. Delete the clause from routes/auth.js and the effect disappears here too,
-// which is what keeps the assertions load-bearing on the route.
+// A clause is applied only if the statement that arrived actually says to apply it.
 const clause = (sql, re) => re.test(sql);
 
 const realQuery = pool.query;
@@ -158,9 +124,7 @@ pool.query = async (text, params = []) => {
   if (sql === 'SELECT * FROM users WHERE LOWER(email) = LOWER($1)') {
     return ok({ rows: users.filter((u) => String(u.email).toLowerCase() === String(params[0]).toLowerCase()) });
   }
-  // Every id-keyed projection any verifier in the app uses. Each is matched on
-  // its OWN column list so a verifier that stops selecting token_version stops
-  // receiving it here — that is exactly the drift this file is hunting.
+  // Every id-keyed projection any verifier in the app uses.
   if (/^SELECT [\w, ()."']+ FROM users WHERE id = \$1$/.test(sql)) {
     const cols = sql.slice('SELECT '.length, sql.indexOf(' FROM')).split(',').map((c) => c.trim());
     const rows = users.filter((u) => u.id === params[0]).map((u) => {
@@ -230,9 +194,8 @@ pool.query = async (text, params = []) => {
     if (clause(sql, /token_version = token_version \+ 1/)) row.token_version += 1;
     return ok({ rows: [row], rowCount: 1 });
   }
-  // The eviction first asks whether the row has friends, plans or messages
-  // (warnBeforeEvictingUsedAccount, 2026-11-24). This fake keeps none of those
-  // tables, so every squat here holds nothing and is evicted on the first tap.
+  // This fake keeps none of those tables, so every squat here holds nothing and is
+  // evicted on the first tap.
   if (sql.startsWith('SELECT EXISTS (SELECT 1 FROM friendships')) return ok({ rows: [{ holds: false }] });
   if (sql.startsWith('UPDATE users SET email = $1, email_verified = FALSE')) {
     const row = users.find((u) => u.id === params[1]
@@ -322,10 +285,6 @@ pool.query = async (text, params = []) => {
     return ok({ rows: [{ ...v, current_email: u?.email, email_verified: u?.email_verified }] });
   }
 
-  // ---- password_resets / password_reset_requests -------------------------
-  // Retiring a SUPERSEDED link deletes it rather than stamping used_at, so
-  // /reset-password/check can tell "a newer one replaced this" apart from "this
-  // one was spent". Both credential-change paths delete them too.
   if (sql.startsWith('DELETE FROM password_resets WHERE user_id')) {
     const before = resets.length;
     for (let i = resets.length - 1; i >= 0; i -= 1) {
@@ -398,21 +357,13 @@ pool.query = async (text, params = []) => {
     return ok({ rows: hit ? [{ '?column?': 1 }] : [], rowCount: hit ? 1 : 0 });
   }
 
-  // ---- waitlist conversion (migration 054) -------------------------------
-  // Every successful signup fires linkWaitlistConversion, a fire-and-forget
-  // UPDATE that claims the person's waitlist row if they have one. It is not
-  // part of any auth decision, so the fixture recognises it as a no-op rather
-  // than letting a marketing table flunk an auth test.
   if (sql.startsWith('UPDATE waitlist SET converted_user_id')) {
     understoodQueries += 1;
     return ok({ rows: [], rowCount: 0 });
   }
 
-  // ---- the first week once per identity (migration 076) ------------------
-  // Signup asks whether the identity already had an account (an UPDATE that
-  // sets users.grace_forfeited), deletion records the identity it proved, and
-  // a signup occasionally purges expired rows. None of it decides who may sign
-  // in, so the fixture models all three and no identity has spent a week here.
+  // None of it decides who may sign in, so the fixture models all three and no identity
+  // has spent a week here.
   if (sql.includes('grace_spent_identities')) return ok({ rows: [], rowCount: 0 });
 
   // ---- refresh credentials (migration 097) --------------------------------
@@ -430,11 +381,7 @@ pool.query = async (text, params = []) => {
 };
 
 // The two mail budgets are CLAIMED in a transaction on a checked-out client
-// (routes/auth.js claimResetRequest and claimVerificationSend). Their
-// statements go to the dispatcher above, looked up at call time, so the
-// unrecognised-SQL guard still sees every one of them; BEGIN, COMMIT,
-// ROLLBACK and the advisory lock are no-ops here, because this file is not
-// about concurrency (__tests__/checkThenActRaces.test.js is).
+// (routes/auth.js claimResetRequest and claimVerificationSend).
 const realConnect = pool.connect;
 pool.connect = async () => ({
   query: (text, params) => {
@@ -447,42 +394,27 @@ pool.connect = async () => ({
   release() {},
 });
 
-// The guard that makes a green test mean something. A statement the dispatcher
-// did not recognise silently returned zero rows, which is how a fixture makes a
-// route look safe when it is not — so it fails the test that provoked it. And a
-// test that provoked no database work at all is asserting on nothing.
+// The guard that makes a green test mean something.
 function assertQueriesUnderstood(minQueries = 1) {
   assert.deepStrictEqual(unknownQueries, [], `unrecognised SQL reached the fixture: ${unknownQueries[0]}`);
   assert.ok(understoodQueries >= minQueries,
     `expected at least ${minQueries} recognised queries, saw ${understoodQueries}`);
 }
 
-// ---------------------------------------------------------------------------
-// App under test
-// ---------------------------------------------------------------------------
 let disconnectedRooms = [];
 const fakeIo = { in: (room) => ({ disconnectSockets: (close) => disconnectedRooms.push(`${room}|${close}`) }) };
 
 const app = express();
 app.use(express.json());
-// server.js runs behind Railway's edge with `app.set('trust proxy', 1)`, so
-// req.ip is the forwarded client address rather than the socket peer. The H1
-// tests need two different callers, and the source address is half of what the
-// under-13 lockout keys on, so the harness has to be able to spell one. Set to
-// `true` rather than 1 because there is no real proxy in front of this server
-// to contribute the second hop. A request that sends no X-Forwarded-For still
-// gets 127.0.0.1, which is what every other test in this file relies on.
+// server.js runs behind Railway's edge with `app.set('trust proxy', 1)`, so req.ip is the
+// forwarded client address rather than the socket peer.
 app.set('trust proxy', true);
 app.set('io', fakeIo);
 app.use('/api/auth', authRouter);
 app.get('/api/protected', authenticate, (req, res) => res.json({ id: req.user.id }));
 
-// The gated surfaces are mounted the way server.js mounts them — a Router under
-// a prefix, `authenticate` inside it — because the deny list in
-// middleware/auth.js matches `req.baseUrl + req.path`, and those two values only
-// take their production shapes under a real mount. A route registered as one
-// flat `app.post('/api/friends/request')` would give req.baseUrl = '' and hide
-// exactly the half of the expression the gate depends on.
+// A route registered as one flat `app.post('/api/friends/request')` would give
+// req.baseUrl = '' and hide exactly the half of the expression the gate depends on.
 const friendsRouter = express.Router();
 friendsRouter.use(authenticate);
 friendsRouter.post('/request', (req, res) => res.json({ ok: true }));
@@ -535,9 +467,8 @@ function reset() {
   nextId = 1; disconnectedRooms = []; sentMail = []; unknownQueries = []; understoodQueries = 0;
   banLookupThrows = false; verifyWrites = 0;
   authRouter.__testing.clearUnderageAttempts();
-  // The access-token branch is single-use as of R5-H2, and several tests below
-  // present the same short literal ('tok'). Independent tests must not inherit
-  // each other's spent credentials; H2 does its replay work inside one test.
+  // The access-token branch is single-use as of R5-H2, and several tests below present
+  // the same short literal ('tok').
   authRouter.__testing.clearOauthIdentityClaims();
 }
 
@@ -605,13 +536,8 @@ const googleWire = (payload) => {
   return `${seg({ alg: 'RS256', kid: 'g' })}.${seg(payload)}.${crypto.randomBytes(256).toString('base64url')}`;
 };
 
-// ===========================================================================
-// A. THE JWT ITSELF — forgery, algorithm confusion, secret guessing
-// ===========================================================================
-// Attack: mint a token this server never signed and reach an authenticated
-// route with it. Five spellings, run against EVERY verifier in the app, because
-// a pin that exists in middleware/auth.js and not in the socket revalidator or
-// in routes/checkin.js tryAuth is not a pin.
+// The JWT itself — forgery, algorithm confusion, secret guessing Attack: mint a token
+// this server never signed and reach an authenticated route with it.
 test('A1 — forged tokens are refused by every verifier in the app', async () => {
   reset();
   const victim = seedUser({ email: 'victim@example.com' });
@@ -631,9 +557,7 @@ test('A1 — forged tokens are refused by every verifier in the app', async () =
       .createHmac('sha256', '')
       .update(`${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}`)
       .digest('base64url')}`),
-    // 5. HS512 — a DIFFERENT HMAC algorithm signed with the REAL secret. This
-    //    is the one an unpinned verifier accepts, and it is what an earlier change found
-    //    live in routes/checkin.js.
+    // HS512 — a DIFFERENT HMAC algorithm signed with the REAL secret.
     hs512: jwt.sign(claims, SECRET, { algorithm: 'HS512' }),
     // 6. HS256 signed with a guessed secret.
     wrongSecret: jwt.sign(claims, 'hunter2', { algorithm: 'HS256' }),
@@ -683,11 +607,6 @@ test('A2 — header-splitting variants cannot make two readers disagree', async 
 });
 
 // Attack: `authenticateAllowBanned` is the one middleware that waives a check.
-// Confirm it waives EXACTLY one, that it is mounted on exactly the four routes
-// listed at the foot of this test, and that the waiver cannot be reached from
-// any other URL — the shape of the hole this variant replaced (an unanchored
-// regex over req.originalUrl, which `DELETE /api/flocks/42?x=/users/me`
-// satisfied).
 test('A3 — the banned-user exemption waives the ban check and nothing else', async () => {
   reset();
   const { authenticateAllowBanned } = authMod;
@@ -716,11 +635,7 @@ test('A3 — the banned-user exemption waives the ban check and nothing else', a
     // The exemption works where it is mounted.
     assert.strictEqual((await del('/api/users/me', token)).status, 200);
 
-    // It does not travel by URL. The query-string trick that defeated the old
-    // carve-out is refused, because nothing matches a URL any more.
-    // (`..` segments are collapsed by the HTTP client before the request is
-    // sent, so they test nothing here; the query string is the spelling that
-    // actually defeated the old carve-out.)
+    // It does not travel by URL.
     for (const path of ['/api/flocks/42?x=/users/me', '/api/flocks/42?x=%2Fusers%2Fme',
       '/api/flocks/%2Fusers%2Fme']) {
       const r = await del(path, token);
@@ -736,21 +651,7 @@ test('A3 — the banned-user exemption waives the ban check and nothing else', a
     users = [];
     assert.strictEqual((await del('/api/users/me', token)).status, 401);
 
-    // FOUR routes in the app mount it, and every one of them has to be a
-    // capability an account KEEPS after a ban because refusing it causes harm
-    // out of all proportion to the offence. Erasing yourself is the original
-    // one (Apple 5.1.1(v) / GDPR). The three added in an earlier change are the SOS
-    // path: raising an alert, standing it down, and reading the contact list
-    // the sheet renders. A ban is a judgement about how somebody behaved in a
-    // group chat, not a finding that their night is safe, and "This account
-    // has been suspended for violating our community guidelines." is not an
-    // answer to a sixteen-year-old pressing an emergency button.
-    //
-    // What is deliberately NOT on this list: adding or editing a trusted
-    // contact, and /share-location. Those are the surfaces that point an
-    // account at an address that has never heard from Flock, and a banned
-    // account has no business reaching one. Anything new arriving in this list
-    // needs the same argument made about it before it lands.
+    // Erasing yourself is the original one (Apple 5.1.1(v) / GDPR).
     const fs = require('node:fs');
     const path2 = require('node:path');
     const mounts = [];
@@ -781,9 +682,7 @@ test('A3 — the banned-user exemption waives the ban check and nothing else', a
   assertQueriesUnderstood(4);
 });
 
-// ===========================================================================
-// B. THE `tv` CLAIM — is revocation actually enforced, everywhere?
-// ===========================================================================
+// THE `tv` CLAIM — is revocation actually enforced, everywhere?
 test('B1 — a stale tv is refused by all four verifiers', async () => {
   reset();
   const u = seedUser({ email: 'tv@example.com', token_version: 0 });
@@ -798,9 +697,8 @@ test('B1 — a stale tv is refused by all four verifiers', async () => {
   assertQueriesUnderstood(4);
 });
 
-// Attack: exploit the "a missing or non-integer tv reads as 0" backward
-// compatibility rule. If a NON-integer current version also read as 0, a bumped
-// row would silently stop revoking anything. Pin both halves.
+// Attack: exploit the "a missing or non-integer tv reads as 0" backward compatibility
+// rule.
 test('B2 — the tv normalisation rule cannot be turned into a bypass', async () => {
   reset();
   const { tokenVersionOf } = authMod;
@@ -815,10 +713,8 @@ test('B2 — the tv normalisation rule cannot be turned into a bypass', async ()
   assert.strictEqual((await restAuth(lying)).status, 401);
   const lyingFloat = jwt.sign({ userId: u.id, tv: 4.0000001 }, SECRET, { algorithm: 'HS256', expiresIn: '1h' });
   assert.strictEqual((await restAuth(lyingFloat)).status, 401);
-  // token_version is INTEGER NOT NULL DEFAULT 0 (migration 009), so pg hands
-  // this back as a JS number. If it were ever widened to BIGINT, node-pg would
-  // return a STRING, currentTokenVersion would read 0 for every row, and every
-  // bump in the app would become inert. Pin the column type.
+  // token_version is INTEGER NOT NULL DEFAULT 0 (migration 009), so pg hands this back as
+  // a JS number.
   const fs = require('node:fs');
   const mig = fs.readFileSync(require('node:path').join(__dirname, '..', 'migrations', '009_token_version.sql'), 'utf8');
   assert.match(mig, /token_version INTEGER NOT NULL DEFAULT 0/,
@@ -903,11 +799,7 @@ test('B3 — logout-all, password reset, ban, deletion and squat eviction all ki
   assertQueriesUnderstood(10);
 });
 
-// Attack: user ids are `SERIAL`. If an id were ever REUSED, a token minted for
-// the deleted account would authenticate as its replacement — the middleware
-// only checks that SOME row has that id and that the versions agree, and a
-// fresh row starts at token_version 0, which is exactly what an old token
-// carries. Demonstrate the consequence, then pin the two things that stop it.
+// Attack: user ids are `SERIAL`.
 test('B4 — id reuse would be a full account takeover, and nothing in the tree reuses an id', async () => {
   reset();
   const first = seedUser({ email: 'first@example.com', token_version: 0 });
@@ -947,11 +839,8 @@ test('B4 — id reuse would be a full account takeover, and nothing in the tree 
   assertQueriesUnderstood(1);
 });
 
-// ===========================================================================
-// C. PASSWORD RESET
-// ===========================================================================
-// Mint a real reset token for a user by driving /forgot-password, which is the
-// only way one is issued. Returns the raw token off the mail the route sent.
+// Password reset Mint a real reset token for a user by driving /forgot-password, which is
+// the only way one is issued.
 async function issueResetFor(user) {
   sentMail = [];
   const r = await post('/api/auth/forgot-password', { email: user.email });
@@ -1037,13 +926,8 @@ test('C2 — a reset link is single-use, expiring, and bound to the address it w
     assert.notStrictEqual(first, second);
     const r = await post('/api/auth/reset-password', { token: first, password: 'Retired111' });
     assert.strictEqual(r.status, 400);
-    // 'invalid', not 'used'. The security property is unchanged and is the line
-    // above: the retired link is refused. What changed is what the person is
-    // TOLD. Retiring and spending both wrote used_at, so the check route could
-    // not tell them apart, and the copy behind 'used' warns that somebody else
-    // opened the link. Asking twice and opening the older mail is ordinary, and
-    // it raised a break-in alarm about nobody. A superseded row is deleted now,
-    // and 'invalid' already says the true thing: only the newest link works.
+    // The security property is unchanged and is the line above: the retired link is
+    // refused.
     assert.strictEqual((await r.json()).reason, 'invalid');
     assert.strictEqual((await post('/api/auth/reset-password', { token: second, password: 'Retired111' })).status, 200);
   }
@@ -1182,9 +1066,6 @@ test('C5 — the reset link cannot be pointed at a host the attacker chooses', a
   }
 });
 
-// ===========================================================================
-// D. EMAIL VERIFICATION AND THE UNVERIFIED GATE
-// ===========================================================================
 async function issueVerificationFor(user) {
   sentMail = [];
   const token = signUserToken(user);
@@ -1261,9 +1142,6 @@ test('D2 — the unverified gate cannot be walked around with URL spellings', as
     ['POST', '/api/flocks'],
     ['POST', '/api/flocks/42/join'],
     ['PUT', '/api/users/venmo-username'],
-    // Express matches case-insensitively and with an optional trailing slash by
-    // default, and it decodes percent-escapes before routing — so all four of
-    // these reach the same handler and all four have to hit the same rule.
     ['POST', '/API/FRIENDS/REQUEST'],
     ['POST', '/api/friends/request/'],
     ['POST', '/api/friends/%72equest'],
@@ -1301,19 +1179,16 @@ test('D2 — the unverified gate cannot be walked around with URL spellings', as
   assertQueriesUnderstood(10);
 });
 
-// The backstop table in middleware/auth.js is a DENY list of URL patterns, and
-// its own comment calls it "belt and braces" against a route dropping
-// requireVerified. Every door into accepted flock membership therefore has to be
-// on it. Enumerate the doors from the source rather than trusting the list.
+// The backstop table in middleware/auth.js is a DENY list of URL patterns, and its own
+// comment calls it "belt and braces" against a route dropping requireVerified.
 test('D3 — every accepted-membership route is covered by BOTH gates', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const { UNVERIFIED_DENY } = authMod.__testing;
   const flocks = fs.readFileSync(path.join(__dirname, '..', 'routes', 'flocks.js'), 'utf8');
 
-  // Routes in routes/flocks.js that INSERT a flock_members row with status
-  // 'accepted' for the CALLER. Found by reading the source, listed here so the
-  // assertion below is about the deny list and not about a grep.
+  // Routes in routes/flocks.js that INSERT a flock_members row with status 'accepted' for
+  // the CALLER.
   const doorways = ['/', '/:id/join', '/:id/rerun'];
   for (const d of doorways) {
     assert.ok(flocks.includes(`router.post('${d}'`), `routes/flocks.js no longer has POST ${d}`);
@@ -1322,9 +1197,7 @@ test('D3 — every accepted-membership route is covered by BOTH gates', async ()
   const mountsVerified = (route) => {
     const at = flocks.indexOf(`router.post('${route}'`);
     assert.notStrictEqual(at, -1, `POST ${route} is gone from routes/flocks.js`);
-    // requireVerified has to appear in the ARGUMENT LIST, i.e. ahead of the
-    // handler body. The chains in this file are comment-heavy, so the window is
-    // wide; it stops at the handler so a mention further down cannot count.
+    // requireVerified has to appear in the ARGUMENT LIST, i.e. ahead of the handler body.
     const head = flocks.slice(at, at + 4000);
     const bodyStart = head.indexOf('async (req, res)');
     const args = head.slice(0, bodyStart === -1 ? head.length : bodyStart);
@@ -1339,17 +1212,10 @@ test('D3 — every accepted-membership route is covered by BOTH gates', async ()
   assert.ok(covered('POST', '/api/flocks/42/join'), 'join fell off the deny list');
   assert.ok(covered('POST', '/api/flocks/42/invite'), 'invite fell off the deny list');
   assert.ok(covered('POST', '/api/guest/abc/join'), 'the invite-link join fell off the deny list');
-  // FIXED (D3). rerun was the one accepted-membership door the backstop did not
-  // match: it mounts requireVerified, so it was gated, but by a single gate
-  // where the other four had two. It is on the list now, so a refactor that
-  // drops its requireVerified fails closed like everywhere else.
   assert.strictEqual(covered('POST', '/api/flocks/42/rerun'), true,
     'rerun fell off the deny list — it is back to one gate where the others have two');
 
-  // And the backstop actually bites on the wire, not just in the table. The
-  // stub route above mounts requireVerified the way routes/flocks.js does, so
-  // this passing proves the DENY LIST refused first: strip requireVerified from
-  // the stub and the gate below is the only thing left standing.
+  // And the backstop actually bites on the wire, not just in the table.
   reset();
   const unverified = seedUser({ email_verified: false, verified_email: null });
   const token = jwt.sign({ userId: unverified.id, tv: 0 }, process.env.JWT_SECRET);
@@ -1358,9 +1224,6 @@ test('D3 — every accepted-membership route is covered by BOTH gates', async ()
   assert.strictEqual((await gated.json()).emailVerificationRequired, true);
 });
 
-// ===========================================================================
-// E. GOOGLE AND APPLE — account takeover by linking, in both directions
-// ===========================================================================
 test('E1 — an OAuth identity cannot absorb a password account that never proved the address', async () => {
   reset();
   // The squat: an attacker pre-registered the victim's address and loaded the
@@ -1549,9 +1412,7 @@ test('E6 — the Google credential path checks audience, nonce and replay', asyn
     () => post('/api/auth/google', { credential: wire, date_of_birth: '2000-01-01' }));
   assert.strictEqual(ok2.status, 401, 'a Google ID token was accepted twice');
 
-  // A token carrying a nonce we never issued, sent without one, counts as a
-  // token with no nonce: Google's iOS SDK puts its own in every request (THE
-  // iOS SDK'S OWN NONCE in routes/auth.js). Accepted, and still single use.
+  // Accepted, and still single use.
   const nonced = { ...payload, sub: 'g-cred-2', email: 'cred2@example.com', nonce: 'not-ours' };
   const nwire = googleWire(nonced);
   const r = await withGoogleIdToken(nonced,
@@ -1597,9 +1458,6 @@ test('E6 — the Google credential path checks audience, nonce and replay', asyn
   assertQueriesUnderstood(6);
 });
 
-// ===========================================================================
-// F. BAN EVASION
-// ===========================================================================
 test('F1 — a tombstoned identity cannot re-register on any of the three doors', async () => {
   reset();
   const usersRouter = require('../routes/users');
@@ -1722,19 +1580,11 @@ test('F3 — the ban tombstone cannot be used to poison a stranger\'s mailbox', 
     'the tombstone branded the address the row HOLDS instead of the one it PROVED');
 });
 
-// ===========================================================================
-// G. TOKEN MINTING — is there a path that issues one without the usual checks?
-// ===========================================================================
+// Token minting — is there a path that issues one without the usual checks?
 test('G1 — the session key is not shared with any other token family', async () => {
   reset();
-  // middleware/auth.js is the only thing that mints a SESSION, and it must be
-  // the only thing that signs with the RAW JWT_SECRET. Two other modules sign
-  // JWTs: services/appleAuth.js (Apple's client secret, signed with Apple's own
-  // .p8) and services/venueDigest.js (a 180-day venue opt-out link). The second
-  // is the dangerous shape, because a token minted against JWT_SECRET that
-  // happened to carry a userId would be a full 24-hour session immune to
-  // token_version. Attack it in BOTH directions rather than reading the comment
-  // that says it is safe.
+  // middleware/auth.js is the only thing that mints a SESSION, and it must be the only
+  // thing that signs with the RAW JWT_SECRET.
   const venueDigest = require('../services/venueDigest');
   const u = seedUser({ email: 'sep@example.com' });
   const session = signUserToken(u);
@@ -1751,9 +1601,6 @@ test('G1 — the session key is not shared with any other token family', async (
   const asOptOut = await venueDigest.readOptOutState(session);
   assert.strictEqual(asOptOut.ok, false, 'a session token verified as a venue opt-out token');
 
-  // (c) the forward-compatibility case the key separation exists for: a token
-  //     signed with the RAW secret that carries BOTH a userId and the opt-out
-  //     purpose still cannot cross over.
   const hybrid = jwt.sign(
     { userId: u.id, tv: 0, purpose: venueDigest.OPT_OUT_PURPOSE, vp: 4242 },
     SECRET, { algorithm: 'HS256', expiresIn: '1h' }
@@ -1762,10 +1609,8 @@ test('G1 — the session key is not shared with any other token family', async (
   assert.strictEqual(crossed.ok, false,
     'a token signed with the raw JWT_SECRET verified against the opt-out family');
 
-  // Structural half: nothing outside middleware/auth.js may hand the RAW
-  // JWT_SECRET to jwt.sign. A DERIVED key (an HMAC of the secret under a purpose
-  // label, which is what venueDigest does) is fine; passing the secret itself is
-  // not, because the two families would then share one verifier.
+  // Structural half: nothing outside middleware/auth.js may hand the RAW JWT_SECRET to
+  // jwt.sign.
   const fs = require('node:fs');
   const path = require('node:path');
   const offenders = [];
@@ -1824,34 +1669,13 @@ test('G3 — /login and the OAuth handlers never leak the password hash or the r
   assertQueriesUnderstood(1);
 });
 
-// ===========================================================================
-// H. THE REMAINING LEVERS
-// ===========================================================================
-// FIXED (H1). The under-13 retry lockout is the COPPA FAQ's "cookie",
-// implemented server-side. Its EMAIL half used to be keyed on an address an
-// UNAUTHENTICATED caller typed, with nothing verifying they owned it, which made
-// the memory of a refusal a write primitive: one signup with a victim's address
-// and a child's birthday denied that address an account on ALL THREE doors for
-// 24 hours, from anywhere, renewably.
-//
-// The memory still exists, because deleting it would make the age screen a
-// suggestion. What changed is the key. An address the caller merely ASSERTED is
-// remembered against the address AND the source IP together, so it bites the
-// caller who typed it and nobody else; an address that was PROVED — a completed
-// sign-in, or a provider-signed token — keeps the wide 24-hour block, because a
-// stranger cannot seed one.
-//
-// This test attacks from a different source address than the victim uses, which
-// is the whole point: the attacker is not on the victim's network.
+// The under-13 retry lockout is the COPPA FAQ's "cookie", implemented server-side.
 test('H1 — a refusal on a chosen address does not deny that address an account', async () => {
   const { underageKey, underagePairKey, underageAttemptHas, underageBlocked } = authRouter.__testing;
   const ATTACKER_IP = '198.51.100.66';
   const VICTIM_IP = '203.0.113.12';
 
-  // FIRST, THE HALF THAT MUST NOT HAVE BEEN TRADED AWAY: a CHILD who presses
-  // back and changes the year is still refused. They are on the same network
-  // seconds later, so both the 15-minute IP key and the 24-hour
-  // address-plus-IP key land on them.
+  // A CHILD who presses back and changes the year is still refused.
   reset();
   const KID_IP = '192.0.2.77';
   const kid = 'kid-back-button@example.com';
@@ -1867,9 +1691,6 @@ test('H1 — a refusal on a chosen address does not deny that address an account
   assert.deepStrictEqual(await retry.json(), await refused.json());
   assert.strictEqual(users.length, 0);
 
-  // The memory that refusal wrote is the NARROW one, and it is the narrow one
-  // doing the blocking: same mailbox, same address, blocked; same mailbox from
-  // anywhere else, not blocked.
   assert.strictEqual(underageAttemptHas(underageKey('email', kid)), false,
     'an unauthenticated caller wrote a wide, address-only block — the write primitive is back');
   assert.ok(underageAttemptHas(underagePairKey(kid, KID_IP)), 'no address-plus-IP entry was written');
@@ -1923,9 +1744,6 @@ test('H1 — a refusal on a chosen address does not deny that address an account
   assertQueriesUnderstood(2);
 });
 
-// The PROVED half of the same control, which is what keeps the FTC FAQ's
-// anti-back-button step at full strength where it can be: an address nobody but
-// its owner could have put in front of us stays blocked wherever they go.
 test('H1b — a refusal on a PROVED address is still remembered against the address itself', async () => {
   reset();
   const { underageKey, underagePairKey, underageAttemptHas, underageBlocked, UNDERAGE_MSG } = authRouter.__testing;
@@ -1963,18 +1781,8 @@ test('H1b — a refusal on a PROVED address is still remembered against the addr
   assertQueriesUnderstood(1);
 });
 
-// FIXED (H2). The Google ACCESS-TOKEN branch used to take none of the
-// protections the ID-token branch takes: presenting one credential twice
-// returned two 200s, each carrying a fresh `iat`, and a fresh `iat` is the
-// ENTIRE sudo-mode proof for an OAuth account (hasFreshSession in
-// routes/users.js gates DELETE /api/users/me, the phone-number change and the
-// full data export). GOOGLE_REQUIRE_NONCE did not reach the branch either, so
-// the flag refused half the endpoint and left the other half unbound.
 test('H2 — a Google access token is single-use, and the nonce flag covers both branches', async () => {
-  // GOOGLE_REQUIRE_NONCE is the switch that makes nonce binding mandatory. It
-  // now means that on BOTH branches. An access token carries no nonce and
-  // cannot be bound to one, so with the flag on the branch is closed rather
-  // than waved through.
+  // GOOGLE_REQUIRE_NONCE is the switch that makes nonce binding mandatory.
   reset();
   process.env.GOOGLE_REQUIRE_NONCE = 'true';
   try {
@@ -2029,9 +1837,7 @@ test('H2 — a Google access token is single-use, and the nonce flag covers both
   ), true, 'sanity: a real Google sign-in is sudo-capable, so a replay of one would be too');
   assert.strictEqual(jwt.decode(body.token).userId, users[0].id);
 
-  // A refusal must still hand the credential back. `needsDob` tells the client
-  // to collect a birthday and come back with the SAME access token, and an
-  // upstream blip must be retryable without another trip through Google.
+  // A refusal must still hand the credential back.
   reset();
   const dobless = { sub: 'g-dob', email: 'dob@example.com', email_verified: true, name: 'Dob' };
   const nodob = await withGoogle(dobless,
@@ -2046,15 +1852,7 @@ test('H2 — a Google access token is single-use, and the nonce flag covers both
   assertQueriesUnderstood(2);
 });
 
-// FIXED (H3). The round-16 squat, run the way it still worked. The gate says an
-// unverified row cannot accumulate; it does not say a squatter cannot get the
-// address's real owner to CLICK the confirmation link that landed in their
-// inbox. Once they do, the row has "proved" the mailbox, the gate opens, and the
-// squatter writes payment handles onto it. The claim then hands the row to the
-// owner with those handles still attached, so every bill split the victim runs
-// pays the attacker under the victim's own name. The claim now clears the three
-// handle columns, the way releaseSquattedAddress already did on the other
-// outcome of the same fork.
+// The round-16 squat, run the way it still worked.
 test('H3 — a squat whose verification link gets clicked is handed over stripped', async () => {
   reset();
   // 1. The attacker registers the victim's address. Unverified, so gated.
@@ -2122,10 +1920,8 @@ test('H4 — the login throttle cannot be reset by respelling the address', asyn
   assertQueriesUnderstood(1);
 });
 
-// Attack: an attacker holding a STALE token for an OAuth account wants a FRESH
-// one, because a fresh `iat` is the whole sudo-mode proof for account deletion,
-// the phone change and the data export. Enumerate every response in the app that
-// carries a token and check that none is reachable on a bearer token alone.
+// Enumerate every response in the app that carries a token and check that none is
+// reachable on a bearer token alone.
 test('H5 — nothing lets a stale token be exchanged for a fresh one', async () => {
   reset();
   const fs = require('node:fs');
@@ -2134,10 +1930,8 @@ test('H5 — nothing lets a stale token be exchanged for a fresh one', async () 
   const auth = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
   const usersSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8');
   const renewalSrc = fs.readFileSync(path.join(__dirname, '..', 'services', 'refreshTokens.js'), 'utf8');
-  // A session is minted through issueSession (services/refreshTokens.js):
-  // four times in routes/auth.js (signup, login, google, apple) and once in
-  // routes/users.js. Nothing in either file calls signUserToken directly any
-  // more, so a new mint cannot slip in beside them.
+  // A session is minted through issueSession (services/refreshTokens.js): four times in
+  // routes/auth.js (signup, login, google, apple) and once in routes/users.js.
   const sessionMints = (auth.match(/= await issueSession\(/g) || []).length
     + (usersSrc.match(/await issueSession\(result\.rows\[0\]\)/g) || []).length;
   assert.strictEqual(sessionMints, 5,
@@ -2147,17 +1941,10 @@ test('H5 — nothing lets a stale token be exchanged for a fresh one', async () 
   assert.strictEqual((usersSrc.match(/signUserToken\(/g) || []).length, 0,
     'routes/users.js mints a token without going through issueSession');
 
-  // The only authenticated one is PUT /api/users/profile, and it mints ONLY when
-  // a password actually changed — which requires the current password, and is
-  // refused outright on an OAuth row, i.e. exactly the accounts for which the
-  // sign-in time is the proof.
   assert.ok(usersSrc.includes('const replacement = hashedPassword ? await issueSession(result.rows[0]) : null;'));
   assert.match(usersSrc, /\} else if \(new_password\) \{[\s\S]{0,200}signs in with Google or Apple and has no password/);
 
-  // The renewal is the one exchange of an old credential for a new token that
-  // exists, and it must hand back the ORIGINAL sign-in time: the token it mints
-  // takes auth_time from the credential's row, never from the clock. The whole
-  // exchange is exercised end to end in __tests__/sessionRenewal.test.js; this
+  // The whole exchange is exercised end to end in __tests__/sessionRenewal.test.js; this
   // pins the one line a refactor could quietly change.
   assert.equal((renewalSrc.match(/signUserToken\(/g) || []).length, 2,
     'services/refreshTokens.js grew a mint site: one for a sign-in, one for a renewal');
@@ -2179,15 +1966,12 @@ test('H5 — nothing lets a stale token be exchanged for a fresh one', async () 
   assertQueriesUnderstood(1);
 });
 
-// Attack: race the single-use guard. Two clicks, or two submissions, arrive at
-// once; both pass the read; only the guarded UPDATE decides. If single use were
-// enforced by the SELECT above it, both would win.
+// Attack: race the single-use guard.
 test('H6 — single use survives a race, on both link families', async () => {
   reset();
 
-  // Password reset: ten simultaneous submissions of one link, each with its own
-  // new password. Exactly one may win, and the winner's password is the one that
-  // is stored.
+  // Password reset: ten simultaneous submissions of one link, each with its own new
+  // password.
   const u = seedUser({ email: 'race@example.com' });
   const raw = await issueResetFor(u);
   const submissions = await Promise.all(Array.from({ length: 10 }, (_, i) =>
@@ -2201,18 +1985,13 @@ test('H6 — single use survives a race, on both link families', async () => {
   assert.strictEqual(winners.length, 1, 'more than one concurrent reset wrote a password');
   assert.strictEqual(u.token_version, 1, 'the version was bumped more than once, or not at all');
 
-  // Email verification: the same race, plus the real-world version of it — a
-  // mailbox scanner spends the token and then the human clicks. The second read
-  // reports the state honestly rather than erroring, but nothing is re-verified.
+  // Email verification: the same race, plus the real-world version of it — a mailbox
+  // scanner spends the token and then the human clicks.
   const v = seedUser({ email: 'racev@example.com', email_verified: false, verified_email: null });
   const rawV = await issueVerificationFor(v);
   verifyWrites = 0;
   const clicks = await Promise.all(Array.from({ length: 10 },
     () => post('/api/auth/verify-email', { token: rawV })));
-  // Every click answers 200, and that is deliberate: once the account IS
-  // verified, a spent token reports the state rather than an error, because
-  // Outlook Safe Links and friends prefetch the link before the human clicks it.
-  // So count the WRITE, which is the thing single use has to bound.
   assert.ok(clicks.every((r) => r.status === 200));
   assert.strictEqual(verifyWrites, 1, `${verifyWrites} of 10 concurrent clicks wrote a verification`);
   assert.strictEqual(v.email_verified, true);
@@ -2247,9 +2026,8 @@ test('H7 — the verification redirect cannot be steered anywhere', async () => 
   assertQueriesUnderstood(2);
 });
 
-// Attack: every socket that authenticates has to be reachable by
-// revokeUserSessions, or a revocation is advisory. The room it must be in is
-// joined by registerHandlers, not by an event the client chooses to send.
+// Attack: every socket that authenticates has to be reachable by revokeUserSessions, or a
+// revocation is advisory.
 test('H8 — an authenticated socket is always in the room revocation targets', async () => {
   const fs = require('node:fs');
   const path = require('node:path');

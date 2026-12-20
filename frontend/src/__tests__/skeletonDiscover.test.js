@@ -1,16 +1,6 @@
 /**
- * DISCOVER'S WAITS: THE FIRST-RUN ROW, LIVE EVENTS, AN EVENT'S DETAILS, FIND
- * YOUR PEOPLE AND THE MAP'S OWN GROUND.
- *
- * A first run used to stack a ring and "Finding venues near you..." over
- * "Finding where you are...", both for the device's fix, and then say nothing
- * at all while the venue search ran. Live Events and Find Your People waited
- * behind rings, an event's details behind a ring under its header, and the map
- * chunk behind a fixed navy box whatever the theme. Each is rendered here in
- * its loading state.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonDiscover
+ * over "Finding where you are...", both for the device's fix, and then say nothing at all
+ * while the venue search ran.
  */
 import React from 'react';
 import fs from 'fs';

@@ -1,27 +1,10 @@
-// Owl's paper, as the site names it: on the research page's buttons, on the
-// paper's own page (/papers/owl, OwlPaperPage.js) and in the tags Google
-// Scholar reads there.
-//
-// WHY THE PAPER HAS A PAGE OF ITS OWN. This is the paper's abstract page, and
-// Google Scholar cannot take the paper from the PDF alone: with no tags it
-// wants a title of 24 points or more and the paper's is 15. Its inclusion
-// guidelines (scholar.google.com/intl/en/scholar/inclusion.html) ask for one
-// paper to a page, the whole abstract in view on it, and a citation_pdf_url
-// that names a file "in the same subdirectory as the HTML abstract". Hence
-// /papers/owl beside /papers/flock-owl-paper.pdf, and not a section of
-// /research, whose own tags name the forecast paper.
-//
-// The abstract is the paper's own, word for word: the text between "Abstract"
-// and "Keywords:" on the first page of the PDF this site serves, read out of
-// the file with PyMuPDF and its line breaks turned into spaces. Nothing checks
-// it against the PDF (the page's text is not readable without a PDF library,
-// and the app has none), so take it again when the paper's first page changes.
+// Owl's paper, as the site names it: on the research page's buttons, on the paper's own
+// page (/papers/owl, OwlPaperPage.js) and in the tags Google Scholar reads there.
 
 export const OWL_PAGE = '/papers/owl';
 export const OWL_URL = '/papers/flock-owl-paper.pdf';
 export const OWL_PAGES = 15;
-// The paper's archived copy and its DOI (Zenodo, published 2026-12-15). The
-// record holds the paper's full edition; the PDF this site serves is the site
+// The record holds the paper's full edition; the PDF this site serves is the site
 // edition, so OWL_CITATION keeps pointing Scholar at the site's own file.
 export const OWL_DOI = '10.5281/zenodo.25256035';
 export const OWL_DOI_URL = `https://doi.org/${OWL_DOI}`;

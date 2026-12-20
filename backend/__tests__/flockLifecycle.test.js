@@ -1,32 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE BACK HALF OF THE PRODUCT, WALKED ONCE, AGAINST A REAL POSTGRES
-// ---------------------------------------------------------------------------
-//
-// planning -> confirmed -> completed -> attendance -> reliability -> history.
-//
-// Every one of those arrows shipped and was individually tested. The chain had
-// never been walked, because the first arrow was missing: the only code that
-// ever wrote 'confirmed' was a socket event the frontend never emitted, so in
-// production every flock ever created sat at 'planning' forever. Everything
-// downstream was unreachable rather than broken, which is why nothing went red:
-// the slide-to-complete bar renders only on a confirmed flock, attendance is
-// refused on anything but a completed one, reliability is only written by
-// attendance, and GET /api/flocks/history lists only completed or cancelled
-// flocks. One missing call at the top made the bottom five stages dead code.
-//
-// So this file walks it, once, in order, with the real routes on a real
-// database. Not a fake pool: the point of the exercise is that the SQL these
-// stages hand each other actually composes, and a scripted pool would be
-// asserting the composition it was written to prove.
-//
-// The two clocks matter and are set deliberately:
-//   * event_time is 20 hours ago, so the plan is past the sweep's 12-hour grace
-//     window and past the `ev.started` predicate the reliability tally uses.
-//   * two accepted members, because the tally ignores flocks with fewer than
-//     two (a solo flock could otherwise farm a perfect score).
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -41,10 +14,8 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous, and set BEFORE config/database is required anywhere, because
-// that module builds its Pool from DATABASE_URL at require time. Everything
-// that touches the database in this file is required lazily inside
-// test.before() so it binds to this, and never to backend/.env's Railway URL.
+// Synchronous, and set BEFORE config/database is required anywhere, because that module
+// builds its Pool from DATABASE_URL at require time.
 const PG_PORT = pickEmbeddedPgPort('flockLifecycle');
 const DB_NAME = 'flock_lifecycle_test';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -98,9 +69,6 @@ test.before(async () => {
   await startEmbeddedPostgres(pg);
   await pg.createDatabase(DB_NAME);
 
-  // The real runner over the real chain: these routes read columns that only
-  // exist because of migrations, so a schema built by hand here would be
-  // testing a database production does not have.
   pool = require('../config/database');
   const { migrate } = require('../db/migrate');
   await migrate(pool);
@@ -156,9 +124,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'flockLifecycle');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 0 — where every flock in production actually is
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a flock with a venue is still only "planning", and history is empty', async () => {
   const row = await flockRow();
@@ -171,9 +136,6 @@ test('a flock with a venue is still only "planning", and history is empty', asyn
   assert.deepEqual(history.body.flocks ?? history.body, []);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 1 — the call the Confirm button now makes
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the host confirming the plan writes status confirmed', async () => {
   // setFlockStatus(flockId, 'confirmed') in frontend/src/services/api.js is
@@ -268,10 +230,6 @@ test('picking the venue over the socket confirms the plan and stamps it once', a
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 2 — the sweep, which is the only thing in the product that moves a
-// flock through time
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the sweep completes a confirmed flock whose night is over', async () => {
   const moved = await runFlockCompletionSweep();
@@ -302,9 +260,6 @@ test('a confirmed flock with no time on it is left alone', async () => {
   await pool.query('DELETE FROM flocks WHERE id = ANY($1)', [[rows[0].id, soon[0].id]]);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 3 — attendance, which only a completed flock accepts
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the host marks who showed up, and reliability scores are written', async () => {
   const res = await call('POST', `/api/flocks/${flockId}/attendance`, {
@@ -340,9 +295,6 @@ test('attendance is refused on a flock that is not completed', async () => {
   await pool.query('DELETE FROM flocks WHERE id = $1', [rows[0].id]);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 4 — the Past screen, whose empty state promised this would happen
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the finished night is in history for both people who were there', async () => {
   for (const u of [alice, bob]) {
@@ -356,9 +308,6 @@ test('the finished night is in history for both people who were there', async ()
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 4b — the admin Research tab reading the walk back
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the Research tab reads a median time to confirm, withheld under ten plans, and counts people accounts only', async () => {
   const get = () => call('GET', '/api/admin/analytics', { token: admin.token });
@@ -378,10 +327,8 @@ test('the Research tab reads a median time to confirm, withheld under ten plans,
   assert.equal(Number(res.body.reliabilityDistribution.flaky), 1);
   assert.equal(Number(res.body.reliabilityDistribution.unscored), 0);
 
-  // Nine more plans, confirmed 1 to 9 hours after they were made: ten in all,
-  // exactly at the floor, and the median sits between the fifth and sixth.
-  // created_at is naive UTC wall time and confirmed_at is TIMESTAMPTZ, so each
-  // gap is exactly its hours only if the route converts one to the other.
+  // created_at is naive UTC wall time and confirmed_at is TIMESTAMPTZ, so each gap is
+  // exactly its hours only if the route converts one to the other.
   const ids = [];
   try {
     for (let h = 1; h <= 9; h += 1) {
@@ -428,15 +375,8 @@ test('a plan the host called off after confirming it counts as confirmed before 
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Stage 5 — the owner's Overview reading the walk back
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// The money hub's People figures are five statements over the same tables this
-// walk wrote (services/moneyHub.js, PEOPLE). The suite beside it proves their
-// wording against a scripted pool; this proves they count what the routes
-// really leave behind, on the real schema, with the naive UTC columns read in
-// New York days.
+// The money hub's People figures are five statements over the same tables this walk wrote
+// (services/moneyHub.js, PEOPLE).
 
 test('the Overview counts this walk as people: signups by New York day, first weeks, the active, the plan', async () => {
   const moneyHub = require('../services/moneyHub');
@@ -469,9 +409,8 @@ test('the Overview counts this walk as people: signups by New York day, first we
   // Not people: a venue owner and a banned account, both new today.
   await mk('venue@lifecycle.test', { role: 'venue_owner' });
   await mk('banned@lifecycle.test', { banned: true });
-  // Half an hour before the New York midnight that began the day before
-  // yesterday: 11:30 PM three days back in New York, and already the next
-  // date in UTC. It belongs on the New York day.
+  // Half an hour before the New York midnight that began the day before yesterday: 11:30
+  // PM three days back in New York, and already the next date in UTC.
   const twoDaysAgo = moneyHub.ymdIn(moneyHub.HUB_TZ, new Date(now.getTime() - 2 * 86400000));
   const evening = new Date(moneyHub.__test.zonedMidnightMs(twoDaysAgo, moneyHub.HUB_TZ) - 30 * 60000);
   await mk('evening@lifecycle.test', { at: evening });

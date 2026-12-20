@@ -1,19 +1,6 @@
 /**
- * A SMALL BUTTON'S 44PX FINGER BOX IS NOT CLIPPED BY THE BUTTON ITSELF.
- *
- * .hit44 (index.css) leaves the paint alone and lays a transparent 44x44 box
- * over the button with a ::after, so a 14px icon is still a 44px target. A
- * pseudo-element is the button's own content, so `overflow: hidden` on the
- * button clips it back to the paint. The x that removes an interest on the
- * Interests screen did exactly that: 14 by 14 px, measured by the
- * click-through crawl on 2026-11-11, with a 44px box drawn and cut away.
- *
- * Buttons with real padding keep most of their size when clipped; the one
- * that cannot afford it is an icon with no padding at all. So: no hit44
- * button with `padding: 0` sets `overflow: hidden` on itself, in any file.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test hitAreaNotClipped --watchAll=false
+ * .hit44 (index.css) leaves the paint alone and lays a transparent 44x44 box over the
+ * button with a ::after, so a 14px icon is still a 44px target.
  */
 const fs = require('fs');
 const path = require('path');

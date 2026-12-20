@@ -1,19 +1,5 @@
-// WHEN A VENUE'S EVENT IS ON, AND WHETHER IT HAS PASSED.
-//
-// venue_events.event_date is 40 characters of owner-typed text ("Friday",
-// "8/15", "doors at 9"), because the first event editor was a plain text box.
-// A card that shows events to people has to know which ones have already
-// happened, and free text cannot say. So the editor now asks for a calendar
-// date (an <input type="date">, which sends YYYY-MM-DD), and only an event whose
-// date is a real calendar date is ever shown to anyone. An older event typed as
-// free text stays on its owner's list, marked as needing a date, and still saves
-// from an older app that only knows the text box.
-//
-// "PASSED" GETS A TWELVE-HOUR GRACE ON THE UTC CLOCK, because the venue's own
-// time zone is not on the row and reading it costs a paid Places call. The UTC
-// date of (now - 12 h) is never later than today's date in any zone from UTC-12
-// east, so an event dated today is never hidden early anywhere, and last night's
-// event drops off once morning comes (about 8 am on the US East Coast).
+// A card that shows events to people has to know which ones have already happened, and
+// free text cannot say.
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const GRACE_MS = 12 * 60 * 60 * 1000;
@@ -21,9 +7,8 @@ const GRACE_MS = 12 * 60 * 60 * 1000;
 const MAX_AHEAD_DAYS = 366;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// True when the text is shaped like what the date picker sends, whether or not
-// it names a real day. Old free text never looks like this, so a shaped value
-// that is not a real day ("2026-02-30") is a bad date, not an old one.
+// True when the text is shaped like what the date picker sends, whether or not it names a
+// real day.
 function looksLikeEventDay(text) {
   return typeof text === 'string' && ISO_DAY.test(text.trim());
 }
@@ -54,12 +39,8 @@ function isUpcoming(day, now = new Date()) {
   return typeof day === 'string' && day >= firstUpcomingDay(now);
 }
 
-// Minutes after midnight for the two ways a start time is written that leave no
-// doubt: with am or pm ("9 PM", "9:30pm", "8 a.m.") or on a 24-hour clock with
-// two-digit hours ("21:00", "09:30"). Anything else ("doors at 9", "9:30",
-// "late") is null: a bare "9:30" at a bar is almost never the morning, and a
-// guess would put it first. Used only to order two events on the same day; the
-// card prints the owner's own words.
+// Anything else ("doors at 9", "9:30", "late") is null: a bare "9:30" at a bar is almost
+// never the morning, and a guess would put it first.
 const TIME_12 = /^(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s*m\.?$/i;
 const TIME_24 = /^(\d{2}):(\d{2})$/;
 function eventTimeMinutes(text) {
@@ -82,9 +63,8 @@ function eventTimeMinutes(text) {
   return null;
 }
 
-// Soonest first: by day, then by start time where one can be read, then in the
-// order given (the caller's own tie-break). An unreadable time goes after the
-// readable ones on its day, never before them.
+// Soonest first: by day, then by start time where one can be read, then in the order
+// given (the caller's own tie-break).
 function soonestFirst(events) {
   const keyed = events.map((e, i) => ({ e, i, day: eventDay(e.event_date) || '', mins: eventTimeMinutes(e.event_time) }));
   keyed.sort((a, b) => {
@@ -97,14 +77,7 @@ function soonestFirst(events) {
   return keyed.map((k) => k.e);
 }
 
-// Why a date from the editor cannot be saved, or null when it can. Only a value
-// shaped like the picker's is judged; free text from an older app passes
-// through untouched, exactly as it always has.
-//
-// A date that has gone by is NOT refused. The picker already starts at today,
-// the public read leaves a past event out, and the owner's list says "past"
-// beside it, so a refusal here would protect nobody. It would stop an owner
-// retitling last week's event, whose edit sends its own date back.
+// Why a date from the editor cannot be saved, or null when it can.
 function eventDayProblem(text, now = new Date()) {
   if (!looksLikeEventDay(text)) return null;
   const day = eventDay(text);

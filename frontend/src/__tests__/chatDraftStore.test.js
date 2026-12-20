@@ -1,15 +1,4 @@
-/**
- * A KEYSTROKE RE-RENDERS THE CHAT BOX, NOT THE CHAT SCREEN (2026-11-14).
- *
- * Typing in a flock chat or a DM lagged on the phone because the box's text
- * was state at the top of the screen, so every character re-rendered the whole
- * screen. The text now lives in lib/draftStore.js and only ChatInputBar
- * subscribes to it. This holds the store, the bar reading it, a parent that
- * writes to it on every change without rendering again, and both screens
- * wired to it with no draft state of their own.
- *
- *   cd frontend && CI=true npx react-scripts test chatDraftStore --watchAll=false
- */
+/** The text now lives in lib/draftStore.js and only ChatInputBar subscribes to it. */
 jest.mock('../services/haptics', () => ({ hapticTap: jest.fn() }));
 
 const fs = require('fs');

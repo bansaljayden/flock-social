@@ -1,65 +1,3 @@
-/**
- * THE EVENT DETAIL OVERLAY.
- *
- * The full-bleed screen a tap on "Details" on an event card opens: hero image,
- * on-sale badge, date and time, price range, venue block, seat map, the About
- * and "Please note" copy from the listing, the retry line when the rest of the
- * event did not load, the distance line, and the bottom bar that starts a flock
- * at the event or opens the ticket page.
- *
- * WHY IT MOVED, 2026-09-12
- *
- * App.js is 21,920 lines and contributes 85% of the raw bytes in the boot
- * chunk. Everything in it is paid for on first paint whether or not it is ever
- * drawn. This overlay is never drawn on first paint: `eventDetail` starts null
- * and the only thing that sets it is the Details button on an event card, which
- * is two taps in from the Nest. So these 132 lines were boot weight for a
- * screen most sessions never open, which makes it a clean candidate to move off
- * the boot chunk and fetch on the tap that needs it.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The block was declared inside `FlockAppInner` and read nineteen free names.
- * Three are platform globals (Boolean, Date, Number). Two are module imports
- * App.js already pulls in, so this file imports them from the source rather
- * than taking them as props: `Icons` from './ui/Icons' and
- * `getEventDetails` from '../services/api'. Five are module-level helpers and
- * constants that App.js declares at its own top level and shares with screens
- * other than this one, so they stay declared there and arrive here:
- * `DialogBehavior`, `colors`, `fmtMoney`, `httpUrl`, `openExternal`. That is
- * the same route AddFriends, VerifyEmailSheet and FlockDetail take for
- * `DialogBehavior`. The remaining nine are FlockAppInner's own state and
- * setters. All fourteen are parameters below, built at the call site with
- * object shorthand so the name there and the parameter here cannot drift apart,
- * and none of them carries a default value: a default turns "this prop went
- * missing" into a plausible looking wrong value, which is worse than a crash.
- * The list came from a Babel scope walk of the block, not from reading it.
- *
- * WHY THE `eventDetail &&` GUARD STAYED BEHIND
- *
- * VerifyEmailSheet keeps its own `verifyPrompt &&` guard and is mounted
- * unconditionally, because it is a static import and there is nothing to
- * defer. This one is fetched. A component mounted unconditionally is a chunk
- * requested on first paint, which is the entire cost this move exists to
- * remove, so the guard sits in App.js and this component is only ever mounted
- * with a real event in hand. It does not re-check.
- *
- * The body below is the old block verbatim, including its original
- * indentation, so it can be diffed against the deleted lines character for
- * character. No hooks were called inside it, then or now.
- *
- * WHAT CHANGED SINCE, 2026-10-06
- *
- * The distance line read `distance_miles` off the server, which was measured
- * from whoever first asked the server about that area, up to about 14 km from
- * the viewer, under a card that had worked out its own. It is now measured
- * here, from `userLocation` (a fifteenth prop) to the venue, by the same
- * function the card uses, and the server sends no distance at all. The time
- * also says the venue's zone when the venue's clock is not the viewer's. Both
- * come from lib/eventWhereWhen.js, which says why. And a seat map that does
- * not load takes its heading with it, rather than leaving "Seat Map" over an
- * empty space.
- */
 import React from 'react';
 import Icons from './ui/Icons';
 import { SkeletonBar, SkeletonStatus } from './ui/Skeleton';
@@ -67,9 +5,8 @@ import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib
 import { getEventDetails } from '../services/api';
 
 export default function EventDetailOverlay({
-  // Module-level helpers, constants and components that live in App.js and are
-  // shared with screens other than this one, so they stay declared there and
-  // arrive here.
+  // Module-level helpers, constants and components that live in App.js and are shared
+  // with screens other than this one, so they stay declared there and arrive here.
   DialogBehavior,
   colors,
   fmtMoney,
@@ -92,15 +29,10 @@ export default function EventDetailOverlay({
   const timeZoneLabel = eventDetail.time ? eventTimeZoneLabel(eventDetail) : null;
   return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 200, backgroundColor: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {/* An opaque full-bleed overlay with the whole app still tabbable
-              behind it. Focus-in, Escape and focus-return, same as every
-              other sheet. */}
+          {/* An opaque full-bleed overlay with the whole app still tabbable behind it. */}
           <DialogBehavior onClose={() => setEventDetail(null)} label={eventDetail.name || 'Event'} />
-          {/* Header image. position:fixed escapes the app shell, so this overlay
-              covers the Dynamic Island and the home indicator itself and has to
-              carry both insets (SAFE-AREA CONTRACT in index.css). The image grows
-              by the top inset rather than shifting down, so it still bleeds into
-              the status bar the way a native hero header does. */}
+          {/* The image grows by the top inset rather than shifting down, so it still
+              bleeds into the status bar the way a native hero header does. */}
           <div style={{ position: 'relative', height: 'calc(220px + var(--safe-top))', flexShrink: 0, backgroundColor: colors.navyBg }}>
             {(eventDetail.photos?.[0] || eventDetail.image_url) && (
               <img src={eventDetail.photos?.[0] || eventDetail.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.style.display = 'none'; }} />
@@ -163,11 +95,8 @@ export default function EventDetailOverlay({
               </div>
             )}
 
-            {/* Seatmap. Ticketmaster's link goes straight into the img, so a
-                host the content policy refuses, or a dead link, is an image
-                that never loads. The whole section goes with it: hiding only
-                the img left a "Seat Map" heading over nothing. Keyed on the
-                link, so another seat map starts out shown. */}
+            {/* Ticketmaster's link goes straight into the img, so a host the content
+                policy refuses, or a dead link, is an image that never loads. */}
             {eventDetail.seatmap_url && (
               <div key={eventDetail.seatmap_url} style={{ marginBottom: '16px' }}>
                 <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Seat Map</p>
@@ -175,11 +104,6 @@ export default function EventDetailOverlay({
               </div>
             )}
 
-            {/* WHAT THE READ IS STILL BRINGING. The card opens on the list's
-                own copy of the event, so the date, the price and the venue
-                above are already real; the listing's About copy is what the
-                detail read adds, so its shape stands where it will land. A
-                ring under the header used to sit above all of it instead. */}
             {eventDetailLoading && !eventDetail.info && (
               <SkeletonStatus label="Loading the rest of this event" style={{ marginBottom: '16px' }}>
                 <SkeletonBar width={48} height={13} style={{ margin: '1px 0 8px' }} />

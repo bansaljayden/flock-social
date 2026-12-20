@@ -1,8 +1,4 @@
-// THE DEMO ASKS THE API AS THE VISITOR, AND /relay ONLY WHEN IT HAS TO.
-//
-// The backend shows each address three venues' crowd levels a day. Asked only
-// through /relay, every visitor arrived from Cloudflare's one address, and
-// after the first three the whole site read "Sign up" for everybody.
+// The backend shows each address three venues' crowd levels a day.
 import { fetchDemo } from '../website/LiveDemo';
 
 const BASES = ['https://api.example.test/api/public', '/relay/public'];

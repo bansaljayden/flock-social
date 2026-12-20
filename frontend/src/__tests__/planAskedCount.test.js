@@ -1,18 +1,3 @@
-/**
- * THE GOING ROW'S "OF N" IS ONE NUMBER, WHICHEVER LOADER FILLED THE ROSTER.
- *
- * The plan screen counted everyone asked off flock.members, and App.js fills
- * that array two ways: the plan screen's own read keeps every status, and
- * refreshFlockRoster keeps accepted members only. One plan read "Going (3 of
- * 5)" from the Nest, "Going (3)" when opened from its chat or after a block on
- * the plan screen, and "Going (3 of 4)" with a guest who had said out. Both
- * loaders now keep askedIds from the same server answer (lib/planAsked.js),
- * and the count is read from that.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false planAskedCount
- */
-
 const fs = require('fs');
 const path = require('path');
 const { askedMemberIds, askedCount } = require('../lib/planAsked');

@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE HEARTBEAT WATCHES THE DATA, NOT THE JOB.
-//
-// The nightly BestTime pull exits silently on failure by design (a cron with
-// restart NEVER), and the last time collection stopped, 2026-05-18, nobody
-// noticed for months. The heartbeat's contract, pinned here:
-//   1. A HEALTHY night means silence. Healthy is a floor, not a mere
-//      nonzero: a run that aborts after twenty venues leaves rows behind,
-//      and the bare "any rows" test stayed silent through exactly the
-//      failure the collector's throttle wall produces (2026-09-01 review).
-//   2. Zero fresh rows mean ONE email per calendar day, not one per hourly
-//      sweep, to the same address moderation alerts use.
-//   3. No configured address degrades to a loud console error, never a
-//      swallowed nothing.
-//   4. A database failure inside the sweep is caught: the heartbeat can
-//      never take the app down.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -22,15 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 process.env.MODERATION_ALERT_EMAIL = 'jayden@example.com';
-// The alert goes through services/opsAlert.js, which also pushes to each
-// ADMIN_USER_IDS account. This suite pins the email leg alone, so a push that
-// reached somebody must not be what holds or releases the claim here.
+// The alert goes through services/opsAlert.js, which also pushes to each ADMIN_USER_IDS
+// account.
 delete process.env.ADMIN_USER_IDS;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the service loads. The alert ledger below dedupes per UTC day, so
-// from the real clock heartbeats either side of 00:00 UTC were two days and
-// mailed twice.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// service loads.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -38,16 +19,10 @@ test.after(() => pinnedClock.restore());
 const pool = require('../config/database');
 
 let freshRows = 1;
-// Distinct hours the rows landed across, of a 26-hour window. It is a second
-// signal and not a cosmetic one: a collector that stops firing keeps a full
-// row count for most of a day, so the row floor alone cannot see it. Default
-// to a healthy full window, so a test that cares only about volume says so by
+// Default to a healthy full window, so a test that cares only about volume says so by
 // setting freshRows alone.
 let freshHours = 26;
 let queryError = null;
-// The durable dedupe ledger, emulated: (alert_key, sent_on) uniqueness with
-// ON CONFLICT DO NOTHING semantics, so the suite can prove once-per-day
-// holds ACROSS process restarts, the exact bug the ledger replaced.
 const ledger = new Set();
 pool.query = async (text) => {
   if (queryError) throw queryError;
@@ -66,12 +41,7 @@ pool.query = async (text) => {
 };
 
 const sent = [];
-// One stub for the whole file, installed before the service loads; flags are
-// how a test makes it fail (services/opsAlert.js reads sendEmail off the
-// module at each send, so the stub is what every alert here reaches). The
-// stub keeps the real contract. sendEmail never
-// throws; a failed send RESOLVES { sent: false, ... }, and a stub that only
-// ever threw is how a claim that no real failure released stayed green here.
+// The stub keeps the real contract.
 let sendThrows = false;
 let sendResult = null;
 require('../services/emailService').sendEmail = async (msg) => {
@@ -109,11 +79,7 @@ test('a run that died partway still alerts, and says so', async () => {
 });
 
 test('the floor is sized for the hourly cadence, not the old nightly one', async () => {
-  // THE REGRESSION THIS EXISTS TO STOP. The floor was 200 while the collector
-  // was producing 3,779 rows a window, because it had been sized when the cron
-  // fired once a night and nothing moved it when the cadence went hourly. At
-  // 200, a collector down to 6% of its yield reported healthy. Anything that
-  // lowers the floor back under a real collapse has to fail here.
+  // Anything that lowers the floor back under a real collapse has to fail here.
   hb.__test.reset();
   ledger.clear();
   sent.length = 0;
@@ -125,9 +91,7 @@ test('the floor is sized for the hourly cadence, not the old nightly one', async
 });
 
 test('a collector whose rows stopped landing alarms while its row count still looks fine', async () => {
-  // The failure the row floor cannot see. The cron quit twelve hours ago, so
-  // the window still holds half a day of good rows, well over the floor. What
-  // gives it away is that they all landed in the far half of the window.
+  // The failure the row floor cannot see.
   hb.__test.reset();
   ledger.clear();
   sent.length = 0;
@@ -138,9 +102,8 @@ test('a collector whose rows stopped landing alarms while its row count still lo
   assert.match(sent[0].subject, /stopped landing rows/);
   assert.match(sent[0].text, /only across 6 distinct hours/,
     'the email distinguishes a stopped cron from a throttled one');
-  // 2026-10-12: every run fired and BestTime had no live data. The email
-  // must not blame the schedule alone; it names the vendor-side cause and
-  // the log line that tells the two apart.
+  // The email must not blame the schedule alone; it names the vendor-side cause and the
+  // log line that tells the two apart.
   assert.match(sent[0].text, /BestTime is returning no live readings/);
   assert.match(sent[0].text, /wrote 0 rows/);
 });
@@ -173,9 +136,7 @@ test('a database failure is caught, never thrown', async () => {
 });
 
 test('a failed send releases the day claim instead of buying silence', async () => {
-  // The claim is taken before the send so concurrent sweeps cannot double
-  // mail. If the send then throws, holding the claim would silence the one
-  // service whose whole job is to break silence (2026-09-01 review).
+  // The claim is taken before the send so concurrent sweeps cannot double mail.
   hb.__test.reset();
   ledger.clear();
   sent.length = 0;
@@ -190,16 +151,7 @@ test('a failed send releases the day claim instead of buying silence', async () 
 });
 
 test('a send that RESOLVES as failed releases the claim too, and is not logged as mailed', async () => {
-  // The shape every real failure takes. sendEmail never throws: a 429, a 5xx,
-  // the 8s deadline and the per-recipient cap all come back as a value. The
-  // release used to live only in a catch, so none of these reached it and the
-  // rest of the day's sweeps were silent about a collector that had stopped.
-  //
-  // What a delivered alert logs, through services/opsAlert.js: its "Alert sent
-  // by <legs>." line and the heartbeat's own "Collection <state>:" line, which
-  // it writes only when the alert went out. The recovery run below checks this
-  // pattern does match a real delivery, so its absence on a failure means
-  // something.
+  // The shape every real failure takes.
   const MAILED = /Alert sent by|Alert mailed|\[HEARTBEAT\] Collection \w+:/;
   const capture = async (fn) => {
     const logged = [];
@@ -268,6 +220,4 @@ test('the collection heartbeat has a switch of its own, which leaves the cost he
 test('server boot wires the heartbeat on an hourly interval', () => {
   const SRC = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(SRC, /runCollectionHeartbeat, HEARTBEAT_MS/);
-  assert.match(SRC, /watches the DATA rather than the cron/,
-    'the wiring comment carries the reason: the pull fails silently by design');
 });

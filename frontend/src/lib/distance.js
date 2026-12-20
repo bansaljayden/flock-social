@@ -1,27 +1,3 @@
-// HOW FAR, IN THE UNITS THE PERSON READS DISTANCE IN.
-//
-// Every distance in the app was printed in kilometres ("15.7km"), and the
-// people using it are mostly in the United States, where a road sign, a map
-// and a friend all say miles. One function, so the search dropdown, the full
-// results list, the map card and the events list cannot disagree about it.
-//
-// The unit follows the device's region, the way Apple Maps and Google Maps
-// do: miles where road distances are posted in miles (the United States, the
-// United Kingdom, Liberia and Myanmar), kilometres everywhere else. A bare
-// language with no region ("en") is read as its most likely region, which for
-// English is the United States.
-//
-// Miles: feet under a tenth of a mile (rounded to 50 ft, never "0 ft"),
-// tenths under ten miles, whole miles after that. Kilometres: metres under
-// one kilometre (rounded to 10 m), tenths under ten, whole kilometres after.
-// A space before the unit, as both systems print it.
-//
-// THE UNIT IS CHOSEN AFTER THE ROUNDING (review, 2026-11-06). It was chosen
-// on the raw figure and the figure rounded after, so 0.0996 mi printed
-// "550 ft", more than the "0.1 mi" (528 ft) a slightly longer distance got,
-// 9.96 mi printed "10.0 mi" where the rule says "10 mi", and 0.996 km printed
-// "1000 m". A figure that rounds up to the next unit is printed in it.
-
 const MILE_REGIONS = new Set(['US', 'GB', 'LR', 'MM']);
 export const KM_PER_MILE = 1.609344;
 const FEET_PER_MILE = 5280;
@@ -91,9 +67,7 @@ export const haversineKm = (lat1, lng1, lat2, lng2) => {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
 
-// A name or a query as words to compare: lower case, accents off,
-// apostrophes dropped ("Joe's" and "joes" are one word) and every other run
-// of punctuation or space one space. "Torre" and "torre " are the same.
+// "Torre" and "torre " are the same.
 export const nameKey = (s) => (typeof s === 'string' ? s : '')
   .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
@@ -101,21 +75,7 @@ export const nameKey = (s) => (typeof s === 'string' ? s : '')
   .replace(/[^\p{L}\p{N}]+/gu, ' ')
   .trim();
 
-// NEAREST FIRST, for the four rows under the Discover search box. A prefix
-// like "tor" came back from Google with a chimney shop 40 km away and a state
-// park 125 km away above the restaurant 16 km away the person was looking
-// for. Rows with a position are ordered by their distance from `origin`
-// ({ lat, lng }); rows with none follow in the order the search gave them.
-// Stable, so two places the same distance away keep the search's order, and
-// with no origin the list comes back as it came. A new array either way.
-//
-// THE PLACE THE PERSON NAMED LEADS (review, 2026-11-06). Given the `query`
-// the rows answer, a row whose name is that query, word for word (nameKey),
-// comes first, nearest first among such rows, and the rest follow nearest
-// first. Sorting by distance alone let a nearer partial match, or a business
-// Google matched on something else, push the place typed by its full name
-// down the four rows or off them. A prefix is not a name: "tor" leads with
-// nothing unless a place is called Tor.
+// Nearest first, for the four rows under the Discover search box.
 export const nearestFirst = (venues, origin, query = '') => {
   if (!Array.isArray(venues)) return [];
   const want = nameKey(query);

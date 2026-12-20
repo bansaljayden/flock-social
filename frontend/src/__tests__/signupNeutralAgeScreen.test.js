@@ -1,52 +1,3 @@
-/**
- * THE SIGNUP DATE OF BIRTH, AND THE BIRTHDAY THE SCREEN USED TO HAND OUT.
- *
- * Both of Flock's signup doors, the consumer one in `SignupScreen` and the
- * venue operator's in `VenueLoginScreen`, used to cap the date picker at
- * exactly thirteen years ago, print the threshold directly above the field,
- * and refuse a younger date locally without ever calling the API. The effect of
- * that was not that under-13s were kept out. It was that a 12-year-old was
- * shown which birthday passes, typed one, and the app recorded that false date
- * as their real one. It also made the whole server-side under-13 flow in
- * backend/routes/auth.js, a faithful FTC neutral age screen with a refusal that
- * names no age and a 24 hour retry lockout, unreachable from the screens that
- * most needed it.
- *
- * The amended COPPA rule (16 CFR Part 312, compliance date 2026-04-22) codifies
- * the neutral age screen, and the FTC's guidance is explicit that the screen
- * must not encourage a child to falsify their age.
- *
- * WHY BOTH DOORS ARE IN ONE FILE
- * A half-applied policy is worse than either version applied consistently: two
- * doors that disagree about what the app knows is a third state nobody
- * designed. So the shared block below runs the same assertions against both,
- * and a screen that drifts back on its own fails here.
- *
- * WHAT THESE TESTS PIN
- *   - The field takes any date and the screen prints no threshold.
- *   - Someone 13 or older signs up exactly as they did before: same call, same
- *     arguments, same result. Nothing on these screens decides that they are 13.
- *   - A 12-year-old's real date is sent, and what comes back is the server's
- *     neutral sentence, shown as written.
- *   - Google and Apple send the date the same way the form does.
- *
- * WHAT THEY DELIBERATELY DO NOT ASSERT
- *   Anything about which dates the server accepts. That is not these screens'
- *   job any more, and it is pinned where it is decided, in
- *   backend/__tests__/minorsCompliance.test.js (the 13th-birthday boundary, the
- *   lockout, the Google and Apple creation paths). What the files share is the
- *   refusal sentence, which is read out of the server source below rather than
- *   copied, so the two cannot drift.
- *
- *   Nothing about the venue portal's SIGN-IN half either. Its date-of-birth
- *   read-back is a different question on an account that already exists, it is
- *   deliberately unchanged, and it is pinned in loginDobReadback.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -109,22 +60,14 @@ const UNDERAGE_MSG = (() => {
 // userFacing, which is what lets userMessage show it word for word.
 const refusal = () => Object.assign(new Error(UNDERAGE_MSG), { status: 403, data: {}, userFacing: true });
 
-// The field takes a YEAR now, and the screen derives December 31 of it before
-// anything is sent. These two helpers keep the tests written in the units a
-// person thinks in (an age) while asserting on the units the server sees.
-//
-// Why the -1. A year alone spans two ages, and the screen deliberately picks
-// the conservative end, so someone who enters Y reads as (thisYear - Y - 1)
-// until December 31 actually passes. Computing it the other way would make
-// every age here one out, and the under-13 tests would stop testing under-13.
+// The field takes a YEAR now, and the screen derives December 31 of it before anything is
+// sent.
 const yearForAge = (n) => {
   const now = new Date();
   const lastDayPassed = now.getMonth() === 11 && now.getDate() === 31;
   return String(now.getFullYear() - n - (lastDayPassed ? 0 : 1));
 };
-// What the screen sends for a given year. Mirrors the derivation in
-// SignupScreen.js / VenueLoginScreen.js; if that changes, this fails loudly
-// rather than silently asserting the old shape.
+// What the screen sends for a given year.
 const dobOf = (year) => `${year}-12-31`;
 // A year nobody alive can have been born in, for the typo tests.
 const yearAhead = () => String(new Date().getFullYear() + 1);
@@ -134,9 +77,7 @@ const asNativeIos = () => {
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
 };
 
-// The screen's own words, without AuthShell's injected <style> block. That
-// block carries pixel sizes, and a rule reading "font-size: 13.5px" is not the
-// screen telling a child anything.
+// The screen's own words, without AuthShell's injected <style> block.
 const visibleText = (container) => {
   const clone = container.cloneNode(true);
   clone.querySelectorAll('style, script').forEach((node) => node.remove());
@@ -150,11 +91,7 @@ const codeOnly = (src) => src
   .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
   .join('\n');
 
-// ---------------------------------------------------------------------------
-// The two doors. Everything below this runs against both.
-// ---------------------------------------------------------------------------
-// The options a door's provider call carries: what the test expects, plus the
-// door's intent, or nothing at all when that leaves nothing.
+// Everything below this runs against both.
 const optsFor = (door, extra = {}) => {
   const opts = { ...extra, ...door.sends };
   return Object.keys(opts).length ? opts : undefined;
@@ -291,9 +228,7 @@ DOORS.forEach((door) => {
       setYear(utils, year);
       submit(utils);
 
-      // The date leaves the device exactly as typed. This is the whole point:
-      // the old screen never made this call, so the age screen it was standing
-      // in front of could only ever refuse a child who had already lied to it.
+      // The date leaves the device exactly as typed.
       await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(1));
       expect(api.signup).toHaveBeenCalledWith('Sam', 'sam@example.com', 'Password1', dob);
       await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(UNDERAGE_MSG));
@@ -309,14 +244,8 @@ DOORS.forEach((door) => {
       submit(utils);
       await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(1));
 
-      // Back-button behaviour, on a screen that never unmounts: change the year
-      // to one that passes and submit again. The screen does not remember
-      // anything and does not need to. The server refused the first attempt,
-      // recorded it, and answers the second with the same sentence, which is
-      // the FTC FAQ's "keep the child from simply re-entering an older age".
-      // That memory is pinned in backend/__tests__/minorsCompliance.test.js;
-      // what is pinned here is that the client still asks, so the lockout is
-      // reachable at all.
+      // Back-button behaviour, on a screen that never unmounts: change the year to one
+      // that passes and submit again.
       setYear(utils, yearForAge(30));
       submit(utils);
       await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(2));
@@ -349,9 +278,6 @@ DOORS.forEach((door) => {
       fireEvent.click(utils.getByRole('button', { name: /continue with google/i }));
 
       await waitFor(() => expect(api.googleLoginWithToken).toHaveBeenCalledTimes(1));
-      // The third argument is not decoration: it is how the server knows this
-      // date was derived from a year and must not be written onto an account
-      // that already exists.
       expect(api.googleLoginWithToken).toHaveBeenCalledWith('web-access-token', dob, optsFor(door, { dobGranularity: 'year' }));
       await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(UNDERAGE_MSG));
     });
@@ -378,11 +304,7 @@ DOORS.forEach((door) => {
       expect(api.googleLoginWithToken).not.toHaveBeenCalled();
     });
 
-    // Sign in with Apple exists only in the iPhone app, and the app asks for no
-    // date of birth (App Review, 2026-10-18, guideline 5.1.1(v);
-    // lib/nativeShell.js asksForAge). So there is no year for Apple to carry:
-    // this door draws no year field there, and Apple posts without one. A
-    // refusal from the server is still shown exactly as written.
+    // A refusal from the server is still shown exactly as written.
     it('Apple, in the iPhone app, carries no year at all, and a refusal is shown as written', async () => {
       asNativeIos();
       mockAppleAuthorize.mockResolvedValueOnce({ response: { identityToken: 'apple-token' } });
@@ -401,10 +323,8 @@ DOORS.forEach((door) => {
   });
 
   describe(`${door.label}: a year nobody alive can have is a typo, not an age claim`, () => {
-    // The server reads any date short of the minimum as knowledge that a child
-    // is signing up, and remembers the mailbox for 24 hours. A mistyped year in
-    // the future would therefore cost a real person their account for a day.
-    // Refusing it here names no threshold and turns away no truthful date.
+    // The server reads any date short of the minimum as knowledge that a child is signing
+    // up, and remembers the mailbox for 24 hours.
     const NOT_RIGHT = 'That year does not look right. Check it and try again.';
 
     it('the form says the year does not look right and sends nothing', async () => {
@@ -436,17 +356,8 @@ DOORS.forEach((door) => {
     });
 
     it('an empty year opens the Apple sheet, and the year asked after it teaches nothing either', async () => {
-      // This pinned the opposite until the Apple step came to these doors:
-      // an empty year was stopped before the sheet, because a new account's
-      // first tap with no date was always refused (needsDob) and that tap
-      // spent Apple's one delivery of the person's name. The refusal now
-      // arrives with the sheet's credentials held, the name among them, and
-      // the year is asked in the Apple button's place (AppleYearStep.js),
-      // on the consumer door and on the venue portal's. What this file cares
-      // about is that the ask stays neutral: no threshold printed, the year
-      // sent as typed, and the server's refusal shown as written.
-      // appleOneSheetSignIn.test.js and venueAppleOneSheet.test.js pin the
-      // rest of the flow.
+      // appleOneSheetSignIn.test.js and venueAppleOneSheet.test.js pin the rest of the
+      // flow.
       asNativeIos();
       mockAppleAuthorize.mockResolvedValueOnce({
         response: { identityToken: 'apple-token', authorizationCode: 'apple-code', user: 'apple-user' },
@@ -459,9 +370,6 @@ DOORS.forEach((door) => {
       fireEvent.click(utils.getByRole('button', { name: /continue with apple/i }));
       await waitFor(() => expect(utils.getByRole('button', { name: /^continue$/i })).toBeTruthy());
       // The first post carries no year: the app has no field to read one from.
-      // The server never answers the app with this ask any more (it creates
-      // the account without a date); what is pinned is that the step, if it
-      // ever opened, would stay neutral.
       expect(api.appleLogin.mock.calls[0][3]).toBeUndefined();
       expect(visibleText(utils.container)).not.toMatch(/\b13\b/);
       expect(visibleText(utils.container)).not.toMatch(/or older/i);
@@ -478,9 +386,7 @@ DOORS.forEach((door) => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Source pins, per door, because the two files hold the threshold differently.
-// ---------------------------------------------------------------------------
 describe('neither screen holds a second opinion on age', () => {
   it('the server refusal both screens rely on names no age either', () => {
     expect(UNDERAGE_MSG).not.toMatch(/\d/);
@@ -501,10 +407,8 @@ describe('neither screen holds a second opinion on age', () => {
     expect(VENUE_SRC).toMatch(/years !== null && years >= 0/);
     expect(codeOnly(VENUE_SRC)).not.toMatch(/\b13\b/);
 
-    // Two mentions survive: the import, and the line that decides whether the
-    // SIGN-IN half shows its read-back panel. That panel is a different
-    // question on an account that already exists, it is deliberately unchanged,
-    // and a third mention would mean the signup half grew a gate again.
+    // Two mentions survive: the import, and the line that decides whether the SIGN-IN
+    // half shows its read-back panel.
     const mentions = codeOnly(VENUE_SRC).split('\n').filter((line) => line.includes('MIN_AGE'));
     expect(mentions).toHaveLength(2);
     expect(mentions[0]).toMatch(/from '\.\/AuthShell'|ageFromDob/);
@@ -512,9 +416,8 @@ describe('neither screen holds a second opinion on age', () => {
   });
 
   it('the venue sign-in half still draws its own hint, which is not an age hint', () => {
-    // Rendered on the sign-in half only, and it warns that the date cannot be
-    // changed later. That sentence is about permanence, not about a threshold,
-    // and removing it would take a real warning off a real irreversible act.
+    // Rendered on the sign-in half only, and it warns that the date cannot be changed
+    // later.
     const signIn = render(
       React.createElement(VenueLoginScreen, { onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn() })
     );

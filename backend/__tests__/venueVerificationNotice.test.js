@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A DECISION THE OWNER IS NEVER TOLD IS A QUEUE THAT REFILLS ITSELF.
-// ---------------------------------------------------------------------------
-// Verification gates the public badge, promotions, review replies and the whole
-// Roost advisor, so it is the difference between a claimed listing and a
-// working one. Until now the owner learned the outcome by noticing: a verified
-// claim simply started working on their next load, and a declined one silently
-// put the "Request verification" button back with nothing said.
-//
-// The declined half is the worse one. From the owner's side, a decline and a
-// queue nobody has read yet look identical, so the only rational move left is
-// to ask again. A queue that answers by saying nothing trains the people in it
-// to re-enter it.
-//
-// WHAT THE DECLINE EMAIL MUST NOT CARRY is the admin's `reason`. That field is
-// written for the next moderator and lands in moderation_actions; it can hold
-// an internal note, and a reason for refusing a claim is also a description of
-// what a second attempt would need to defeat. The owner gets the outcome and a
-// real address to reply to.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -106,14 +86,7 @@ test('a verified owner is told, and told what it turned on', async () => {
   assert.match(sent[0].text, /Roost/);
 });
 
-// ---------------------------------------------------------------------------
-// WHAT THE EMAIL MAY PROMISE DEPENDS ON THE PLAN.
-//
-// Verification turns on the badge, promotions on the card, review replies and
-// the live number on every plan. Roost also needs the Roost plan once
-// VENUE_BILLING_ENABLED is on, so "you can use Roost" was false for a verified
-// free venue. Every sentence below has to be true in both billing states.
-// ---------------------------------------------------------------------------
+// Every sentence below has to be true in both billing states.
 async function withBilling(on, fn) {
   const saved = { b: process.env.VENUE_BILLING_ENABLED, a: process.env.ADMIN_USER_IDS };
   if (on) { process.env.VENUE_BILLING_ENABLED = 'true'; process.env.ADMIN_USER_IDS = '9'; } else { delete process.env.VENUE_BILLING_ENABLED; }
@@ -187,8 +160,6 @@ test('a declined owner is told, so they do not simply ask again', async () => {
 
 test('the decline never repeats the moderator note back to the person it is about', async () => {
   // reason lands in moderation_actions and is written for the next moderator.
-  // It can carry an internal note, and it is also a description of what a
-  // second attempt would need to defeat.
   const note = 'SECRETMODERATORNOTE looks like a squatter, no evidence of operating';
   handlers = [decisionReturns(declined())];
   await decide({ verified: false, reason: note });

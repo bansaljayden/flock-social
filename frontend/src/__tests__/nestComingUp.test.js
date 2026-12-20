@@ -1,20 +1,4 @@
-/**
- * COMING UP'S BANDS AND CARDS (components/nest/NestComingUp.js).
- *
- * A band label (This week, Later) sat in the band heading's own type, 13px in
- * the secondary ink 8px under it, so Coming up over This week read as two
- * headings stacked, and Later over Still open as two bands. A label is now
- * quieter than the heading and of another kind (nestBand.js BAND_LABEL), with
- * room above it. A card's plan name is in the display face down to its
- * letters, read through the real index.css cascade.
- *
- * jsdom drops a var() it cannot parse from font-size and background, so the
- * type is read from the style objects the component spreads, and the source
- * is held to spreading them.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestComingUp --watchAll=false
- */
+/** Coming up's bands and cards (components/nest/NestComingUp.js). */
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import NestComingUp from '../components/nest/NestComingUp';
@@ -69,9 +53,8 @@ describe('a band label is not a second band heading', () => {
     expect(second.style.marginTop).toBe(LABEL_GAP);
     expect(LABEL_GAP_FIRST).toBe('12px');
     expect(LABEL_GAP).toBe('20px');
-    // The heading's own 8px under it collapses into the group's margin, so
-    // the first label stands further from the heading than a band's content
-    // does from its heading.
+    // The heading's own 8px under it collapses into the group's margin, so the first
+    // label stands further from the heading than a band's content does from its heading.
     expect(BAND_HEAD.margin).toBe('0 0 8px');
     // Each label's cards are its own list, named under it as h4s.
     expect(within(first).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['Movie Night', 'Climbing']);
@@ -86,9 +69,8 @@ describe('a band label is not a second band heading', () => {
 
 describe("a card's plan name", () => {
   test('is drawn in the display face, through the real cascade', () => {
-    // jsdom applies index.css but does not inherit: walk up past inherit (or
-    // nothing) to the face the cascade names. The app's * rule gives every
-    // element the body face, so this is the check that the name is not in it.
+    // jsdom applies index.css but does not inherit: walk up past inherit (or nothing) to
+    // the face the cascade names.
     const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8').replace(/\r\n/g, '\n');
     const style = document.createElement('style');
     style.textContent = css;

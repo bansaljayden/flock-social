@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// GET /api/users/:id/card AS A DIRECTORY WALK — security audit, I3-1
-// ---------------------------------------------------------------------------
-// The card returns {id, name, profile_image_url, bio} for any id, ids are
-// sequential integers, and it shipped with NO probe budget. The only ceiling in
-// front of it was the router-wide apiLimiter — 3,000 requests / 15 min PER IP,
-// i.e. ~288,000 ids a day, and rotating IPs multiplies that while the account
-// stays the same. routes/friends.js exists to meter exactly this question
-// (friendProbeBudget, 20/hour and 60/day) and this route routed around it.
-//
-// WHAT THIS FILE PINS.
-//
-//   1. There IS a per-account ceiling, and it is the shared
-//      utils/probeBudget.js mechanism the friend probe and the invite budget
-//      use — not a hand-rolled counter.
-//   2. Past the ceiling the route refuses, and THE REFUSAL IS NOT A NEW ORACLE:
-//      the exhausted response is byte-identical to the 404 a nonexistent id
-//      gets, at the same query cost, so a walker who runs out of budget cannot
-//      read existence out of the shape of the refusal.
-//   3. Normal person-card use is well inside the ceiling. A tap on a face is a
-//      frequent gesture; a budget that a real session can exhaust is a bug
-//      report waiting to happen, so the headroom is asserted rather than
-//      assumed.
-//   4. The budget is per ACCOUNT. One account burning its allowance must not
-//      throttle anybody else, and a second account must not inherit the first
-//      one's spend.
-//
-// No database. pool.query is a fixture dispatcher keyed on the SQL CLAUSE UNDER
-// TEST (never a bare prefix), and an unrecognised statement is RECORDED and
-// asserted against rather than silently answered with zero rows — the same
-// house rule as __tests__/userBioCard.test.js.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -44,9 +12,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-card-probe-b
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 
-// ── Cast ────────────────────────────────────────────────────────────────────
-// 1 Alice, 2 Bob, 3 Carol — three ordinary accounts. Everything above id 900 is
-// absent, which is what the walker is trying to find out.
+// Cast 1 Alice, 2 Bob, 3 Carol — three ordinary accounts.
 const USERS = {};
 for (const [id, name] of [[1, 'Alice'], [2, 'Bob'], [3, 'Carol']]) {
   USERS[id] = {

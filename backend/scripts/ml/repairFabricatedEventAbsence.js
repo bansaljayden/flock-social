@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// ONE-TIME REPAIR: strip the fabricated event absence from rows written on
-// 2026-09-01, before the collectors learned to write those columns NULL.
-// ---------------------------------------------------------------------------
 // WHAT WENT WRONG. The event-provenance work that day taught both collectors
 // to stamp events_observed and events_unavailable_reason, which was the point,
 // and left the SEVEN enrichment columns beside them unnamed in the INSERT. Their
@@ -9,24 +5,6 @@
 // carried an honest "nothing was measured here" flag next to a confident
 // "no event nearby" fact. That pairing is precisely the fabricated negative
 // migration 045 was written to end, recreated by the change meant to honor it.
-// A review the same evening found it: 136,920 rows.
-//
-// WHY THIS BACKFILL IS ALLOWED WHERE 045'S WAS NOT. Migration 045 refused to
-// stamp provenance onto pre-045 rows and said no later migration may, because
-// an observed false and a fabricated false had become indistinguishable there:
-// any stamp would have been an invention. These rows are the opposite case.
-// They carry an explicit events_observed = FALSE written by a known collector
-// hours ago, so what the event columns beside it should hold is not a guess,
-// it is stated by the migration's own contract. Nulling them removes an
-// assertion nobody ever measured; it does not add knowledge.
-//
-// SCOPE. Only rows where events_observed IS FALSE, which by construction is
-// only rows the 2026-09-01 collectors wrote: 045 backfilled nothing, and any
-// row a real enrichment touched carries TRUE.
-//
-//   node scripts/ml/repairFabricatedEventAbsence.js            (report only)
-//   node scripts/ml/repairFabricatedEventAbsence.js --commit   (write)
-// ---------------------------------------------------------------------------
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
@@ -71,9 +49,8 @@ async function main() {
     return pool.end();
   }
 
-  // The event columns only. busyness_pct, the labels, the weather and the
-  // provenance flags themselves are untouched: this statement removes an
-  // assertion, it does not edit an observation.
+  // busyness_pct, the labels, the weather and the provenance flags themselves are
+  // untouched: this statement removes an assertion, it does not edit an observation.
   const res = await pool.query(`
     UPDATE ml_training_data
        -- SEVEN, not six. nearest_event_attendance was in neither the SET list

@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE MODERATOR HAS TO BE ABLE TO READ WHAT WAS REPORTED.
-//
-// routes/admin.js builds the moderation queue's excerpt from CONTENT_TEXT_SQL,
-// one expression per content type. For `profile`, the reported content is the
-// account itself, so the expression has to cover every field a stranger can see.
-//
-// It did not. The expression selected name and interests, under a comment that
-// said "users has no bio column" — true when it was written, false from
-// migration 026 onward. By then `bio` was 200 characters of user-typed free
-// text (MAX_BIO, routes/users.js) served to anyone who taps a person card
-// (GET /api/users/:id/card returns { id, name, profile_image_url, bio }).
-//
-// That is precisely the surface an abusive or contact-soliciting profile uses,
-// and it is the most likely reason someone reports a profile at all. So the
-// report arrived, the moderator opened it, and the offending string was not on
-// screen. They were asked to judge content they could not read — the same
-// failure adminEvidence.test.js was written to close for venue cards and venue
-// replies, and that the paragraph above this expression closes for the avatar.
-//
-// This runs the REAL expression against a REAL Postgres rather than asserting on
-// the string, because a substring check passes on SQL that does not compile and
-// says nothing about whether CONCAT_WS actually emits the value. adminEvidence
-// explicitly declines to test these semantics with a scripted fake and verified
-// them out-of-band instead; this file gives that verification somewhere to live.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -39,18 +14,7 @@ const { removeTempDir } = require('./helpers/removeTempDir');
 const { CONTENT_TEXT_SQL } = require('../routes/admin').__test;
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 54411, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, so it is usable at module scope like the constant
-// it replaces.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('moderationProfileBio');
 let pg;
 let pool;
@@ -89,9 +53,6 @@ test.before(async () => {
     connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_modbio_test`,
   });
 
-  // The real migration chain, so `bio` exists here for the same reason it exists
-  // in production: migration 026 applied, not a hand-written CREATE TABLE that
-  // could drift from it.
   const { migrate } = require('../db/migrate');
   await migrate(pool);
 });
@@ -129,9 +90,7 @@ test('a reported profile reaches the moderator WITH its bio', async () => {
 });
 
 test('a bio-only profile is not reported as having no text', async () => {
-  // The worst case: nothing but the offending bio. Before the fix CONCAT_WS
-  // produced just the name, and a name-only excerpt tells a moderator nothing
-  // about why the account was reported.
+  // The worst case: nothing but the offending bio.
   const bio = 'slur goes here, and this is the entire reason for the report';
   const id = await makeUser({ email: 'bio-only@example.com', name: 'B', bio });
 
@@ -166,11 +125,8 @@ test('a profile with nothing at all is still NULL, not an empty string', async (
 });
 
 test('every field the person card serves a stranger is in the excerpt', async () => {
-  // The rule this file exists to enforce, stated as a rule rather than as three
-  // cases: GET /api/users/:id/card returns id, name, profile_image_url and bio.
-  // The avatar goes through /reports/:id/image; the other two text fields must
-  // be in CONTENT_TEXT_SQL.profile, or a moderator is judging blind again the
-  // next time a field is added.
+  // The rule this file exists to enforce, stated as a rule rather than as three cases:
+  // GET /api/users/:id/card returns id, name, profile_image_url and bio.
   const sql = CONTENT_TEXT_SQL.profile('pu');
   for (const field of ['name', 'bio', 'interests']) {
     assert.ok(

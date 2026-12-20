@@ -1,9 +1,3 @@
-/**
- * A QUIET VENUE BUYS NO ALTERNATIVES SEARCH (Explore audit, 2026-09-05).
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/crowdAlternativesCalm.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

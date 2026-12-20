@@ -1,26 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// NARROWER OPEN-HOURS RULES (2026-10-31). The hourly sweep calls a venue when
-// its weekly curve is busy within two hours of the local hour on ANY day, a
-// rule measured on 1,198 live readings in September. Over a third of today's
-// calls come back with no live reading, so every run now counts, on its own
-// calls, what three narrower rules would have skipped and how many live
-// readings those skips would have cost. Pinned here, with no database:
-//   * weekDayMasks turns weekly slots (day_of_week * 24 + hour) into seven
-//     day masks, Sunday first, and ignores anything outside the week;
-//   * narrowRuleCalls answers each rule for one local day and hour, with a
-//     same-weekday band running across midnight into the next or previous day
-//     and across the week's end;
-//   * the tally counts calls and live readings apart for the main scope and
-//     the fill, leaves venues without day masks out, and prints nothing when
-//     it counted nothing;
-//   * run() fills the masks from the open-hours query, counts at the call and
-//     at the live write, and cannot fail a call by counting.
-// The masks' query is pinned against a real Postgres in mlOpenHoursSkip.test.js.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/collectRealtimeNarrowRules.test.js
-// ---------------------------------------------------------------------------
+// The hourly sweep calls a venue when its weekly curve is busy within two hours of the
+// local hour on ANY day, a rule measured on 1,198 live readings in September.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

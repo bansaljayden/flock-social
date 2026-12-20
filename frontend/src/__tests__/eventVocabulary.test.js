@@ -1,6 +1,5 @@
-// Two silent no-ops found by cross-checking what the backend sends against
-// what the client handles. Each was a real thing a person saw, or rather did
-// not see. Pinned as source contracts.
+// Two silent no-ops found by cross-checking what the backend sends against what the
+// client handles.
 const fs = require('fs');
 const path = require('path');
 

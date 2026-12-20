@@ -1,17 +1,6 @@
 /**
- * A LINK ANSWER AND AN ACCEPTED INVITE ARE ONE PERSON.
- *
- * Somebody who answered a plan's share link by name and then accepted the
- * in-app invite to the same plan stayed on it twice: a guest row and a
- * membership, so "going", momentum, the link's roster and both venue tallies
- * counted them twice. POST /api/flocks/:id/join now retires the guest row it
- * is handed, in the accept's own transaction (backend
- * inviteAcceptRetiresGuestRow.test.js). This file pins the app half: which
- * identities are handed over, and that both accepts and the universal-link
- * redeem hand them over.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * POST /api/flocks/:id/join now retires the guest row it is handed, in the accept's own
+ * transaction (backend inviteAcceptRetiresGuestRow.test.js).
  */
 
 const fs = require('fs');
@@ -38,9 +27,8 @@ describe('storedGuestTokens: the identities on this device that are this person\
   });
 
   test('never an answer that only shares a first name: another Sam on this browser could have given it', () => {
-    // The shared-browser case: one Sam answered the link, a different Sam
-    // accepts in the app. Presented, the first Sam's row would be retired,
-    // their budget answer dropped from the total and their vote handed over.
+    // The shared-browser case: one Sam answered the link, a different Sam accepts in the
+    // app.
     keep('LinkOne12345', { guestToken: A, name: 'Sam', status: 'in' });
     keep('LinkTwo12345', { guestToken: B, name: 'sam r', status: 'in' });
     keep('LinkThree123', { guestToken: C, name: 'Sam Smith', status: 'in' });

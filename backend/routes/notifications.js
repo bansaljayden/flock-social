@@ -6,10 +6,7 @@ const { authenticate } = require('../middleware/auth');
 const router = express.Router();
 router.use(authenticate);
 
-// A phone, a tablet, a laptop, a couple of browsers. Twenty is already far more
-// devices than anyone signs in from; it exists to bound the fan-out, not to
-// ration devices. services/firebaseService.js enforces the same ceiling at send
-// time so pre-existing bloat is bounded too.
+// A phone, a tablet, a laptop, a couple of browsers.
 const MAX_TOKENS_PER_USER = 20;
 
 // POST /api/notifications/register — Register a device token for push notifications
@@ -21,11 +18,7 @@ router.post('/register',
       .withMessage('Token is required'),
     body('deviceType').optional({ values: 'null' }).isIn(['web', 'ios', 'android'])
       .withMessage('Unknown device type'),
-    // The device's own IANA zone name, e.g. 'America/New_York'. Optional: a
-    // client that cannot resolve one must still be able to register for push.
-    // Bounded and character-restricted rather than merely trimmed, because the
-    // value is handed to Intl.DateTimeFormat on the send path and the longest
-    // real zone name is 32 characters.
+    // The device's own IANA zone name, e.g. 'America/New_York'.
     body('timezone').optional({ values: 'falsy' }).isString().trim()
       .isLength({ min: 1, max: 64 }).matches(/^[A-Za-z0-9_+/-]+$/)
       .withMessage('Invalid timezone'),
@@ -40,17 +33,7 @@ router.post('/register',
       const token = String(req.body.token).trim();
       const { deviceType } = req.body;
       const safeDeviceType = ['web', 'ios', 'android'].includes(deviceType) ? deviceType : 'web';
-      // WHY A TIMEZONE LIVES ON A PUSH TOKEN. It is the only clock the server
-      // can read for a recipient who is, by definition, not connected. Quiet
-      // hours (services/pushHelper.js) need the local hour where the phone is,
-      // and Railway runs on UTC: evaluating a 02:00 to 08:00 quiet window on
-      // the server's clock would mute 22:00 to 04:00 for a US east coast user,
-      // which is every hour this app exists for.
-      //
-      // Only ever WIDENED, never cleared, by the upsert below. An older client
-      // build that posts no timezone must not wipe the one a newer build on the
-      // same device already stored, or quiet hours would switch themselves off
-      // for anybody with two clients.
+      // Only ever WIDENED, never cleared, by the upsert below.
       const rawZone = typeof req.body.timezone === 'string' ? req.body.timezone.trim() : '';
       const timezone = rawZone ? rawZone.slice(0, 64) : null;
 
@@ -59,26 +42,6 @@ router.post('/register',
       // could both delete, then both insert, leaving the token on two
       // accounts. UNIQUE(token) (migration 002) makes this single upsert a
       // true ownership transfer.
-      //
-      // AND THE NEWER SESSION KEEPS IT (migration 085). The transfer used to
-      // be unconditional, so the LAST request to commit won, not the last
-      // person to sign in. A registration is sent with the bearer token the
-      // request started with, and a plain sign-out revokes nothing, so one
-      // still in flight when its account signed out, or a token rotation
-      // landing mid-handoff, could commit after the next account on the same
-      // phone had registered and point the phone back at the account that
-      // left. Every later push for that account then landed on the phone the
-      // next person was holding. So the row remembers when the session that
-      // holds it signed in (its JWT iat, middleware/auth.js), and another
-      // account takes it only with a session that signed in no earlier. The
-      // same account always refreshes its own row. A row from before 085, or
-      // a request whose token carries no iat, falls back to the old rule only
-      // where the row has no claim to defend.
-      //
-      // timezone_reported_at is when this device last said what its clock
-      // is. Quiet hours read the zone that was reported most recently
-      // (services/pushHelper.js recipientZone), and a registration that sends
-      // no zone reports nothing, so it leaves the stamp where it was.
       const claim = await pool.query(
         `INSERT INTO device_tokens (user_id, token, device_type, timezone, signed_in_at, timezone_reported_at)
          VALUES ($1, $2, $3, $4::text, to_timestamp($5::double precision),
@@ -98,20 +61,13 @@ router.post('/register',
          RETURNING id`,
         [req.user.id, token, safeDeviceType, timezone, req.tokenIssuedAt ?? null]
       );
-      // Zero rows is the refusal above: a newer sign-in on this device holds
-      // the token, so this session is not the one using it. 409 rather than
-      // a quiet 200, because the client marks a session registered on a 2xx.
+      // Zero rows is the refusal above: a newer sign-in on this device holds the token,
+      // so this session is not the one using it.
       if (claim && claim.rowCount === 0) {
         return res.status(409).json({ error: 'This device is signed in to a newer session.' });
       }
 
-      // Nothing bounded how many tokens one account could accumulate. Every
-      // push to a user fans out CONCURRENTLY over every row here, so an account
-      // that had registered ten thousand tokens turned each of its own
-      // notifications into ten thousand simultaneous requests to Google. Real
-      // people have a handful of devices; the cap is far above that and evicts
-      // the least recently seen. Never fatal to the registration itself — the
-      // token is already stored, which is the part the caller asked for.
+      // Nothing bounded how many tokens one account could accumulate.
       await pool.query(
         `DELETE FROM device_tokens
           WHERE user_id = $1
@@ -164,11 +120,7 @@ router.delete('/unregister',
 // DELETE /api/notifications/unregister-all — Remove all tokens for this user (logout)
 router.delete('/unregister-all', async (req, res) => {
   try {
-    // Scoped to the caller's kind of device when it says which (notifications
-    // audit, 2026-09-05): a browser that had been granted permission but never
-    // held a token signed out and took the PHONE's token with it, and the phone
-    // does not re-register until a force quit. A browser cannot own an iOS
-    // row, so it must not delete one. No kind given keeps the old reach.
+    // A browser cannot own an iOS row, so it must not delete one.
     const kind = ['web', 'ios', 'android'].includes(req.query.deviceType) ? req.query.deviceType : null;
     await pool.query(
       'DELETE FROM device_tokens WHERE user_id = $1 AND ($2::text IS NULL OR device_type = $2)',

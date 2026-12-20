@@ -1,9 +1,4 @@
-// lib/planNight.js: whether a locked-in plan's night is over. The plan screen's
-// "How was {venue}?" card and the Nest's "How was it?" chip both read it, so
-// the hour it draws is the one thing both must agree on.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test planNight --watchAll=false
+// lib/planNight.js: whether a locked-in plan's night is over.
 
 import { isNightOver, NIGHT_OVER_AFTER_MS } from '../lib/planNight';
 
@@ -41,9 +36,8 @@ test('a future plan is not over', () => {
   expect(isNightOver({ status: 'confirmed', eventTime: at(3 * 3600 * 1000) }, NOW)).toBe(false);
 });
 
-// The words for the moment a plan's answers stopped counting (the plan
-// screen's thanks after the plan window). Every instant is built from local
-// fields, so the words are the same in whatever zone the suite runs.
+// Every instant is built from local fields, so the words are the same in whatever zone
+// the suite runs.
 describe('reportWindowWords', () => {
   const { reportWindowWords } = require('../lib/planNight');
   const SAT_NOON = new Date(2026, 10, 7, 12, 0, 0);
@@ -71,11 +65,8 @@ describe('reportWindowWords', () => {
   });
 });
 
-// When a plan member's "How was it?" answer stops counting, on the phone's
-// clock: the moment the Nest stops asking (nestAsksHowItWas). The server's
-// rule is backend utils/planReportWindow.js planReportClosesAtMs: noon the day
-// after the plan's night on the venue's clock, or 12 hours after the start
-// when that is later. Built from local fields, so the words hold in any zone.
+// answer stops counting, on the phone's clock: the moment the Nest stops asking
+// (nestAsksHowItWas).
 describe('howWasItClosesAt', () => {
   const { howWasItClosesAt, HOW_WAS_IT_CLOSE_HOUR, HOW_WAS_IT_FLOOR_MS } = require('../lib/planNight');
   const at = (day, h, m = 0) => new Date(2026, 10, day, h, m);
@@ -102,9 +93,7 @@ describe('howWasItClosesAt', () => {
   });
 
   test('the same moment the server stops counting, in this zone, at every half hour of three days', () => {
-    // The server reads the venue's zone; a phone at the venue is on it. Here
-    // both read the zone the suite runs in, so the two rules must agree on
-    // every start, across the 4 AM roll and both sides of midnight.
+    // The server reads the venue's zone; a phone at the venue is on it.
     const { planReportClosesAtMs, REPORT_CLOSE_HOUR, PLAN_REPORT_FLOOR_MS, NIGHT_ROLL_HOUR } = require('../../../backend/utils/planReportWindow');
     const { NIGHT_ROLL_HOUR: NEST_ROLL_HOUR } = require('../lib/nestTime');
     expect(HOW_WAS_IT_CLOSE_HOUR).toBe(REPORT_CLOSE_HOUR);

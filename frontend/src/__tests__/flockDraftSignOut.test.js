@@ -1,21 +1,6 @@
 /**
- * A HALF-WRITTEN FLOCK MESSAGE LEAVES WITH THE ACCOUNT THAT WROTE IT.
- *
- * The flock chat keeps a sentence somebody backed out of, so it is in the box
- * on their next visit to the same plan. It was held in a Map at the top of
- * screens/ChatDetail.js, keyed by plan alone, and signing out is not a page
- * load: App.js endSession sets the account to null and api.js
- * clearLocalSession sweeps storage, and neither reached that Map. So on a
- * shared phone the next account to open a plan both of them are in found the
- * last account's sentence in its composer with Send armed, one tap from going
- * out under the wrong name.
- *
- * These drive the real chat screen and the real sign-out. The drafts live in
- * lib/flockDrafts.js now, filed under the account as well as the plan, and
- * clearLocalSession empties them.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern flockDraftSignOut
+ * The flock chat keeps a sentence somebody backed out of, so it is in the box on their
+ * next visit to the same plan.
  */
 
 const React = require('react');

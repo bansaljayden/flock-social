@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TWO PROPERTIES FROM THE 2026-08-14 AUDIT, PINNED TOGETHER BECAUSE BOTH ARE
-// "a window or a filter silently decided what an admin/user never sees":
-//
-//   1. AN OPEN REPORT IS ALWAYS REACHABLE BY THE CONSOLE. The queue used to
-//      cut open-first/newest-first at a bare LIMIT 200, so the rows that fell
-//      off were the OLDEST open reports — the backlog that most needs review.
-//      Now unhandled work (open + under_review) sorts oldest-first, limit and
-//      offset are real request parameters with hard ceilings, and hasMore is
-//      measured by fetching one row past the window. This file proves the
-//      arithmetic end to end: a paged walk over a fixed dataset serves every
-//      row exactly once, and the report that has waited longest is row one of
-//      page one under the default call the console actually makes.
-//
-//   2. venue_profiles.photo_url CANNOT NAME A FOREIGN HOST. The dashboard
-//      renders it as <img src>, and the PUT used to accept any https URL. The
-//      only photo source this app mints is its own Places photo proxy
-//      (/api/venues/photo?...), so that is the whole allowlist —
-//      utils/venuePayload.safeVenuePhotoUrl, the same helper that clamps
-//      venue-card and DM-pin photos. Direct maps.googleapis.com /
-//      googleusercontent URLs are rejected too, deliberately: no code path in
-//      this app ever hands a client one (routes/venues.js rewrites Places
-//      photo references into the proxy path before they leave the server), so
-//      a raw Google URL in this column could only have been typed by hand.
-//      Absolute spellings that CONTAIN the proxy path are re-anchored to the
-//      relative form, so even a hostile prefix host is never stored.
-//
-// Plus one response-shape fact the console depends on: both admin GET lists
-// serve the `reason` columns (content_reports.reason on the queue via r.*,
-// moderation_actions.reason on the audit log via ma.*), so a projection that
-// strips either breaks this file before it breaks the console.
-//
-// Harness: scripted pg fake, same shape as adminQueuePagination.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -122,10 +89,8 @@ const ran = (re) => log.filter((q) => re.test(q.sql));
 const ADMIN_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
 const VENUE_PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueProfile.js'), 'utf8');
 
-// A fake that honours the LIMIT/OFFSET the route wrote into the SQL, over a
-// dataset held in the order the pinned ORDER BY would return it (unhandled
-// oldest-first). Everything past the window arithmetic is therefore the
-// route's own doing: the +1 probe row, the slice, hasMore, the response shape.
+// A fake that honours the LIMIT/OFFSET the route wrote into the SQL, over a dataset held
+// in the order the pinned ORDER BY would return it (unhandled oldest-first).
 function pagedHandlers(dataset) {
   return [
     [/FROM content_reports r/, (_params, sql) => {
@@ -145,9 +110,6 @@ const openRows = (n) => Array.from({ length: n }, (_, i) => ({
   created_at: new Date(1700000000000 + i * 60000).toISOString(),
 }));
 
-// ===========================================================================
-// 1. An open report is always reachable by the console
-// ===========================================================================
 
 test('unhandled work is one bucket, oldest-first, with a deterministic tiebreak', async () => {
   handlers = pagedHandlers([]);
@@ -179,10 +141,6 @@ test('a paged offset walk serves every open report exactly once', async () => {
 });
 
 test('when open reports outgrow the default window, the invisible rows are the NEWEST, and one more page reaches them', async () => {
-  // The inverted failure this whole change exists to prevent: before, the rows
-  // past the window were the oldest. Now the oldest is row one of page one,
-  // hasMore says plainly that the window was not the whole queue, and the next
-  // offset serves the remainder.
   const dataset = openRows(QUEUE_LIMIT_DEFAULT + 5);
   handlers = pagedHandlers(dataset);
 
@@ -215,9 +173,8 @@ test('the console\'s growing-limit strategy also reaches everything', async () =
 });
 
 test('hostile limit/offset strings die at validation, before any SQL text exists', async () => {
-  // limit and offset are interpolated as literals (the adminEvidence
-  // LIMIT-visibility pin is why they are not bound), so this refusal is the
-  // injection boundary.
+  // limit and offset are interpolated as literals (the adminEvidence LIMIT-visibility pin
+  // is why they are not bound), so this refusal is the injection boundary.
   for (const p of ['limit=1;DROP TABLE users', 'offset=1 OFFSET 0--', 'limit=1e3', `limit=${QUEUE_LIMIT_MAX + 1}`, 'limit=0', 'offset=-1']) {
     handlers = [];
     log = [];
@@ -237,9 +194,6 @@ test('the response stays backward compatible: reports + counts, additions only',
   assert.strictEqual(typeof res.body.offset, 'number');
 });
 
-// ===========================================================================
-// 2. The queue and the audit log both serve their reason columns
-// ===========================================================================
 
 test('the queue serves content_reports.reason (r.* passthrough, not a projection)', async () => {
   handlers = pagedHandlers(openRows(1));
@@ -263,9 +217,6 @@ test('the audit log serves moderation_actions.reason (ma.* passthrough)', async 
   assert.match(ran(/FROM moderation_actions ma/)[0].sql, /SELECT ma\.\*/);
 });
 
-// ===========================================================================
-// 3. photo_url host allowlist: only what this app mints may be stored
-// ===========================================================================
 
 const venueUpdateHandlers = () => [
   [/UPDATE venue_profiles SET/, (params) => ({
@@ -284,9 +235,6 @@ test('the one minted shape is accepted and stored verbatim', async () => {
 });
 
 test('an absolute spelling that contains the proxy path is re-anchored, so a hostile prefix host is never stored', async () => {
-  // This is the deliberate normalization, not a bypass: whatever host the
-  // sender wrote, the stored value is the RELATIVE proxy path, so the image
-  // request goes to our own origin and the foreign host receives nothing.
   for (const spelling of [
     'https://flock-backend.example.railway.app/api/venues/photo?ref=abc',
     'https://evil.example.com/api/venues/photo?ref=abc',
@@ -353,9 +301,6 @@ test('empty string still means "leave the photo alone"', async () => {
 });
 
 test('the create path takes no photo at all, so there is no second, unguarded writer', async () => {
-  // POST /api/venue-profile never accepted photoUrl; prove a smuggled one is
-  // ignored rather than stored, and pin the absence in the source so a future
-  // INSERT column has to come back through this file.
   handlers = [
     [/UPDATE users SET role/, () => ({ rows: [], rowCount: 1 })],
     [/INSERT INTO venue_profiles/, (params) => ({ rows: [{ id: 1, business_name: params[1] }], rowCount: 1 })],
@@ -372,9 +317,6 @@ test('the create path takes no photo at all, so there is no second, unguarded wr
 });
 
 test('structural pins: one shared allowlist helper, and the stored value never comes from the raw body', () => {
-  // The decision lives in utils/venuePayload.safeVenuePhotoUrl — the SAME
-  // helper that clamps venue-card and DM-pin photos — so "which photo URLs do
-  // we vouch for" keeps one definition across the app.
   assert.match(VENUE_PROFILE_SRC, /require\('\.\.\/utils\/venuePayload'\)/,
     'venueProfile.js no longer imports the shared photo allowlist');
   assert.match(VENUE_PROFILE_SRC, /photoUrl \? safeVenuePhotoUrl\(photoUrl\) : null/,
@@ -390,9 +332,7 @@ test('structural pins: one shared allowlist helper, and the stored value never c
     'a request value is interpolated into SQL somewhere in routes/admin.js');
 });
 
-// Venue Information is the one screen that sends a phone the owner can edit,
-// and an emptied field used to go through COALESCE and keep the old number
-// (venue audit 2026-10-03). An empty phone clears it; absent or null leaves it.
+// An empty phone clears it; absent or null leaves it.
 test('an emptied phone clears it, and a missing one leaves it alone', async () => {
   for (const [body, clears] of [[{ phone: '' }, true], [{ businessName: 'Kome' }, false], [{ phone: null }, false], [{ phone: '610-555-0100' }, false]]) {
     handlers = venueUpdateHandlers();

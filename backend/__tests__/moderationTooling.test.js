@@ -1,26 +1,3 @@
-// ---------------------------------------------------------------------------
-// Moderation tooling — services/moderationAlerts.js
-//
-// THE BUG THIS FILE PINS
-// The alerting service claimed more than it did in three separate directions,
-// and every one of the failures was silent:
-//
-//   * its one caller (routes/moderation.js) comments the call as "push/email"
-//     and there was no email leg at all;
-//   * push is inert unless FIREBASE_SERVICE_ACCOUNT is set, and the socket emit
-//     only lands on an admin who has the app open;
-//   * with no users row holding role='admin' the whole function did nothing,
-//     and role='admin' is granted only by ADMIN_USER_IDS at boot, so on a
-//     deployment where that is unset a report reached NOBODY.
-//
-// On top of that, the one unconditional log line was emitted AFTER the admin
-// lookup and inside the same try, so a database failure in this function threw
-// the report away entirely: the catch printed a pg error and not one word about
-// the report that had just been filed.
-//
-// The assertions below are about REACH and about the log being honest, not
-// about wording.
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -29,9 +6,7 @@ const emailService = require('../services/emailService');
 const alerts = require('../services/moderationAlerts');
 const { alertModerators, __testing } = alerts;
 
-// ---------------------------------------------------------------------------
 // Harness: capture the console, the pool, and the Resend wrapper.
-// ---------------------------------------------------------------------------
 function harness({ admins = [], dbThrows = false, resendKey = null, alertEnv = undefined } = {}) {
   const realQuery = pool.query;
   const realSend = emailService.sendEmail;
@@ -84,9 +59,6 @@ function harness({ admins = [], dbThrows = false, resendKey = null, alertEnv = u
 
 const REPORT = { reportId: 42, content_type: 'dm', reason: 'harassment', reporter: 'Reporter <b>X</b>' };
 
-// ===========================================================================
-// A. The email leg exists, and reaches somebody even with zero admins
-// ===========================================================================
 
 test('alerting: with no admin accounts at all a report still reaches a mailbox', async () => {
   const h = harness({ admins: [], resendKey: 'test-key' });
@@ -158,9 +130,6 @@ test('alerting: unmailable admin addresses are skipped, not mailed', async () =>
   } finally { h.restore(); }
 });
 
-// ===========================================================================
-// B. Every leg that does nothing says so
-// ===========================================================================
 
 test('alerting: a missing RESEND_API_KEY is reported as no email sent', async () => {
   const h = harness({ admins: [{ id: 1, email: 'mod1@flockcorp.com' }], resendKey: null });
@@ -203,9 +172,8 @@ test('alerting: a failed admin lookup is not reported as "no admins exist"', asy
 });
 
 test('alerting: the socket leg is not held behind the network email call', async () => {
-  // The socket emit is the only channel that reaches a moderator who is looking
-  // at the app right now. Resend carries an 8s deadline, so ordering mail first
-  // would delay the instant leg by up to 8 seconds for no reason.
+  // The socket emit is the only channel that reaches a moderator who is looking at the
+  // app right now.
   const order = [];
   const io = {
     to() { return { emit: () => order.push('socket') }; },
@@ -250,9 +218,6 @@ test('alerting: a burst is capped, and every suppressed alert is logged at error
   } finally { h.restore(); }
 });
 
-// ===========================================================================
-// C. Socket reach is counted honestly, and the push contract is unchanged
-// ===========================================================================
 
 test('alerting: the socket leg still emits moderation_report to each admin room', async () => {
   const emits = [];
@@ -284,9 +249,6 @@ test('alerting: a connected admin is counted as reached', async () => {
   } finally { h.restore(); }
 });
 
-// ===========================================================================
-// D. The mail itself
-// ===========================================================================
 
 test('alert email: carries no reported content and escapes the reporter name', () => {
   const html = __testing.alertHtml(REPORT);
@@ -295,7 +257,7 @@ test('alert email: carries no reported content and escapes the reporter name', (
   assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/);
   // Deliberately thin: the queue is where a report is read.
   assert.match(html, /\/admin\/moderation/);
-  // DESIGN-STANDARD.md rule 1: no em dashes in user-visible text.
+  // house rule 1: no em dashes in user-visible text.
   assert.ok(!html.includes('—'), 'no em dashes in email copy');
 });
 

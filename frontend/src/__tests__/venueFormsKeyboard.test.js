@@ -1,11 +1,6 @@
 /**
- * THE OWNER'S FORMS STAY ABOVE THE KEYBOARD.
- *
- * The deal and event forms are drawn in App.js, outside the screens/ sweep in
- * scrollBoxKeyboard.test.js, so they are checked here as rendered: every text
- * field sits in one box the hook keeps, and that box ends with the empty
- * element the hook sizes. The dashboard's own dialogs must sit beside its page
- * scroll box, or typing in one would scroll the page behind it too.
+ * The dashboard's own dialogs must sit beside its page scroll box, or typing in one would
+ * scroll the page behind it too.
  */
 import React from 'react';
 import { render, fireEvent, screen } from '@testing-library/react';

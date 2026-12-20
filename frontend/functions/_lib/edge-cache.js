@@ -1,27 +1,4 @@
-// Vercel's CDN cached a function's answer when it sent s-maxage. Pages runs
-// Functions in front of the cache (developers.cloudflare.com/workers/reference/how-the-cache-works/),
-// so nothing a Function returns is cached unless the Function stores it. This
-// keeps Vercel's rule: a 200 whose Cache-Control carries s-maxage=N is kept in
-// this data center's cache for N seconds under `key`; anything else, every
-// private/no-store fallback included, is never stored.
-//
-// The stored copy carries max-age=N for the cache's own expiry, and the
-// handler's original Cache-Control and Vary go back on when it is served.
-//
-// GET and HEAD share one copy. produce() returns the full GET answer whatever
-// the method: invite-og fetches the card with GET, and the node adapter keeps
-// the body a handler writes for HEAD. The runtime drops the body on the way
-// out of a HEAD. So a HEAD miss fills the cache like a GET miss, and a bot
-// that checks with HEAD before it fetches costs one render, not two. (An
-// answer with no body at all is never stored, so a HEAD-only answer could
-// not stand in for a GET.)
-//
-// Misses for one key that arrive while it is being produced in this isolate
-// wait for that answer instead of producing their own: a link dropped into a
-// group chat brings every member's preview fetch at once, and each uncached
-// card is a render on the one API instance. What they share is plain data
-// (status, headers, bytes), because Workers refuse to let one request touch
-// another request's Response or stream; each caller gets its own Response.
+// Vercel's CDN cached a function's answer when it sent s-maxage.
 const S_MAXAGE = /(?:^|[,\s])s-maxage=(\d+)/i;
 const KEEP_CACHE_CONTROL = 'X-Flock-Cache-Control';
 const KEEP_VARY = 'X-Flock-Vary';

@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ROUND 23 — THE AUDIT TRAIL'S THREE BLIND SPOTS.
-//
-// The moderation queue writes an audit row for every takedown, inside the same
-// transaction as the takedown. Around that well-lit path there were
-// three dark ones, and every one of them fails silently:
-//
-//   1. AN OWNER COULD DESTROY EVIDENCE. DELETE /venue-dashboard/promotions/:id
-//      and /events/:id had no report predicate at all, so the author of
-//      reported content — the one person with a motive — could erase the row a
-//      moderator had been asked to judge. Hide preserved the evidence; delete
-//      destroyed it. routes/stories.js solved this exact problem for story
-//      deletion: the refusal is a predicate INSIDE the delete (no
-//      check-then-act window), and the author gets a retirement that looks
-//      exactly like a delete, because naming the open report tips off the one
-//      person who would sanitize the evidence. The venue routes now match
-//      those semantics via owner_deleted_at (migration 020), and this file
-//      pins the two status lists to stories.js so they cannot drift apart.
-//
-//   2. TWO ADMIN POWERS WROTE NO AUDIT ROW. PUT /venues/:profileId/verify
-//      flips who may speak as a business and recorded nothing in either
-//      direction. POST /venues/:userId/tier is the only server-side writer of
-//      venue_profiles.tier — the whole manual billing control — and it took a
-//      `reason` and threw it into console.log, which Railway rotates away.
-//      Both write moderation_actions rows now, in the SAME STATEMENT as the
-//      mutation (a data-modifying CTE reading FROM upd), so the record and the
-//      change land together or not at all, with no second round trip.
-//
-//   3. EVIDENCE ACCESS WAS UNRECORDED. GET /reports/:id/image and /content
-//      serve reported UGC in full — deliberately unfiltered on is_hidden, and
-//      sometimes from a minor's camera roll (the route's own words). Nothing
-//      distinguished a moderator who opened one report from one who enumerated
-//      the queue. Each successful serve now writes an 'evidence_viewed' row
-//      BEFORE the response (a failed write is a failed read, so the record
-//      cannot be skipped), and the default audit-log list excludes those rows
-//      so access records do not drown the decisions; ?include_evidence=true
-//      serves them.
-//
-// All three write new moderation_actions.action values, which is the exact
-// constraint-drift 003, 016 and 017 shipped: route widened, CHECK not.
-// Migration 020 carries the widening and this file diffs the two, the same way
-// unhidePath.test.js pins 017.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -53,11 +11,6 @@ delete process.env.VENUE_BILLING_ENABLED;
 
 const pool = require('../config/database');
 
-// ---------------------------------------------------------------------------
-// Harness: scripted pg fake on one timeline (same shape as unhidePath.test.js;
-// a handler may return an Error to model a failing statement, as
-// venueTierGate.test.js does).
-// ---------------------------------------------------------------------------
 let handlers = [];
 let log = [];
 
@@ -155,9 +108,6 @@ function constraintValuesIn(file) {
 
 const NEW_ACTIONS = ['venue_verified', 'venue_unverified', 'tier_changed', 'evidence_viewed'];
 
-// ===========================================================================
-// A. Migration 020 — the constraint the route changes cannot ship without
-// ===========================================================================
 
 test('020 exists and is the only migration claiming that number', () => {
   assert.ok(fs.existsSync(MIGRATION_020), 'migration 020 must exist');
@@ -202,16 +152,10 @@ test('DRIFT GUARD: every new action value is written by admin.js and allowed by 
     assert.ok(twenty.has(action),
       `routes/admin.js writes '${action}' and 020 forbids it — the 003/016/017 drift again`);
   }
-  // The audit log stays single-author: venueDashboard.js gained writes in this
-  // round and none of them may touch moderation_actions (unhidePath.test.js
-  // scrapes only admin.js, so a second writer would dodge that guard).
   assert.ok(!/INSERT\s+INTO\s+moderation_actions/i.test(DASHBOARD_SRC),
     'routes/venueDashboard.js writes the moderation audit log');
 });
 
-// ===========================================================================
-// B. Venue verification writes an audit row — in the same statement
-// ===========================================================================
 
 const verifyReturns = (row) => [/UPDATE venue_profiles SET verified/, () => ({ rows: row ? [row] : [] })];
 const VERIFIED_ROW = { id: 7, business_name: 'The Bar', verified: true, google_place_id: 'PLACE_A', conflict_user_id: null };
@@ -281,9 +225,6 @@ test('a refused verify (conflict) and a missing profile keep their answers', asy
   assert.strictEqual(res.status, 404);
 });
 
-// ===========================================================================
-// C. The tier change writes an audit row — the manual billing control
-// ===========================================================================
 
 const tierReturns = (row) => [/UPDATE venue_profiles SET tier/, () => ({ rows: row ? [row] : [], rowCount: row ? 1 : 0 })];
 const TIER_ROW = { id: 7, business_name: 'The Bar', tier: 'premium' };
@@ -342,9 +283,6 @@ test('a missing venue profile is still 404, and an invalid tier is still 400', a
   assert.deepStrictEqual(log, []);
 });
 
-// ===========================================================================
-// D. Evidence access is recorded — before the bytes leave the building
-// ===========================================================================
 
 const reportMeta = (row) => [/SELECT id, content_type, content_id, reported_user_id FROM content_reports/,
   () => ({ rows: row ? [row] : [], rowCount: row ? 1 : 0 })];
@@ -386,9 +324,8 @@ test('serving the full text writes an evidence_viewed row too', async () => {
 });
 
 test('a failed access record is a failed access — the evidence is not served', async () => {
-  // Fail closed. Written BEFORE the response on purpose: an access log that
-  // fails open records nothing exactly when the database is flaky, which is
-  // when you least know who read what.
+  // Written BEFORE the response on purpose: an access log that fails open records nothing
+  // exactly when the database is flaky, which is when you least know who read what.
   handlers = [
     reportMeta({ id: 7, content_type: 'story', content_id: 55, reported_user_id: 3 }),
     [/SELECT image_url AS image_url FROM stories/, () => ({ rows: [{ image_url: 'data:image/png;base64,SECRET' }], rowCount: 1 })],
@@ -400,9 +337,8 @@ test('a failed access record is a failed access — the evidence is not served',
 });
 
 test('refusals record nothing — only a serve is an access', async () => {
-  // No image on the report, the row gone, an unmapped type, a bad id: none of
-  // these handed evidence to anybody, so none of them writes a row. (The
-  // access record exists to answer "who READ this", not "who knocked".)
+  // No image on the report, the row gone, an unmapped type, a bad id: none of these
+  // handed evidence to anybody, so none of them writes a row.
   const cases = [
     [reportMeta({ id: 7, content_type: 'venue_review', content_id: 55, reported_user_id: 3 })],  // text-only type on /image
     [reportMeta({ id: 7, content_type: 'story', content_id: 55, reported_user_id: 3 }),
@@ -441,13 +377,7 @@ test('the audit-log list excludes access records by default and can include them
   assert.strictEqual(q.params[0], true, 'the rows are readable on request, not only from a psql prompt');
 });
 
-// ===========================================================================
-// E. The owner's delete can no longer destroy evidence
-// ===========================================================================
 
-// What the fake returns for the guarded DELETE decides the scenario:
-//   rows include the target id  -> no open report, the hard delete happened
-//   rows empty                  -> the evidence guard held (or no such row)
 const promoDelete = (rows) => [/DELETE FROM venue_promotions/, () => ({ rows, rowCount: rows.length })];
 const promoRetire = (rows) => [/UPDATE venue_promotions SET owner_deleted_at/, () => ({ rows, rowCount: rows.length })];
 const eventDelete = (rows) => [/DELETE FROM venue_events/, () => ({ rows, rowCount: rows.length })];
@@ -482,9 +412,6 @@ test('a promotion under an open report survives its own deletion, and the owner 
   assert.match(retire[0].sql, /owner_deleted_at IS NULL/,
     'a second delete of a retired row must answer like a deleted row (404), not retire it twice');
 
-  // THE SILENCE IS LOAD-BEARING. Same status, same body as the real delete:
-  // naming the open report would tell the one person with a motive that a
-  // review is coming, while the PUT route can still sanitize the words.
   // routes/stories.js retires with the same straight face.
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { success: true },
@@ -560,9 +487,8 @@ test('a retired row is gone from the owner lists and from the edit route', async
 });
 
 test('the venue guard and the story guard are the same rule, byte for byte on the status list', async () => {
-  // routes/stories.js defined the semantics: refuse while a report is 'open'
-  // or 'under_review', silently. If either file ever adds a status the other
-  // does not know, one surface becomes the cheap place to destroy evidence.
+  // routes/stories.js defined the semantics: refuse while a report is 'open' or
+  // 'under_review', silently.
   const statusList = (src, anchor) => {
     const at = src.indexOf(anchor);
     assert.notStrictEqual(at, -1, `${anchor} not found`);
@@ -576,10 +502,6 @@ test('the venue guard and the story guard are the same rule, byte for byte on th
 });
 
 test('a sweep that takes OTHER rows does not count as deleting the guarded target', async () => {
-  // The delete returns every id it took. If the route read rowCount instead of
-  // looking for the target id, a sweep of old retired rows would answer
-  // "deleted" for a target the evidence guard was still holding — which
-  // leaves it live on the owner's dashboard and public card.
   CURRENT_USER = OWNER;
   handlers = [promoDelete([{ id: 3 }]), promoRetire([{ id: 5 }])];
   const res = await call('DELETE', '/api/venue-dashboard/promotions/5');
@@ -589,9 +511,6 @@ test('a sweep that takes OTHER rows does not count as deleting the guarded targe
 });
 
 test('a later delete sweeps retired rows whose reports have closed', async () => {
-  // The retention window ends with the review, like the story purge: the
-  // guarded DELETE also matches this owner's already-retired rows, so any
-  // whose reports are no longer open go for real on the owner's next delete.
   CURRENT_USER = OWNER;
   handlers = [promoDelete([{ id: 5 }, { id: 3 }])];
   const res = await call('DELETE', '/api/venue-dashboard/promotions/5');

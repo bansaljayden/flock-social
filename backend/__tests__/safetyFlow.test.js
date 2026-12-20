@@ -1,11 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — the SAFETY AND MODERATION JOURNEY, end to end, as a user walks it:
-// report → block → takedown → SOS. Every test below pins a failure that a real
-// person (an App Review tester, or a 16-year-old in trouble) would have hit.
-//
-// No database. pool.query / pool.connect are replaced per test with fixtures
-// that answer the specific statements each route issues.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -20,9 +13,7 @@ const pool = require('../config/database');
 
 const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
 
-// ---------------------------------------------------------------------------
 // Shared HTTP harness — the real router behind the real authenticate middleware.
-// ---------------------------------------------------------------------------
 async function call(router, method, urlPath, body) {
   const app = express();
   app.use(express.json());
@@ -74,24 +65,12 @@ function stubPool(handler) {
 
 const wrote = (calls, fragment) => calls.some((c) => c.text.includes(fragment));
 
-// ===========================================================================
-// A. REPORT — does every content type actually reach the queue?
-// ===========================================================================
+// REPORT — does every content type actually reach the queue?
 const moderationRoutes = require('../routes/moderation');
 const { VALID_CONTENT_TYPES, REPORT_ACCEPTED } = moderationRoutes.__test;
 
 test('report: every VALID_CONTENT_TYPE is allowed by the database CHECK constraint', () => {
-  // THE BUG THIS PINS: 'guest_rsvp' was added to VALID_CONTENT_TYPES in an earlier change
-  // and mapped in admin.js's takedown table, but no migration ever widened
-  // content_reports_content_type_check. So the report passed validation, passed
-  // the flock-membership visibility gate, and then died on the INSERT as a
-  // 23514 — delivered to the reporter as "500 Failed to submit report". The
-  // ENTIRE guest-name takedown pipeline built by migration 005 was unreachable.
-  //
-  // This exact drift has now shipped twice (003's own comment records an earlier change),
-  // because the constraint lives in SQL and the list lives in JS and nothing
-  // compared them. This test is that comparison. No database needed: the
-  // migrations are the source of truth for the deployed constraint.
+  // This test is that comparison.
   const dir = path.join(__dirname, '..', 'migrations');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
 
@@ -138,9 +117,6 @@ test('report: a guest RSVP report by a flock member reaches the queue', async ()
 });
 
 test('report: content ids sent as STRINGS still match the content author', async () => {
-  // isInt() validated but never converted, so `row.sender_id !== "9"` was true
-  // for author 9 and a legitimate report came back "Reported user does not
-  // match the content author" — the app accusing the reporter of lying.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM messages m')) return { rows: [{ sender_id: 9, is_hidden: false }] };
     if (sql.includes('FROM content_reports')) return { rows: [] };
@@ -157,9 +133,6 @@ test('report: content ids sent as STRINGS still match the content author', async
 });
 
 test('report: content already taken down is a success, not "could not be found"', async () => {
-  // Two people report the same abusive review seconds apart. The second one hit
-  // `AND is_hidden = false` inside the visibility query, so an already-handled
-  // report was indistinguishable from fabricated content and answered 400.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM venue_reviews')) return { rows: [{ sender_id: 9, is_hidden: true }] };
     return null;
@@ -191,9 +164,8 @@ test('report: you still cannot report content you cannot see', async () => {
 });
 
 test('report: naming a user who does not exist is refused, not queued', async () => {
-  // A profile report carries no content_id, so it skipped every check and filed
-  // a row against any integer. Those sit in the same LIMIT 200 queue as real
-  // reports and no moderator action can resolve them.
+  // A profile report carries no content_id, so it skipped every check and filed a row
+  // against any integer.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT id FROM users WHERE id = $1')) return { rows: [] };
     return null;
@@ -208,9 +180,7 @@ test('report: naming a user who does not exist is refused, not queued', async ()
 });
 
 test('report: the reporter is told it was received, in the same words every time', async () => {
-  // Apple 1.2 wants the reporter to get feedback. It must also be CONSTANT:
-  // if a duplicate said something different from a fresh report, a reporter
-  // could probe what is already in the queue.
+  // Apple 1.2 wants the reporter to get feedback.
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM messages m')) return { rows: [{ sender_id: 9, is_hidden: false }] };
     if (sql.includes('FROM content_reports')) return { rows: [{ id: 5, status: 'open', created_at: 'now' }] };
@@ -225,9 +195,6 @@ test('report: the reporter is told it was received, in the same words every time
   } finally { restore(); }
 });
 
-// ===========================================================================
-// B. SOS — the cooldown must never be a lockout
-// ===========================================================================
 const safetyRoutes = require('../routes/safety');
 const S = safetyRoutes.__test;
 
@@ -239,11 +206,8 @@ test('sos: a delivered alert cannot be re-sent from the same spot inside the coo
 });
 
 test('sos: moving somewhere new IS allowed through the cooldown', () => {
-  // THE LOCKOUT. You send an SOS from the bar, you are moved, two minutes later
-  // you tap again to say where you are now — and a flat 5-minute rule refuses
-  // the most important alert of the night. A materially different location is
-  // exactly the update a trusted contact needs and cannot be produced by
-  // mashing the button.
+  // A materially different location is exactly the update a trusted contact needs and
+  // cannot be produced by mashing the button.
   const prev = { latitude: 40.7128, longitude: -74.006 };
   assert.ok(S.metresBetween({ lat: 40.7128, lng: -74.006 }, { lat: 40.7228, lng: -74.006 }) > 1000);
   assert.strictEqual(S.isEscalation({ lat: 40.7228, lng: -74.006 }, prev), true);
@@ -268,9 +232,6 @@ test('sos: escalation is bounded, and the floor is shorter than the cooldown', (
 });
 
 test('sos: a refusal tells the user their earlier alert WAS delivered, and names 911', async () => {
-  // "Please wait 4 minutes before sending another alert" does not tell a
-  // frightened person whether the first one went out. That is the single most
-  // important fact in the response.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) {
       return { rows: [{ created_at: new Date().toISOString(), latitude: 40.7, longitude: -74, contacts_alerted: 3, age_ms: 90_000, delivered_in_window: 1 }] };
@@ -288,9 +249,7 @@ test('sos: a refusal tells the user their earlier alert WAS delivered, and names
 });
 
 test('sos: after a TOTAL delivery failure the retry path reopens immediately', async () => {
-  // We answered 502 "could not be delivered to any contact" and then left the
-  // claim row blocking the retry for the rest of the 60-second window. Telling
-  // someone their SOS failed and then refusing their retry is the worst thing
+  // Telling someone their SOS failed and then refusing their retry is the worst thing
   // this file could do.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -317,11 +276,7 @@ test('sos: after a TOTAL delivery failure the retry path reopens immediately', a
 });
 
 test('sos: releasing the claim on failure does not open an unbounded retry loop', async () => {
-  // The hole the release above could have created: when EVERY send fails —
-  // which is what a provider outage looks like — each retry is allowed at once,
-  // writes a row, and fans out to every contact again, forever. The escalation
-  // cap counts only DELIVERED alerts, so it does not bite here. This outer
-  // bound does, and it sits far above what a person in trouble needs.
+  // The escalation cap counts only DELIVERED alerts, so it does not bite here.
   assert.ok(S.MAX_ATTEMPTS_PER_WINDOW > S.MAX_ESCALATIONS, 'the outer bound must not be tighter than the escalation cap');
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) {
@@ -354,10 +309,7 @@ test('sos: a first alert never meets the abuse ceiling', async () => {
 });
 
 test('sos: contacts with no email address are refused up front, with what to do about it', async () => {
-  // Email is the ONLY delivery channel this route has. Phone-only contacts look
-  // identical on the Safety screen, so a user could sit on five of them
-  // believing SOS was armed. This is not a transient failure a retry fixes, so
-  // it must not burn the retry window either.
+  // Email is the ONLY delivery channel this route has.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
     if (sql.includes('FROM trusted_contacts')) return { rows: [{ id: 1, contact_name: 'Mum', contact_email: null }] };
@@ -399,9 +351,6 @@ test('sos: declining to share your location does not persist it either', () => {
   assert.strictEqual(S.readCoords(40.7, -74).lat, 40.7);
 });
 
-// ---------------------------------------------------------------------------
-// Trusted contacts — the delivery channel has to actually be reachable
-// ---------------------------------------------------------------------------
 test('contacts: email is required server-side, not just in App.js', () => {
   // A frontend gate that is not enforced here is not a gate.
   // App.js refuses to save a contact without an email; the server did not.
@@ -411,9 +360,6 @@ test('contacts: email is required server-side, not just in App.js', () => {
 });
 
 test('contacts: over-long fields are a 400, not a Postgres 22001 turned 500', () => {
-  // contact_phone is VARCHAR(20). A pasted "+1 (555) 010-0000 ext. 4021"
-  // reached the database and came back "Failed to add contact" on a safety
-  // screen, which reads to a user as "the app is broken".
   assert.ok(S.readContactFields({ name: 'Mum', phone: '1'.repeat(21), email: 'm@example.com' }).error);
   assert.ok(S.readContactFields({ name: 'x'.repeat(101), phone: '5550100', email: 'm@example.com' }).error);
   assert.ok(S.readContactFields({ name: 'Mum', phone: '5550100', email: 'm@example.com', relationship: 'r'.repeat(51) }).error);
@@ -428,13 +374,9 @@ test('contacts: a well-formed contact still saves, and is sanitized', () => {
   assert.strictEqual(r.relationship, null);
 });
 
-// ---------------------------------------------------------------------------
-// Alert email content
-// ---------------------------------------------------------------------------
 test('alert email: a display name cannot inject markup into the message sent to a parent', () => {
-  // users.name is user-controlled and was interpolated raw into the alert HTML
-  // and into the Resend subject. On a safety email the realistic payload is not
-  // a script tag, it is an <a href> pointing somewhere else.
+  // On a safety email the realistic payload is not a script tag, it is an <a href>
+  // pointing somewhere else.
   const evil = '<a href="http://evil.example">Mum</a>';
   const out = S.escapeHtml(evil);
   assert.ok(!out.includes('<a '), out);
@@ -447,15 +389,6 @@ test('alert email: the subject line cannot carry a newline', () => {
   assert.ok(S.safeSubjectText('x'.repeat(400)).length <= 120);
 });
 
-// ===========================================================================
-// B2. ROUND 23 — the SOS end to end, audited as the thing a person presses
-// ===========================================================================
-// Everything below pins a behaviour that was missing rather than wrong: an
-// alert a suspended account could not raise, a location printed to eleven
-// centimetres when the phone said two kilometres, a confirmation that counted
-// SMTP transactions instead of naming who knows, a catastrophic failure that
-// gave the least advice of any path in the file, and an alert that could never
-// be withdrawn.
 const emailService = require('../services/emailService');
 
 // Replace the one function every send in this file goes through. Returns the
@@ -470,9 +403,7 @@ function stubMail(result = { sent: true, id: 't' }) {
   return { mails, restore: () => { emailService.sendEmail = real; } };
 }
 
-// stubPool answers the caller's users row with ME. This one answers it with
-// whatever the test needs, which is the only way to ask what happens to an
-// account the moderation queue has just banned.
+// stubPool answers the caller's users row with ME.
 function stubPoolAs(userRow, handler) {
   const realQuery = pool.query;
   const realConnect = pool.connect;
@@ -501,16 +432,7 @@ function stubPoolAs(userRow, handler) {
 const ONE_CONTACT = [{ id: 1, contact_name: 'Mum', contact_email: 'mum@example.com' }];
 
 test('sos: a suspended account can still raise an alert', async () => {
-  // THE BUG THIS PINS. POST /api/safety/alert was mounted on the ordinary
-  // `authenticate`, which answers 403 "This account has been suspended for
-  // violating our community guidelines." to any row with is_banned. That
-  // sentence, returned to a sixteen-year-old who has just pressed SOS, is the
-  // product deciding that a judgement about how somebody behaved in a group
-  // chat is also a judgement about whether their night is safe.
-  //
-  // DELETE /api/users/me already had the answer: authenticateAllowBanned, for
-  // the actions an account keeps after a ban because refusing them causes harm
-  // out of all proportion to the offence.
+  // to any row with is_banned.
   const banned = { ...ME, is_banned: true };
   const mail = stubMail();
   const { restore } = stubPoolAs(banned, async (sql) => {
@@ -528,11 +450,7 @@ test('sos: a suspended account can still raise an alert', async () => {
 });
 
 test('sos: a suspended account is still refused the surfaces that reach a NEW address', async () => {
-  // The exemption is as narrow as it can be. Adding a trusted contact and
-  // /share-location are the surfaces that turn an account into a mail relay
-  // pointed at somebody who has not heard from Flock before, and a banned
-  // account has no business reaching one. Only raising and standing down an
-  // alert survive a ban.
+  // The exemption is as narrow as it can be.
   const banned = { ...ME, is_banned: true };
   const { restore } = stubPoolAs(banned, async () => null);
   try {
@@ -543,18 +461,6 @@ test('sos: a suspended account is still refused the surfaces that reach a NEW ad
   } finally { restore(); }
 });
 
-// ---------------------------------------------------------------------------
-// THE TWO TESTS ABOVE MOUNT THE SAFETY ROUTER ON A BARE APP, AND IN THE PRODUCT
-// IT IS NOT MOUNTED ON A BARE APP.
-//
-// server.js mounts moderation.js and messages.js on the bare `/api` prefix, and
-// both open with a pathless `router.use(authenticate)`: the STRICT variant, run
-// for every /api/* request. /api/safety was mounted below them, so a banned
-// account's POST /api/safety/alert was answered 403 "This account has been
-// suspended" by moderation.js and safety.js never ran. Every
-// authenticateAllowBanned mount in routes/safety.js was dead in production,
-// while the bare-app test above went green. These two read server.js itself.
-// ---------------------------------------------------------------------------
 
 // The first bare `app.use('/api', ...)` in server.js, by index into the whole
 // file so the checkout's line endings do not matter.
@@ -568,9 +474,6 @@ test('server.js mounts every router with a ban-tolerant route ahead of the /api 
   const src = fs.readFileSync(require.resolve('../server.js'), 'utf8');
   const catchAll = firstCatchAll(src);
   const routesDir = path.join(__dirname, '..', 'routes');
-  // Found by reading the routers rather than listed by hand, so the next route
-  // that opts into authenticateAllowBanned is held to this without anybody
-  // remembering to add it here.
   const banTolerant = fs.readdirSync(routesDir)
     .filter((f) => f.endsWith('.js'))
     .filter((f) => /router\.\w+\([^)]*authenticateAllowBanned/.test(fs.readFileSync(path.join(routesDir, f), 'utf8')));
@@ -644,11 +547,7 @@ test('sos: a suspended account reaches its SOS routes through the /api stack in 
 });
 
 test('sos: a fix the phone calls approximate is not drawn as a pin', () => {
-  // THE BUG THIS PINS. The alert email printed six decimal places of latitude
-  // (eleven centimetres) and a button reading "View Location on Map", for every
-  // fix, including the cell-tower fix that a phone indoors reports as accurate
-  // to two kilometres. A parent who drives to a pin stops searching when they
-  // arrive. `position.coords.accuracy` settles it and nothing was reading it.
+  // A parent who drives to a pin stops searching when they arrive.
   assert.strictEqual(S.readAccuracy(25), 25);
   assert.strictEqual(S.readAccuracy('25'), 25);
   assert.strictEqual(S.readAccuracy(0), null, 'zero is not a radius');
@@ -716,10 +615,7 @@ test('sos: a good fix is not decorated with a warning it has not earned', async 
 });
 
 test('sos: the catastrophic failure names 911 and says a retry is worth making', async () => {
-  // Every other refusal in this route names 911. The 500 — the one that fires
-  // when the database is unreachable, and the one that means "we do not know
-  // whether your alert went out" — answered "Failed to send alert" and stopped.
-  // The outcome that knows the least told the user the least.
+  // Every other refusal in this route names 911.
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) throw new Error('connection terminated');
     return null;
@@ -733,9 +629,8 @@ test('sos: the catastrophic failure names 911 and says a retry is worth making',
 });
 
 test('sos: the in-flight refusal names 911 too', async () => {
-  // This one fires while the outcome of the first alert is still unknown, so
-  // the person reading it has been told less than any other 429 here tells
-  // them. That is the wrong place for this file to be quietest.
+  // This one fires while the outcome of the first alert is still unknown, so the person
+  // reading it has been told less than any other 429 here tells them.
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) {
       return { rows: [{ created_at: new Date().toISOString(), latitude: null, longitude: null, contacts_alerted: 0, age_ms: 3000, delivered_in_window: 0, attempts_in_window: 1 }] };
@@ -757,13 +652,7 @@ test('confirmation: the message names who knows, at any list length', () => {
   assert.strictEqual(S.namePhrase([]), 'They have', 'never an empty sentence');
 });
 
-// ---------------------------------------------------------------------------
-// The stand-down. Until an earlier change an SOS was a one-way door.
-// ---------------------------------------------------------------------------
 test('stand-down: with nothing delivered recently there is nothing to withdraw', async () => {
-  // Mailing an all-clear for an alert that never went out would be the first
-  // thing some contacts ever heard from Flock, and it cannot be manufactured
-  // from a claim row that reached nobody.
   S.resetCancels();
   const mail = stubMail();
   const { restore } = stubPool(async (sql) => {
@@ -799,9 +688,8 @@ test('stand-down: it reaches the people who got the alert, and no suppression ge
     const res = await call(safetyRoutes, 'POST', '/api/alert/cancel', { timezone: 'America/New_York' });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     assert.strictEqual(mail.mails.length, 2);
-    // The only person who can receive a stand-down is somebody who already
-    // received the alarm. A hard bounce swallowing this one leaves a parent
-    // holding "your child needs help" and nothing else, forever.
+    // The only person who can receive a stand-down is somebody who already received the
+    // alarm.
     assert.ok(mail.mails.every((m) => m.category === 'emergency'),
       'the withdrawal of an emergency is part of the emergency');
     assert.match(mail.mails[0].html, /All Clear/);
@@ -810,12 +698,6 @@ test('stand-down: it reaches the people who got the alert, and no suppression ge
     // The window is bounded, so a cancel cannot resurrect an alert from days ago.
     const lookup = calls.find((c) => c.text.includes('FROM emergency_alerts'));
     assert.strictEqual(lookup.params[1], S.CANCEL_WINDOW_MS);
-    // Only the ADDRESSES that were on the list when the alert went out. A
-    // contact added afterwards never got the alarm, and a stand-down is the
-    // wrong first message to send anybody. The column is email_set_at rather
-    // than created_at because created_at is a fact about the row and PUT
-    // /contacts/:id can rewrite the address underneath it; see the exploit
-    // pinned below.
     const who = calls.find((c) => c.text.includes('FROM trusted_contacts'));
     assert.match(who.text, /COALESCE\(email_set_at, created_at\) <= \$2/);
     assert.strictEqual(who.params[1], alertAt);
@@ -823,15 +705,7 @@ test('stand-down: it reaches the people who got the alert, and no suppression ge
 });
 
 test('stand-down: it writes no row, because a row would block the next real SOS', async () => {
-  // emergency_alerts is the alert log, and the cooldown reads its most recent
-  // row. A stand-down inserted there reads as a delivered alert and refuses the
-  // next genuine press for five minutes. That is the one thing this route is
-  // absolutely not allowed to do.
-  //
-  // Since migration 084 it does write ONE thing: withdrawn_at on the alerts it
-  // stands down, so a location follow-up still chasing a fix cannot re-raise
-  // them. Never created_at and never contacts_alerted, the two the cooldown
-  // reads, and never a new row.
+  // emergency_alerts is the alert log, and the cooldown reads its most recent row.
   S.resetCancels();
   const mail = stubMail();
   const { calls, restore } = stubPool(async (sql) => {
@@ -845,9 +719,6 @@ test('stand-down: it writes no row, because a row would block the next real SOS'
     assert.ok(!wrote(calls, 'INSERT INTO emergency_alerts'));
     const updates = calls.filter((c) => /UPDATE emergency_alerts/.test(c.text));
     assert.strictEqual(updates.length, 1, 'the one write is the withdrawal');
-    // statement_timestamp(), not NOW(): the stand-down's time is the moment it
-    // marks the alerts, after it has locked them (routes/safety.js, WHICH
-    // ALARM A STAND-DOWN CALLS OFF).
     assert.match(updates[0].text, /SET withdrawn_at = statement_timestamp\(\)\s+WHERE user_id = \$1 AND id = ANY\(\$2::int\[\]\) AND withdrawn_at IS NULL/);
     assert.doesNotMatch(updates[0].text, /created_at\s*=|contacts_alerted\s*=/, 'the cooldown columns are never touched');
     assert.deepStrictEqual(updates[0].params, [ME.id, [41]]);
@@ -855,9 +726,8 @@ test('stand-down: it writes no row, because a row would block the next real SOS'
 });
 
 test('stand-down: a total failure is reported honestly and the retry stays open', async () => {
-  // Same rule as the alert: never report a delivery that did not happen. The
-  // contacts are still holding the alarm, so the copy has to say so and send
-  // the user to the phone.
+  // The contacts are still holding the alarm, so the copy has to say so and send the user
+  // to the phone.
   S.resetCancels();
   const mail = stubMail({ sent: false, error: 'provider down' });
   const { restore } = stubPool(async (sql) => {
@@ -876,10 +746,7 @@ test('stand-down: a total failure is reported honestly and the retry stays open'
 });
 
 test('stand-down: the meter bounds it, and a refused stand-down is the cheap direction', async () => {
-  // This route may be limited where /alert may not. A refused SOS can leave
-  // somebody alone; a refused stand-down leaves somebody worried. Different
-  // harms, so different rules — and the ceiling still sits past any real
-  // sequence of taps.
+  // This route may be limited where /alert may not.
   assert.ok(S.MAX_CANCELS_PER_WINDOW >= 2 && S.MAX_CANCELS_PER_WINDOW <= 10);
   S.resetCancels();
   const mail = stubMail();
@@ -899,14 +766,7 @@ test('stand-down: the meter bounds it, and a refused stand-down is the cheap dir
   } finally { mail.restore(); restore(); S.resetCancels(); }
 });
 
-// ---------------------------------------------------------------------------
-// The stand-down, attacked. Two findings, both in the gap between
-// what the route's own comments claim and what its code checks.
-// ---------------------------------------------------------------------------
 
-// A trusted_contacts fixture that applies the predicate the SQL actually names,
-// so a test can tell WHICH column the route filtered on rather than trusting
-// that it filtered at all. Anything else here would pass whatever the route did.
 function contactsFixture(rows) {
   return (sql, params) => {
     const cutoff = new Date(params[1]).getTime();
@@ -920,20 +780,6 @@ function contactsFixture(rows) {
 }
 
 test('stand-down: an address swapped in after the alert is not mailed the all clear', async () => {
-  // THE EXPLOIT. The route pinned its recipients with
-  // `trusted_contacts.created_at <= <the alert's created_at>`, and PUT
-  // /api/safety/contacts/:id rewrites contact_email in place without moving
-  // created_at. So:
-  //
-  //     add a contact, raise a real SOS, edit that contact's address, stand down
-  //
-  // mailed "All Clear" to an address that was never on the list when the alert
-  // went out. It goes out under EMERGENCY_CATEGORY, which walks past the
-  // do-not-mail list, and the argument written at that constant for why that is
-  // safe is precisely "the only person who can receive a stand-down already
-  // received the alarm". This is the case where that sentence was false, and
-  // the reason is that created_at identifies the ROW while the obligation is
-  // about the ADDRESS.
   S.resetCancels();
   const mail = stubMail();
   const alertAt = new Date('2026-08-25T02:00:00Z');
@@ -966,9 +812,7 @@ test('stand-down: an address swapped in after the alert is not mailed the all cl
 });
 
 test('stand-down: the address that was actually alerted still gets it', async () => {
-  // The other half, or the fix is just a broken stand-down. An untouched row
-  // has no email_set_at at all before migration 052 backfills it, so the
-  // COALESCE has to fall through to created_at and mail.
+  // The other half, or the fix is just a broken stand-down.
   S.resetCancels();
   const mail = stubMail();
   const alertAt = new Date('2026-08-25T02:00:00Z');
@@ -995,9 +839,7 @@ test('stand-down: the address that was actually alerted still gets it', async ()
 });
 
 test('contacts: editing an address moves the address date, editing a name does not', async () => {
-  // The write half of the same fix. A stamp that moved on every edit would
-  // silently drop a contact out of the next stand-down because somebody
-  // corrected the spelling of "Mum".
+  // The write half of the same fix.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('UPDATE trusted_contacts')) {
       return { rows: [{ id: 5, contact_name: 'Mum', contact_email: 'mum@example.com' }], rowCount: 1 };
@@ -1019,13 +861,6 @@ test('contacts: editing an address moves the address date, editing a name does n
 });
 
 test('contacts: re-saving a contact with a new address moves the address date too', async () => {
-  // The other write door. UNIQUE(user_id, contact_phone) makes the ON CONFLICT
-  // branch the ordinary re-save, and it used to change the address without
-  // touching email_set_at. Add a contact, raise a real SOS, re-save the same
-  // phone with a different email: the stand-down audience reads
-  // COALESCE(email_set_at, created_at) <= alert time, so the new address passed
-  // as if it had received the alarm and got the all-clear under the one
-  // category that bypasses the do-not-mail list. PUT had the CASE; POST did not.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT COUNT(*)') && sql.includes('trusted_contacts')) return { rows: [{ n: 1 }] };
     if (sql.includes('INSERT INTO trusted_contacts')) {
@@ -1047,14 +882,6 @@ test('contacts: re-saving a contact with a new address moves the address date to
 });
 
 test('stand-down: an attempt that reaches nobody cannot be repeated without limit', async () => {
-  // The meter refunds its slot when nothing was delivered, and it should: the
-  // person still needs to be able to retry. But the refund was unconditional
-  // and the failure is caller-reachable, so a stand-down whose sends always
-  // fail cost nothing and could be repeated for the whole six-hour window,
-  // fanning out to every contact each time. The comment above allowCancel says
-  // the charge happens before the sends because "an attempt that fanned out and
-  // failed has already put the load on the provider that this number exists to
-  // bound", and then the failure branch handed it straight back.
   assert.ok(S.MAX_CANCEL_ATTEMPTS_PER_WINDOW > S.MAX_CANCELS_PER_WINDOW,
     'a genuine retry after a failed send must still be possible');
   S.resetCancels();
@@ -1077,14 +904,9 @@ test('stand-down: an attempt that reaches nobody cannot be repeated without limi
   } finally { mail.restore(); restore(); S.resetCancels(); }
 });
 
-// ===========================================================================
-// C. BLOCK — the control Apple 1.2 actually tests
-// ===========================================================================
 test('block: blocking separates the two accounts, not just the message surface', async () => {
-  // A block that leaves the friendship in place leaves the pair visible to each
-  // other through /friends, /friends/pending and availability, none of which
-  // filter user_blocks. Deleting the row in both directions is what closes
-  // those; this pins that it still happens.
+  // Deleting the row in both directions is what closes those; this pins that it still
+  // happens.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT id FROM users WHERE id = $1')) return { rows: [{ id: 9 }] };
     return null;
@@ -1126,13 +948,8 @@ test('block: the unblock route exists and works, so a block is reversible on the
 });
 
 test('block: a fresh block bites on live location even when ids arrive as strings', async () => {
-  // isBlockedBetweenCached and invalidateBlockCache each built the cache key
-  // with `a < b`, a RELATIONAL comparison. Socket payloads carry ids as strings
-  // and REST carries them as numbers, and '10' < '9' is true while 10 < 9 is
-  // false — so a pair cached from a typing/location event could sit under a key
-  // the block route's invalidation never touched. The block then took up to 30
-  // seconds to stop live coordinates reaching the person just blocked, which is
-  // the exact leak the invalidation exists to prevent.
+  // isBlockedBetweenCached and invalidateBlockCache each built the cache key with `a <
+  // b`, a RELATIONAL comparison.
   const blocks = require('../utils/blocks');
   const B = blocks.__test;
   assert.strictEqual(B.pairKey('10', '9'), B.pairKey(9, 10), 'string and numeric ids must share one key');
@@ -1151,15 +968,9 @@ test('block: a fresh block bites on live location even when ids arrive as string
   }
 });
 
-// ===========================================================================
-// D. IMAGE MODERATION — fail closed, on the production posture
-// ===========================================================================
 test('image moderation: production fails closed by DEFAULT, not by remembering an env var', () => {
-  // "Fail-closed" used to be opt-IN via IMAGE_MODERATION_REQUIRED=true, a
-  // variable that lives only in the Railway dashboard. Omit it on a new service
-  // or lose it in an env import and every image path in a teen social app
-  // silently reverts to allow-with-a-console-warning. A safety default has to
-  // be the default; turning it OFF is now a deliberate, greppable act.
+  // Omit it on a new service or lose it in an env import and every image path in a teen
+  // social app silently reverts to allow-with-a-console-warning.
   const saved = { req: process.env.IMAGE_MODERATION_REQUIRED, env: process.env.NODE_ENV };
   const load = () => {
     delete require.cache[require.resolve('../utils/moderation')];
@@ -1184,9 +995,8 @@ test('image moderation: production fails closed by DEFAULT, not by remembering a
 });
 
 test('image moderation: the SSRF guard refuses IPv4-mapped private addresses', () => {
-  // The IPv6 branch spot-checked three ::ffff: prefixes as strings, so every
-  // other private range slipped through in mapped form — including the cloud
-  // metadata endpoint.
+  // The IPv6 branch spot-checked three ::ffff: prefixes as strings, so every other
+  // private range slipped through in mapped form — including the cloud metadata endpoint.
   const { isPrivateAddress } = require('../utils/moderation').__test;
   for (const bad of [
     '::ffff:169.254.169.254', // cloud metadata, was ALLOWED
@@ -1205,9 +1015,6 @@ test('image moderation: the SSRF guard refuses IPv4-mapped private addresses', (
 
 
 test('image moderation: with no provider configured and REQUIRED set, uploads are refused', async () => {
-  // The build-time decision. moderation.test.js proves the provider-error path;
-  // this proves the "we shipped without a key" path, which is how it would
-  // actually fail on launch day.
   const keys = { v: process.env.VISION_API_KEY, g: process.env.GOOGLE_VISION_API_KEY, r: process.env.IMAGE_MODERATION_REQUIRED };
   delete process.env.VISION_API_KEY;
   delete process.env.GOOGLE_VISION_API_KEY;

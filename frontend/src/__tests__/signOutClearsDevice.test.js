@@ -1,55 +1,7 @@
-/**
- * SIGN-OUT — the server call, and the device wipe.
- *
- * Two real defects, both fixed by the code these tests pin:
- *
- *   1. Sign-out never told the server. logout() dropped the token locally and
- *      that was it, so a JWT copied off a phone before sign-out stayed valid
- *      for the rest of its 24h TTL. logout() now POSTs /api/auth/logout with
- *      the live bearer token first. That route is advisory today (tokens carry
- *      no per-session id; only /logout-all revokes, by bumping token_version,
- *      and no UI reaches it) — the client's half of the contract is to declare
- *      the session over regardless, so the day the route learns to revoke,
- *      every shipped build already asks it to.
- *
- *   2. Sign-out left the account's data on the handset. Three keys were
- *      cleared; flock_user_lat/_lng, flock_deleted_dms, flock_pinned,
- *      flock_interests, flock_order and every flock_checkin_<placeId> survived
- *      it. Flock's users are 13-22 and borrowed phones are normal, so the next
- *      person to sign in inherited the previous one's last known location and
- *      deleted-DM list.
- *
- * THE RULE THESE TESTS ENFORCE, in order of importance:
- *
- *   - The local wipe is unconditional. Offline, expired token, dead server,
- *     hung socket: the device is signed out anyway, synchronously, before any
- *     promise settles. Nobody stays logged in because the network was down.
- *   - The wipe is default-deny over the flock* namespace, so a prefix family
- *     (flock_checkin_<placeId>) and any key added later are covered without
- *     being named. Only KEEP_ON_SIGN_OUT survives, and every survivor is a
- *     device fact with nothing personal in it.
- *   - There is exactly ONE clearing path. logout(), the 401 handler and
- *     account deletion all route through clearLocalSession(); App.js's
- *     endSession() clears nothing of its own. A second half-clearing path is
- *     how the leak survived this long.
- *   - The wipe reaches the credential that is NOT in localStorage. On iOS,
- *     "Continue with Google" runs Google's own SDK and GIDSignIn keeps its
- *     session in the keychain, so a perfect storage sweep still left the
- *     previous user one tap from signing back in on a handed-over phone.
- *     clearLocalSession() now calls the plugin's logout as well - guarded to
- *     native iOS, lazily imported so the web bundle never pulls the native
- *     module in, and fire-and-forget so a plugin that is absent, disabled or
- *     rejecting cannot hold a sign-out open or undo one.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** SIGN-OUT — the server call, and the device wipe. */
 
 import { logout, clearLocalSession, isLoggedIn, getBlockedUsers } from '../services/api';
 
-// The native Google session. api.js reaches it through a dynamic import behind
-// an isNativeIos() guard, so the getter below is what proves the web build
-// never touches the module at all: on web it is never read.
 let mockNativeModuleLoads = 0;
 const mockSocialLogin = { logout: jest.fn() };
 jest.mock('@capgo/capacitor-social-login', () => ({
@@ -71,12 +23,6 @@ const fs = require('fs');
 const path = require('path');
 
 const API = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'utf8');
-// The delete-account flow lives on the profile and settings screen (the You
-// tab), which left App.js on 2026-08-27 for screens/ProfileSettings.js. Its
-// `await deleteAccount(...)` handler and the onLogout it calls went with it,
-// while endSession, beginSession and the session-expired wiring stayed in
-// App.js, so both files are read: App.js offsets are unchanged because the
-// screen is appended after them.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 
@@ -91,8 +37,6 @@ function jsonRes(body, status = 200) {
 }
 
 // Everything the signed-in account writes to this device, as of this drop.
-// Derived by grepping localStorage writes across frontend/src; the inventory
-// and the per-key reasoning live in the SIGN-OUT comment in api.js.
 const USER_SCOPED = {
   flockToken: 'tok-abc',
   flockUserMode: 'venue',
@@ -152,9 +96,6 @@ beforeEach(() => {
 
 afterEach(() => { asWeb(); });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Sign-out calls the server
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the server call', () => {
   it('POSTs /api/auth/logout carrying the bearer token', async () => {
@@ -190,9 +131,6 @@ describe('the server call', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. The wipe does not depend on the server answering
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('failure behavior', () => {
   it('wipes the device when the network call rejects, and does not reject itself', async () => {
@@ -245,9 +183,6 @@ describe('failure behavior', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. Everything the account wrote is gone
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('what leaves the device', () => {
   it('removes every user-scoped key, check-in family included', async () => {
@@ -274,9 +209,6 @@ describe('what leaves the device', () => {
   });
 
   it('sweeps sessionStorage on the same rule', () => {
-    // What a tab keeps for its own next page (the SIGN-OUT comment in api.js
-    // lists it), and a key nobody has added yet, so the next writer is covered
-    // by default rather than by remembering this file exists.
     const tabNotes = {
       flock_return_after_sign_in: '{"path":"/pro","at":1755400000000}',
       flock_pro_code: '{"code":"FLOCKFRIENDS","at":1755400000000}',
@@ -305,9 +237,6 @@ describe('what leaves the device', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. What stays, and why
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('what stays on the device', () => {
   it('keeps theme, map type and the notification-denied flag', async () => {
@@ -327,9 +256,8 @@ describe('what stays on the device', () => {
   });
 
   it('takes the answer to the analytics bar, which in the app is the account\'s', async () => {
-    // Kept, it identified the next account on a shared phone to PostHog on
-    // the last one's yes. The same account signing straight back in gets its
-    // answer back from memory; analyticsConsentSignOut.test.js holds that.
+    // Kept, it identified the next account on a shared phone to PostHog on the last one's
+    // yes.
     seedDevice();
     localStorage.setItem('flock_analytics_consent', 'yes');
     global.fetch.mockResolvedValue(jsonRes({ message: 'Logged out successfully' }));
@@ -356,9 +284,6 @@ describe('what stays on the device', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. One clearing path
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('convergence', () => {
   it('a mid-session 401 clears the account data too, not just the token', async () => {
@@ -396,22 +321,9 @@ describe('convergence', () => {
   it('endSession is still the single teardown every session end reaches', () => {
     // The Log out button, the delete-account flow, the socket revoke and the
     // flock-session-expired event.
-    // This pins the PROPERTY, that onLogout routes into endSession and nowhere
-    // else, rather than the exact spelling of the arrow function. It used to
-    // pin the literal text of that line, and when onLogout gained a parameter
-    // so a deleted account could say so on the login screen, the pin went red
-    // while the property it exists to protect was untouched. A test that fails
-    // on a change it does not care about teaches people to edit tests until
-    // they pass, which is the habit that makes the next real failure look like
-    // noise.
     expect(APP).toMatch(/onLogout=\{\(\w*\)\s*=>\s*endSession\(/);
     expect(APP).toContain("window.addEventListener('flock-session-expired', onExpired);");
     expect(APP).toContain('endSession(sessionEndCopy(reason)');
-    // The delete flow reaches the same teardown, and now hands it the
-    // account_deleted line instead of nothing. The toast it used to raise was
-    // painted onto a tree that unmounted in the same commit, so the person who
-    // deleted their account saw a bare login screen and could not tell it apart
-    // from a session expiring.
     const del = APP.indexOf('await deleteAccount(');
     expect(del).toBeGreaterThan(-1);
     const afterDelete = APP.slice(del, del + 900);
@@ -419,28 +331,7 @@ describe('convergence', () => {
     expect(afterDelete).not.toContain("showToast('Your account has been deleted')");
   });
 
-  // THE ONE RACE THIS PATH HAS, driven rather than asserted about.
-  //
-  // endSession latches, and its own comment says a session end "almost always
-  // arrives on two of those channels at once". Deleting an account IS that
-  // case, by construction and not by bad luck: DELETE /api/users/me COMMITs the
-  // delete, cuts every socket for the account and only THEN answers, so any
-  // request already in flight on this device comes back 401 while the delete
-  // call is still awaiting. api.js turns that 401 into a
-  // 'flock-session-expired' event, App.js turns that into
-  // endSession(sessionEndCopy('session_expired')) with no opts, and the latch
-  // closes on the generic line before onLogout is ever called.
-  //
-  // The account_deleted line then arrives second and hits the early return,
-  // which replaces a latched note ONLY for a caller that marked its reason
-  // specific. The revoke path passes { specific: true } for exactly this
-  // reason. The delete path did not, so the person who had just typed DELETE
-  // and pressed the red button landed on "Your session expired. Sign in again
-  // to pick up where you left off." That is the same login screen, word for
-  // word, that this whole commit exists to stop them seeing.
-  //
-  // The onLogout expression is lifted out of App.js and RUN, so this cannot
-  // keep passing against a call that no longer marks itself.
+  // The one race this path has, driven rather than asserted about.
   it('a session-expired latch arriving first does not swallow the account-deleted line', () => {
     // The three conditions of the early return, verbatim. The model below
     // mirrors them, and this is what stops the model drifting off the source.
@@ -486,9 +377,6 @@ describe('convergence', () => {
 
     expect(model.note).toBe(deleted);
 
-    // The Log out button still leaves the screen silent: a sign-out the user
-    // asked for must not be annotated, and it must not be able to overwrite a
-    // note either.
     const quiet = latch();
     // eslint-disable-next-line no-new-func
     new Function('endSession', `return ${expr[1]};`)(quiet.endSession)();
@@ -496,21 +384,6 @@ describe('convergence', () => {
   });
 });
 
-// ===========================================================================
-// 6. The credential that is not in localStorage
-//
-// f3db39c cleared the whole flock* namespace and told the server, and it was
-// still possible to hand the phone to someone else, tap "Continue with
-// Google", and land straight back in the previous user's account with no
-// password: @capgo/capacitor-social-login drives GIDSignIn, which keeps the
-// authenticated Google account in the iOS keychain, and nothing called its
-// logout(). That is the same shared-phone leak the sweep exists to close,
-// sitting one layer below the sweep.
-//
-// The three properties below are the ones that make this safe to put inside
-// clearLocalSession(), which is the function every session-ending path
-// converges on and which must never fail.
-// ===========================================================================
 describe('the native Google session', () => {
   it('is ended on iOS when the user signs out', async () => {
     asNativeIos();
@@ -525,9 +398,8 @@ describe('the native Google session', () => {
   });
 
   it('is ended on the other two paths too, because they share one function', async () => {
-    // A 401 mid-session and account deletion are sign-outs the user did not
-    // tap. Routing them through clearLocalSession() is what stops this from
-    // becoming a second, partial teardown.
+    // Routing them through clearLocalSession() is what stops this from becoming a second,
+    // partial teardown.
     asNativeIos();
     seedDevice();
     global.fetch.mockResolvedValue(jsonRes({ error: 'Invalid token' }, 401));
@@ -540,9 +412,7 @@ describe('the native Google session', () => {
   });
 
   it('is never reached on the web, and the plugin is never even imported', async () => {
-    // The guard is what keeps the native module out of the web bundle. If
-    // this ever fires, every web user downloads a GoogleSignIn shim they
-    // cannot use, and the web build starts depending on a native plugin.
+    // The guard is what keeps the native module out of the web bundle.
     asWeb();
     seedDevice();
     global.fetch.mockResolvedValue(jsonRes({ message: 'Logged out successfully' }));
@@ -556,9 +426,8 @@ describe('the native Google session', () => {
   });
 
   it('cannot stop the sign-out when it rejects', async () => {
-    // The plugin rejects for real reasons: Google initialized in offline
-    // mode, the GoogleSignIn dependency not linked into the build. None of
-    // them is a reason to leave someone signed in on a borrowed phone.
+    // The plugin rejects for real reasons: Google initialized in offline mode, the
+    // GoogleSignIn dependency not linked into the build.
     asNativeIos();
     seedDevice();
     mockSocialLogin.logout.mockRejectedValue(new Error('logout is not implemented when using offline mode'));
@@ -586,10 +455,6 @@ describe('the native Google session', () => {
   });
 
   it('cannot stop the sign-out when the bridge is not there to call', async () => {
-    // A build where the provider is disabled in capacitor.config.ts, or where
-    // the GoogleSignIn dependency is not linked, resolves to a plugin object
-    // with nothing callable on it. That is a TypeError inside the promise
-    // chain, and it must land in the same place a rejection does.
     asNativeIos();
     seedDevice();
     const real = mockSocialLogin.logout;
@@ -631,21 +496,8 @@ describe('the native Google session', () => {
   });
 });
 
-// ===========================================================================
-// 7. A stored session that was already dead when the page loaded
-//
-// The invite page stashes flock_pending_invite, and keeps the guest identity
-// it names, seconds before it sends somebody to /app to join. A browser still
-// holding a token that expired days ago answered the boot's GET /api/auth/me
-// with 401, the sweep took the invite with it, and the person signed in to an
-// empty Nest with nothing said, their guest answer no longer retirable. The
-// rule pinned here: that handoff survives a clear only when no request in this
-// page load had seen the session alive. A session that ran still takes it.
-//
-// Each case loads api.js fresh, because "has this page load seen the session
-// alive" is module state and the suites above have already made successful
-// requests with a token.
-// ===========================================================================
+// The invite page stashes flock_pending_invite, and keeps the guest identity it names,
+// seconds before it sends somebody to /app to join.
 describe('a stored session that was already dead when the page loaded', () => {
   const freshApi = () => {
     let mod;
@@ -721,15 +573,8 @@ describe('a stored session that was already dead when the page loaded', () => {
     expect(localStorage.getItem('flock_guest_abcdefgh12')).toBeNull();
   });
 
-  // THE STASH HAS TO BE NEWER THAN THE SESSION IT OUTLIVES.
-  //
-  // "No request in this page load saw the session alive" says the token is
-  // dead, not that the stash came after it died. The redeem after sign-in
-  // keeps a stash it could not use (an unverified email, a dropped
-  // connection), so account A can leave one while A's token is still good. The
-  // token expires, somebody else opens the app, and the boot's 401 used to keep
-  // A's stash for them: they signed in and were joined into A's plan and its
-  // chat, carrying A's guest identity. The stored token's own exp dates it.
+  // The redeem after sign-in keeps a stash it could not use (an unverified email, a
+  // dropped connection), so account A can leave one while A's token is still good.
   describe('dated against the stored token\'s expiry', () => {
     const nowSec = () => Math.floor(Date.now() / 1000);
     const jwtExpiring = (exp) => {
@@ -785,9 +630,6 @@ describe('a stored session that was already dead when the page loaded', () => {
     });
   });
 
-  // A FRIEND'S CODE FROM THE /add/ PAGE (website/FriendLink.js) is kept the
-  // same way and for the same reason: the page keeps it and opens /app, and a
-  // browser holding a token that ran out days ago answers that boot with a 401.
   // Held on the same date rule as the invite, and taken by a session that ran.
   describe("a friend's code waiting through the sign-in", () => {
     const nowSec = () => Math.floor(Date.now() / 1000);

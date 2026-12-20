@@ -1,26 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE SPORTS FEATURES ARE ONE COMPUTATION, TRAINING AND SERVING.
-//
 // prepare_features.add_sports_features builds six game-night columns from
 // train/sports_events.csv (exportSportsEvents.js over ml_sports_events).
-// Until 2026-09-26 serving computed none of them, so a model trained with them
-// read "no game" on every request. mlPredictor.sportsFeatureValues now computes
-// them from the same table (cached, read whole); this runs both over one random
-// grid and requires the same six values on every row:
-//
-//   * arenas: home games with coordinates, several games at one arena, home
-//     games with no coordinates, away games (which have none);
-//   * dates with a home game, with only away games, with an evening game, with
-//     a missing start time, and dates with nothing;
-//   * venues from on top of an arena to 100 km out, so both the 60 km market
-//     gate and the 10 km "near" gate are crossed, plus undated rows (weekly
-//     anchors) and a row with no coordinates.
-//
-// The serving table is built twice, from the CSV through bandEval's reader and
-// from rows shaped the way pg returns ml_sports_events, and must agree.
-//
-// Skipped, not failed, where Python with pandas is absent. Run: node --test
-// ---------------------------------------------------------------------------
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-sports-parity';
 
@@ -150,9 +129,6 @@ test('add_sports_features and sportsFeatureValues agree on every row of a random
         const a = py[c][i];
         const b = js[i][c];
         if (a !== b) {
-          // numpy's and V8's sin/asin may differ in the last bit of a
-          // distance; that is not a disagreement unless it survives float32
-          // or crosses a gate (the integer columns would show it).
           if (c === 'sports_home_dist_km' && Math.abs(a - b) < 1e-9) ulps++;
           else diff.push({ i, c, python: a, serving: b, row });
         }

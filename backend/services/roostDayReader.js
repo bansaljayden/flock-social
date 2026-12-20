@@ -1,71 +1,11 @@
 'use strict';
 
-// THE DAY WORDS OF A QUESTION, READ BY A SMALL GRAMMAR (2026-11-06).
-//
-// Four rounds of review each found a new wrong day in a reader that guessed
-// from short forms and their neighbours ("we sat 40 covers" was Saturday,
-// "the sun rush" was Sunday, "if tomorrow will pick up" was today). This one
-// reads words that say a day:
-//
-//   * a weekday written out ("Friday", "fridays", "Friday's"), with "next",
-//     "next week", "of next week", "next week's" and "after next" beside it;
-//     not after "last", and not in a holiday's name ("Black Friday", "Cyber
-//     Monday", "Easter Sunday", "Good Friday" written as one): that day is a
-//     date, not the coming weekday;
-//   * a short form ("Fri night", "next sat", "Sun?") only where it is written
-//     as a day (shortIsDay below), never where it is the word ("we sat 40
-//     covers", "the sun rush", "with this sun");
-//   * today, tonight, this morning, this afternoon, this evening;
-//   * tomorrow, and the day after tomorrow, which "the day after" is too
-//     where the question says tomorrow ("Is tomorrow busier than the day
-//     after?", "Will tomorrow or the day after be busier?");
-//   * this weekend (any "weekend", never "last weekend"), next weekend, the
-//     following weekend, the weekend after next, and "weekends", the habit;
-//   * the week: this week, the week, our week, the whole week, the coming
-//     week, the week ahead, and which or what day or night.
-//
-// A short form counts only where it is written as a day; one read beside
-// another day is answered with both, never picked over it.
-//
-// WHERE: the question sentence. A question asks in its sentences that end on a
-// question mark ("?!" too), or with none, in those that hold a question word,
-// failing which in its last sentence; a comma before a question word starts
-// the question's own sentence ("Saturdays are packed, how do I fill
-// Tuesdays?", "It's Friday, how's the weekend looking?"), and so does a
-// question word after a day in a run-on (RUN_ON below). Only when those name
-// no day is the whole question read ("Sunday Funday is this weekend, how busy
-// will it be?"), and then a weekday in the plural is the day asked ("Our
-// Wednesdays are slow, any ideas?") unless it is a habit, the days the venue
-// is shut ("we are closed mondays, what's our slowest open day?") or when
-// something happens ("We do trivia on Tuesdays. Any tips?").
-//
-// A day word in the possessive ("tomorrow's game", "after tonight's rush")
-// says what something belongs to, and counts only when no other day word does,
-// a weekend or the week beside two or more of them aside.
-// So does a day given as the reason, after since or because ("How busy will
-// tonight be since tomorrow is a holiday?"), and a day said in the past
-// ("Tonight was dead so I'm wondering if tomorrow will pick up"): the question
-// is about the other day it names.
-//
-// The route reads what this returns against the venue's own today
-// (routes/advisor.js readingFor): two words that name different days are
-// answered with both, never with one picked from them.
 
 const { SPELLING } = require('./ownerWords');
 
 const ASKS = "(?:how|how's|hows|what|what's|whats|which|when|where|why|who|will|would|won't|is|isn't|are|aren't|was|were|should|shall|could|can|do|does|did|any)";
 const SENTENCES = /(?<=[!?]|(?<!\bvs)\.)\s+|\n+/;
 const SPLICE = new RegExp(`[,;:]\\s+(?=(?:(?:so|and|but|then|ok|okay|well|also|anyway)\\s+)*${ASKS}\\b)`, 'i');
-// A RUN-ON STARTS ITS QUESTION WITHOUT A COMMA (acceptance, 2026-11-06). "we
-// did 300 covers saturday what should i expect sunday", "Since we're closed
-// monday will tuesday be busy?", "saturday got rained out so how busy will
-// sunday be" and "friday we had a private party what about saturday" ask in
-// their last clause, as a comma would have said. A clause starts at a
-// question word straight after a day word; at "will", "should", "can" and
-// the like after a day word when a subject follows ("monday will tuesday
-// be", never "tomorrow will be busy"); at "so how" or "then what"; and at
-// "what about" or "how about" anywhere. Not "is" after a day ("Friday is
-// payday"), and not "when" ("tonight when the Eagles play").
 const RUN_DAY = '(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tonight|tomorrow|weekends?)';
 const RUN_WH = "(?:how|how's|hows|what|what's|whats|which)";
 const RUN_MODAL = '(?:will|would|should|could|can|do|does)';
@@ -76,10 +16,7 @@ const RUN_ON = new RegExp([
 ].join('|'), 'i');
 // A sentence asks when it ends on a question mark, "?!" and "?!!" too.
 const MARKED = /\?[!?.]*\s*$/;
-// With no question mark anywhere, the parts that hold a question word ask
-// ("how busy will tonight be. tomorrow is a holiday"), and failing those the
-// last part does ("Slow tonight. Not sure if tomorrow will be any better.").
-// "What a dead night tonight." asks nothing.
+// tomorrow is a holiday"), and failing those the last part does ("Slow tonight.
 const HOLDS_ASK = /^(?:(?:so|and|but|then|ok|okay|well|also|anyway)\s+)*(?:when|when's|whens)\b|\b(?:how|how's|hows|what's|whats|which|whether)\b|\bwhat\b(?!\s+an?\b)/i;
 
 const TOKEN = new RegExp([
@@ -95,18 +32,8 @@ const TOKEN = new RegExp([
   "\\b(?<short>mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)\\b\\.?",
 ].join('|'), 'gi');
 
-// THE SHORT FORMS, ONLY WHERE THEY ARE WRITTEN AS A DAY (2026-11-06). "Tues",
-// "Thurs", "Fri" and "Weds" are no English word and count anywhere but in a
-// range ("Mon-Fri" is the hours or a habit) or a word made on them
-// ("Fri-yay"). "Mon", "Wed", "Sat" and "Sun" are words too ("we sat 40
-// covers", "the sun rush", "c'mon"), so they count only after on, this, next,
-// every or coming ("on Sun", "next sat"); joined to another day ("Fri or
-// Sat", "Sat/Sun"); as the whole sentence ("Sun?"); capitalised before a part
-// of the day or a date ("Sun brunch", "Sat 14th"); or capitalised inside a
-// sentence and not after "the" or "a" nor before a name ("How busy will Sat
-// be?", not "the Sun Devils"). "SAT" in capitals from an owner who writes in
-// lower case too is a test. One read beside another day is answered with
-// both (routes/advisor.js bothAnswer), never picked over it.
+// "Tues", "Thurs", "Fri" and "Weds" are no English word and count anywhere but in a range
+// ("Mon-Fri" is the hours or a habit) or a word made on them ("Fri-yay").
 const SHORT_DAYS = Object.freeze({
   mon: 'Monday', tue: 'Tuesday', tues: 'Tuesday', wed: 'Wednesday', weds: 'Wednesday', thu: 'Thursday',
   thur: 'Thursday', thurs: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday',
@@ -146,32 +73,14 @@ function shortIsDay(short, before, after, shouting) {
   return !NAME_NEXT.test(after) && !SENTENCE_START.test(before);
 }
 
-// The week after this one, said beside the day ("Friday next week", "Friday of
-// next week", "Monday be next week", "next week's Friday"); and two out ("the
-// Friday after next"). Not "Friday compared to next week".
 const NEXT_WEEK_AFTER = /^\s*,?\s*(?:(?:be|look|looks|seem|run)\s+(?:like\s+)?)?(?:of\s+)?next\s+week\b/i;
 const NEXT_WEEK_BEFORE = /\bnext\s+week'?s\s+$/i;
 const AFTER_NEXT = /^\s+after\s+next\b/i;
-// Holidays named for a weekday: a date, not the coming weekday. And names
-// that hold one ("the TGI Fridays crowd", "Ruby Tuesday next door"), no day
-// at all (fourth repair, 2026-11-06).
+// Holidays named for a weekday: a date, not the coming weekday.
 const HOLIDAY_BEFORE = /\b(?:black|cyber|easter|palm|ash|holy|maundy|super\s+bowl|small\s+business|tgi|t\.g\.i\.?|ruby)\s+$/i;
-// "Good", "super" and "giving" are ordinary words before a day too ("Is this
-// a good Friday to run a promo?", "Gonna be a super Sunday?", "We're giving
-// Tuesday another shot"), so they name a holiday only written as one, with
-// capitals: "Good Friday", "Giving Tuesday" (acceptance, 2026-11-06).
 const NAME_HOLIDAY_BEFORE = /\b(?:Good|Super|Giving)\s+$/;
 const holidayBefore = (before, day) => HOLIDAY_BEFORE.test(before) || (/^[A-Z]/.test(day) && NAME_HOLIDAY_BEFORE.test(before));
 
-// "THE DAY AFTER" IS THE DAY AFTER TOMORROW WHERE THE QUESTION SAYS TOMORROW
-// (recheck, 2026-11-06). "Is tomorrow busier than the day after?" and "Will
-// tomorrow or the day after be busier?" were answered with tomorrow alone,
-// where the week's ranking had held both days. "The day after" is a day
-// unless what follows it is what it comes after: "the day after the game",
-// "the day after that", "the day after we reopen", "the day after
-// Thanksgiving" or a date. It counts only where tomorrow is said in the
-// question (dayWords), as in "Is tomorrow slower than the day after at our
-// place?".
 const DAY_AFTER_OF = /^\s+(?:the|a|an|that|this|these|those|our|my|your|his|her|their|its|we|we're|i|i'm|you|they|he|she|it|next|last|each|every|thanksgiving|christmas|xmas|easter|halloween|new|memorial|labor|labour|independence|valentine'?s|mother'?s|father'?s|payday|game|show|event|concert|match|parade|holiday|holidays|festival|opening|launch|reopening|closing)\b/i;
 const DAY_AFTER_NAME = /^\s+[A-Z]|^\s*\d/;
 
@@ -188,8 +97,8 @@ function normalize(question) {
 }
 
 /**
- * Every part of `text`, each with where it starts in `text` ({ p, at }), and
- * the indices of the parts a question asks in.
+ * Every part of `text`, each with where it starts in `text` ({ p, at }), and the indices
+ * of the parts a question asks in.
  */
 function partsAt(text) {
   const all = [];
@@ -222,19 +131,9 @@ function parts(text) {
   return { asking: asking.map((i) => all[i].p), all: all.map((x) => x.p) };
 }
 
-// A WEEKEND GONE BY IS NO WEEKEND ASKED (acceptance, 2026-11-06): "last
-// weekend", "the past weekend" and "the weekend before" are said beside next
-// weekend as the other side of a comparison, and were read as this weekend.
 const GONE_BEFORE = /\b(?:last|past|previous)\s+$/i;
 const GONE_AFTER = /^\s+before\b/i;
 
-// A WEEKDAY IN THE PLURAL, WHERE NOTHING ELSE IS ASKED (acceptance, 2026-11-06).
-// "Our Wednesdays are slow, any ideas?", "Mondays are killing us. What should
-// we do?" and "We're always slow on Mondays" ask about that day, as they always
-// were read. Two kinds of plural are a habit and no day asked: one the venue
-// is shut on ("we are closed mondays, what's our slowest open day?"), and one
-// that only says when something happens ("We do trivia on Tuesdays. Any tips
-// for a slow night?"), where its sentence says nothing of how busy it is.
 const SHUT_SAID = /\b(?:closed|shut|close|off)\b/i;
 const HABIT_BEFORE = /\b(?:on|every|most|some)\s+$/i;
 const CROWD_SAID = /\b(?:busy|busier|busiest|slow|slower|slowest|quiet|quieter|quietest|dead|deadest|packed|slammed|empty|full|crowded|crowds?|rush)\b/i;
@@ -253,9 +152,8 @@ function tokensIn(piece, shouting = false, offset = 0) {
       if (!shortIsDay(g.short, before, after, shouting)) continue;
       g.day = SHORT_DAYS[g.short.toLowerCase()];
     }
-    // A day given as the reason ("How busy will tonight be since tomorrow is a
-    // holiday?") or said as the past counts only when no other day is said, as
-    // a possessive does.
+    // A day given as the reason ("How busy will tonight be since tomorrow is a holiday?")
+    // or said as the past counts only when no other day is said, as a possessive does.
     const given = GIVEN_BEFORE.test(before) || PAST_AFTER.test(after);
     const at = out.length;
     if (g.dat) out.push({ kind: 'dayAfterTomorrow' });
@@ -267,16 +165,10 @@ function tokensIn(piece, shouting = false, offset = 0) {
     else if (g.nextWeekend) out.push({ kind: 'weekend', scope: 'next_words', weak: Boolean(g.nwPoss) });
     else if (g.weekend) {
       if (GONE_BEFORE.test(before) || GONE_AFTER.test(after)) continue;
-      // "Weekends" is a habit, the weekends the week ahead holds, read as the
-      // week ahead's Friday, Saturday and Sunday ("Are weekends busier than
-      // weekdays for us?" on a Sunday is no question about that Sunday alone).
       out.push({ kind: 'weekend', scope: /s$/i.test(g.weekend) ? 'habit' : 'this', weak: Boolean(g.wePoss) });
     } else if (g.week) out.push({ kind: 'week' });
     else if (g.tomorrow) out.push({ kind: 'tomorrow', weak: Boolean(g.tmPoss) });
     else if (g.today) {
-      // Which part of today: the night ("tonight", "this evening"), the day
-      // ("this morning", "this afternoon"), or today itself, which in the
-      // small hours is either (routes/advisor.js targetsFor).
       let part = 'today';
       if (/night|evening/i.test(g.today)) part = 'tonight';
       else if (/morning|afternoon/i.test(g.today)) part = 'day';
@@ -290,10 +182,6 @@ function tokensIn(piece, shouting = false, offset = 0) {
       if (AFTER_NEXT.test(after)) tok.afterNext = true;
       out.push(tok);
     }
-    // A DAY THE OWNER SAYS THE VENUE IS SHUT ON IS NO DAY ASKED (recheck,
-    // 2026-11-06): "how busy will friday be, saturday we are closed" asks
-    // about Friday, and was answered with Saturday as the week's busiest. It
-    // counts only when no other day word does, as a reason given does.
     const shutSaid = Boolean(g.day) && out.length > at && shutHere.includes(out[at].weekday);
     if ((given || shutSaid) && out.length > at) Object.assign(out[at], { weak: true, possessive: false });
     // Where the word is said, for the words the reading uses (analyze below).
@@ -302,23 +190,6 @@ function tokensIn(piece, shouting = false, offset = 0) {
   return out;
 }
 
-// THE WEEKDAYS AN OWNER SAYS THE VENUE IS SHUT ON (acceptance, 2026-11-06):
-// "We're closed Sundays. How does this weekend look?" asked on a Sunday is
-// about the coming weekend, and was answered with that Sunday. Read from the
-// owner's own words, either way round ("we are closed on Mondays and
-// Tuesdays", "we close on Sundays", "Sundays we're closed", "saturday we are
-// closed"), or "closed on Sundays" with no subject at all; the weekend's
-// route leaves those days out (routes/advisor.js weekend_outlook), and the
-// day reader does not read them as a day asked (tokensIn above).
-//
-// ONLY THE OWNER'S OWN VENUE, AND ONLY SHUT NOW (recheck, 2026-11-06). "The bar
-// next door is closed Sundays, how busy will we be this weekend?" and "We're
-// not closed Sundays anymore. How does this weekend look?" each dropped
-// Sunday from the weekend: "closed" was read beside any subject and after
-// "not". Another subject ("the bar next door is", "they're"), a negation ("not
-// closed", "no longer closed", "aren't closed") and the past ("we used to be
-// closed") say nothing of this venue's week. "We close early on Sundays" and
-// "we close at 3 on Sundays" are its hours, not a day shut.
 const DAY_NAME = '(?:mon|tues|wednes|thurs|fri|satur|sun)days?';
 const DAY_LIST = `${DAY_NAME}(?:\\s*(?:,|and|&|\\/|or)\\s*${DAY_NAME})*`;
 const OWN_SUBJECT = "(?:we're|we\\s+are|we|i'm|i\\s+am)";
@@ -354,26 +225,14 @@ const same = (a, b) => a.kind === b.kind && a.weekday === b.weekday && a.scope =
   && Boolean(a.next) === Boolean(b.next) && Boolean(a.nextWeek) === Boolean(b.nextWeek) && Boolean(a.afterNext) === Boolean(b.afterNext);
 
 /**
- * The day words a question says where it asks (above), in the order said, each
- * once: { kind: 'weekday', weekday, next, nextWeek?, afterNext? } | { kind:
- * 'today', part: 'tonight' | 'day' | 'today' } | { kind: 'tomorrow' } | {
- * kind: 'dayAfterTomorrow' } | { kind: 'weekend', scope: 'this' | 'next_words'
- * | 'next' | 'after_next' | 'habit' } | { kind: 'week' }. Empty when it says
- * none.
+ * The day words a question says where it asks (above), in the order said, each once: {
+ * kind: 'weekday', weekday, next, nextWeek?, afterNext?
  */
 function dayWords(question) {
   return analysisOf(question).words.map((t) => ({ ...t }));
 }
 
-// THE WEEKDAYS A QUESTION NAMES ANYWHERE IN IT (recheck, 2026-11-06), for the
-// weekend's route, which says every day of the weekend the venue is shut on
-// when a question names one (routes/advisor.js weekendShutSaid): "Weekend
-// outlook? Particularly Saturday night." asks in its first sentence and names
-// Saturday in its second. A weekday counts as dayWords counts one, never a day
-// said as the past, a reason, a possessive, a habit or a day the owner says
-// the venue is shut on, and never next week's. Nor one in a part that says
-// when anyone closes ("Our competitor closes Sundays; how busy is this
-// weekend?"): that day is someone's hours, not a day asked.
+// asks in its first sentence and names Saturday in its second.
 const CLOSING_SAID = /\b(?:clos(?:e|ed|es|ing)|shut(?:s|ting)?)\b/i;
 function weekdaysNamed(question) {
   const a = analysisOf(question);
@@ -390,12 +249,8 @@ function weekdaysNamed(question) {
   return [...a.named];
 }
 
-// TODAY IN THE WEEK RANKED, OR LEFT OUT OF IT (third review, 2026-11-06).
-// When a question says today beside the week, which days to rank is said in
-// so many words: "including today", "starting today", "Is tonight
-// the busiest night this week?" put today in; "besides tonight", "other than
-// today", "the rest of the week after today" leave it out. Neither picks a
-// day, and with neither the week is ranked as the plan ranks it.
+// put today in; "besides tonight", "other than today", "the rest of the week after today"
+// leave it out.
 const TODAY_W = "(?:today|tonight|this\\s+(?:evening|afternoon|morning))\\b(?!')";
 // "Not including tonight" leaves today out, and is read before the
 // "including" inside it (acceptance, 2026-11-06).
@@ -420,51 +275,8 @@ function todayInRanking(question) {
   return analysisOf(question).todayCue;
 }
 
-// ─── HOW SURE THE READING IS (third recheck, 2026-11-06) ─────────────────────
-//
-// Three rechecks each found a new kind of question where main's answer, the
-// week's or the weekend's whole ranking, happened to hold the day the owner
-// meant, and this reader's narrower reading did not: a range of days ("Friday
-// thru Sunday" read as its two ends), a holiday ("Black Friday", "Thanksgiving
-// weekend"), "after tomorrow", "the day after that", a weekend beside a day
-// the owner dwells on, a habit beside "this one". Patching each wording left
-// the next one open. So the reading says how sure it is, and the route uses it
-// only where it is sure: the shapes the catalog and the batteries prove.
-//
-//   * one day said plainly: a weekday written out or a short form written as
-//     a day ("Fri night"), with next, next week or after next beside it;
-//     today, tonight, this morning; tomorrow; the day after tomorrow;
-//   * two such days the question joins ("Is Saturday busier than Friday?",
-//     "Will tomorrow be busier than tonight?", daysJoined below);
-//   * one weekend said with a weekend word (this weekend, next weekend, the
-//     following weekend, the weekend after next);
-//   * the week, alone or beside today ("Which day is busiest this week,
-//     starting today?");
-//   * no day word at all;
-//
-// and only where the reading uses every word of the question that is or may
-// be a day or a weekend (unusedWord below, fourth recheck): the same day said
-// again elsewhere is used, a day the grammar sets aside (a day said shut, a
-// reason, the past, a possessive) is not.
-//
-// Anything else is not sure, and the route answers it exactly as main does
-// (routes/advisor.js mainBridge), so it cannot come out worse than main: a
-// range of days, a holiday by name, a date, "after tomorrow", "in two days",
-// "the day after" or "the day before" said from another day, three days or
-// more, two weekends, a day beside a weekend, weekends as a habit, a word
-// that may be a day this grammar does not read ("sat nite", "satday", "w/e")
-// beside one it does, a day or weekend word anywhere in the question the
-// reading does not use, two days the question does not join, and a day it
-// leaves out ("besides monday?").
-//
-// These checks now stand behind the plain forms (THE PLAIN FORMS below,
-// sixth recheck): a question is sure only when it is one of those forms, and
-// then only when it passes every check here too.
 const DAY_FORM = '(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)';
 const SPAN_JOIN = '(?:-|\\u2013|\\u2014|through|thru|to|till|til|until|into)';
-// A range of days asked about ("Friday thru Sunday", "Thu-Sat", "from Friday
-// until Sunday", "between Friday and Sunday", "Thursday through the weekend"),
-// not the venue's hours ("We're open Mon-Fri, how busy will Wed be?").
 const RANGE_SAID = new RegExp([
   `\\b${DAY_FORM}\\.?(?:'s)?\\s*${SPAN_JOIN}\\s*${DAY_FORM}\\b`,
   `\\bbetween\\s+${DAY_FORM}\\s+(?:and|&)\\s+${DAY_FORM}\\b`,
@@ -491,13 +303,9 @@ const AFTER_TOMORROW = new RegExp([
   '\\b(?:two|2|three|3|four|4)\\s+days\\s+(?:from\\s+(?:now|today)|out|ahead|away|later|time)\\b',
   '\\bnext\\s+(?:two|2|three|3|four|4|few|couple(?:\\s+of)?)\\s+(?:days|nights)\\b',
 ].join('|'), 'i');
-// A day said from another one: "the day after" (that, the game, or
-// tomorrow's), "the day before", "the next day", "the night before
-// Saturday", "the eve of".
+// A day said from another one: "the day after" (that, the game, or tomorrow's), "the day
+// before", "the next day", "the night before Saturday", "the eve of".
 const DAY_FROM_DAY = /\bthe\s+day\s+after\b(?!\s+tomorrow\b)|\bday\s+before\b|\b(?:the\s+)?(?:next|following|previous)\s+(?:day|night|evening)\b|\b(?:night|evening|morning|afternoon)\s+(?:before|after)\b|\beve\s+of\b/i;
-// A week counted on from a day ("a week from Friday", "the following
-// Saturday", "the Friday after this one", "two Fridays from now"): the
-// grammar reads the weekday as this week's.
 const WEEK_ON = new RegExp([
   '\\b(?:a|one|two|2|three|3|four|4)\\s+weeks?\\s+(?:from|after|out|later|on)\\b',
   '\\bweeks?\\s+from\\b',
@@ -531,11 +339,7 @@ function editDistance(a, b) {
   }
   return prev[b.length];
 }
-// A WORD THAT MAY BE A DAY, which this grammar does not read: a misspelling
-// near a weekday ("satday", "thrusdy"), the weekend ("w/e", "weeekend") or
-// tomorrow ("tmr", "2moro"), and a short form a lower-case owner may mean as
-// the day ("sat nite", "how about sun", "esp sat"). Beside a day the grammar
-// does read, the reading may have lost one, and is not sure.
+// Beside a day the grammar does read, the reading may have lost one, and is not sure.
 const DAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const NOT_A_DAY = new Set(['today', 'tonight', 'tomorrow', 'weekend', 'weekends', 'weekday', 'weekdays', 'weekly', 'money',
   'monkey', 'monkeys', 'mondo', 'moody', 'month', 'months', 'sunny', 'sundae', 'sundaes', 'sundry', 'funday', 'fundays',
@@ -556,9 +360,6 @@ function nearDayKind(w) {
   if (near('weekend', 2)) return 'weekend';
   return near('tomorrow', 2) || near('tonight', 1) ? 'day' : null;
 }
-// Each word of `text` that may be a day or a weekend (nearDayKind), with
-// where it is said; where lower case moves the letters (a letter that lowers
-// to two), with nowhere, which no word the reading uses holds.
 function maybeWordsIn(text, lower) {
   const moved = lower.length !== text.length;
   const out = [];
@@ -591,32 +392,11 @@ function maybeShortForms(piece, shouting) {
 
 const DAY_KINDS = new Set(['weekday', 'today', 'tomorrow', 'dayAfterTomorrow']);
 
-// TWO DAYS ARE READ TOGETHER ONLY WHERE THE QUESTION JOINS THEM (fourth
-// recheck, 2026-11-06). The reading answers two days it reads with both,
-// the busier first, which is right for "Is Saturday busier than Friday?" and
-// wrong where the owner names one day and means the other: a correction
-// ("Saturday, I mean Sunday, how busy?", "how busy is tuesday *wednesday",
-// "How busy will tonight be, I mean tomorrow night"), a rhetorical question
-// before the real one ("Who even goes out on a Monday? How's Tuesday?"), a
-// day in a name or beside a thing ("Saturday Night Fever theme on Friday",
-// "Is the Saturday crew enough for Friday?") or a condition ("How busy will
-// tonight be if it rains tomorrow?"). So two days said one after the other
-// are sure only where the question joins them: in one part, a few words
-// apart, with a word that joins or compares them right before the second
-// ("Friday or Saturday", "Is Sunday busier than Saturday", "Saturday and
-// Sunday", "Is Monday as busy as Tuesday", "compare tonight with tomorrow",
-// never "Is Friday busy or should I ask about Thursday?"); or the second in
-// a short part of its own that starts with one ("Is Saturday going to be
-// busy? Or Sunday?", "How busy will today be? and tomorrow?", never "Is
-// Friday busy? Or should I ask about Thursday?").
 const JOIN_BETWEEN = /\b(?:or|and|n|nor|vs|versus|than|plus|compar\w*)\b|[&/+]|\bas\s+\S+\s+as\b/gi;
 const JOIN_COMPARED = /\b(?:with|to|against)\b/gi;
 const JOIN_LEADS = /^[^\p{L}\p{N}]*(?:(?:ok|okay|so|well|also)\b[^\p{L}\p{N}]*)*(?:(?:or|and|n|nor|vs|versus|plus)\b|[&/+])/iu;
 const WORDS = /[\p{L}\p{N}]+/gu;
 const wordCount = (s) => (s.match(WORDS) || []).length;
-// At most this many words between two days joined in one part, at most this
-// many after the word that joins them, and at most this many beside the
-// second day in a part of its own.
 const JOIN_MOST_WORDS = 6;
 const JOIN_MOST_AFTER = 2;
 const JOIN_PART_MOST_WORDS = 3;
@@ -646,25 +426,8 @@ function daysJoined(a) {
 // busiest night?".
 const CHOICE_ASKED = /\b(?:which|what)\b[^.?!]{0,40}?\b(?:day|night|evening)s?\b/i;
 
-// EVERY WORD THAT IS OR MAY BE A DAY OR A WEEKEND, WHEREVER IT IS SAID (fourth
-// recheck, 2026-11-06). The rechecks kept finding a day the owner named and
-// then set aside in a later sentence with no question mark ("How busy will
-// Saturday be? Sorry, I meant Friday.", "Why is Monday always dead? Anyway,
-// tell me about Thursday."), a short form that is the only day word ("wknd
-// outlook? sat esp"), a contraction read as a possessive ("If Thursday's
-// busier than Friday I'll move trivia. Is it?") and a day in another language
-// ("sabado"), each read with confidence and answered with the wrong day. So
-// the reading is sure only when it uses every word of the question that is or
-// may be a day or a weekend, in every sentence, the previous turn's included
-// when the follow-on reads it in (advisorFollowOn): a weekday in any case,
-// plural, possessive or contraction; a short form (mon, tue, tues, wed, weds,
-// thu, thur, thurs, thr, fri, sat, sun), however it is used ("we sat 40
-// covers" too); today, tonight, tomorrow, yesterday, this morning, this
-// afternoon, this evening, this night; a misspelling or a short spelling of
-// any of them (nearDayKind); the weekend, written out or short; and the
-// weekdays, today, tomorrow, yesterday and the weekend in Spanish, French,
-// Portuguese, German and Italian. A word the reading does not use, anywhere,
-// leaves it unsure, and the route answers as main answers.
+// Anyway, tell me about Thursday."), a short form that is the only day word ("wknd
+// outlook?
 const FOREIGN_DAYS = [
   // Spanish and Portuguese
   'lunes', 'martes', 'mi[e\\u00e9]rcoles', 'jueves', 'viernes', 's[a\\u00e1]bados?', 'domingos?',
@@ -695,12 +458,8 @@ const DAY_SAID_ANYWHERE = new RegExp(`${ALONE_BEFORE}(?:${[
   ...FOREIGN_DAYS,
 ].join('|')})${ALONE_AFTER}`, 'giu');
 const WEEKEND_SAID_ANYWHERE = new RegExp(`${ALONE_BEFORE}(?:${['weekends?', ...FOREIGN_WEEKENDS].join('|')})${ALONE_AFTER}`, 'giu');
-// 'day' or 'weekend' for the first word of the question that is or may be
-// one and that the reading does not use, else null. A word the reading uses
-// is one it reads where it asks (a.used), or the same day said again
-// elsewhere, as the grammar reads that day ("Thursday trivia flopped, how do I
-// fill Thursdays?", "Saturday was packed. How busy will Saturday be?"); a
-// word the grammar reads as another day, or reads as no day at all, is not.
+// 'day' or 'weekend' for the first word of the question that is or may be one and that
+// the reading does not use, else null.
 function unusedWord(a) {
   const said = [...a.maybe];
   for (const m of a.text.matchAll(DAY_SAID_ANYWHERE)) said.push({ at: m.index, end: m.index + m[0].length, kind: 'day' });
@@ -716,48 +475,8 @@ function unusedWord(a) {
   return loose ? loose.kind : null;
 }
 
-// ─── THE PLAIN FORMS (sixth recheck, 2026-11-07) ────────────────────────────
-//
-// Five rechecks each found wordings the checks above were sure of and that
-// were answered worse than main: a day set aside after it ("Saturday aside",
-// "Sunday excluded", "not included", "doesn't count", "off the table") or
-// before it in words no list held ("ignoring", "w/o", "excl.", "sans", "drop
-// Saturday", "leave out", "that isn't", "other than the obvious"), a
-// correction joined by "or" ("Monday or rather Wednesday"), a pair narrowed by
-// saying one day again ("Saturday or Sunday? Just Sunday."), a day glued to a
-// word ("fridaynight"), a day in another language, a day said with a time of
-// night ("1am Saturday"). The checks were sure unless a warning they knew
-// appeared, so every wording nobody had listed came out sure. Now it is the
-// other way round: the reader is sure only of a question that is, as a whole,
-// one of the plain forms below, and every other question is answered exactly
-// as main answers it.
-//
-// The question is read in lower case, with its punctuation and emoji taken
-// out, the spellings owners type put right (ownerWords) and a few greetings
-// and fillers set aside at either end ("hey", "ok", "so", "quick question",
-// "please", "thanks"). A letter of another alphabet, or a mark that says no
-// ("❌ Saturday", "!Saturday"), is no plain form. Each day the form holds is
-// one day reference:
-//   * a weekday, written out or short ("Friday", "fri", "this Sat", "next
-//     Saturday", "Friday next week", "the Friday after next"), with a part of
-//     the day after it ("Friday night", "Sun brunch") or as "Friday's happy
-//     hour";
-//   * today, tonight, this morning, this afternoon, this evening; tomorrow,
-//     "tomorrow night"; the day after tomorrow;
-//   * this weekend, the weekend, the rest of the weekend, next weekend, the
-//     following weekend, the weekend after next.
-// The forms are the questions that won over main in the catalog, the
-// batteries and the sweeps, said plainly (FORMS below): how busy one day or
-// weekend will be; two different days compared; the week ranked, today put in
-// or left out of it in so many words ("Besides tonight, which day is busiest
-// this week?"); and staffing, prep and promotion with exactly one day.
-// Advice about two days ("how many bartenders for fri and sat") is not one.
-// Which routes each form is read on is the route's to say (routes/advisor.js
-// formOnRoute, which reads plainFormOf below).
-//
-// A plain form is still read by the grammar above, and is sure only where that
-// reading holds exactly the form's days ("how busy will sat be" in lower case
-// reads no day, the word "sat") and passes every check above.
+// A letter of another alphabet, or a mark that says no ("❌ Saturday", "!Saturday"), is no
+// plain form.
 const FORM_WEEKDAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
 const FORM_SHORT = '(?:mon|tues?|weds?|thu|thurs?|fri|sat|sun)';
 const FORM_PART = '(?:night|evening|morning|afternoon|brunch|lunch|dinner|breakfast)';
@@ -842,11 +561,6 @@ const F_RANK = `(?:${[
   `when (?:do|will) we peak${F_WEEK}`,
   `when's (?:our|the) peak${F_WEEK}`,
 ].join('|')})`;
-// Each form, over the question with every day reference written D: its name,
-// its words, and { days: how many references (1 unless said), pair: two
-// different days and no weekend, cue: 'in' or 'out' for today or tonight put
-// in or left out of the week ranked, weekend: the reference is a weekend,
-// nextWeek: "next week" said after "be" }.
 const FORMS = [
   // How busy one day or one weekend will be.
   ['how busy will D be', `how ${F_ADJ} will D ${F_BE}(?: this week)?${F_US}`],
@@ -928,9 +642,6 @@ function plainForm(question) {
   }
   return null;
 }
-// Whether the reading holds exactly the plain form's days: the days it reads
-// where it asks (the week aside), and for a cue today put in or left out as
-// the form says, that today word aside.
 function formRead(a, form) {
   const read = new Set(a.words.filter((t) => t.kind !== 'week').map(wordKey));
   const want = new Set();
@@ -942,12 +653,6 @@ function formRead(a, form) {
   return read.size === want.size && [...want].every((k) => read.has(k));
 }
 
-/**
- * The plain form `question` is, for the route to weigh against the route it
- * was given (routes/advisor.js formOnRoute): { form, days, words, cue }, its
- * name, how many day references it holds, their day words, and 'in' or 'out'
- * for today put in or left out of the week ranked (null for neither); or null.
- */
 function plainFormOf(question) {
   const form = formOf(question);
   return form ? {
@@ -956,8 +661,8 @@ function plainFormOf(question) {
 }
 
 /**
- * How sure the reading of `question` is: { sure: true } for a plain form whose
- * reading holds its days and passes every check above, else { sure: false, why }.
+ * How sure the reading of `question` is: { sure: true } for a plain form whose reading
+ * holds its days and passes every check above, else { sure: false, why }.
  */
 function dayConfidence(question) {
   const form = formOf(question);
@@ -986,9 +691,6 @@ function confidenceOf(a, question, form) {
   if (new Set(weekends.map((t) => t.scope)).size >= 2) return unsure('two weekends');
   if (weekends.some((t) => t.scope === 'habit')) return unsure('weekends as a habit');
   if (weekends.length && (days.length || weekdaysNamed(question).length)) return unsure('a day beside a weekend');
-  // A day read from outside the sentence that asks, when that sentence asks
-  // which day ("We might shut Wednesday, which other day is quietest?"): the
-  // day is the setup, and may be the one the owner sets aside.
   if (days.length && !todayInRanking(question) && a.asking.some((i) => CHOICE_ASKED.test(a.all[i].p))
       && !a.asking.some((i) => a.tokens[i].some((t) => DAY_KINDS.has(t.kind)))) {
     return unsure('a day said outside a question that asks which day');
@@ -1000,38 +702,15 @@ function confidenceOf(a, question, form) {
   if (loose) return unsure(`a ${loose} word the reading does not use`);
   if (!daysJoined(a)) return unsure('two days the question does not join');
   if (a.leftOut) return unsure('a day the question leaves out');
-  // TODAY PUT IN A RANKING THAT SAYS NO WEEK (seventh recheck, 2026-11-07).
-  // "Including today, when are we busiest?", "The busiest night, counting
-  // tonight" and "Including tonight, what's the quietest night?" read today
-  // alone: their ranking words say no week the way "which day" or "this week"
-  // do, so the route answered about today and lost the week's busiest or
-  // quietest day, which main names. Today put in a ranking is sure only
-  // beside a week word ("Including today, which day is busiest?").
+  // Today put in a ranking is sure only beside a week word ("Including today, which day
+  // is busiest?").
   if (form.cue === 'in' && !words.some((t) => t.kind === 'week')) return unsure('today put in a ranking that says no week');
   if (!formRead(a, form)) return unsure('a reading that is not the plain form\'s');
   return { sure: true };
 }
 
-// A DAY THE QUESTION LEAVES OUT IS NO DAY ASKED (fourth recheck, 2026-11-06).
-// "Which day is quietest this week? besides monday?" was answered with
-// Monday's line: the reading read the day the owner set aside as the day
-// asked. A day word straight after a word that leaves it out (besides, other
-// than, except, apart from, excluding, not counting, not, but, skip, forget,
-// never mind, instead of, rather than, without, minus, no), anywhere in the
-// question ("Is Friday or Saturday busier? Never mind Saturday."), leaves the
-// reader unsure, but today where the route ranks the week without it
-// (todayInRanking).
 const LEFT_OUT_BEFORE = /\b(?:besides|other\s+than|except(?:\s+for)?|apart\s+from|aside\s+from|excluding|not\s+counting|not\s+including|not|but|skip(?:ping)?|forget(?:\s+about)?|never\s*mind|instead\s+of|rather\s+than|without|minus|no)\s+(?:(?:the|this|next|on|a|an)\s+)?$/i;
 
-// ONE READING OF A QUESTION, KEPT (fourth recheck, 2026-11-06). The route
-// reads a question's days several times over (dayGate, readingFor, the
-// weekend's plan, the advice path), and each read normalised it, split it and
-// read every part again. The reading is made once per question and kept for
-// the last few questions, so a question costs one reading. A reading is of the
-// question's text alone, so a kept one is the one a new read would make. The
-// plain form the question is (plainForm) is kept beside it (sixth recheck,
-// 2026-11-07): the route asks for it on every read (dayConfidence,
-// formOnRoute), and a question that is no plain form is never read further.
 const READINGS = new Map();
 const READINGS_KEPT = 32;
 function keptFor(question) {
@@ -1054,11 +733,6 @@ function formOf(question) {
   if (kept.form === undefined) kept.form = plainForm(kept.key);
   return kept.form;
 }
-// The reading of `question`: its text, its parts and each part's day words,
-// the day words it says where it asks (dayWords), today put in or left out of
-// the week (todayInRanking), where the words those read are said in it
-// (`used`, each [at, end]), and the words in it that may be a day
-// (maybeWordsIn).
 function analyze(question) {
   const text = normalize(question);
   const lower = text.toLowerCase();
@@ -1073,11 +747,6 @@ function analyze(question) {
   if (!found.length) found = all.flatMap((_, i) => read(i)).filter((t) => !t.habit);
   const strong = found.filter((t) => !t.weak);
   let kept = strong.length ? strong : found;
-  // Two weekdays or more in the possessive beside only a weekend or the week
-  // are the days asked, and the weekend or the week says which ones ("How will
-  // Friday's crowd compare to Saturday's this weekend?", acceptance,
-  // 2026-11-06); one alone is what something belongs to ("How's the rest of
-  // the weekend after Saturday's rush?").
   const owned = found.filter((t) => t.possessive && t.kind === 'weekday');
   if (strong.length && strong.every((t) => t.kind === 'weekend' || t.kind === 'week')
       && new Set(owned.map((t) => t.weekday)).size > 1) {
@@ -1093,9 +762,6 @@ function analyze(question) {
     if (!words.some((o) => same(o, tok))) words.push(tok);
   }
   const used = kept.map((t) => [t.at, t.end]);
-  // Today put in or left out of the week in so many words ("Besides tonight,
-  // which day is busiest this week?") is a reading of that today word, which
-  // the route ranks the week by (routes/advisor.js readingFor).
   let todayCue = null;
   if (TODAY_LEFT_OUT.test(lower)) todayCue = 'out';
   else if (TODAY_IN.test(lower)) todayCue = 'in';

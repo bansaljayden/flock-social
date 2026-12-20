@@ -1,11 +1,4 @@
-/* Plans, and the fields an iPhone's keyboard used to cover.
- *
- * Add on Plans opened a form below the bottom of a phone screen, so the tap
- * looked dead. And the app's web view does not shrink for the keyboard
- * (capacitor.config.ts, resize: 'none'), so a field low on a screen stayed
- * behind the keys. No browser raises an iPhone's keyboard, so the keys here
- * are the plugin's own event, at an iPhone's height.
- */
+/* Add on Plans opened a form below the bottom of a phone screen, so the tap looked dead. */
 'use strict';
 
 const { test, expect } = require('@playwright/test');

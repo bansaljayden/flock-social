@@ -1,34 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE PRE-REGISTERED RETRAIN: WHAT THE BAND GATE COMPARES AGAINST, AND THE
-// RULES IT WAS REGISTERED WITH.
-//
-// The retrain's hypotheses (H4 to H6), guards and decision rule were fixed in
-// code on 2026-09-25 and 09-26 and are quoted in the research paper. The run
-// moved to early November; until it happens, four things have to stay true,
-// and nothing else in the suite pins them together:
-//
-//   1. The gate scores the incumbent as production serves it at gate time.
-//      Since 2026-10-14 the curve_offset nowcast weights are 1 / 0 / 0 / 0 for
-//      a reading 1 / 2 / 3 / 4-12 hours old, so
-//      `bandEval.js --gate --incumbent-serve=curve_offset+nowcast` scores
-//      rule (b): the venue's reading from the hour before where there is one,
-//      else curve + CURVE_OFFSET_WEIGHT x the trailing offset. The
-//      configuration the paper tested (1 / 0.85 / 0.25 / 0) differs from it
-//      only where the newest earlier reading is two or three hours old.
-//   2. The rows file the gate writes (--rows-out) carries what the November
-//      runbook needs to report the paper's configuration beside the verdict
-//      on the same readings, and that arithmetic reproduces the serve path.
-//   3. The thresholds, the criteria and the command block in RETRAIN.md are
-//      the registered ones. A change to any of them is a change to the
-//      pre-registration, and it fails here first.
-//   4. The command block gates the candidate as it will be served: since
-//      2026-11-13 `--candidate-serve=model+nowcast --qmap=false`, the model
-//      alone as production serves it (RETRAIN.md, the 2026-11-13 decision;
-//      from 2026-11-05 it was the mix, `model_when_fresh+nowcast`).
-//
-// No database, no network, no model is fitted: the scored artifact is the
-// tracked one (2.8.0-starling), replayed. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// The gate scores the incumbent as production serves it at gate time.
 
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
@@ -48,9 +18,6 @@ const FX = require('./helpers/bandEvalFixture');
 const ML_DIR = path.join(__dirname, '..', 'scripts', 'ml');
 const MODELS_DIR = path.join(ML_DIR, 'models');
 
-// The nowcast weights on the curve_offset base that production served through
-// the paper's 30-day test (09-09..10-08), fitted on 09-01..05: the
-// "configuration tested in the paper" the runbook reports beside the verdict.
 const PAPER_WEIGHTS = Object.freeze({ 1: 1.0, 2: 0.85, 3: 0.25, 4: 0 });
 const CURVE_OFFSET_NOWCAST = B.SERVE_CONFIGS.find((c) => c.name === 'curve_offset+nowcast');
 
@@ -124,12 +91,6 @@ test('--incumbent-serve=curve_offset+nowcast scores the incumbent as rule (b) un
 test('the rows file carries what the runbook needs to report the paper\'s configuration on the same readings', async () => {
   await withFixtureCsv(async (csv, dir) => {
     const rowsOut = path.join(dir, 'band_rows.csv');
-    // A schedule with no games: the tracked artifact reads the sports
-    // features, main() refuses to score such an artifact without a schedule,
-    // and a clean checkout has no train/sports_events.csv. And the window,
-    // named: a report's default starts the day after the scored artifact's
-    // live training data ended (2026-11-12 for the tracked one), which is
-    // after every reading of this fixture.
     const sportsCsv = path.join(dir, 'sports_events.csv');
     fs.writeFileSync(sportsCsv, 'is_home,event_local_date,event_local_time,venue_lat,venue_lon\n');
     const quiet = console.log;

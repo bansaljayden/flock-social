@@ -1,47 +1,7 @@
-// ---------------------------------------------------------------------------
-// The Monday digest's unsubscribe link. Two verbs, and which one writes is the
-// whole point of this file.
-//
-//   GET  /api/venue-digest/opt-out?token=...   renders. Writes nothing.
-//   POST /api/venue-digest/opt-out?token=...   unsubscribes.
-//
-// WHY THE EMAILED LINK CANNOT BE THE WRITE. A URL in an email is fetched by
-// things that are not the recipient. Microsoft Defender Safe Links rewrites
-// every href in a message and follows it; Proofpoint URL Defense does the same;
-// Gmail and Outlook prefetch for previews and malware scanning. All of them
-// issue a plain GET, unattended, often minutes after delivery. When the GET was
-// the unsubscribe, every one of those was a venue silently opted out of a
-// product they had switched on, and the only trace the owner would ever see is
-// a dashboard toggle that turned itself off. Safe methods stay safe: this GET
-// reads one column and draws a page with a button on it.
-//
-// The button POSTs back to the same URL with the same token. So does a mail
-// client honouring RFC 8058: services/venueDigest.js sets List-Unsubscribe and
-// List-Unsubscribe-Post on the digest, so Gmail and Apple Mail show their own
-// "Unsubscribe" next to the sender and POST here directly, which is both the
-// one-tap path CAN-SPAM wants and the deliverability signal that keeps the mail
-// out of spam. Same token, same rate limit (20/min per IP, server.js), same
-// verifier either way.
-//
-// The token rides the query string on BOTH verbs, which is why this router
-// still parses no body: the one-click POST carries a fixed
-// `List-Unsubscribe=One-Click` form body that this file has no reason to read,
-// and the form on the page puts its token in the action URL rather than a
-// hidden field. __tests__/bodyLimitAudit.test.js records that.
-//
-// The token is signed with a key DERIVED from JWT_SECRET under a purpose label
-// (services/venueDigest.js, an earlier change), so a session token cannot verify here
-// and this one opens nothing else. This file does not verify anything itself.
-//
-// Unsubscribing twice is a success, not an error: the UPDATE has no predicate
-// on the old value, so the second POST writes false over false and answers the
-// same page. A venue that is already off never sees the button at all.
-//
 // The responses are small HTML pages, not JSON, because a person is looking at
 // them. They flip venue_profiles.notification_prefs.weekly, the same column the
 // dashboard's "Monday email" switch writes, so the dashboard shows the truth
 // the next time the owner opens it.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const router = express.Router();
 const { query, validationResult } = require('express-validator');
@@ -61,9 +21,6 @@ function page(title, body, action = '') {
 </html>`;
 }
 
-// The confirm step. `formAction` is built from the request's own path, not from
-// the Host header and not from PUBLIC_API_URL, so it is correct behind any
-// mount and any proxy without trusting a header to build it.
 function confirmForm(formAction) {
   return `
     <form method="post" action="${escapeHtml(formAction)}" style="margin-top: 24px;">
@@ -75,9 +32,8 @@ const tokenValidator = [
   query('token').isString().notEmpty().withMessage('Token is required').isLength({ max: 2048 }),
 ];
 
-// Every page here calls the send "the Monday email", which is also the name of
-// the switch in the venue dashboard. They used to say "the Monday digest" and
-// point at "the Weekly reports switch", two names for one thing on one page.
+// Every page here calls the send "the Monday email", which is also the name of the switch
+// in the venue dashboard.
 const MISSING_TOKEN = [
   'That link is not right',
   'This unsubscribe link is missing its token. Open the link from the email again, or turn off the Monday email in your venue dashboard.',

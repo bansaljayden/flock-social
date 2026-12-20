@@ -1,10 +1,6 @@
 /**
- * The SOS alert and "Share location with contacts" ask the phone for a fix
- * before they send, which can take seconds. A sign-out and another sign-in in
- * that time sent the first person's alert or position from the second
- * person's account (code review 12, 2026-10-07). They capture the account
- * before the wait (currentAccount) and request() refuses to send for anyone
- * else.
+ * The SOS alert and "Share location with contacts" ask the phone for a fix before they
+ * send, which can take seconds.
  */
 import { currentAccount, sendEmergencyAlert, shareLocationWithContacts, cancelEmergencyAlert, uploadProfileImage, saveProfileImageUrl, removeProfileImage, logoutAll } from '../services/api';
 
@@ -114,9 +110,6 @@ describe('the stand-down and the profile picture keep to the account that asked'
   });
 });
 
-// The queue every profile picture change goes through, lifted out of App.js
-// and run: a removal made while an upload is pending goes after it, and only
-// the newest change may draw.
 describe('one profile picture change at a time', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
   const start = app.indexOf('const changePicture = useCallback(');
@@ -158,11 +151,6 @@ describe('one profile picture change at a time', () => {
   });
 });
 
-// code review 14 (2026-10-07): "Sign out everywhere" waited on the server and
-// then signed out whoever was signed in by then, so a slow answer ended the
-// next account's session and threw away its unsent settings. And a failed
-// avatar save or photo removal put its old picture back over a newer change
-// that had already gone through.
 describe('a slow answer does not act on the next account, and a failure does not cover a newer picture', () => {
   test('sign-out-everywhere asked for by one account is not sent once another has signed in', async () => {
     localStorage.setItem('flockToken', tokenFor(41));
@@ -190,18 +178,12 @@ describe('a slow answer does not act on the next account, and a failure does not
     expect(removal).toMatch(/setProfilePic\(\(cur\) => \(cur === null \? previousPic : cur\)\);/);
     expect(avatar).not.toMatch(/setProfilePic\(previousPic\)/);
     expect(removal).not.toMatch(/setProfilePic\(previousPic\)/);
-    // and only while it is still the newest change. Two removals
-    // around an avatar both show no picture, so the on-screen check alone let
-    // the first one's failure restore the old photo over the second.
     expect(avatar).toMatch(/await changePicture\(async \(isNewest\) => \{\s*stillNewest = isNewest;/);
     expect(avatar).toMatch(/if \(stillNewest\(\)\) setProfilePic\(\(cur\) => \(cur === url \? previousPic : cur\)\);/);
     expect(removal).toMatch(/await changePicture\(\(isNewest\) => \{ stillNewest = isNewest; return removeProfileImage\(\{ account \}\); \}\);/);
     expect(removal).toMatch(/if \(stillNewest\(\)\) setProfilePic\(\(cur\) => \(cur === null \? previousPic : cur\)\);/);
 
-    // The reported sequence, played through the two updaters: picture P, a
-    // removal (screen: none), then avatar G picked while it waits (screen: G).
-    // The removal fails: G stays. Had G failed while the removal still showed,
-    // the removal's empty screen would have stayed instead.
+    // The removal fails: G stays.
     const P = 'https://example.invalid/p.jpg';
     const G = 'https://example.invalid/g.svg';
     const removalFailed = (cur) => (cur === null ? P : cur);

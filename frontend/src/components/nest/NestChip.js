@@ -1,10 +1,4 @@
-/**
- * The chip on a Nest plan row or card (lib/nestHero.js planChip). One colour
- * means one thing: the steel tint is reserved for the reader's own ask, a
- * plan that is locked in wears blush under navy words (index.css
- * --accent-blush, the second accent, 9.63:1), and every other state sits on
- * the quiet inset well.
- */
+/** The chip on a Nest plan row or card (lib/nestHero.js planChip). */
 import React from 'react';
 import Icons from '../ui/Icons';
 

@@ -1,13 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE COMPILED PROFANITY SCREENS GIVE THE LIBRARY'S VERDICT.
-//
-// utils/moderation.js compiles content-checker's per-word test once instead
-// of letting isProfane build every RegExp again on each call. This holds each
-// of the three screens (full, chat, provider) to the library instance it was
-// compiled from, over every word on the list in the shapes a message puts
-// them in, over the allow-listed words, and over ordinary text and real venue
-// names. One disagreement anywhere fails the file.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -102,10 +93,7 @@ test('a screen is at least ten times faster than the library on a clean message'
   const text = 'running late, save me a seat by the window';
   const time = (fn) => { const t = process.hrtime.bigint(); for (let i = 0; i < 200; i += 1) fn(text); return Number(process.hrtime.bigint() - t); };
   time((t) => lib.isProfane(t)); time(screen); // warm both
-  // The fastest of five rounds each. A round of the screen takes about 5 ms,
-  // so a collection or a busy machine landing in it doubled the time: timed
-  // once, the speed-up of about 19 read as 11 in one run of twelve, and as 9.5
-  // in a run of the whole suite, which failed.
+  // The fastest of five rounds each.
   let libNs = Infinity;
   let screenNs = Infinity;
   for (let round = 0; round < 5; round += 1) {

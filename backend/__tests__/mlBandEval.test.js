@@ -1,22 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE BAND EVALUATION (scripts/ml/train/bandEval.js) AND THE BAND GATE.
-//
-// The replay exists to measure what the card shows, so the property that
-// matters most is PARITY: for a live reading, the score the replay computes
-// must be the score services/mlPredictor.js predictBusyness would publish for
-// the same venue, weather, clock and database state. The last test here runs
-// the real predictBusyness against a pool stubbed from the same synthetic
-// corpus the replay reads from a CSV written by the exporter's own rowToCsv,
-// and requires the two to agree row for row, rule-engine rows included.
-//
-// Everything else pins the pieces that parity depends on and the gate's
-// arithmetic: the band ladder read off crowdEngine.getLabel, the past-only
-// trailing offset (buildRecentDeviation's window and depth), the neighbour
-// box, the date-block bootstrap, the hedge the gate must refuse, and the way
-// the band verdict combines with quick_eval's point verdict.
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// The band evaluation (scripts/ml/train/bandEval.js) AND THE BAND GATE.
 
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
@@ -100,9 +82,6 @@ test('the trailing offset uses buildRecentDeviation\'s window and depth, and nev
   // Even count: percentile_cont interpolates.
   assert.equal(at('v1', t('2026-09-01', 14)).offset, B.median([-10, -20, 30, 0]));
   assert.equal(at('v1', t('2026-09-01', 14)).offset, -5);
-  // The window is 28 x 24 hours back from the moment, inclusive: at 10:00 on
-  // 09-29 all four readings (09-01 10..13h) are inside it, at 12:00 only the
-  // last two, and at 14:00 none.
   assert.equal(at('v1', t('2026-09-29', 10)).offset, -5, 'readings inside 28 x 24 hours still count');
   assert.equal(at('v1', t('2026-09-29', 12)).offset, 15);
   assert.equal(at('v1', t('2026-09-29', 14)).offset, null, '28 days later the window has emptied');
@@ -361,9 +340,6 @@ require('./helpers/sharedOnnxSession');
 
 const SWITCH_ENV = ['CROWD_SERVE_MODE', 'CROWD_NOWCAST_ENABLED', 'CROWD_QMAP_ENABLED'];
 
-// Runs predictBusyness over every prepared row under one environment, against
-// a pool answering from the fixture as of each row's serve moment, and returns
-// the published results in row order. `poolOptions` go to makeFixturePool.
 async function runProduction(fx, prepared, env, poolOptions = {}) {
   const saved = Object.fromEntries(SWITCH_ENV.map((k) => [k, process.env[k]]));
   for (const k of SWITCH_ENV) delete process.env[k];
@@ -435,21 +411,10 @@ test('the replay publishes what predictBusyness publishes, row for row, under ev
     const prepared = B.prepareRows(corpus.live, corpus, { I: art.I, crowdEngine });
     assert.equal(prepared.length, fx.live.length);
     const today = await B.scoreArtifact(art, prepared, { serveMode: 'model', nowcast: false });
-    // THE FIXTURE MUST EXERCISE EVERY STEP, or agreement proves nothing: the
-    // model and the rule engine both answer, the venue's live readings reach
-    // the number, the zero-slot edge is present, and the nowcast finds
-    // readings at every lag it weighs.
     const ml = today.rows.filter((r) => r.ml);
     assert.ok(ml.length >= 60, `only ${ml.length} rows reached the model`);
     assert.ok(today.rows.some((r) => !r.ml), 'the fixture must reach the rule engine too');
-    // How the readings reach it depends on the artifact. v2.6.0-starling was
-    // served through the quantile map with the trailing offset added after
-    // it, and both had to move numbers here. 2.8.0-starling lists the live
-    // features: the map (fitted on that other version) is not applied to it,
-    // no offset is added after it, and the readings are among its inputs. So
-    // nothing may move its number after the graph, and what has to be
-    // exercised is the inputs: most rows hand the graph a reading or an
-    // offset, and some hand it neither.
+    // How the readings reach it depends on the artifact.
     assert.equal(art.I.artifactLearnsOffset(art.meta), true, 'the shipped artifact takes the offset as an input');
     assert.equal(today.qmapApplied, false, 'the quantile map is applied to no version but the one it was fitted on');
     assert.ok(ml.every((r) => r.mapped === r.reconstructed && r.served === r.reconstructed),
@@ -476,14 +441,8 @@ test('the replay publishes what predictBusyness publishes, row for row, under ev
       const replay = await B.scoreArtifact(art, prepared, {
         qmap: qmap ? false : undefined, serveMode: cfg.serveMode, nowcast: cfg.nowcast,
       });
-      // With a switch on, the pool stores offset_pct the way the real builder
-      // has it after the target hour's own sweep, that hour's reading
-      // included. A switched number must not read it, so parity here proves
-      // the served offset is the strictly-earlier one the replay measured.
-      // With both off an artifact that lists no live feature is served the
-      // stored median as it always was, and the replay's strictly-past median
-      // is what that path is compared with; the shipped one reads its
-      // readings strictly before the hour under every setting.
+      // With a switch on, the pool stores offset_pct the way the real builder has it
+      // after the target hour's own sweep, that hour's reading included.
       const switched = cfg.serveMode !== 'model' || cfg.nowcast;
       const production = await runProduction(fx, prepared, env, { leakyOffset: switched });
       assert.deepEqual(mismatchesOf(prepared, production, replay), [], `${label}: the replay must publish exactly what production publishes`);
@@ -494,11 +453,6 @@ test('the replay publishes what predictBusyness publishes, row for row, under ev
       }
       if (cfg.nowcast) {
         const moved = replay.rows.filter((r) => r.nowcast);
-        // A nowcast reaches the shipped artifact's numbers only on the
-        // curve_offset base. Its model numbers get none (the model tables
-        // were fitted on v2.6.0-starling's output: nowcastBaseKey), and under
-        // model_when_fresh the curve side answers only where no reading is
-        // fresh enough to carry.
         if (cfg.serveMode === 'curve_offset') assert.ok(moved.length >= 20, `${label}: the nowcast must move scores (${moved.length})`);
         else assert.equal(moved.length, 0, `${label}: a nowcast reached a number it has no table for`);
         // Never the target hour's own reading: every reading used is from an
@@ -509,9 +463,8 @@ test('the replay publishes what predictBusyness publishes, row for row, under ev
           assert.equal(production[i].nowcast.lagHours, r.nowcast.lagHours);
         }
       }
-      // model_when_fresh: both sides must answer here, each row on the side
-      // the nowcast's own pick and isFreshReading choose, in production and
-      // in the replay alike.
+      // model_when_fresh: both sides must answer here, each row on the side the nowcast's
+      // own pick and isFreshReading choose, in production and in the replay alike.
       if (cfg.serveMode === 'model_when_fresh') {
         const sides = { model: 0, curve_offset: 0 };
         for (const [i, r] of replay.rows.entries()) {
@@ -631,9 +584,8 @@ test('the gate scores the candidate as --candidate-serve says, records it, and t
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-bandeval-candserve-'));
   const csv = path.join(dir, 'fixture.csv');
   FX.writeFixtureCsv(csv, fx);
-  // A copy of the checked-in artifact as the candidate, with what --gate needs
-  // from quick_eval (a point verdict) and prepare_features (the window). The
-  // tracked files are never written.
+  // A copy of the checked-in artifact as the candidate, with what --gate needs from
+  // quick_eval (a point verdict) and prepare_features (the window).
   const cand = path.join(dir, 'candidate');
   fs.mkdirSync(cand);
   // The graph in whichever form models/ ships it (a model over GitHub's file
@@ -661,9 +613,6 @@ test('the gate scores the candidate as --candidate-serve says, records it, and t
   try {
     const report = JSON.parse(fs.readFileSync(out, 'utf8'));
     const g = report.band_gate;
-    // The registered record, unchanged; the section's candidate_serving says
-    // whether the month average or the zero-curve hours served (they never
-    // serve a candidate they were not measured on, or rule (b)).
     assert.deepEqual(g.candidate_serving, { serve_mode: 'model_when_fresh', nowcast: true });
     assert.deepEqual(g.incumbent_serving, { serve_mode: 'curve_offset', nowcast: true });
     assert.equal(report.sections.live_time_holdout.candidate_serving.month_support, false);

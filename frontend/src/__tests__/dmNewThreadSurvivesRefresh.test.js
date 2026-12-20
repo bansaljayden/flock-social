@@ -1,25 +1,4 @@
-/**
- * A NEW DM THREAD WITH NOTHING STORED IN IT YET SURVIVES A LIST REFRESH.
- *
- * Priya taps Message on a friend in Add Friends. startNewDmWithUser adds a row
- * only this device knows about and opens it. She switches to Photos to find a
- * picture and comes back. On iOS the socket is released while the app is
- * hidden, so the return is a reconnect, and the reconnect re-reads the
- * conversation list. GET /api/dm lists a pair only once it has a stored
- * message, and the loader rebuilt the list from that answer alone, so the new
- * thread was dropped: the open screen turned into "This conversation is not
- * here", and a first message or photo that had failed to send, which lives in
- * that row and nowhere else, was gone with it.
- *
- * The row startNewDmWithUser makes is marked, and the loader keeps a marked row
- * its answer leaves out while it is the thread last opened or holds a message,
- * unless it was deleted here or its person was blocked after it was started.
- * loadDmConversations and startNewDmWithUser are lifted out of App.js by
- * source and run, the way chatEchoOrderAndRetraction.test.js runs the loader.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern dmNewThreadSurvivesRefresh
- */
+/** Priya taps Message on a friend in Add Friends. */
 
 import { asWaiting, foldWaiting } from '../lib/firstMessage';
 
@@ -82,10 +61,7 @@ const conv = (userId, name, over = {}) => ({
   userId, name, image: null, lastMessage: 'hi', lastMessageTime: AT, lastMessageIsYou: false, unread: 0, ...over,
 });
 
-/**
- * The DM list as FlockAppInner holds it, with the two callbacks that write it.
- * Every list read waits for the test to answer it: reads[n].
- */
+/** The DM list as FlockAppInner holds it, with the two callbacks that write it. */
 function dmList({ threads = [], deleted = [] } = {}) {
   const state = { threads, deleted, selected: null, screen: 'main' };
   const reads = [];

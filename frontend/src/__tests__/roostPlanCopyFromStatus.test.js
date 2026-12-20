@@ -1,29 +1,3 @@
-/**
- * THE VENUE DASHBOARD SAYS WHAT /api/venue-billing/status SAYS, ONCE ROOST IS
- * ON SALE, AND WHAT IT ALWAYS SAID UNTIL THEN.
- *
- * With venue billing on, Settings said "Billed monthly." for every paid plan
- * (Roost is sold by the year too), said there was no switch to sign up or
- * cancel with, and the plans sheet said "Plans are set up by hand right now"
- * beside live Stripe buttons, under a Pro price typed into App.js. Now:
- *
- *   - the paid line names how it is billed and not how often, because neither
- *     the profile nor the status says which plan a venue chose;
- *   - the line under Settings' buttons sends a Stripe subscriber to Manage
- *     billing, and stops saying there is nothing to sign up with once
- *     checkout is on;
- *   - the Roost card's price is Stripe's, from the status, while it is on sale;
- *   - "set up by hand" is said only while checkout is off.
- *
- * With billing off, inside the app, and until the status answers, every one of
- * those lines is today's copy. VenueDashboard.js is mounted only as a lazy
- * chunk with a hundred props from App.js, so its half is read as source, the
- * way venueOwnerFirstRun.test.js reads it; the status plumbing is rendered.
- *
- * Also here: the trip back from Roost's checkout says "Your payment went
- * through" only when Stripe called the checkout complete. A confirm that threw
- * (a 404 for a session another account started is one) used to say it too.
- */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -112,9 +86,7 @@ describe('Settings says how a paid plan is billed, never a cadence nobody sent',
 
   test('a Stripe plan names Stripe, or its free trial; a plan sold by hand says so', () => {
     // The Stripe line comes from the plan's real state (stripePlanLines in
-    // VenueDashboard.js, walked in venuePlanPromises.test.js). It used to say
-    // "Nothing is charged until it ends" over a date three days after the
-    // trial was charged.
+    // VenueDashboard.js, walked in venuePlanPromises.test.js).
     expect(DASH).toContain('<VenueBillingStatus>{({ status }) => withSupportAddress(stripePlanLines(runningRoostPlan(venueProfile, status), { native: isNativeShell() }).line)}</VenueBillingStatus>');
     expect(visible(DASH)).not.toContain('Nothing is charged until it ends.');
     expect(DASH).toContain(": 'Billed as agreed with us.')");
@@ -158,9 +130,6 @@ describe('the line under Settings\' plan buttons', () => {
 });
 
 describe('"Plans are set up by hand" is said only while checkout is off', () => {
-  // With checkout on the line goes altogether: the Roost card sells the plan,
-  // and the "Questions about a plan?" contact line went with the fine print
-  // (2026-11-28).
   test('checkout on drops the line; checkout off prints the address beside the email request', () => {
     const at = DASH.indexOf('{({ status }) => (status?.checkoutAvailable ? null : (');
     expect(at).toBeGreaterThan(-1);

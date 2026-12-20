@@ -1,28 +1,4 @@
-// ---------------------------------------------------------------------------
-// A LIVE READING STORES THE EVENT VALUES SERVING COMPUTES FOR THE SAME LISTING.
-//
-// A census of the 8,006 live readings in the 2026-09-08 export found the two
-// event-size columns (nearest_event_attendance, total_nearby_attendance) 0 on
-// every row, and event_size never filled. The cause: the hourly collector
-// sized an event only from the capacity Ticketmaster prints for its venue,
-// which it almost never does, and it counted one event and took the nearest
-// one that STARTED in the window. Serving, for the same listing, counts every
-// event within 2 km that is ongoing at the hour and sizes each by the printed
-// capacity or else a size class by segment and venue name
-// (estimateTmAttendance). The model trained on zeros and was served the class.
-//
-// Both now run services/eventFeatures.buildEventResult over the listing's own
-// entries. This drives the REAL collector path (eventService's Ticketmaster
-// fetch against a stubbed Discovery answer, nearestEventFromAnswers,
-// collectRealtime.eventFeatureColumns) and the REAL serving path
-// (mlPredictor.getNearbyEvents against the same answer) over a random grid of
-// listings and requires the six stored feature columns to equal what serving
-// hands buildFeatureMap. mlContextFeatureParity.test.js then proves the Python
-// turns those columns into the values buildFeatureMap turns serving's into.
-//
-// No network: global.fetch is replaced for the length of the test.
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Both now run services/eventFeatures.buildEventResult over the listing's own entries.
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-event-collection';
 

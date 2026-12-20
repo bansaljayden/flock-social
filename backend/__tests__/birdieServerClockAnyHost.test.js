@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// EVERY CLOCK A VENUE IS SCORED ON IS RIGHT ON ANY HOST (routes/ai.js, WHOSE
-// CLOCK, in get_crowd_prediction).
-//
-// The crowd tool reads a venue's hour from Google's zone or offset for it, from
-// the zone the crowd corpus holds, from the user's own clock where the turn may
-// carry it, or else from UTC. The predictor reads every feature off the
-// timestamp it is handed, on THIS process's clock (the venue wall clock encoded
-// in server time). Production's host keeps UTC, so building that timestamp with
-// setHours on the host's clock was right there by accident. On a host in New
-// York:
-//   * at 18:30Z a venue scored on UTC was scored at "6 PM" with no zone, and the
-//     predictor read that slot's weather and events at 22:00Z;
-//   * at 02:30Z on 2027-03-14 setHours(2) fell into New York's spring-forward
-//     gap and came back as 3 AM, so the current hour was scored, and could go
-//     on the card, as the next one. Every source of the hour did this: UTC,
-//     the corpus zone, Google's zone, Google's offset and the user's clock.
-//
-// This file runs the tool on a New York host clock and checks what the
-// predictor would build from what the tool hands it, with the predictor's own
-// venue-clock functions.
+// Run: node --test (from backend/)
 
 process.env.TZ = 'America/New_York';
 
@@ -106,9 +85,7 @@ test.beforeEach(() => {
   corpusZone = null;
 });
 
-// What the tool loop hands the crowd tool. With no options it is a turn
-// without the user's clock (a yes to the earlier question, or an installed
-// build): no hour, no day, no zone. A turn with the user's clock adds them.
+// What the tool loop hands the crowd tool.
 const lookup = (opts = {}) => executeTool(
   'get_crowd_prediction', { place_id: PLACE_ID }, ++nextUserId,
   { includeForecast: true, salesOff: false, searchedPlaces: new Map(), timeZone: null, ...opts },
@@ -128,9 +105,6 @@ test('this file really runs on a New York host clock', () => {
   assert.strictEqual(new Date(2027, 2, 14, 2).getHours(), 3);
 });
 
-// Every hour the tool and the predictor work with is the hour it claims to be
-// on the venue's clock: the headline's, the instant its events are read at, and
-// each slot of the strip the predictor would walk from what it was handed.
 async function assertOnClock(t, nowIso, wallOf, { opts = {}, clock } = {}) {
   const nowMs = Date.parse(nowIso);
   t.mock.timers.enable({ apis: ['Date'], now: nowMs });
@@ -205,21 +179,15 @@ test("on an ordinary hour, every venue clock is read as itself on this host", as
 });
 
 test("a venue read on the user's clock has its weather and events read in the user's zone", async (t) => {
-  // No clock from Google or the corpus, on a turn that carries the user's
-  // clock: a phone in London at 7:30 PM on Wednesday. The hour is the phone's,
-  // and the instant it stands for is 7 PM in London, 18:00Z. With no zone
-  // beside it the predictor read the phone's 7 PM on the host's clock: 23:00Z
-  // here, and 19:00Z on a host that keeps UTC, which is production.
+  // No clock from Google or the corpus, on a turn that carries the user's clock: a phone
+  // in London at 7:30 PM on Wednesday.
   await assertOnClock(t, '2026-10-07T18:30:00Z', onZone('Europe/London'), {
     opts: { localHour: 19, localDay: 3, timeZone: 'Europe/London' },
   });
 });
 
-// INSIDE THE HOST'S SPRING-FORWARD GAP. 02:30Z on 2027-03-14 is 2 AM on UTC's
-// clock and on London's (on GMT until the 28th), and the predictor reads its
-// hour off the host's clock, which has no 2 AM that day. Each of these used to
-// be handed 3 AM under the current hour's name. Now nothing is scored at an
-// hour it is not, and with no way to hand over 2 AM there is no reading.
+// Now nothing is scored at an hour it is not, and with no way to hand over 2 AM there is
+// no reading.
 const GAP_CASES = [
   ['the corpus holds UTC for it, asked with the user\'s clock from New York',
     () => { corpusZone = 'UTC'; }, { localHour: 21, localDay: 6, timeZone: 'America/New_York' }],

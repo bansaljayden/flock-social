@@ -1,8 +1,4 @@
-// Consent, read live on every capture. See the gate in withPostHog below. The
-// next three carry the answer from one session to the next sign-in of the
-// same account and no other (analyticsConsent.js, WHOSE ANSWER IT IS). The
-// rest are the app's: there the account's own setting decides, and the driver
-// index.js registers starts and stops the SDK for it (ACCOUNT ANALYTICS below).
+// Consent, read live on every capture.
 import {
   hasAnalyticsConsent,
   holdConsentAtSignOut,
@@ -22,9 +18,7 @@ import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
 // The one "is this the app" answer (lib/nativeShell.js), for the RevenueCat
 // half of sign-out. Already in the entry chunk through index.js, so free here.
 import { isNativeShell } from '../lib/nativeShell';
-// The flock chat's half-written messages, held in memory for the session. The
-// sign-out below empties them (lib/flockDrafts.js says why they cannot live in
-// the chat screen, where this file could not reach them).
+// The flock chat's half-written messages, held in memory for the session.
 import { clearFlockDrafts } from '../lib/flockDrafts';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js,
 // GOOGLE'S PHOTO HOST IS NOT AN AVATAR). See parseBody.
@@ -39,41 +33,12 @@ import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 // domain because that exact URI is registered in the Apple portal.
 const BASE_URL = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
-// Analytics — a tracking failure must never break a real request. Users are
-// identified by their id only; no email or name goes to PostHog.
-//
-// posthog-js is pulled in with a dynamic import and only when a key is
-// configured, so a build with analytics switched off never ships the SDK at
-// all. index.js owns init() (including the guest-invite-token scrub in
-// before_send); this module only reaches for the singleton, which is the same
-// webpack module instance either way. Calls that land before init are dropped
-// exactly as they were when this was a static import.
+// Analytics — a tracking failure must never break a real request.
 let posthogPromise = null;
 function withPostHog(fn) {
   if (!process.env.REACT_APP_POSTHOG_KEY) return;
-  /* THE CONSENT GATE HAD TWO DOORS AND ONLY ONE WAS SHUT.
-     index.js stopped calling posthog.init() until somebody answers the
-     banner, which is the part that governs storage and network sends. This
-     function is the other door: every track() in the app comes through it,
-     several of them fire before anybody has been asked (page views, the guest
-     invite open), and it reached straight for import('posthog-js') on the
-     first one. So the 247 KB SDK was DOWNLOADED on /app and on /i/<token>
-     whatever the visitor had said, or before they had said anything.
-
-     It did not send: init never ran, so the calls queued against a singleton
-     that was never configured and went nowhere. That makes it a bytes problem
-     rather than a privacy breach, but it also makes the banner slightly
-     dishonest, because the answer changed nothing about whether the SDK
-     arrived. On the guest invite it was 35% of the page, for a stranger on
-     mobile data who has not agreed to anything.
-
-     Read live rather than captured once at module scope: somebody who accepts
-     mid-session gets analytics from the next event, with no reload.
-
-     IN THE APP THE GATE IS THE ACCOUNT'S OWN SETTING instead of the bar's
-     answer (ACCOUNT ANALYTICS below): nothing while signed out, nothing for an
-     account that switched it off, and a capture made before the account's
-     answer has been read is held, not sent, until it has. */
+  /* Read live rather than captured once at module scope: somebody who accepts mid-session
+     gets analytics from the next event, with no reload. */
   if (analyticsFollowsAccount()) {
     const gate = accountAnalyticsGate();
     if (gate === 'drop') return;
@@ -101,24 +66,9 @@ function track(event, props) {
   withPostHog((posthog) => posthog.capture(event, props));
 }
 
-/* WHAT IS RECORDED, AND WHAT IS REFUSED
-   Every capture in the app is in this file, and every one of them answers a
-   question about whether the PRODUCT works: whether a group that starts a plan
-   finishes one. The funnel is land, sign up, create a flock, invite, open the
-   invite, join, RSVP, vote, agree a budget, confirm, go, come back, and each of
-   those steps has exactly one event.
+/*
+   A step finishing is half a funnel.
 
-   THREE THINGS THAT SENTENCE USED TO LEAVE OUT, all found on 2026-08-26:
-
-     * A step finishing is half a funnel. Every event here recorded a
-       COMPLETION and nothing recorded an arrival, so no step had a
-       denominator and no conversion rate was computable from any of it.
-       screen_viewed is the other half, and it is one effect on App.js's
-       currentScreen rather than a call at each navigation.
-     * Two of the names were on the wrong side of a branch. flock_message_sent
-       and dm_sent lived only in the HTTP fallback below, which App.js reaches
-       only when the websocket is down, so they counted outages and read as
-       message volume. Both transports report now, told apart by `transport`.
      * Half the funnel happened to people with no account and to venue owners,
        and neither was recorded. The guest invite page (website/GuestInvite.js)
        is how this product spreads and went dark after invite_link_opened; the
@@ -128,37 +78,10 @@ function track(event, props) {
        naming the door, not a second name that would split every answer rate
        in two.
 
-   The property rules are harder than the coverage, and they win where the two
-   disagree. The audience floor is 13 (backend/utils/age.js), so a property is
-   allowed only if it stays acceptable read as "this named account, at this
-   minute". That rules out, permanently:
-
-     * a venue name or a place id on a vote, a flock, or a check-in. That is
-       where a specific teenager is going tonight, and an identified event
-       carrying it is a location history with extra steps.
      * a budget amount. The server does not hand a person's number to their own
        friends (backend/routes/budget.js); it is not going to a vendor either.
-     * message text, image bytes, a Birdie prompt, a search query. A typed query
-       is a person's name or their neighbourhood about as often as it is a bar.
-     * an invite token. It is a bearer credential. index.js scrubs it out of
-       URLs on the way past and nothing here may put it back.
-     * coordinates, an email, a phone number, a display name, a date of birth.
-     * an SOS, a trusted contact, a report or a block. A count of those is worth
-       less than the harm of a per-person record of a minor in trouble, and the
-       moderation queue already counts them server-side where they belong.
-
-   __tests__/analyticsPrivacy.test.js scans this file, fails the build on a
-   property key that could carry any of it, and pins the event names so a new
-   capture is a decision somebody made rather than a line that arrived with a
-   feature.
-
-   Adding an event: put it next to the API call it belongs to so the two cannot
-   drift, keep the props a literal object (the sweep reads it), and say in a
-   comment which question it answers. If it cannot be recorded without one of
-   the values above, do not record it. */
-// The account this page is signed in as, kept so that an identify which had to
-// wait for consent can still be made once it arrives. Cleared by the sign-out
-// wipe, so it never outlives the session it names.
+*/
+// Cleared by the sign-out wipe, so it never outlives the session it names.
 let signedInUserId = null;
 
 function rememberSignedInUser(user) {
@@ -170,10 +93,7 @@ function rememberSignedInUser(user) {
     endAccountAnalytics();
   }
   signedInUserId = account;
-  // The analytics answer the last session on this page took with it comes
-  // back here, and only when this is the same account. Anyone else finds the
-  // question unanswered and is asked. Before the identify that follows, so a
-  // restored yes names the account and anything else sends nothing.
+  // Anyone else finds the question unanswered and is asked.
   restoreConsentFor(signedInUserId);
   // In the app: read this account's own setting, once, before anything is
   // sent for it (ACCOUNT ANALYTICS below).
@@ -192,21 +112,14 @@ function identifyUser(user) {
 }
 
 /* THE IDENTIFY A SIGN-IN COULD NOT MAKE, on the website.
-   A signed-in visitor to one of the site's own pages often signs in before
-   answering the bar, and the identify at sign-in ran into the consent gate in
-   withPostHog and was dropped, so everything after the yes was recorded
-   against an anonymous id until the next sign-in. index.js calls this once
-   PostHog has started on a yes that comes back, and it names the account
-   signed in now, or does nothing when nobody is. The app does not need it: it
-   names the account itself when that account's setting starts analytics. */
+*/
 export function identifySignedInUser() {
   const id = signedInUserId;
   if (!id) return;
   withPostHog((posthog) => posthog.identify(id));
 }
 
-/* ACCOUNT ANALYTICS: THE APP.
-
+/*
    The app asks no analytics question on screen. Signed-in product analytics,
    the screen views and the short list of events in this file, tied to the
    account number, is part of the service a person agrees to at signup, and
@@ -214,35 +127,18 @@ export function identifySignedInUser() {
    answer lives on the server (users.analytics_opt_out, migration 111), so a
    sign-out, a reinstall or another phone cannot lose it.
 
-   index.js turns this on for the app routes only, by handing
-   services/analyticsConsent.js a driver. From then on, for every capture:
-
-     * nobody signed in: nothing, ever. The sign-in and sign-up screens send
-       no event at all.
-     * signed in, the account's answer not read yet: HELD here, in memory, up
-       to HELD_FOR_ACCOUNT_MAX, and sent only once the answer is "on" and the
-       SDK is running. Never sent before the answer is known. A sign-out, an
-       "off", or a different account drops what is held.
-     * the answer is off: nothing, and the held captures are dropped.
      * the answer is on: PostHog is started (index.js, with NOTHING stored on
        the device unless this browser holds an explicit yes from the
        website's bar), the account is named by its number, then the held
        captures go, then everything after them.
-
-   AN EXPLICIT "NO" LEFT ON THE DEVICE by the question the app used to ask is
-   honoured: it is moved onto the account with one PUT, instead of the read,
-   and then removed from the device (forgetConsent), so switching analytics
-   back on later is never undone by a stale device answer on the next launch.
-   Until that PUT succeeds nothing is sent, and the next read tries again. */
+*/
 const ACCOUNT_ANALYTICS_PATH = '/api/users/me/analytics';
 const HELD_FOR_ACCOUNT_MAX = 50;
 // { account, optOut } once the server has answered for the signed-in account.
 let accountChoice = null;
 // { account, promise } while that answer is being read.
 let accountChoiceRead = null;
-// An account whose off tap this page could not save. It stays off on this page
-// until Flock is opened again or an on is accepted (setAnalyticsChoice), which
-// is what the switch's error line tells the person.
+// An account whose off tap this page could not save.
 let pageOffAccount = null;
 // Where the SDK is for that account: 'off' | 'starting' | 'running' | 'unavailable'.
 let accountAnalytics = 'off';
@@ -311,10 +207,8 @@ function applyAccountChoice(account, optOut) {
       return;
     }
     accountAnalytics = 'running';
-    // Named before the held captures go, so they and everything after are
-    // the account's, by its number and nothing else. The page view PostHog
-    // takes at init goes out just before this under a temporary id, which
-    // this identify merges into the account.
+    // Named before the held captures go, so they and everything after are the account's,
+    // by its number and nothing else.
     runWithPostHog((posthog) => posthog.identify(account));
     const held = heldForAccount;
     heldForAccount = [];
@@ -345,9 +239,7 @@ export function knownAnalyticsChoice() {
   return { optOut: accountChoice.optOut };
 }
 
-/** GET /api/users/me/analytics -> { optOut }. Read fresh (it may have been
- *  changed on another device) and applied to this page. In the app this is
- *  the same read a launch makes, so a device "no" is moved first here too. */
+/** GET /api/users/me/analytics -> { optOut }. */
 export async function getAnalyticsChoice() {
   const account = signedInUserId;
   if (account && analyticsFollowsAccount()) {
@@ -357,25 +249,12 @@ export async function getAnalyticsChoice() {
   return { optOut: data?.optOut !== false };
 }
 
-/** PUT /api/users/me/analytics { optOut } -> { optOut }, the Settings switch.
- *
- *  OFF STOPS FIRST, before the request: PostHog is reset and switched off on
- *  this page at the tap, and what it held goes with it. If the request then
- *  fails, the account still says on and the switch shows that, but this page
- *  stays off for that account until Flock is opened again (pageOffAccount),
- *  because the person asked for off and the error is ours. A later read that
- *  says on, the switch's own fresh read included, does not start it again;
- *  only an on that the server accepts does. ON waits for the server and starts only once it has agreed.
- *  Either way the device answer is removed: the account holds the choice now. */
+/** PUT /api/users/me/analytics { optOut } -> { optOut }, the Settings switch. */
 export async function setAnalyticsChoice(optOut) {
   const off = optOut === true;
   const account = signedInUserId;
   if (account && analyticsFollowsAccount()) {
-    // THE TAP IS NEWER THAN ANY READ STILL IN FLIGHT. A launch or a sign-in
-    // may have asked the server moments ago; if that answer ("on") landed
-    // after an off tap and before the PUT did, it would start PostHog again
-    // for someone who had just switched it off. Dropping the read here means
-    // only this request's answer is applied.
+    // Dropping the read here means only this request's answer is applied.
     if (accountChoiceRead && accountChoiceRead.account === account) accountChoiceRead = null;
     if (off) accountChoice = { account, optOut: true };
   }
@@ -430,24 +309,14 @@ function getToken() {
 // once, and the page runs under a script-src CSP (vercel.json, and the meta
 // tag in public/index.html for the shell). Weakening any of these reopens it.
 const REFRESH_TOKEN_KEY = 'flockRefreshToken';
-// When THIS device received the access token it holds, by its own clock. The
-// token's remaining life is worked out from this and the token's own lifetime
-// (exp minus iat), never from exp against the device clock alone: a phone set
-// hours fast would otherwise think every token was about to run out and renew
-// on every request, and one set hours slow would let tokens die unrenewed.
+// When THIS device received the access token it holds, by its own clock.
 const TOKEN_RECEIVED_KEY = 'flockTokenReceivedAt';
 
 function getRefreshToken() {
   return lsGet(REFRESH_TOKEN_KEY);
 }
 
-// What the stored token says about itself: its payload, decoded and NOT
-// verified. Only the server can say whether a token is good, and nothing here
-// decides that. Two questions a session that is ending can still ask of it
-// are whose it was (userId), for the analytics answer, and when it stopped
-// working (exp), for the invite handoff. A boot that finds the session already
-// dead has had no answer from the server to learn either from. Null for
-// anything that is not a readable JWT.
+// What the stored token says about itself: its payload, decoded and NOT verified.
 function storedTokenClaims() {
   try {
     const token = getToken();
@@ -462,12 +331,7 @@ function storedTokenClaims() {
   }
 }
 
-// Whether the session in storage has been seen working in this page load: a
-// token this page was just handed by a sign-in, or one a request came back OK
-// with. False at every boot until the first answer, so a 401 before that is a
-// stored session that was already dead when the page opened, which is a
-// different event from a session ending under somebody who was using it. See
-// holdInviteHandoff below for the one thing that difference decides.
+// See holdInviteHandoff below for the one thing that difference decides.
 let sessionSeenLive = false;
 
 function setToken(token) {
@@ -477,17 +341,12 @@ function setToken(token) {
   sessionExpiryAnnounced = false; // fresh session, the expiry notice may fire again someday
 }
 
-// An empty value removes the credential rather than storing one, so a sign-in
-// whose answer carried none can never leave the previous account's behind to
-// be renewed into.
 function setRefreshToken(value) {
   if (typeof value === 'string' && value) lsSet(REFRESH_TOKEN_KEY, value);
   else lsRemove(REFRESH_TOKEN_KEY);
 }
 
 /*
- * WHOSE TAB THIS IS.
- *
  * Every tab of a browser shares one stored session, and getToken() reads it
  * fresh on every call. So when somebody signed out in one tab and signed in as
  * a different account, every other open tab kept the first account's screens
@@ -497,19 +356,6 @@ function setRefreshToken(value) {
  * landed on the wrong account the same way. The socket then re-dialled as the
  * new account (socket.js treats a new token as an account switch) and the
  * second person's messages streamed into the first person's screen.
- *
- * So each page load is bound to the account it began with: the session stored
- * when it loaded, or the one it signed in to itself. A request (and a socket
- * connection, and an upload) whose stored token now names another account, or
- * none, is refused before anything is sent, and 'flock-account-switched' tells
- * the page, which reloads (index.js, for every page and not the app alone) so
- * the tab starts over as whoever is signed in now.
- * The storage listener further down announces the same the moment another tab
- * writes, so an idle tab does not wait for its next request to find out.
- *
- * The account, not the token string and not the sign-in: a renewal changes
- * the token for the same person (lib/sessionIdentity.js), and the same person
- * signing in again elsewhere is still the person this tab is showing.
  */
 function accountOf(token) {
   const claims = tokenClaims(token);
@@ -525,8 +371,6 @@ function announceAccountSwitch() {
 }
 
 // True while the stored session is still the account this page load serves.
-// A tab that has no account yet (signed out, on the sign-in screen) is bound
-// by its own sign-in, so it has nothing to compare against.
 export function storedSessionIsThisTabs(token = getToken()) {
   return !tabAccount || accountOf(token) === tabAccount;
 }
@@ -544,12 +388,9 @@ function sessionEndedError() {
   return err;
 }
 
-// The account signed in now, for a caller that has to wait before it sends.
 // The SOS alert and "Share location with contacts" ask the phone for a fix
 // first, which can take seconds; a sign-out and another sign-in in that time
 // sent the first person's alert or position from the second person's account.
-// They capture this before the wait and pass it as `account`, and request()
-// refuses to send for anyone else.
 export function currentAccount() {
   return accountOf(getToken());
 }
@@ -587,103 +428,7 @@ function storeSession(data) {
  * which left the previous user's last known location, pinned venues, interests
  * and deleted-DM list sitting there for whoever signed in next.
  *
- * The rule here is DEFAULT DENY: every key this app owns is namespaced
- * `flock*`, so sign-out removes every `flock*` key except the handful listed
- * in KEEP_ON_SIGN_OUT below. A prefix family like `flock_checkin_<placeId>`
- * therefore needs no enumeration, and a key added next month is covered
- * without anyone remembering to come back here.
- *
- * The full inventory as of this change (derived by grepping localStorage
- * writes across frontend/src), for the reader deciding where a new key goes:
- *
- *   CLEARED — belongs to the account, not the handset:
- *     flockToken                 the credential itself
- *     flockRefreshToken          the credential that renews it. Left behind,
- *                                it would sign the next person on the phone
- *                                straight back into this account
- *     flockTokenReceivedAt       when this device got the token above
- *     flockUserMode              user / venue / admin surface
- *     flockOnboardingComplete    per-account onboarding
- *     flockVenueOnboardingComplete
- *     flockBirdBest              the bird game's personal high score
- *     flock_user_lat/_lng        last known location. The worst leak of the set
- *     flock_deleted_dms          which DMs this person hid
- *     flock_pinned, flock_order  their flock list, pinned and ordered
- *     flock_interests            their tastes
- *     flock_checkin_<placeId>    where they physically were, and when
- *     flock_loc_dismissed        which location prompts they dismissed
- *     flock_safety_on            safety toggle. Server-side per account
- *     flock_crowd_alerts         push opt-out. Server-side per account
- *     flock_location_enabled     their location consent, re-asked per account
- *     flock_birdie_corner, flock_sos_corner   synced per account
- *     flock_push_token           the FCM registration this session owned
- *     flock_push_token_delete_owed  a sign-out's token deletion still owed
- *                                (services/firebase.js). Written AFTER this
- *                                sweep by the sign-out that owes it, so it
- *                                outlives that one and no other.
- *     flock_sos_stand_downs      which senders' SOS alarms were called off
- *                                (services/pushNavigation.js)
- *     flock_pending_invite       an invite stashed for whoever redeems it
- *     flock_pending_friend_code  a friend's code from an /add/ link, waiting
- *                                for somebody to say yes to it
- *                                (lib/friendCode.js). Held like the invite
- *                                through a boot that finds a dead session
- *     flock_friend_code          this account's own friend code and link, so
- *                                the QR draws with no network (App.js)
- *     flock_contacts_cursor_<id> where the last contacts check stopped in a
- *                                big address book, and the Flock accounts it
- *                                had found (App.js)
- *     flock_avatar_refit         which oversized avatar the server refused a
- *                                smaller copy of (lib/avatarImage.js)
- *     flock_venue_onboarding_draft  a venue signup's answers so far, kept
- *                                until Launch Dashboard saves them
- *                                (lib/venueOnboardingDraft.js)
- *     flock_guest_<token>        a guest identity from an invite page. These
- *                                two outlive ONE kind of clear: a stored
- *                                session found already dead at boot, where
- *                                they belong to whoever is holding the
- *                                device now (holdInviteHandoff below)
  *     flock_analytics_consent    the answer to the website's analytics bar.
- *                                Once somebody is signed in it is consent for
- *                                an ACCOUNT's activity, so the next account is
- *                                asked for itself: kept, it identified B to
- *                                PostHog on A's yes. The same account signing
- *                                in again on this page gets its answer back
- *                                without being asked, from a copy held in
- *                                memory only (services/analyticsConsent.js,
- *                                WHOSE ANSWER IT IS), so no account id is left
- *                                on the device to say who used it. (In the app
- *                                the account's own setting, on the server,
- *                                decides; see ACCOUNT ANALYTICS.)
- *
- *   KEPT — device facts, nothing personal in them. The three display ones are
- *   overwritten by pullSettings() the moment the next account signs in; the
- *   last one is about the browser, not the account:
- *     flock-theme, flock-theme-mode   dark/light. Dropping it means the next
- *                                     person gets a flash of the wrong theme
- *                                     for zero privacy gain.
- *     flock_map_type                  street vs satellite. A display choice.
- *     flock_notif_denied              this BROWSER denied notification
- *                                     permission. That is true of the handset
- *                                     regardless of who holds it; clearing it
- *                                     just re-prompts into a denial.
- *
- * sessionStorage is swept on the same rule, so a writer added later is covered
- * by default rather than by remembering. What it holds is notes a tab leaves
- * for its own next page, none of them about an account:
- *     flock_password_reset_done    the reset page telling the sign-in screen
- *                                  the password was changed. Written AFTER
- *                                  this sweep by the page that sets it
- *                                  (components/auth/PasswordReset.js)
- *     flock_return_after_sign_in   the /pro page's way back after a sign-in
- *                                  (lib/returnAfterSignIn.js)
- *     flock_pro_code               a promotion code from a shared link
- *                                  (website/ProPage.js)
- *     flock_reloaded_from_build    the build this tab was reloaded away from
- *                                  (lib/staleBuild.js). Swept, the worst that
- *                                  follows is one more reload
- * Cookies are deliberately absent: the JWT rides in a header and Flock sets no
- * auth cookie at all, so there is nothing there to clear.
  */
 const KEEP_ON_SIGN_OUT = new Set([
   'flock-theme',
@@ -707,8 +452,6 @@ function sweepStore(store) {
 }
 
 /**
- * THE ONE CREDENTIAL THAT IS NOT IN localStorage.
- *
  * On iOS, "Continue with Google" runs Google's own SDK through
  * @capgo/capacitor-social-login (see components/auth/useGoogleAuth.js for why
  * the web GIS popup cannot work inside the WebView). GIDSignIn keeps its own
@@ -717,9 +460,6 @@ function sweepStore(store) {
  * perfectly and the previous user would still be ONE TAP from signing back in:
  * hand the phone over, tap Continue with Google, and the native sheet
  * completes against the account that is still authenticated, with no password.
- * That is the shared-phone leak the sweep exists to close, one layer down.
- *
- * THREE RULES, and each of them is why this is shaped the way it is:
  *
  *  1. NATIVE iOS ONLY. The guard is read off the injected window.Capacitor
  *     global rather than by importing @capacitor/core, the same way
@@ -728,15 +468,6 @@ function sweepStore(store) {
  *     imported from useGoogleAuth.js on purpose: that module imports THIS one,
  *     and it also imports React and @react-oauth/google, none of which belong
  *     in the dependency graph of the API client.
- *  2. LAZILY IMPORTED. The dynamic import sits behind the guard, so a web
- *     sign-out never fetches the plugin chunk at all.
- *  3. IT CANNOT BLOCK OR BREAK SIGN-OUT. Fire and forget: no await, and the
- *     promise's rejection is swallowed. The plugin can be absent, disabled in
- *     capacitor.config.ts, or reject outright (it does when Google was
- *     initialized in offline mode, and when the GoogleSignIn dependency is not
- *     linked) and the local wipe has already happened regardless. Same
- *     property the server call has: signing out in a basement with no signal
- *     still signs you out of the phone.
  */
 function endNativeGoogleSession() {
   try {
@@ -751,26 +482,9 @@ function endNativeGoogleSession() {
   } catch (_) { /* same */ }
 }
 
-/**
- * THE STORE'S COPY OF WHO IS SIGNED IN, the same layer down for purchases.
- * RevenueCat keeps its own app user id on the device, across launches, and
- * records every App Store purchase against it. Nothing on any sign-out path
- * reset it, so the next account on a shared phone bought under the last one
- * and the webhook granted Pro to the wrong person. services/purchases.js holds
- * the logOut and the rest of that story.
- *
- * The same three rules as the Google session above, with one difference in the
- * guard: it is lib/nativeShell.js, because that is the answer the purchase
- * screens and purchases.js itself act on, and a sign-out must reach RevenueCat
- * wherever they would have sold. On the web it answers no, so the purchases
- * chunk is never fetched there.
- */
+/** The store's copy of who is signed in, the same layer down for purchases. */
 function endNativePurchasesSession() {
   try {
-    // A REACT_APP_PURCHASES=off build never started RevenueCat, so there is
-    // nothing to sign out of, and the literal test keeps the purchases chunk
-    // out of that build (lib/purchasesBuild.js). The App Store build (iap)
-    // did start it, and signs it out here.
     if (process.env.REACT_APP_PURCHASES !== 'off') {
       if (!isNativeShell()) return;
       import('./purchases')
@@ -780,23 +494,13 @@ function endNativePurchasesSession() {
   } catch (_) { /* same */ }
 }
 
-/**
- * Wipe this device's copy of the signed-in account. Synchronous and total: it
- * never awaits anything, so no failure anywhere can leave a half-signed-out
- * device. Every caller that ends a session goes through here — logout(), the
- * 401 handler, and account deletion — so there is exactly one answer to "what
- * does sign-out clear".
- *
- * Safari private mode and "block all cookies" make storage access throw rather
- * than return null, and a throw here would abort a sign-out. Hence the guards.
- */
-// Set by the standalone /reset-password page on its way to /app, read and
-// cleared by LoginScreen. The in-app flow hands the same fact to LoginScreen as
-// a function argument, which a full page navigation cannot carry.
+/** Wipe this device's copy of the signed-in account. */
+// Set by the standalone /reset-password page on its way to /app, read and cleared by
+// LoginScreen.
 export const RESET_DONE_KEY = 'flock_password_reset_done';
 
 /**
- * THE ONE THING A SESSION THAT WAS ALREADY DEAD DOES NOT TAKE WITH IT.
+ * A stash written before the token ran out is that session's and goes with it.
  *
  * website/GuestInvite.js writes flock_pending_invite, and keeps the guest
  * identity it names under flock_guest_<link token>, seconds before it sends
@@ -806,34 +510,9 @@ export const RESET_DONE_KEY = 'flock_password_reset_done';
  * person signed in and landed on the Nest with nothing said about the plan
  * they had just tapped Join on, and the answer they gave as a guest could no
  * longer be retired by the join, so they were counted twice.
- *
- * Those two keys are not the dead account's residue WHEN they were written
- * after that session stopped working: then it was whoever is holding the
- * device now, which is the same reasoning App.js endSession applies to a
- * notification tap waiting at a boot like this one. So they survive a clear
- * ONLY when no request in this page load has seen the session alive
- * (sessionSeenLive above), AND the stash is dated after the stored token's own
- * expiry. The date matters because the redeem after sign-in keeps a
- * stash it could not use (an unverified email, a dropped connection), so
- * account A can leave one behind while A's token is still good. That token
- * expires later, somebody else opens the app, and without the date check the
- * boot's 401 kept A's stash for them: they signed in and were joined into A's
- * plan and its chat, presenting A's guest identity. A stash written before the
- * token ran out is that session's and goes with it. A token that cannot be
- * read gives no date to test, and the stash is held as it was before this
- * check existed. A session that ran here takes them like everything else,
- * because then the shared-phone rule in the SIGN-OUT comment is the one that
- * applies. The handoff's own 24 hour TTL (services/inviteHandoff.js) still
- * bounds how long they can sit.
- *
- * Only the identity the stashed invite points at is held. Any other
- * flock_guest_* key is an answer from some other visit and goes as before.
  */
 const INVITE_HANDOFF_KEY = 'flock_pending_invite';
-// A friend's code from the /add/ page, waiting for the same sign-in
-// (lib/friendCode.js). It is held on the same rule, for the same reason: the
-// page stores it and opens /app, and a browser still holding a token that ran
-// out days ago answers the boot's first request with a 401.
+// A friend's code from the /add/ page, waiting for the same sign-in (lib/friendCode.js).
 const FRIEND_CODE_HANDOFF_KEY = 'flock_pending_friend_code';
 
 function holdInviteHandoff() {
@@ -869,27 +548,7 @@ function holdInviteHandoff() {
 }
 
 export function clearLocalSession({ keepInviteHandoff = false } = {}) {
-  // without reset, activity on a shared device stays attributed to
-  // the previous account, and the next login can merge identities.
-  //
-  // AND THEN OFF. A reset alone left the SDK running under a fresh anonymous
-  // id, and it records page views on every history change by itself
-  // (POSTHOG_PRIVACY_CONFIG in index.js), so the next person's sign-in screen
-  // and first screens were sent before they had been asked anything. The opt
-  // out stops that until a yes turns it back on (startAnalytics in index.js).
-  // It comes after the reset because a reset clears the SDK's opt state.
-  //
-  // ASKED FOR BEFORE THE SWEEP, because withPostHog reads the consent answer
-  // at the moment it is called, the answer is a flock* key, and the sweep
-  // removes it. Asked for after, the gate found nothing and returned, and the
-  // SDK kept the last account's identified id. The calls themselves still land
-  // after the sweep, a microtask later, so they cannot come between Log out
-  // and the wipe.
-  //
-  // IN THE APP the account's own setting started PostHog, so the session
-  // ending ends it: the account's answer, anything held for it, and the SDK,
-  // which is reset and switched off with nothing stored (ACCOUNT ANALYTICS
-  // above). The next account is read for itself.
+  // The opt out stops that until a yes turns it back on (startAnalytics in index.js).
   if (analyticsFollowsAccount()) {
     endAccountAnalytics();
   } else {
@@ -900,10 +559,8 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
       posthog.opt_out_capturing();
     });
   }
-  // The answer leaves with the session, and waits in memory for this account
-  // to sign in again on this page (analyticsConsent.js, WHOSE ANSWER IT IS).
-  // A boot that finds the stored session already dead never heard from the
-  // server whose it was, so the token's own claim names it.
+  // The answer leaves with the session, and waits in memory for this account to sign in
+  // again on this page (analyticsConsent.js, WHOSE ANSWER IT IS).
   holdConsentAtSignOut(signedInUserId || storedTokenClaims()?.userId);
   signedInUserId = null;
   // Signed out here, so the next sign-in in this tab decides whose it is.
@@ -915,17 +572,11 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   // The lists read at boot for this session (primeBootReads) are memory, not
   // storage, and belong to it all the same.
   dropBootReads();
-  // So does the settings sync queue (services/userSettings.js), which listens
-  // for this: a save that failed for this account must not go up under the
-  // next one's token, and a pull asked for this account must not land on the
-  // next one's screen. An event because that module imports this one.
+  // An event because that module imports this one.
   try { window.dispatchEvent(new CustomEvent('flock-session-cleared')); } catch (_) { /* no window */ }
   held.forEach(([key, value]) => {
     try { window.localStorage.setItem(key, value); } catch (_) { /* storage blocked */ }
   });
-  // And what was never in storage to sweep: a sentence typed into a flock chat
-  // and left there. Signing out does not reload the page, so it sat in memory
-  // and came back in the next account's box for any plan both of them are in.
   clearFlockDrafts();
   // No answer is in force now, so on the website the bar opens again, for
   // whoever signs in next. The app has no bar and nothing listening.
@@ -936,70 +587,15 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   endNativePurchasesSession();
 }
 
-/**
- * NETWORK RELIABILITY — read before changing request().
- *
- * Flock's users are teenagers on phone data: subway platforms, venue
- * basements, the walk between wifi and cellular. Three rules hold here:
- *
- *  1. Nothing hangs forever. Every request runs under an abort deadline that
- *     covers the BODY as well as the headers, so a connection that silently
- *     dies settles in seconds instead of whenever the OS gives up. Callers'
- *     finally blocks and spinners always run. The deadline is rearmed on
- *     every chunk received, so a slow download is never punished for being
- *     slow; what ends a request is silence. Under that sits an absolute
- *     ceiling that is never rearmed, because a deadline a trickle can keep
- *     pushing back is not a bound on how long a request can take. See
- *     fetchWithTimeout and MAX_REQUEST_MS.
- *  2. Reads retry, writes never do. GETs get two automatic retries with
- *     backoff on network failures and 502/503/504, because a blip while
- *     loading a feed should be invisible. Anything non-GET is sent exactly
- *     once: re-POSTing through a flaky connection is how duplicate flocks,
- *     duplicate messages and duplicate bills happen. If a write fails, the
- *     user sees an honest error and decides whether to try again.
- *  3. Errors speak human and carry flags. navigator.onLine false is "you're
- *     offline" (the OfflineGate in App.js is already up for that); a fetch
- *     that dies while online is "couldn't reach Flock"; an abort is a
- *     timeout. Machine-readable: err.status, err.code, err.data plus
- *     err.isOffline / err.isNetworkError / err.isTimeout / err.sessionExpired.
- */
+/** Network reliability — read before changing request(). */
 const DEFAULT_TIMEOUT_MS = 15000;
 const UPLOAD_TIMEOUT_MS = 90000; // uploads on weak signal are slow, not stuck
-// 75 s: the server's turn budget is 45 s and one more model call can
-// follow it, so at 60 s the client blamed the person's signal for a turn
-// the server was still finishing (and had already charged).
 const AI_TIMEOUT_MS = 75000; // Birdie can legitimately think for a while
-// AND A REARMED DEADLINE HAS NO "FOREVER" IN IT, WHICH RULE 1 ABOVE DOES.
-//
-// The windows above are idle windows: each one is rearmed by every chunk that
-// arrives, which is what stops a slow download being mistaken for a dead one.
-// A deadline that is rearmed on progress is not a bound on anything, though. A
-// reply that trickles one byte just inside the window, forever, is progress by
-// this rule and it holds the request open for as long as it keeps trickling.
-// The spinner never ends, the caller's promise never settles, and readBodyText
-// concatenates every byte of it, so the tab's memory goes the same way. That is
-// the failure this file was just rewritten to make impossible, arrived at from
-// the other side.
-//
-// So there are two deadlines and the request dies on whichever comes first: no
-// gap between two chunks may exceed the idle window, AND no single request may
-// run longer than this no matter how busy the wire looks. Five minutes is far
-// past any honest exchange the app makes. The longest leash in the file is a
-// photo upload at ninety seconds of silence, and a megabytes-large chat history
-// on 2G is tens of seconds; anything still running at five minutes is not slow,
-// it is stuck in a way the idle window cannot see.
-//
-// Not a byte cap, deliberately. A hostile server can exhaust a tab in fifteen
-// seconds at full speed, so a size limit would have to be smaller than any
-// honest reply to help, and our own API's replies are the only thing this
-// client talks to. What was actually broken here is that a request could run
-// without end, and this is the end.
+// Not a byte cap, deliberately.
 const MAX_REQUEST_MS = 5 * 60 * 1000;
 const RETRYABLE_STATUSES = [502, 503, 504];
 const RETRY_DELAYS_MS = [800, 2000];
 
-// A PROBE THAT GOT AN ANSWER OUTRANKS A STUCK navigator.onLine.
-//
 // App.js's OfflineGate exists partly for a browser or WebView whose onLine
 // reads false while the network works, and its Try again button sends a raw
 // probe to prove it. That proof used to stay inside the gate: the probe
@@ -1023,9 +619,8 @@ export function markReachable() {
   window.addEventListener('offline', forget);
 }
 
-// The one answer to "does this device know it has no network", exported so
-// the gate starts from the same answer request() acts on and the two cannot
-// disagree about it.
+// The one answer to "does this device know it has no network", exported so the gate
+// starts from the same answer request() acts on and the two cannot disagree about it.
 export function isOffline() {
   // Per spec, false means definitely offline; true just means "maybe".
   if (typeof navigator === 'undefined' || navigator.onLine !== false) return false;
@@ -1051,14 +646,7 @@ function timeoutError() {
   return err;
 }
 
-// Venue wifi with a sign-in page. The captive portal answers every request
-// itself: 200 OK, an HTML login page, no matter what URL was asked for. Every
-// endpoint here speaks JSON, so a 2xx that is not JSON means the reply never
-// came from Flock at all. Before this guard, that HTML page was returned to
-// the caller as if it were data, and getFlocks().flocks (etc.) blew up with a
-// TypeError deep in App.js instead of an honest connection error. Not retried:
-// the portal answers instantly and identically every time, so the only fix is
-// the user signing in to the network or leaving it.
+// Venue wifi with a sign-in page.
 function captivePortalError() {
   const err = new Error('This network is blocking Flock. If this wifi has a sign-in page, open it, or switch to cellular data.');
   err.isNetworkError = true;
@@ -1091,33 +679,7 @@ function sleep(ms) {
 // a lie, so request() checks for this sentinel before handing data back.
 const PARSE_FAILED = Symbol('flock-parse-failed');
 
-/**
- * THE DEADLINE HAS TO OUTLIVE THE HEADERS.
- *
- * fetch() settles the moment the status line and headers arrive. The body is
- * still on the wire at that point, and reading it is a second, separate wait.
- * This helper used to clear its abort timer in a `finally` around the fetch
- * alone, so every byte after the headers was downloaded with no deadline and
- * no live signal. A connection that answered and then stalled, whether by a
- * cellular handoff mid-download, a venue router that opens the socket and
- * drops it, or a proxy that dies after flushing headers, left
- * `await request(...)` pending for as long as the OS kept the socket open.
- * That is minutes of spinner, the caller's `finally` never runs, and it is
- * precisely the hang rule 1 above says cannot happen.
- *
- * So fetch and body read now share one deadline, and the deadline is REARMED
- * on progress rather than being a flat cap on the whole exchange. The
- * difference matters because a flock chat's history carries photos as data:
- * URLs, so a legitimate reply can be megabytes and a legitimate download on
- * bad signal can take a lot longer than fifteen seconds while working
- * perfectly. What we refuse is silence: headers must arrive within the
- * window, and after that no gap between two chunks may exceed it. A download
- * that is merely slow keeps its leash; one that has stopped moving settles.
- *
- * Where the platform cannot report progress (Response.body is absent: jsdom,
- * and Safari before 14.5), the body still gets its own fresh window rather
- * than the old infinity.
- */
+/** fetch() settles the moment the status line and headers arrive. */
 async function readBodyText(res, onProgress) {
   const stream = res.body;
   if (!stream || typeof stream.getReader !== 'function' || typeof TextDecoder === 'undefined') {
@@ -1146,20 +708,13 @@ async function parseBody(res, onProgress) {
   try {
     text = await readBodyText(res, onProgress);
   } catch (e) {
-    // An abort is the deadline firing and has to reach the caller as a
-    // timeout. Anything else is a body that died mid-download, which is the
-    // PARSE_FAILED case and must not surface as a raw TypeError.
+    // An abort is the deadline firing and has to reach the caller as a timeout.
     if (e && e.name === 'AbortError') throw e;
     return PARSE_FAILED;
   }
   if (!contentType.includes('application/json')) return text;
-  // A body that dies mid-download, or a proxy error page mislabeled as JSON,
-  // must not surface as a SyntaxError.
-  //
-  // A Google photo link comes out of the reply as null, so whoever it belonged
-  // to is drawn with their initial (lib/avatarImage.js says why). Only a body
-  // that names the host pays for the reviver; once the server is current, none
-  // does.
+  // A body that dies mid-download, or a proxy error page mislabeled as JSON, must not
+  // surface as a SyntaxError.
   try {
     return /googleusercontent\.com/i.test(text)
       ? JSON.parse(text, withoutGooglePhotoLinks)
@@ -1172,10 +727,7 @@ async function parseBody(res, onProgress) {
 async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   let timer = null;
-  // The absolute deadline is fixed when the request starts and is never
-  // rearmed. Every rearm below is clamped to what is left of it, so the idle
-  // window can shorten the wait and can no longer extend it past this point.
-  // See MAX_REQUEST_MS.
+  // The absolute deadline is fixed when the request starts and is never rearmed.
   const hardDeadline = Date.now() + Math.max(timeoutMs, MAX_REQUEST_MS);
   const arm = () => {
     if (timer) clearTimeout(timer);
@@ -1187,14 +739,7 @@ async function fetchWithTimeout(url, options, timeoutMs) {
     timer = setTimeout(() => controller.abort(), remaining);
   };
   arm();
-  /* A CALLER'S OWN SIGNAL IS HONOURED, NOT SILENTLY DROPPED.
-     `signal: controller.signal` is set AFTER the spread, so a signal passed in
-     by a caller was overwritten by the deadline controller and did nothing.
-     That left the client with no cancellation primitive at all: the only thing
-     that could ever abort a read was its own timeout. The screens that needed
-     to cancel one worked around it instead, each keeping an `alive` ref or a
-     request generation and throwing the late answer away after it arrived.
-     Linking the two controllers is what LiveDemo's fetchOnce already does. */
+  /* Linking the two controllers is what LiveDemo's fetchOnce already does. */
   let unlinkCaller = null;
   const callerSignal = options && options.signal;
   if (callerSignal) {
@@ -1211,13 +756,7 @@ async function fetchWithTimeout(url, options, timeoutMs) {
     const data = await parseBody(res, arm);
     return { res, data };
   } catch (e) {
-    // Both failure modes become errors with copy a person can act on. The
-    // raw TypeError ("Failed to fetch") used to surface verbatim in every
-    // catch block that renders err.message.
-    /* Told apart, because they are different events to the caller: the
-       deadline expiring is something to report, and a caller cancelling is
-       something it asked for and must be able to recognise rather than
-       surface as "the connection timed out". */
+    // Both failure modes become errors with copy a person can act on.
     if (e && e.name === 'AbortError' && callerSignal && callerSignal.aborted) throw e;
     if (e && e.name === 'AbortError') throw timeoutError();
     throw connectionError();
@@ -1227,9 +766,7 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
-// Guard a 2xx before it is returned as data. Every endpoint is JSON, so a
-// success that is not usable JSON is a network problem wearing a 200. Returns
-// the error to throw, or null when the reply is genuine.
+// Guard a 2xx before it is returned as data.
 function badResponseGuard(res, data, method) {
   if (res.status === 204) return null;
   const contentType = res.headers.get('content-type') || '';
@@ -1238,29 +775,12 @@ function badResponseGuard(res, data, method) {
   return null;
 }
 
-// Mid-session token death (password change, account claim, sign out
-// everywhere, a ban, or an expired token that could not be renewed). Without
-// this, every request fails 401 forever while the UI looks merely flaky. We
-// clear the token so isLoggedIn() goes false and the next boot lands on
-// sign-in, and we announce it once: App.js listens for 'flock-toast' and
-// routes to sign-in on 'flock-session-expired'; socket.js tears down its
-// connection on the same event so the dead token stops being re-presented.
-//
-// An access token that has merely run out is NOT this. It used to be, every
-// day, for everyone: nothing renewed the 24h token. request() now renews the
-// session before the token runs out and once more on a 401 "Token expired",
-// and only a renewal the server refuses reaches this.
-//
-// Exclusions: the auth flows themselves (a wrong password is 401 and is not
-// an expired session), requests that carried no token, and account deletion
-// answering { reauthRequired } (that 401 is a re-prompt, not a dead session).
 // '/api/auth/logout' covers '/api/auth/logout-all' too: a 401 while telling
 // the server we are leaving is not an expired session needing a notice — we
 // are signing out on this device either way, and announcing "your session
 // expired" over a sign-out the user asked for is a lie with a toast on it.
 const AUTH_FLOW_PREFIXES = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple', '/api/auth/logout'];
 let sessionExpiryAnnounced = false;
-// The access token a session died holding, for the ONE logout() that follows.
 // The wipe below runs first, so App.js's teardown (endSession, on
 // 'flock-session-expired') reached logout() with no token and never told the
 // server anything, and this device's push row stayed registered to the
@@ -1275,10 +795,8 @@ function handleSessionExpiry(endpoint, hadToken, data) {
   if (!hadToken) return false;
   if (AUTH_FLOW_PREFIXES.some((p) => endpoint.startsWith(p))) return false;
   if (data && typeof data === 'object' && data.reauthRequired) return false;
-  // Another tab signed in as someone else while this request was out. The
-  // session that died is this tab's; the one in storage now is not, and the
-  // wipe below would sign that tab out. This tab reloads instead (see WHOSE
-  // TAB THIS IS).
+  // The session that died is this tab's; the one in storage now is not, and the wipe
+  // below would sign that tab out.
   if (!storedSessionIsThisTabs()) {
     announceAccountSwitch();
     return true;
@@ -1286,11 +804,7 @@ function handleSessionExpiry(endpoint, hadToken, data) {
   // Kept for the sign-out App.js runs on the event below (see
   // endedSessionToken), which the wipe would otherwise leave with no token.
   endedSessionToken = getToken();
-  // A dead token is a sign-out, so it clears what a sign-out clears. Dropping
-  // only the token here was the second half-clearing path that let the
-  // previous user's location and deleted-DM list outlive their session.
-  // Except an invite handed over by the invite page, when the session was
-  // already dead at this page load: holdInviteHandoff says why.
+  // A dead token is a sign-out, so it clears what a sign-out clears.
   clearLocalSession({ keepInviteHandoff: !sessionSeenLive });
   if (typeof window !== 'undefined' && !sessionExpiryAnnounced) {
     sessionExpiryAnnounced = true;
@@ -1303,7 +817,7 @@ function handleSessionExpiry(endpoint, hadToken, data) {
 }
 
 /**
- * RENEWING THE SESSION — read before changing anything about the token.
+ * Renewing the session — read before changing anything about the token.
  *
  * The access token lives 24 hours and nothing used to renew it, so every user
  * was signed out a day after signing in: in the middle of a chat, when the
@@ -1311,25 +825,6 @@ function handleSessionExpiry(endpoint, hadToken, data) {
  * when GET /api/auth/me answered 401. A sign-in now also returns a refresh
  * credential, and POST /api/auth/refresh trades it for a new access token and
  * a new credential (backend/services/refreshTokens.js has the server's rules).
- * Four things here make that invisible:
- *
- *  1. AHEAD OF TIME. request() renews before sending once the token has less
- *     than RENEW_AHEAD_S left, and a timer does the same for a session that is
- *     only using the socket (a chat left open sends no REST at all). Coming
- *     back to the app and coming back online check too, because a backgrounded
- *     tab's timers are frozen.
- *  2. AFTER THE FACT. A 401 "Token expired" is renewed once and the request
- *     sent again. That is safe for a write as well as a read: authenticate
- *     refused the request before any handler ran, so nothing happened.
- *  3. ONE AT A TIME. Every caller shares one renewal in flight. The server
- *     rotates the credential on use, so two renewals racing from one tab would
- *     spend it twice; it forgives that for a couple of minutes, and this keeps
- *     it from being asked to.
- *  4. THE WIRE IS NOT A VERDICT. A renewal that fails because the network did
- *     leaves the session alone and the caller hears a network error, exactly
- *     as for any other request. Only the server refusing the credential (401,
- *     or 403 for a ban) ends anything, and it ends it through
- *     handleSessionExpiry above, the same as before.
  *
  * The renewed token is the SAME sign-in (lib/sessionIdentity.js): same account,
  * same auth_time. 'flock-token-refreshed' tells services/socket.js to re-dial
@@ -1337,21 +832,13 @@ function handleSessionExpiry(endpoint, hadToken, data) {
  * expired.
  */
 const RENEW_AHEAD_S = 6 * 60 * 60;
-// A floor under how often a renewal is attempted ahead of time. A token that
-// has actually run out is always worth one attempt; this only stops a device
-// whose sums go wrong from renewing on every request.
+// A floor under how often a renewal is attempted ahead of time.
 const RENEW_MIN_GAP_MS = 60 * 1000;
 const RENEW_RETRY_MS = 60 * 1000;
 const RENEW_PATH = '/api/auth/refresh';
-// The longest the renewal timer is set for in one go. Browsers clamp long
-// timers and freeze them in the background, so it wakes up and re-reads the
-// token rather than trusting one very long wait.
+// The longest the renewal timer is set for in one go.
 const RENEW_TIMER_CAP_MS = 6 * 60 * 60 * 1000;
 
-// Seconds of life the token has left, or null when it cannot be read. Measured
-// from when this device received it (TOKEN_RECEIVED_KEY), so a wrong device
-// clock does not move it; falls back to exp against the clock for a token
-// stored before that key existed.
 function tokenLifeLeft(token) {
   const claims = tokenClaims(token);
   if (!claims || !Number.isFinite(claims.exp)) return null;
@@ -1384,11 +871,6 @@ let renewing = null;
 let lastRenewAttempt = 0;
 
 // Renew now, sharing the one renewal already in flight if there is one.
-// Resolves 'ok' (this device holds a live session for the same sign-in),
-// 'dead' (the server refused the credential, which is now forgotten) or
-// 'gone' (the session was cleared on this device while the renewal was out).
-// Rejects on the network and on a server fault, which prove nothing about
-// the credential.
 export function renewSession() {
   if (!renewing) {
     renewing = performRenewal().finally(() => { renewing = null; });
@@ -1407,8 +889,6 @@ async function performRenewal() {
     body: JSON.stringify({ refreshToken: sent }),
   }, DEFAULT_TIMEOUT_MS);
 
-  // The device moved on while this was out: a sign-out wiped it, or another
-  // tab renewed first and stored its own answer. Neither may be overwritten.
   // Another tab's answer is as good as this one; a wipe is final.
   if (getRefreshToken() !== sent) return getToken() ? 'ok' : 'gone';
 
@@ -1424,12 +904,6 @@ async function performRenewal() {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('flock-token-refreshed'));
     return 'ok';
   }
-  // A 400 is the server refusing a credential it cannot even read (not a
-  // string, or wider than any it issues), which no retry can fix: kept, it
-  // was renewed every minute for ever while every request failed with the
-  // server's "sign in again" message and never actually signed the person
-  // out. Only when the answer is our API's JSON, so a gateway's page is
-  // still read as the network rather than as a verdict on the credential.
   const unreadable = res.status === 400 && data && data !== PARSE_FAILED && typeof data === 'object';
   if (res.status === 401 || res.status === 403 || unreadable) {
     // Refused for good: revoked, replayed, expired, from before a password
@@ -1441,9 +915,7 @@ async function performRenewal() {
   throw buildHttpError(res, data === PARSE_FAILED ? null : data, RENEW_PATH, false);
 }
 
-// Whether a renewal ahead of time is due right now. Synchronous, so a request
-// with nothing to renew goes out exactly as it did before renewal existed,
-// without so much as an extra tick in front of it.
+// Whether a renewal ahead of time is due right now.
 function renewalIsDue() {
   const token = getToken();
   if (!token || !getRefreshToken()) return false;
@@ -1460,27 +932,17 @@ async function renewIfDue() {
   try {
     await renewSession();
   } catch (err) {
-    // A token with life left in it is still good, so the caller goes ahead
-    // with it. One that has run out would only earn a 401 that ends the
-    // session, so the caller hears the network error instead and the session
-    // survives the dead spot.
     if (left <= 0) throw err;
   }
 }
 
-// For the few callers that send the token with their own fetch rather than
-// through request() (the moderation console): the renewal to wait for when one
-// is due, and null when nothing is, so a caller with nothing to renew does not
-// take so much as an extra tick. The promise rejects only where renewIfDue
-// does, for a token that has already run out.
+// The promise rejects only where renewIfDue does, for a token that has already run out.
 export function ensureFreshSession() {
   return renewalIsDue() ? renewIfDue() : null;
 }
 
-// After a 401 "Token expired": the token to send the request again with, or
-// null when there is none and the 401 stands. Throws when the renewal could
-// not reach the server (the session is kept), or when the session was
-// cleared on this device meanwhile (nothing to announce: it was a sign-out).
+// After a 401 "Token expired": the token to send the request again with, or null when
+// there is none and the 401 stands.
 async function renewAfterExpiry(sentToken) {
   // Another tab, or a renewal this tab ran meanwhile, may already hold a
   // newer token for this same sign-in.
@@ -1494,9 +956,8 @@ async function renewAfterExpiry(sentToken) {
   return next && sameSignIn(next, sentToken) ? next : null;
 }
 
-// What a request hears when this device was signed out while it waited on a
-// renewal. A 401, because it is one, but not sessionExpired: the sign-out
-// already happened on purpose and must not be announced as an expiry.
+// A 401, because it is one, but not sessionExpired: the sign-out already happened on
+// purpose and must not be announced as an expiry.
 function signedOutError() {
   const err = new Error('You signed out.');
   err.status = 401;
@@ -1534,9 +995,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (document.visibilityState === 'visible') nudgeRenewal();
   });
   window.addEventListener('online', nudgeRenewal);
-  // Another tab renewed, or signed in or out. The timer follows the token this
-  // tab now holds, and a renewal of the SAME sign-in is passed on so this
-  // tab's socket re-dials with it too.
+  // Another tab renewed, or signed in or out.
   window.addEventListener('storage', (e) => {
     if (e.key !== null && e.key !== 'flockToken') return;
     // Another account signed in there, or the session was signed out there:
@@ -1570,11 +1029,6 @@ function buildHttpError(res, data, endpoint, hadToken) {
   // keeps it.
   if (res.status === 500 && message === 'Server error') message = null;
   // The same goes for the other internal wordings a server failure carries.
-  // About 150 route catch blocks answer a 5xx with "Failed to <step>", and the
-  // global handler with "Internal server error": words naming the failed step
-  // for a log, not sentences for a person. They reached the screen word for
-  // word ("Failed to get flocks" on the Nest after a database blip), in place
-  // of the caller's own copy.
   if (res.status >= 500 && typeof message === 'string'
       && (/^Failed to\b/.test(message) || message === 'Internal server error')) message = null;
   // A path this build calls that the server no longer has. The iOS bundle is
@@ -1592,20 +1046,15 @@ function buildHttpError(res, data, endpoint, hadToken) {
     message = SESSION_EXPIRED_COPY;
   } else if (RETRYABLE_STATUSES.includes(res.status) && !message) {
     // A gateway status with nothing usable of its own gets the generic line.
-    // When our own app authored the 502/503/504 body with a real sentence,
-    // that sentence is kept rather than thrown away for the generic one.
     message = "Flock's servers are having a moment. Try again in a minute.";
   }
-  // Carry the machine-readable bits: callers key off err.code (e.g.
   // 'UPGRADE_REQUIRED' from the Birdie free-tier meter) and err.status. The
   // message alone is display copy and not a stable contract.
   const err = new Error(message
     || (invalidDefault ? "That didn't look right. Check it and try again." : 'Something went wrong on our end. Try again.'));
   err.status = res.status;
-  // Whether err.message is a sentence written for this person (the server's
-  // own, or one chosen above for the case) rather than a generic line. A
-  // caller with better copy of its own hands it to userMessage(), which uses
-  // the caller's copy whenever this is false.
+  // Whether err.message is a sentence written for this person (the server's own, or one
+  // chosen above for the case) rather than a generic line.
   err.userFacing = Boolean(message);
   if (expired) err.sessionExpired = true;
   if (data && typeof data === 'object') {
@@ -1615,18 +1064,6 @@ function buildHttpError(res, data, endpoint, hadToken) {
   return err;
 }
 
-/**
- * WHAT A PERSON SEES WHEN SOMETHING FAILS.
- *
- * A catch block that shows err.message trusts that the error came from this
- * file, and many do not: a TypeError thrown inside the same try, a native
- * plugin's rejection, a socket refusal. Those carry text written for a log
- * ("undefined is not an object (evaluating ...)", "AuthorizationError error
- * 1000"). userMessage(err, fallback) returns the error's own message only when
- * this file built it as display copy (a sentence the server wrote for people,
- * one of the network lines above, the session-expired line), and otherwise
- * logs the error and returns the caller's fallback.
- */
 export function userMessage(err, fallback) {
   const fromHere = Boolean(err) && (err.userFacing === true || err.isNetworkError === true || err.sessionExpired === true);
   if (fromHere && typeof err.message === 'string' && err.message) return err.message;
@@ -1636,19 +1073,12 @@ export function userMessage(err, fallback) {
 
 async function request(endpoint, options = {}) {
   const { timeout, retry, account, ...fetchOptions } = options;
-  // `account` (see currentAccount below) holds a request to the account that
-  // asked for it before a wait of its own, such as a location fix. Captured
-  // with nobody signed in, there is nobody to send it for.
+  // Captured with nobody signed in, there is nobody to send it for.
   if (account === null) throw sessionEndedError();
-  // Nothing goes out from a tab whose account another tab has replaced, not
-  // even a renewal (see WHOSE TAB THIS IS). Asked again after the renewal,
-  // which awaits.
+  // Nothing goes out from a tab whose account another tab has replaced, not even a
+  // renewal (see WHOSE TAB THIS IS).
   const signingIn = SIGN_IN_DOORS.some((p) => endpoint.startsWith(p));
   if (!signingIn) refuseIfAccountMoved();
-  // The account this request was made for. The tab check compares with the
-  // tab's account NOW, and a renewal can wait long enough for this account to
-  // sign out on this tab and another to sign in, which makes the next account
-  // the tab's: a save made for the first went out on the second one's token.
   const madeFor = signingIn ? null : (account !== undefined ? String(account) : accountOf(getToken()));
   // Renew first when the token is nearly out (see RENEWING THE SESSION above),
   // so the request goes out on a live one instead of earning a 401.
@@ -1671,10 +1101,8 @@ async function request(endpoint, options = {}) {
   // with retry: false when it has server-side effects (the NFC check-in tap).
   const canRetry = method === 'GET' && retry !== false;
   const timeoutMs = timeout || DEFAULT_TIMEOUT_MS;
-  // One renewal per request after a 401 "Token expired", and the request sent
-  // once more on the renewed token. Not an attempt in the retry budget above:
-  // the server refused the request before running it, so resending is not the
-  // duplicate write that budget exists to prevent.
+  // One renewal per request after a 401 "Token expired", and the request sent once more
+  // on the renewed token.
   let renewedAfterExpiry = false;
 
   let attempt = 0;
@@ -1686,14 +1114,11 @@ async function request(endpoint, options = {}) {
     let res;
     let data;
     try {
-      // The body is read inside the deadline, not after it. See the note on
-      // fetchWithTimeout: reading it out here is what let a stalled reply hang
-      // forever with the abort timer already cancelled.
+      // The body is read inside the deadline, not after it.
       ({ res, data } = await fetchWithTimeout(`${BASE_URL}${endpoint}`, { ...fetchOptions, headers }, timeoutMs));
     } catch (err) {
-      // Timeouts are excluded on purpose: one already cost the full 15s, and
-      // a stalled connection is not a blip. Retrying it would stack up to
-      // ~48s of spinner. Fast connection failures are the ones worth re-running.
+      // Timeouts are excluded on purpose: one already cost the full 15s, and a stalled
+      // connection is not a blip.
       if (canRetry && !err.isOffline && !err.isTimeout && attempt < RETRY_DELAYS_MS.length) {
         await sleep(RETRY_DELAYS_MS[attempt] * (0.75 + Math.random() * 0.5));
         attempt += 1;
@@ -1701,9 +1126,6 @@ async function request(endpoint, options = {}) {
       }
       throw err;
     }
-    // An answer for an account that has signed out on this tab since it was
-    // asked, with another signed in, is not the new account's: a revoked
-    // session's 401 handled below would sign the newcomer out.
     if (madeFor && accountOf(getToken()) !== madeFor) throw sessionEndedError();
 
     if (canRetry && RETRYABLE_STATUSES.includes(res.status) && attempt < RETRY_DELAYS_MS.length) {
@@ -1712,17 +1134,12 @@ async function request(endpoint, options = {}) {
       continue;
     }
 
-    // The access token ran out between the check above and the server (or
-    // this device could not renew ahead of time). The exact sentence
-    // middleware/auth.js answers an expired token with; every other 401 is
-    // a revocation that no renewal can undo, and goes straight on below.
+    // The access token ran out between the check above and the server (or this device
+    // could not renew ahead of time).
     if (res.status === 401 && token && mayRenew && !renewedAfterExpiry
       && data && data !== PARSE_FAILED && data.error === 'Token expired') {
       renewedAfterExpiry = true;
       const next = await renewAfterExpiry(token);
-      // Whether or not it renewed: the renewal answers null once the session
-      // has changed, and this 401 would then be handled below as this tab's
-      // expiry, signing out whoever signed in meanwhile.
       if (madeFor && accountOf(next || getToken()) !== madeFor) throw sessionEndedError();
       if (next) {
         token = next;
@@ -1749,38 +1166,16 @@ async function request(endpoint, options = {}) {
   }
 }
 
-// Auth
-// Re-send the signup confirmation link. Rate limited server-side: one every
-// 60 seconds and five an hour, so the caller must sit on a cooldown rather
-// than letting the button be tapped repeatedly.
+// Auth Re-send the signup confirmation link.
 export async function resendVerificationEmail() {
   return request('/api/auth/resend-verification', { method: 'POST' });
 }
 
-/* WHY AN AUTH ATTEMPT ENDED
-   'signup' and 'login' fire only on the way out of a successful call, so
-   everything between a person opening the form and holding an account has been
-   invisible: six signups against 244 production pageviews, with no way to tell
-   a hard product bug from nobody wanting one. These two events are the other
-   half of that ratio.
-
-   The reason is a status bucket, never the server's message. Those strings are
-   written for a person, they are rewritten whenever the wording improves, and
-   several of them quote something the user typed. A status code is stable,
-   low-cardinality, and says nothing about who was refused.
-
-   TWO REFUSALS ARE DELIBERATELY NOT RECORDED AT ALL.
+/*
+   The reason is a status bucket, never the server's message.
 
    403 on these routes is the age gate (backend/routes/auth.js UNDERAGE_MSG).
-   PostHog merges a device's anonymous history into whoever eventually signs up
-   on that device, so recording it would leave a permanent "claimed to be under
-   13" mark on the profile of a real 13-year-old who mistyped a year, in
-   exchange for a count that is already in the server logs. Renaming the bucket
-   does not help: on the signup path 403 means only that one thing, so any label
-   for it is the same disclosure wearing a different word.
-
-   needsDob is not a failure. The screen collects a date and calls straight
-   back, exactly like the session-expiry exclusion further up this file. */
+*/
 const AUTH_FAILURE_BY_STATUS = { 400: 'invalid', 401: 'rejected', 404: 'no_account', 409: 'conflict', 429: 'rate_limited' };
 
 function authFailureIsRecordable(err) {
@@ -1851,54 +1246,21 @@ export async function getBlockedUsers() {
 }
 
 // Permanently delete the signed-in user's account (Apple Guideline 5.1.1(v)).
-// Backend hard-deletes the user row (DELETE /api/users/me); we drop the local
-// token afterward so the app falls back to the logged-out state.
-// Deletion now requires proof the person holding the token is the account
-// owner, because a stolen token could otherwise destroy an account outright
-// and, for Apple users, revoke their Apple grant. Password accounts send their
-// password; OAuth accounts prove a recent sign-in instead, so they send
-// nothing and the backend checks how old the token is.
-//
-// A 401 here carries `reauthRequired`, which is 'password' when the caller
-// should be asked for one, or 'reauth' when they need to sign in again. The
-// caller is expected to catch that and re-prompt rather than treat it as a
-// failure. Deletion must stay reachable and must genuinely complete: it is an
-// App Store requirement, not a nicety.
 export async function deleteAccount(password) {
   const data = await request('/api/users/me', {
     method: 'DELETE',
     ...(password ? { body: JSON.stringify({ password }) } : {}),
   });
-  // The account is gone, so there is no server left to tell and no token worth
-  // presenting — but the device wipe is the same one sign-out performs. The
-  // caller (App.js) still runs endSession() afterwards for the UI teardown.
+  // The caller (App.js) still runs endSession() afterwards for the UI teardown.
   clearLocalSession();
   return data;
 }
 
-// A copy of everything the account holds, as JSON.
-//
-// The route has existed and been unreachable: nothing in the app called it, so
-// the privacy policy told people to email and ask instead, and answering those
-// by hand is work the server was already able to do in one request.
-//
-// Three things this has to get right, and each is a property of THIS endpoint
-// rather than a house style:
-//
 //   retry: false. It is a GET with a server-side effect. Every call spends one
 //   of the owner's export slots (exportRequests.record), so the automatic
 //   502/503/504 retry would burn three of them on one tap. routes/checkin.js
 //   sets the same flag for the same reason, and the note on canRetry in
 //   request() names exactly this case.
-//
-//   The password rides in a HEADER, not a body. GET has no body, and the
-//   backend reads x-export-password. deleteAccount sends its proof in the body
-//   because DELETE has one; the two are not interchangeable.
-//
-//   A 401 carries reauthRequired ('password' when the caller should be asked
-//   for one, 'reauth' when an OAuth account needs a fresh sign-in) and is a
-//   re-prompt, not a failure. request() already knows not to treat it as an
-//   expired session (see handleSessionExpiry).
 export async function exportMyData(password) {
   return request('/api/users/export', {
     retry: false,
@@ -1911,12 +1273,6 @@ export async function login(email, password, dateOfBirth, opts) {
   // dateOfBirth: only for legacy accounts created before DOB was required —
   // the backend answers 403 {needsDob: true} and the login screen retries
   // with the collected date.
-// dobGranularity: 'year' when the date was DERIVED from a birth year (the
-// screens send December 31 of the typed year). The server refuses to write a
-// derived date onto an account that already exists, because rounding a real
-// birthday down can freeze a real account for good; it answers needsDob
-// without a granularity so the screen asks for the full date instead. Omit it
-// and the date is taken as typed.
   const body = { email, password };
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
@@ -1936,19 +1292,8 @@ export async function login(email, password, dateOfBirth, opts) {
   return data;
 }
 
-// opts.reconfirm, on the three OAuth calls below: the person is already signed
-// in and is proving it again inside the delete or export dialog
-// (components/auth/OAuthReconfirm.js). The fresh token is still stored,
-// because it is the proof the refused request was missing. It is not a sign-in
-// though, so it records no login or login_failed and does not identify the
-// device. Identifying it is also wrong when a different account answers the
-// sheet: the dialog ends the session for that case, and PostHog would have
-// merged this device into the other person's history a moment before.
-//
 // It also goes to the server as `reconfirm: true`, which refuses to CREATE an
 // account for an Apple ID or Google account that has none (403 noAccount).
-// That refusal used to come for free from the missing date of birth, and the
-// iPhone app no longer sends or is asked for one.
 const reconfirmField = (opts) => (opts?.reconfirm ? { reconfirm: true } : {});
 
 // opts.intent, on the same three calls: which screen the tap came from. The
@@ -2027,7 +1372,6 @@ export async function getAppleNonce() {
 // signed identityToken; the backend verifies it against Apple's JWKS and issues
 // our JWT (backend/routes/auth.js POST /apple). fullName only arrives on the
 // very FIRST authorization for an Apple ID, so pass it through when present.
-// opts.nonce is the website's nonce (getAppleNonce above).
 export async function appleLogin(identityToken, fullName, authorizationCode, dateOfBirth, opts) {
   const body = { identityToken, ...reconfirmField(opts), ...intentField(opts) };
   if (fullName) body.fullName = fullName;
@@ -2063,10 +1407,7 @@ export async function getVenueStrip() {
   return request('/api/venue-dashboard/strip');
 }
 
-// The owner's live 0-100 number. Free at every tier — the number users see is
-// never for sale; it is labelled as the venue's own claim (the category-
-// derived "the {venue-type} says" attribution the API computes), expires
-// server-side after 90 minutes, and recent user reports outrank it.
+// The owner's live 0-100 number.
 export async function getVenueBusyNow() {
   return request('/api/venue-dashboard/busy-now');
 }
@@ -2083,54 +1424,23 @@ export async function getVenueThisWeek() {
   return request('/api/venue-dashboard/this-week');
 }
 
-// Roost's T0 insight cards (components/VenueInsightCards.js). Deterministic
-// facts with a source on every number, refusals as data. A 403 is the Pro
-// gate answering, which the component renders as a plan line, not an error.
+// Roost's T0 insight cards (components/VenueInsightCards.js).
 export async function getVenueAdvisorCards() {
-  // Same deadline as Birdie, for the same reason: the cards are built from
-  // the fact engine and may end in a model call, and a 15 s client deadline
-  // against a server that is still working discards a real answer.
   return request('/api/venue/advisor/cards', { timeout: AI_TIMEOUT_MS });
 }
 
 // Roost, the venue advisor's chat surface (components/VenueAdvisorChat.js).
-// /questions serves the four suggested chips this venue's data can answer, the
-// rest grouped behind a disclosure, and whether the typed-question field is on.
 export async function getAdvisorQuestions() {
   return request('/api/venue/advisor/questions');
 }
 
-// The chip path. Exactly one intent id from the registry, and nothing else:
-// the server 400s any other key on this endpoint BY SHAPE, which is the
-// guarantee that a chip answer is never reachable by typing. Do not add a
-// free-text parameter here; free text has its own door below.
-// Both advisor routes answer with a `mode`, and it is the only field worth
-// recording: 'refusal' means Roost declined, 'template' and 'phrased' mean it
-// answered from this venue's own numbers, 'advice' means it answered from
-// general knowledge instead, and 'small_talk' means the owner said hello or
-// thanks and got a greeting back with nothing read. A surface whose refusal
-// rate nobody watches is a surface that quietly stops working, and refusals
-// here are the expected outcome for a venue with thin data rather than a bug,
-// so the difference has to be visible. Small talk is kept apart from refusal
-// for the same reason: a refusal rate padded by every "thanks" is not a
-// refusal rate.
-//
-// The allowlist is not decoration. The backend's field is `mode`, not `kind`,
-// and its values come from services/advisorPhrasing.js and
-// services/advisorFreeText.js; anything else is a shape this client did not
-// expect and reads as 'unknown' rather than being passed through, because a
-// property whose categories the server can invent is a property nobody can
-// build a chart on.
+// Do not add a free-text parameter here; free text has its own door below.
 const ADVISOR_ANSWER_MODES = ['refusal', 'template', 'phrased', 'advice', 'small_talk'];
 function advisorAnswerMode(data) {
   const mode = data && data.mode;
   return ADVISOR_ANSWER_MODES.includes(mode) ? mode : 'unknown';
 }
 
-// Whether the question was a follow-up the answer above it suggested
-// (components/VenueAdvisorChat.js nextSteps), so the suggestions can be
-// judged by whether owners tap them. One fixed value or nothing: the caller
-// cannot put a word of its own on the event.
 function advisorVia(opts) {
   return opts && opts.via === 'follow_up' ? { via: 'follow_up' } : {};
 }
@@ -2139,18 +1449,12 @@ export async function askAdvisor(intentId, opts = {}) {
   const data = await request('/api/venue/advisor/ask', {
     method: 'POST',
     body: JSON.stringify({ intentId }),
-    // ROOST IS CHARGED BEFORE IT RUNS AND NEVER REFUNDS, so a client that
-    // gives up early does not save money, it throws the answer away. The
-    // server budgets 30 s per model call and a typed question is two of
-    // them; the default 15 s here aborted the hard questions, the component
-    // showed "That did not go through", and the retry was a second charge
-    // that would time out the same way. Birdie's deadline, and the comment
-    // beside it, are the precedent.
+    // Roost is charged before it runs and never refunds, so a client that gives up early
+    // does not save money, it throws the answer away.
     timeout: AI_TIMEOUT_MS,
   });
-  // Which chip, because the intent id is a fixed key from a registry in this
-  // repo and not anything a person typed. Knowing WHICH question owners press
-  // is the only way to tell a used surface from a decorated one.
+  // Which chip, because the intent id is a fixed key from a registry in this repo and not
+  // anything a person typed.
   track('roost_question_asked', { kind: 'chip', intent: String(intentId || 'unknown').slice(0, 64), answer: advisorAnswerMode(data), ...advisorVia(opts) });
   return data;
 }
@@ -2162,10 +1466,6 @@ export async function askAdvisor(intentId, opts = {}) {
 // /questions reports freeText true on an ordinary deploy; the component still
 // asks, because the answer decides whether the field it always draws is live or
 // drawn quiet with the reason under it.
-// `opts.previous` is the last answer's `context`, sent back as the server
-// gave it, so "what else" and "what about Wednesdays" are read against that
-// answer (backend services/advisorFollowOn.js). The server checks every part
-// of it before use.
 export async function askAdvisorQuestion(question, opts = {}) {
   const previous = opts && opts.previous && typeof opts.previous === 'object' ? opts.previous : null;
   const data = await request('/api/venue/advisor/question', {
@@ -2174,16 +1474,11 @@ export async function askAdvisorQuestion(question, opts = {}) {
     // Two sequential model calls at up to 30 s each; see askAdvisor.
     timeout: AI_TIMEOUT_MS,
   });
-  // NOT the question, and not the answer text either. A typed question is an
-  // owner describing their own business in their own words, and the response
-  // echoes it back in `question`, so the only safe thing to read off this body
-  // is the mode.
+  // NOT the question, and not the answer text either.
   track('roost_question_asked', { kind: 'typed', answer: advisorAnswerMode(data), ...advisorVia(opts) });
   return data;
 }
 
-// The owner's answer to Roost's question before a typed question goes to
-// Google's Gemini (App Store Guideline 5.1.2(i); backend migration 127).
 // Recorded beside Birdie's answer under /api/ai, because the advisor route
 // has no write path. POST /api/venue/advisor/question refuses with
 // ROOST_CONSENT_REQUIRED until it is given; GET /questions reports it as
@@ -2196,13 +1491,6 @@ export async function withdrawRoostConsent() {
 }
 
 // Shareable guest invite link for a flock (guests RSVP + vote, no account).
-//
-// `quiet` asks without counting. invite_link_created counts a member reaching
-// for the link: one per Share tap, one per replacement, one per plan created.
-// The chat's invite sheet also asks when it opens and when the app comes back
-// to the front, so the tap has the live link in hand before it happens; those
-// asks are not anyone sharing, and counting them would turn the event into a
-// count of sheet opens.
 export async function createFlockInviteLink(flockId, regenerate = false, { quiet = false } = {}) {
   const data = await request(`/api/flocks/${flockId}/invite-link`, {
     method: 'POST',
@@ -2212,20 +1500,12 @@ export async function createFlockInviteLink(flockId, regenerate = false, { quiet
   return data;
 }
 
-// The other end of that link: redeem it for real membership.
-//
 // The invite page's primary action, and the only authenticated route on the
 // guest surface. Answers { flockId, flockName, joined }, where `joined: false`
 // means the caller was already a member and should simply be taken to the chat.
-// The token is a bearer credential, so it is never put in a query string and
-// never sent to analytics: the event below carries whether it worked, not what
-// was redeemed. See services/inviteHandoff.js for the state machine around it.
 export async function joinFlockByInviteToken(token, guestToken) {
-  // guestToken is the guest identity this person used on the invite page
-  // before they had an account, carried through signup by inviteHandoff so the
-  // join can retire the by-name RSVP row that would otherwise count them
-  // twice. Optional, and never load-bearing: the server hides on a UUID match
-  // and quietly ignores anything else.
+  // Optional, and never load-bearing: the server hides on a UUID match and quietly
+  // ignores anything else.
   const data = await request(`/api/guest/${encodeURIComponent(token)}/join`, {
     method: 'POST',
     ...(guestToken ? { body: JSON.stringify({ guestToken }) } : {}),
@@ -2236,16 +1516,10 @@ export async function joinFlockByInviteToken(token, guestToken) {
 
 export async function getCurrentUser() {
   const data = await request('/api/auth/me');
-  // A boot on a stored session never passes through login(), so this is where
-  // an identify that has to wait for consent learns whose it is, and where the
-  // app reads the account's own analytics setting at launch.
   rememberSignedInUser(data && (data.user || data));
   return data;
 }
 
-// Sign out: tell the server, then wipe the device. In that order, and the
-// second half is not conditional on the first.
-//
 // POST /api/auth/logout requires the bearer token, takes this device's push
 // token as { pushToken } and its refresh credential as { refreshToken } when
 // there are ones, and answers { message }. The access-token half is advisory
@@ -2256,38 +1530,18 @@ export async function getCurrentUser() {
 // credentials, so nothing left anywhere can renew the session, and deletes
 // this device's push registration in the same request, so the next DM or SOS
 // for the account does not ring a phone sitting on the sign-in screen.
-// POST /api/auth/logout-all is the one that revokes everything, by bumping
-// token_version (logoutAll below).
-//
-// NEVER RENEWS. This runs beside the wipe, and a renewal answered after the
-// wipe would write a session back onto the device (mayRenewBefore). So the
-// token it sends may have run out, and the server takes one that has (only
-// run out: revoked is still refused). When the session already died on this
-// device (handleSessionExpiry wiped it before App.js called this), it sends
-// the token that session died holding (endedSessionToken), so the push row
-// still goes with it.
-//
-// FAILURE BEHAVIOR, which is the whole point: the local wipe is synchronous and
-// runs whether the server answers, refuses, or never hears us. A user hitting
-// Log out in a basement with no signal is signed out of that phone, full stop.
-// A short timeout keeps a hung connection from holding the caller.
 const LOGOUT_TIMEOUT_MS = 4000;
 
-// The push token this device holds, handed over at sign-out by
-// services/firebase.js, which owns that key and has to read it before the wipe
-// in logout() removes it (unregisterPushToken runs first in App.js's
-// endSession). Held for the one logout() that follows and cleared by it, so it
-// can never ride along with a later session's sign-out.
+// Held for the one logout() that follows and cleared by it, so it can never ride along
+// with a later session's sign-out.
 let signOutPushToken = null;
 export function handOverPushTokenForSignOut(token) {
   signOutPushToken = typeof token === 'string' && token.length >= 8 && token.length <= 1024 ? token : null;
 }
 
 export async function logout() {
-  // A tab whose account another tab has already replaced has nothing of its
-  // own left to sign out of. Carrying on would retire the other account's
-  // refresh credential on the server and wipe its session from this browser,
-  // signing out the tab that just signed in. It reloads instead.
+  // Carrying on would retire the other account's refresh credential on the server and
+  // wipe its session from this browser, signing out the tab that just signed in.
   if (!storedSessionIsThisTabs()) {
     announceAccountSwitch();
     return;
@@ -2302,10 +1556,8 @@ export async function logout() {
     ...(pushToken ? { pushToken } : {}),
     ...(refreshToken ? { refreshToken } : {}),
   };
-  // Issued before the wipe so it carries a live credential, with the header
-  // pinned explicitly so the order of these two lines can never quietly become
-  // load-bearing. .catch() here, not try/await: nothing this returns can
-  // change what happens next.
+  // Issued before the wipe so it carries a live credential, with the header pinned
+  // explicitly so the order of these two lines can never quietly become load-bearing.
   const told = token
     ? request('/api/auth/logout', {
       method: 'POST',
@@ -2314,19 +1566,13 @@ export async function logout() {
       ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
     }).catch(() => null)
     : null;
-  // With no STORED token, the path that removed it has already made the call
-  // on the invite handoff (handleSessionExpiry, when a stored session is found
-  // dead at boot and App.js endSession lands here second), and this clear must
-  // not undo it. The token that session died holding (endedSessionToken) rides
-  // along only so the server can drop the push row; it is not a live session.
-  // A stored token is a session somebody is leaving: everything goes.
+  // The token that session died holding (endedSessionToken) rides along only so the
+  // server can drop the push row; it is not a live session.
   clearLocalSession({ keepInviteHandoff: !storedToken && !sessionSeenLive });
   if (told) await told;
 }
 
 // Flock Pro — { isPremium, paywallEnabled, birdie: { limit, used, remaining } }.
-// Source of truth for premium state; users.is_premium is set by the RevenueCat
-// webhook, so re-fetch after a purchase/restore to pick up the flip.
 export async function getEntitlements() {
   return request('/api/entitlements');
 }
@@ -2352,10 +1598,6 @@ function purchasesOffInThisBuild() {
 //
 // GET /api/pro/status -> { isPremium, checkoutAvailable, plans, trialDays,
 // taxAdded, canManageWeb, hasWebSubscription, cancelAtPeriodEnd, periodEnd }.
-// plans is empty whenever checkout is off, and the page must then show no
-// price at all. hasWebSubscription is null, not false, when Stripe could not
-// be asked. A 503 with retryable means the plan state is unknown, which the
-// GET retry above already rides out.
 export async function getProStatus() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off')) return purchasesOffInThisBuild();
   return request('/api/pro/status');
@@ -2373,11 +1615,6 @@ export async function syncProFromStore() {
 // POST /api/pro/checkout { plan } -> { url } of a Stripe hosted checkout.
 // 409 ALREADY_PRO / ALREADY_SUBSCRIBED and 503 CHECKOUT_OFF arrive as
 // err.code. retry: false because a replay would open a second session.
-//
-// options.from ('forecast' | 'birdie' | 'settings' | 'pro_page') and, for a
-// forecast, options.place send the buyer back to what they were blocked from
-// after paying; options.code applies a promotion code from a shared link. The
-// server checks all three against fixed shapes.
 export async function startProCheckout(plan, options = {}) {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   const body = { plan };
@@ -2423,13 +1660,9 @@ export async function confirmProCheckout(sessionId) {
 }
 
 // Roost bought on the web by a verified venue (backend/routes/venueBilling.js).
-// Stripe is the checkout and venue_subscriptions is the record, written by the
-// signed webhook and by the confirm call below.
 //
 // GET /api/venue-billing/status -> { billingEnabled, checkoutAvailable, plans,
 // trialDays, taxAdded, verified, tier, source, status, expiresAt, canManage }.
-// plans is empty whenever checkout is off, and the dashboard then shows no
-// price from it.
 export async function getVenueBillingStatus() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/venue-billing/status');
@@ -2464,28 +1697,13 @@ export async function confirmVenueCheckout(sessionId) {
   });
 }
 
-// Venue profile
-//
 // THE B2B SURFACE HAD NO INSTRUMENTATION AT ALL, and it is the revenue story.
-// The three captures in this section are the smallest set that answers whether
-// it is alive: does an owner who opens onboarding finish a profile, does an
-// owner ever ask to be verified, and does anyone use Roost. None of them
-// carries the venue: the place id and the name stay out for the same reason
-// they stay out of a vote, and the owner is already identified by account id,
-// so an event naming their bar is a record of which real business this person
-// runs sitting in a vendor.
-// Whether a verified owner already holds this Google place. Asked at
-// onboarding step one.
 export async function checkVenueClaim(placeId) {
   return request(`/api/venue-profile/claim?placeId=${encodeURIComponent(placeId)}`);
 }
 
 export async function createVenueProfile(data) {
   const created = await request('/api/venue-profile', { method: 'POST', body: JSON.stringify(data) });
-  // Whether the claim named a real Google place is the whole difference
-  // between a profile that can ever be verified and a typed-in draft that
-  // cannot, and it is a boolean, not an identifier.
-  //
   // The request field is `googlePlaceId` (the onboarding state in App.js and
   // the validator in backend/routes/venueProfile.js both use that spelling);
   // `google_place_id` is the COLUMN. Reading the column name off the request
@@ -2504,18 +1722,7 @@ export async function updateVenueProfile(data) {
   return request('/api/venue-profile', { method: 'PUT', body: JSON.stringify(data) });
 }
 
-// The owner's half of verification. Until this existed the dashboard told an
-// unverified owner to verify their venue in three places and nothing anywhere
-// started one, so the instruction was a dead end (found on TestFlight,
-// 2026-08-21). No body: the claim already names the place, and there is
-// nothing an owner could type that a hand-checked ownership decision should
-// be made from.
-//
-// Idempotent server-side, first press wins, so a second tap cannot move the
-// claim in the admin queue. Answers 200 with { verification_status,
-// verification_requested_at, message } on success and on a repeat; the
-// message is display copy and is printed verbatim by both surfaces that
-// offer the button.
+// The owner's half of verification.
 export async function requestVenueVerification() {
   const data = await request('/api/venue-profile/request-verification', { method: 'POST' });
   // The button that did not exist until 2026-08-21. Whether it is ever pressed
@@ -2571,10 +1778,8 @@ export async function getPublicReviews(placeId) {
 export async function getPublicPromotions(placeId) {
   return request(`/api/venue-dashboard/public-promotions/${encodeURIComponent(placeId)}`);
 }
-// A verified venue's upcoming events, soonest first, for the venue card's
-// "Happening here" list. The server leaves out past and undated events, a
-// banned or unverified owner's, taken-down ones, ones this account reported,
-// and drink events for an account it does not know is 21.
+// A verified venue's upcoming events, soonest first, for the venue card's "Happening
+// here" list.
 export async function getPublicEvents(placeId) {
   return request(`/api/venue-dashboard/public-events/${encodeURIComponent(placeId)}`);
 }
@@ -2583,11 +1788,6 @@ export function isLoggedIn() {
   return !!getToken();
 }
 
-// Profile
-// `bio` rides the same PUT (server caps it at 200 characters). It is optional
-// here for the same express-validator reason saveFlockVenue strips nullish:
-// undefined keys fall out of JSON.stringify, so an older backend that has not
-// learned the field yet simply never sees it.
 // `phone` rides the same PUT. It is the ONLY way a number reaches the account
 // (signup deliberately does not accept one), and without a number on file the
 // phone-discovery switch has nothing to hash, so this is what makes that switch
@@ -2598,11 +1798,8 @@ export async function updateProfile({ name, email, phone, bio, current_password,
     method: 'PUT',
     body: JSON.stringify({ name, email, phone, bio, current_password, new_password }),
   });
-  // A password change bumps token_version and the server mints a replacement
-  // session in the same answer. It was dropped here, so the very next request
-  // 401'd and the app said "Your session expired" for a change that had just
-  // succeeded. Stored before anything else can run, refresh credential and
-  // all: the bump ended the old credential along with the old token.
+  // A password change bumps token_version and the server mints a replacement session in
+  // the same answer.
   if (data && typeof data.token === 'string' && data.token) storeSession(data);
   return data;
 }
@@ -2613,7 +1810,6 @@ export async function logoutAll({ account } = {}) {
   return request('/api/auth/logout-all', { method: 'POST', ...(account !== undefined ? { account } : {}) });
 }
 
-// The whole profile row, which is where `phone_discoverable` lives.
 // GET /api/auth/me (what `getCurrentUser` reads, and what the app's `authUser`
 // is) does not select that column, so a Settings switch drawn from `authUser`
 // would read Off for somebody who is findable. This is the read that tells the
@@ -2623,9 +1819,6 @@ export async function getUserProfile() {
 }
 
 // The person card behind a tap on someone's face: id, name, photo, bio.
-// Answers 404 when either side has blocked the other (and on a backend that
-// does not ship the route yet), so callers treat any failure as "no card",
-// never as an error worth showing.
 export async function getUserCard(id) {
   return request(`/api/users/${id}/card`);
 }
@@ -2652,17 +1845,12 @@ export async function deleteFlock(id) {
   return request(`/api/flocks/${id}`, { method: 'DELETE' });
 }
 
-// Completed and cancelled flocks, newest first. Answers { flocks: [...] } with
-// each row carrying its venue fields and a members array of
-// { id, name, profile_image_url }.
+// Completed and cancelled flocks, newest first.
 export async function getFlockHistory() {
   return request('/api/flocks/history');
 }
 
-// "Do it again": clone a finished flock into a fresh one. Mirrors createFlock's
-// contract — event_time is the one field POST /api/flocks requires from this
-// client, so the caller passes the fresh time and gets back { flock } exactly
-// like createFlock does.
+// "Do it again": clone a finished flock into a fresh one.
 export async function rerunFlock(id, { event_time } = {}) {
   const data = await request(`/api/flocks/${id}/rerun`, {
     method: 'POST',
@@ -2672,14 +1860,6 @@ export async function rerunFlock(id, { event_time } = {}) {
   return data;
 }
 
-// --- Flock edits (PUT /api/flocks/:id, creator only) ---
-//
-// App.js used to call this route with two bare fetch()es that never looked at
-// res.ok, so a 403 (not the creator), a 404 (deleted flock) or a 400 all read
-// as success and the optimistic local state quietly diverged from the server.
-// Routed through request(), they now throw the standard error object
-// (err.status, err.code, err.data) that every other caller already handles.
-//
 // The nullish stripping is not cosmetic. backend/routes/flocks.js validates
 // with express-validator v7, whose .optional() skips `undefined` only — it
 // does NOT skip `null`. Sending `venue_latitude: null` (which the old App.js
@@ -2693,7 +1873,6 @@ function withoutNullish(obj) {
   return out;
 }
 
-// Assign or change a flock's venue.
 // venue: { name, addr, place_id, lat, lng, rating, photo_url }
 // Resolves to the updated flock row. Throws on any non-2xx.
 export async function saveFlockVenue(flockId, venue = {}) {
@@ -2707,10 +1886,6 @@ export async function saveFlockVenue(flockId, venue = {}) {
       venue_longitude: venue.lng,
       venue_rating: venue.rating,
       venue_photo_url: venue.photo_url,
-      // Optional. Confirming from the vote panel used to be two PUTs (venue,
-      // then status), and every member got two lock-screen pushes seconds
-      // apart. One PUT carrying both is one push: the server skips the
-      // "Plan updated" push when the same request confirms.
       status: venue.status,
     })),
   });
@@ -2725,12 +1900,7 @@ export async function setFlockEventTime(flockId, eventTime) {
   });
 }
 
-/* PINNED MESSAGES (migration 068). Shared pins: anyone in the thread can
-   pin, up to three, and everyone sees them. Both answer with the WHOLE new
-   list rather than the one row that changed, because the server is the only
-   thing that knows what this reader is allowed to see: a pin whose message
-   was posted by somebody they blocked is filtered out of their copy, so a
-   client splicing one row into a list it already had would be guessing. */
+/* Shared pins: anyone in the thread can pin, up to three, and everyone sees them. */
 export async function pinFlockMessage(flockId, messageId) {
   const data = await request(`/api/flocks/${flockId}/pins`, {
     method: 'POST',
@@ -2748,12 +1918,8 @@ export async function unpinFlockMessage(flockId, messageId) {
 // exactly; anything else is rejected here rather than spending a round trip.
 const FLOCK_STATUSES = ['planning', 'confirmed', 'completed', 'cancelled'];
 
-// "Nurturing friendship, one flock at a time" is the promise on the landing
-// page, and this is the event that tests it. A flock that never leaves
-// 'planning' is a night that never happened, which is the exact failure the
-// product claims to prevent. `status`
-// is safe to send because it is one of the four values checked on the line
-// above and can never be anything else.
+// "Nurturing friendship, one flock at a time" is the promise on the landing page, and
+// this is the event that tests it.
 export async function setFlockStatus(flockId, status) {
   if (!FLOCK_STATUSES.includes(status)) {
     throw new Error(`Unknown flock status: ${status}`);
@@ -2770,15 +1936,7 @@ export async function leaveFlock(id) {
   return request(`/api/flocks/${id}/leave`, { method: 'POST' });
 }
 
-// Invite happens twice in this product and only one of them was ever counted.
-// createFlock() carries invited_count, which covers the people picked while
-// the flock was being made; this is the OTHER door, adding people to a plan
-// that already exists, and it is the one a host uses when a night grows. With
-// it dark, a flock that started solo and became a group was indistinguishable
-// from a flock that stayed solo, which is the single most important thing to
-// be able to tell apart in a product about groups.
-//
-// A count and nothing else. Who was invited is a social graph.
+// A count and nothing else.
 export async function inviteToFlock(flockId, userIds) {
   const data = await request(`/api/flocks/${flockId}/invite`, {
     method: 'POST',
@@ -2788,21 +1946,7 @@ export async function inviteToFlock(flockId, userIds) {
   return data;
 }
 
-// Does an invited person ever answer? Five flocks have been created and
-// nothing has ever recorded whether a second person said yes to one, which is
-// the difference between a product with a group in it and a to-do list.
-// `surface` because a guest answering on the invite page and a member
-// answering in the app are THE SAME STEP of the same funnel, and giving them
-// two event names would have made every answer-rate a choice of which half to
-// believe. One name, one property that says which door. The guest half is
-// anonymous by construction: person_profiles is 'identified_only', so a guest
-// who has no account gets no person profile out of it.
-//
-// `guestTokens` is optional: the guest identities this device answered invite
-// links under, for this person (services/inviteHandoff.js storedGuestTokens).
-// The server retires this plan's matching by-name answer so the accept does not
-// count the person twice, and ignores anything else. A body, never a query
-// string: each one is a bearer credential for a guest row.
+// Does an invited person ever answer?
 export async function acceptFlockInvite(flockId, guestTokens) {
   const carried = Array.isArray(guestTokens) ? guestTokens.filter((t) => typeof t === 'string' && t) : [];
   const data = await request(`/api/flocks/${flockId}/join`, {
@@ -2819,10 +1963,8 @@ export async function declineFlockInvite(flockId) {
   return data;
 }
 
-// Did the night happen, and did the people who said yes turn up? This is the
-// only measurement behind the reliability score, and the whole anti-flake
-// claim rests on it. Two counts, no names: which member was marked a no-show
-// is the creator's business and stays in flock_members.attendance.
+// This is the only measurement behind the reliability score, and the whole anti-flake
+// claim rests on it.
 export async function submitAttendance(flockId, attendance) {
   const data = await request(`/api/flocks/${flockId}/attendance`, {
     method: 'POST',
@@ -2837,23 +1979,14 @@ export async function getAdminAnalytics() {
   return request('/api/admin/analytics');
 }
 
-// The cost panel. Admin only, gated server side by requireAdmin on the whole
-// admin router, so this is the only reader and there is no client-side check
-// worth writing here.
-//
-// Everything it returns is labelled with what KIND of number it is: `observed`
-// is priced from the app's own meters, `worstCase` is priced from the ceilings
-// in the code, and `reconciled` is the only figure a human has read off an
-// invoice. The screen must keep them apart. See backend/services/costModel.js.
+// Admin only, gated server side by requireAdmin on the whole admin router, so this is the
+// only reader and there is no client-side check worth writing here.
 export async function getAdminCosts() {
   return request('/api/admin/costs');
 }
 
-// Record a vendor's bill against one reconciled cost line (Google Cloud's paid
-// invoice, Railway's estimated bill for the period), from the admin dashboard,
-// so the figure never has to be edited in code again.
-// Server validates the id against costModel.RECONCILED, the amount, and the
-// date; the response carries the merged block the panel then re-renders.
+// Server validates the id against costModel.RECONCILED, the amount, and the date; the
+// response carries the merged block the panel then re-renders.
 export async function saveAdminReconciled({ id, usdPerMonth, asOf, note }) {
   return request('/api/admin/costs/reconciled', {
     method: 'POST',
@@ -2861,24 +1994,12 @@ export async function saveAdminReconciled({ id, usdPerMonth, asOf, note }) {
   });
 }
 
-// THE OWNER'S MONEY HUB (the admin Overview tab). Admin only, enforced by
-// requireAdmin on the whole admin router, so there is no client-side check
-// worth writing here.
-//
-// GET /api/admin/money reads Stripe, RevenueCat, BestTime's key endpoint, the
-// cost model, the expense list, the served forecasts and the collector in one
-// payload (backend/services/moneyHub.js). A cold read asks every vendor at
-// once, so it gets a longer deadline than the default. The server holds each
-// vendor answer for a few minutes (the served-forecast check for an hour) and
-// honours `refresh` only once the held answer is a minute old, so the Refresh
-// button cannot turn into a stream of vendor requests.
+// The owner's money hub (the admin Overview tab).
 export async function getAdminMoneyHub({ refresh = false } = {}) {
   return request(`/api/admin/money${refresh ? '?refresh=1' : ''}`, { timeout: 45000 });
 }
 
 // The expense list (migration 080): the bills costModel.js does not carry.
-// Amounts travel as `amount` in dollars; the server stores integer cents and
-// answers with the saved row.
 export async function createAdminExpense(expense) {
   return request('/api/admin/expenses', {
     method: 'POST',
@@ -2911,11 +2032,8 @@ export async function importAdminExpenses(expenses) {
   });
 }
 
-// A receipt the owner's Gmail forwarded from a vendor the expense list has
-// never seen waits on the hub, counted nowhere (backend/services/
-// receiptInbox.js). Confirming adds it to the list as the kind chosen;
-// dismissing says it is not the company's bill, or that a receipt the server
-// could not read has been checked by hand.
+// A receipt the owner's Gmail forwarded from a vendor the expense list has never seen
+// waits on the hub, counted nowhere (backend/services/ receiptInbox.js).
 export async function confirmAdminEmailReceipt(id, { kind } = {}) {
   return request(`/api/admin/email-receipts/${encodeURIComponent(id)}/confirm`, {
     method: 'POST',
@@ -2930,12 +2048,8 @@ export async function dismissAdminEmailReceipt(id) {
   });
 }
 
-// Admin access keys (backend/middleware/adminKeys.js): the keys a tool on the
-// owner's computer uses for the admin routes. The list is metadata and recent
-// uses, never a key, and both calls need this signed-in session; the server
-// refuses them to a key. There is no mint call here on purpose: a key is
-// minted from the browser console or tools/flock-admin/admin.mjs, never from
-// a dashboard button.
+// Admin access keys (backend/middleware/adminKeys.js): the keys a tool on the owner's
+// computer uses for the admin routes.
 export async function getAdminKeys() {
   return request('/api/admin/keys');
 }
@@ -2950,10 +2064,7 @@ export async function getFlockVotes(flockId) {
   return request(`/api/flocks/${flockId}/votes`);
 }
 
-// Does the mechanic the product is named for get used? A count and nothing
-// else: the venue and the place id stay out on purpose, because an identified
-// event naming the bar is a record of where a specific teenager is going
-// tonight. Which venue won is already in the database if anyone needs it.
+// Does the mechanic the product is named for get used?
 export async function voteForVenue(flockId, venueName, venueId) {
   const data = await request(`/api/flocks/${flockId}/vote`, {
     method: 'POST',
@@ -2974,13 +2085,7 @@ export async function getMessages(flockId, { before } = {}) {
   return request(`/api/flocks/${flockId}/messages${q}`);
 }
 
-// ONE MESSAGE'S REACTIONS, as the server holds them for this reader. The same
-// history route, asked for the single row at or below this id: its cursor is
-// exclusive, so `before` is the id plus one, and `limit=1` keeps the answer to
-// that row. It carries the reaction rows through the same block filter as a
-// full read and, being a cursor page, writes no delivery receipt. The caller
-// checks the id that comes back, because a message unsent or hidden in the
-// meantime answers with the row before it instead.
+// One message's reactions, as the server holds them for this reader.
 export async function getFlockMessageReactions(flockId, messageId) {
   const before = Number(messageId) + 1;
   const data = await request(`/api/flocks/${flockId}/messages?before=${encodeURIComponent(before)}&limit=1`);
@@ -3019,23 +2124,8 @@ export async function markFlockRead(flockId, lastMessageId) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// OPENED — the receipt, which is NOT the read cursor above
-// ---------------------------------------------------------------------------
-//
 // Two calls that look alike and mean different things, so it is worth being as
 // blunt here as backend/routes/messages.js is at the routes themselves.
-//
-//   markFlockRead / markDmRead are the UNREAD BADGE. They say "stop counting
-//   these against me". A client is free to send them from a background
-//   catch-up, and this one does: a badge that runs ahead of the truth costs
-//   nobody anything.
-//
-//   markFlockOpened / markDmOpened are a CLAIM MADE TO SOMEBODY ELSE. They
-//   tell the sender that a person looked. Migration 065 exists because the
-//   badge cursor was the tempting shortcut here and would have made every
-//   receipt in the product a lie, so nothing may call these two except a
-//   screen saying, of itself, that the thread is on screen and visible.
 //
 // These are the FALLBACK. The socket pair (sendFlockOpen / sendDmOpen in
 // services/socket.js) is the normal path, and App.js reaches for these only
@@ -3050,17 +2140,7 @@ export async function markFlockOpened(flockId, lastMessageId) {
   });
 }
 
-// A message carries text, an image, or both. `image_url` was missing here, so
-// the REST transport — the fallback the socket client uses while its connection
-// is down — could not send a photo at all: it posted a message_type of 'image'
-// with no image and the server stored an empty row. Photos in a flock chat
-// therefore worked only while the socket was up, which is exactly when the
-// fallback is not being used. The field name matches what the flock-message and
-// DM routes read (`image_url`, a data: URL).
-// The three message kinds are a fixed set the UI picks from, so the kind is
-// safe where the text is not. It answers whether a flock is a live
-// conversation or an empty room, and whether the venue card, which exists to
-// move the vote along, is ever actually sent.
+// A message carries text, an image, or both.
 const MESSAGE_KINDS = ['text', 'image', 'venue'];
 function messageKind(opts) {
   const kind = opts && opts.message_type;
@@ -3068,7 +2148,7 @@ function messageKind(opts) {
   return opts && opts.image_url ? 'image' : 'text';
 }
 
-/* THE CHAT EVENTS USED TO COUNT SOCKET OUTAGES.
+/*
    sendMessage() and sendDM() below are the HTTP FALLBACK. App.js emits over
    the socket first and only reaches these two when `socket.connected` is false
    or the emit itself returned false, so a capture that lived only in here
@@ -3076,16 +2156,7 @@ function messageKind(opts) {
    `dm_sent` therefore read on a dashboard as message volume while measuring
    how often the websocket was down, which is the one number that moves in the
    opposite direction from the thing the name promises.
-
-   Both transports call the same event with the same props. The two branches in
-   App.js are mutually exclusive by construction (the HTTP call sits in the
-   `else` of the emit's own return value, which is what stops a double POST),
-   so nothing is counted twice.
-
-   `transport` is the one property added, and it earns its place: it is the
-   only signal in the product that says whether websockets survive a real
-   phone on real mobile data. If it ever reads mostly 'http', chat is limping
-   in the field and no other event would say so. */
+*/
 export function trackFlockMessageSent(opts) {
   track('flock_message_sent', { kind: messageKind(opts), transport: 'socket' });
 }
@@ -3097,9 +2168,8 @@ export function trackDmSent(opts) {
 export async function sendMessage(flockId, text, opts = {}) {
   const sent = await request(`/api/flocks/${flockId}/messages`, {
     method: 'POST',
-    // A message carrying a photo IS an upload: the image travels in the body as
-    // a data: URL. On the 15s default it timed out on exactly the weak signal
-    // that put the send on this transport in the first place.
+    // A message carrying a photo IS an upload: the image travels in the body as a data:
+    // URL.
     timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
     body: JSON.stringify({
       message_text: text || '',
@@ -3107,14 +2177,10 @@ export async function sendMessage(flockId, text, opts = {}) {
       venue_data: opts.venue_data || undefined,
       image_url: opts.image_url || undefined,
       thumb_url: opts.thumb_url || undefined,
-      // The socket twin sends null for an absent reply; this one sends the
-      // field not at all, which is what every other optional field on this
-      // body does and what the validator's optional({ values: 'null' }) chain
-      // expects either way.
       reply_to_id: opts.reply_to_id || undefined,
-      // The socket twin's echo token, the same on both transports: the reply
-      // and the sender's other devices carry it back, and App.js settles the
-      // one bubble that sent it.
+      // The socket twin's echo token, the same on both transports: the reply and the
+      // sender's other devices carry it back, and App.js settles the one bubble that sent
+      // it.
       client_id: opts.client_id || undefined,
     }),
   });
@@ -3146,40 +2212,10 @@ export async function getDMConversations() {
 
 /**
  * THE TWO LISTS THE FIRST SCREEN DRAWS, ASKED FOR BESIDE /api/auth/me.
- *
- * The plan list used to be the last of eleven requests at a cold launch. The
- * outer App holds the splash on getCurrentUser(), mounts FlockAppInner only
- * once that answers, and only then does the mount effect call loadFlocks,
- * which first settles any pending invite and only then asks for the list.
- * Measured on the local stack (150 ms round trip, 4x CPU slowdown), GET
- * /api/flocks started about 440 ms after /me did, and the server answers it
- * in a few milliseconds, so all of that was waiting in line. The DM list
- * waited the same way.
- *
- * primeBootReads fires both at the moment /me goes out, when a stored session
- * exists. takeBootRead hands each one out ONCE, to the first loader that asks,
- * and forgets it; a second call, a read taken after BOOT_READ_TTL_MS, or one
- * taken under a different token than it was sent with gets null, and the
- * caller reads afresh as it always did. Nothing is stored anywhere but this
- * module's memory, so the sign-out sweep above has nothing new to clear, and
- * clearLocalSession drops the held reads as well.
- *
- * A 401 on a primed read is the 401 /me gets at the same moment, and the
- * expiry notice is latched (sessionExpiryAnnounced), so it is still said once.
- * A primed read that failed on the wire with no answer from the server is not
- * handed on as a failure: the phone may be back on signal by the time the
- * list is wanted, so the taker gets a fresh read instead. One the server
- * answered with an error is handed on, because asking again at once would get
- * the same answer.
  */
 const BOOT_READ_TTL_MS = 10000;
-// The Nest's own reads go out at the same moment (2026-10-07): measured the
-// same way, stats, friend requests, both availability reads, entitlements,
-// the profile, blocks and trusted contacts started only once the signed-in
-// tree had mounted, a full round trip after /me, so those parts of the Nest
-// filled in after the tab bar was already on screen. Each loader takes its
-// read once, at its first call, which is the one at mount; every later call
-// (a refresh, a retry, the way back to the app) reads fresh.
+// Each loader takes its read once, at its first call, which is the one at mount; every
+// later call (a refresh, a retry, the way back to the app) reads fresh.
 const BOOT_READERS = {
   flocks: getFlocks,
   dms: getDMConversations,
@@ -3201,9 +2237,8 @@ export function primeBootReads() {
   const reads = {};
   Object.keys(BOOT_READERS).forEach((key) => {
     const promise = BOOT_READERS[key]();
-    // Held, not awaited: a read nobody ends up taking (a boot refused with a
-    // 403, a session that ends first) must not surface as an unhandled
-    // rejection.
+    // Held, not awaited: a read nobody ends up taking (a boot refused with a 403, a
+    // session that ends first) must not surface as an unhandled rejection.
     promise.catch(() => {});
     reads[key] = promise;
   });
@@ -3234,14 +2269,8 @@ export async function getDMs(userId, { before } = {}) {
   return request(`/api/dm/${userId}${q}`);
 }
 
-// The DM twin already forwarded `image_url`; the rest of the body is normalised
-// to match sendMessage above so the two transports and the two surfaces cannot
-// drift. `message_text` is NOT NULL server-side, so an image-only DM sends '',
-// never null.
-// Same question for the other conversation surface, and the same answer to
-// what may ride along: the recipient is not a property here. Who talks to whom
-// is a social graph, and rebuilding one inside an analytics vendor is not what
-// this instrumentation is for.
+// The DM twin already forwarded `image_url`; the rest of the body is normalised to match
+// sendMessage above so the two transports and the two surfaces cannot drift.
 export async function sendDM(userId, text, opts = {}) {
   const sent = await request(`/api/dm/${userId}`, {
     method: 'POST',
@@ -3271,14 +2300,7 @@ export async function markDmRead(messageId) {
   return request(`/api/dm/${messageId}/read`, { method: 'PUT' });
 }
 
-// The DM half of the opened receipt. See the block above markFlockOpened for
-// why this is not the call directly above it.
-//
-// Keyed on the OTHER PERSON, not on a message: a DM thread has one
-// counterparty, so there is no ambiguity about whose messages were on screen,
-// and `lastMessageId` is optional because a thread opened from a push has no
-// id to send. Absent means "everything from this person". It is sent whenever
-// the screen knows one, because a bound claim is a smaller claim.
+// The DM half of the opened receipt.
 export async function markDmOpened(userId, lastMessageId) {
   return request(`/api/dm/${userId}/opened`, {
     method: 'PUT',
@@ -3310,10 +2332,8 @@ export async function pinDmVenue(userId, v) {
   });
 }
 
-/* Take the pin down. There was no unpin anywhere in this product: no route,
-   no socket event, no handler, so PinStrip correctly refused to draw the menu
-   item it supports. dm_pinned_venues upserts on the pair, so a pin could be
-   replaced forever and never cleared. */
+/* dm_pinned_venues upserts on the pair, so a pin could be replaced forever and never
+   cleared. */
 export async function unpinDmVenue(userId) {
   return request(`/api/dm/${userId}/pinned-venue`, { method: 'DELETE' });
 }
@@ -3365,7 +2385,6 @@ export async function searchVenues(query, location, { signal } = {}) {
   // 502/503/504 retry would spend two more paid searches on one flaky tap. A
   // failed search surfaces its error once and the user decides whether to try
   // again, the same reason exportMyData and the NFC check-in opt out.
-  // `signal` lets the Discover search abort a request a newer one replaced.
   const data = await request(endpoint, signal ? { retry: false, signal } : { retry: false });
   if (data.venues) {
     data.venues = data.venues.map(v => ({ ...v, photo_url: resolvePhotoUrl(v.photo_url) }));
@@ -3401,24 +2420,14 @@ export async function getVenueDetails(placeId) {
   return data;
 }
 
-// Profile Image. Multipart, so it cannot ride request() (which would set a
-// JSON Content-Type and break the browser's boundary header), but it shares
-// the same rails: offline fail-fast, a long upload leash instead of the 15s
-// default, honest errors with err.status attached. Never retried — the server
-// may have stored the image even when the response got lost.
 export async function uploadProfileImage(file, { account } = {}) {
   // `account` as request() takes it (currentAccount): a caller that waited
   // first holds the upload to the account that asked.
   if (account === null) throw sessionEndedError();
   if (isOffline()) throw connectionError();
-  // The same renewal request() does, ahead of time and once after a 401
-  // "Token expired" (see RENEWING THE SESSION). Sending the upload again then
-  // is not the retry this function refuses: authenticate turned the first one
-  // away before the image was read, let alone stored.
+  // The same renewal request() does, ahead of time and once after a 401 "Token expired"
+  // (see RENEWING THE SESSION).
   refuseIfAccountMoved();
-  // The account the photo is for, checked after each renewal and on the
-  // answer, as request() does: a renewal can wait long enough for this
-  // account to sign out on this tab and another to sign in.
   const madeFor = account !== undefined ? String(account) : accountOf(getToken());
   if (renewalIsDue()) await renewIfDue();
   let token = getToken();
@@ -3473,9 +2482,8 @@ export async function getSuggestedUsers() {
   return request('/api/users/suggested');
 }
 
-// The device's own zone rides along so the profile streak counts this
-// person's calendar days. Without it the server counts UTC days, and an
-// evening in the Americas splits at UTC midnight.
+// The device's own zone rides along so the profile streak counts this person's calendar
+// days.
 export async function getUserStats() {
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* no Intl zone */ }
@@ -3503,11 +2511,6 @@ export async function updateUserSettings(partial) {
 // those cases and tells nobody which.
 export const FRIEND_REQUEST_REFUSED = "That friend request didn't send. Try again later.";
 
-// Friends
-//
-// `first` is the first message to somebody who is not a friend yet, as
-// { message, client_id }: it waits on the request and joins the conversation
-// when they accept (lib/firstMessage.js reads the answer).
 export async function sendFriendRequest(userId, first = null) {
   let data;
   try {
@@ -3556,23 +2559,17 @@ export async function removeFriend(userId) {
   return request(`/api/friends/${userId}`, { method: 'DELETE' });
 }
 
-// Cancel on a Sent request. Only ever a request still pending: the server
-// answers 404 when there is none and 409 with { status: 'accepted' } when the
-// other person accepted it while this list was stale. removeFriend above
-// deleted whatever the pair had, so a Cancel tapped on a row that still read
-// Pending after a night with the phone locked unfriended them.
+// Cancel on a Sent request.
 export async function cancelFriendRequest(userId) {
   return request(`/api/friends/request/${encodeURIComponent(userId)}`, { method: 'DELETE' });
 }
 
-// Where the caller stands with one person: { status, requester_id }, the
-// declined row masked as the server always masks it. For a Sent row that left
-// the list between two reads, to tell an accept from a withdrawal.
+// Where the caller stands with one person: { status, requester_id }, the declined row
+// masked as the server always masks it.
 export async function getFriendshipStatus(userId) {
   return request(`/api/friends/status/${encodeURIComponent(userId)}`);
 }
 
-// Who a friend's code belongs to, before anything is sent:
 // { user: { id, name, profile_image_url }, status }, status one of none,
 // outgoing, incoming, accepted or self. Read-only and charged to the same
 // probe budget as add-by-code, with the same single 404 for a code that names
@@ -3598,9 +2595,8 @@ export async function getFriendSuggestions() {
   return request('/api/friends/suggestions');
 }
 
-// { code, url, qr }: the account's code, its link for the share sheet, and
-// what the QR carries, which the server decides (lib/friendCode.js
-// friendQrText).
+// { code, url, qr }: the account's code, its link for the share sheet, and what the QR
+// carries, which the server decides (lib/friendCode.js friendQrText).
 export async function getMyFriendCode() {
   return request('/api/friends/my-code');
 }
@@ -3619,12 +2615,7 @@ export async function findFriendsByPhone(phones) {
   });
 }
 
-// The consent switch behind find-by-phone. Turning it ON is the moment the
-// server writes the digest it matches against, and turning it OFF is the
-// moment that digest is erased, so this is not a cosmetic preference: nobody
-// can be found by number until their own account has said yes.
-// A 400 comes back when there is no usable number on the account, and the
-// message it carries is the one to show.
+// The consent switch behind find-by-phone.
 export async function setPhoneDiscovery(enabled) {
   return request('/api/users/phone-discovery', {
     method: 'PUT',
@@ -3632,12 +2623,8 @@ export async function setPhoneDiscovery(enabled) {
   });
 }
 
-// "Invites and Quick Add" in Settings: who can add this account to a flock
-// ('everyone' or 'friends') and whether Flock suggests it to people who are not
-// its friends. GET answers { invitesFrom, showInSuggestions } as they apply
-// now: the account's choice, or 'everyone' and true for a choice never made,
-// at any age. The server enforces both. PUT takes either field or both and
-// answers the same shape.
+// "Invites and Quick Add" in Settings: who can add this account to a flock ('everyone' or
+// 'friends') and whether Flock suggests it to people who are not its friends.
 export async function getPrivacySettings() {
   return request('/api/users/me/privacy');
 }
@@ -3684,20 +2671,9 @@ export async function deleteTrustedContact(id) {
   return request(`/api/safety/contacts/${id}`, { method: 'DELETE' });
 }
 
-// Safety endpoints get double the default leash. The server fans the alert
-// out to trusted contacts before answering, and an SOS is the one request
-// that must not give up early on a weak connection.
+// Safety endpoints get double the default leash.
 export async function sendEmergencyAlert({ latitude, longitude, accuracy, includeLocation, followUpTo, fresh, account }) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  // accuracy is the phone's own radius for the fix, in metres. The server has
-  // labelled coarse fixes honestly since an earlier change ("treat it as the area to
-  // search rather than the spot"), and until this field was sent that whole
-  // layer was dead code: a cell-tower fix wrong by two kilometres mailed a
-  // parent six decimal places and a pin.
-  // followUpTo is set only by the location chase: the id of the alert this fix
-  // belongs to, so the server can refuse it once that alert has been stood
-  // down. JSON.stringify drops it when it is undefined, which is every
-  // deliberate press.
   // fresh is set only by a deliberate press, never by the chase. After "I'm
   // OK" the server holds off an unmarked request with a fix for two minutes,
   // because an older build's untagged chase looks exactly like one; a press
@@ -3714,12 +2690,6 @@ export async function sendEmergencyAlert({ latitude, longitude, accuracy, includ
   });
 }
 
-// The stand-down. This existed on the server, fully built and rate limited,
-// with nothing in the app able to reach it: sendEmergencyAlert had a wrapper
-// and its opposite did not, so somebody who pressed SOS by accident had no way
-// to tell the people they had just frightened that they were fine. Same 30
-// second leash as the alert, and for the same reason: this one fans out emails
-// too, and giving up early leaves contacts holding an alert nobody withdrew.
 export async function cancelEmergencyAlert({ account } = {}) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return request('/api/safety/alert/cancel', {
@@ -3750,9 +2720,8 @@ export async function getCrowdPrediction(placeId) {
   return data;
 }
 
-// `clock` is optional { localHour, localDay } for scoring a moment that is
-// not now, which is what a vote for Saturday 9 PM needs. Absent or malformed,
-// the device clock rides along exactly as it always has.
+// `clock` is optional { localHour, localDay } for scoring a moment that is not now, which
+// is what a vote for Saturday 9 PM needs.
 export async function getCrowdBatch(venues, clock) {
   const now = new Date();
   const localHour = Number.isInteger(clock?.localHour) ? clock.localHour : now.getHours();
@@ -3768,9 +2737,6 @@ export async function getCrowdAlternatives(placeId) {
   return request(`/api/crowd/${encodeURIComponent(placeId)}/alternatives?localHour=${now.getHours()}&localDay=${now.getDay()}`);
 }
 
-// Venue Feedback
-//
-// The device clock rides along, the same way getCrowdBatch already sends it.
 // day_of_week / hour on a feedback row are bucket keys, and the read side
 // (/api/crowd) looks them up with this same device's clock. The backend
 // prefers the venue's own timezone from ml_venues, but most venues are not in
@@ -3835,9 +2801,7 @@ export async function getBudgetStatus(flockId) {
   return request(`/api/budget/${flockId}`);
 }
 
-// The night-of "still in?" tap (POST /api/flocks/:id/reconfirm). Answers
-// { reconfirmed, count, total, deadline }. A 409 carrying code NOT_OPEN means
-// the window is not open, which a screen left open for hours can hit.
+// Answers { reconfirmed, count, total, deadline }.
 export async function reconfirmFlock(flockId) {
   return request(`/api/flocks/${flockId}/reconfirm`, { method: 'POST' });
 }
@@ -3873,16 +2837,6 @@ export async function settleShare(flockId) {
   return request(`/api/billing/${flockId}/settle`, { method: 'POST' });
 }
 
-// Taking back "I paid". The route has always existed and nothing called it, so
-// settling was a one-way door: a mis-tapped "Mark as Paid" left a debt recorded
-// as cleared with no way back, and the only fix was asking whoever paid to
-// remember it differently.
-//
-// It only ever touches the CALLER's own share (the UPDATE is keyed on
-// user_id), so this cannot be used to mark somebody else unpaid. The server
-// answers 409 with reason 'payer' when the caller is the person who paid the
-// bill, which the caller should not be able to reach: there is nothing of
-// theirs to unmark.
 export async function unsettleShare(flockId) {
   return request(`/api/billing/${flockId}/unsettle`, { method: 'POST' });
 }
@@ -3922,16 +2876,8 @@ export async function getPaymentLinks(flockId) {
   return request(`/api/billing/${flockId}/payment-links`);
 }
 
-// Events (Ticketmaster)
-//
-// `location` here, `radius` below it and `location` in searchVenues were the
-// three query VALUES in this file still built by raw interpolation. Every
-// caller in App.js passes `${userLocation.lat},${userLocation.lng}` for the
-// two location parameters, so the comma is the value's own punctuation and has
-// to be percent-encoded to stay that way; a value carrying an `&` would
-// otherwise end its parameter and start another one that the backend's
-// validator never saw declared. Express decodes the query before any route
-// reads it, so the wire format is the only thing that changes here.
+// Express decodes the query before any route reads it, so the wire format is the only
+// thing that changes here.
 export async function searchEvents(location, query, options = {}) {
   let endpoint = `/api/events/search?location=${encodeURIComponent(location)}`;
   if (query) endpoint += `&query=${encodeURIComponent(query)}`;
@@ -3960,8 +2906,6 @@ export async function getActivityFeed() {
   return request('/api/flocks/activity');
 }
 
-// AI Assistant (Birdie). Model responses can honestly take 20s+; the default
-// 15s abort would cut Birdie off mid-thought, so this one gets a longer leash.
 // Is Birdie used at all, and how deep does a conversation go before it stops
 // being useful? Depth is the turn count and nothing else. Not the prompt, not
 // the reply, not the location the request carries: backend/routes/ai.js
@@ -3995,7 +2939,6 @@ export async function sendAiChat(messages, location, currentContext, locationAge
   // zone is unknown. It never reads another zone in its place, so the zone
   // goes only from a client whose consent copy names it, and the server
   // reads it only on a yes given to that copy (BIRDIE_CONSENT_COPY below).
-  // 64 is the server's bound, as for push.
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (typeof zone === 'string' && zone.length > 0 && zone.length <= 64) body.timeZone = zone;
@@ -4007,9 +2950,6 @@ export async function sendAiChat(messages, location, currentContext, locationAge
       body: JSON.stringify(body),
     });
   } catch (err) {
-    // The generic POST line ("that may have gone through, so check before
-    // trying it again") has nothing to check in a chat: the reply is gone.
-    // Birdie's bubble says so in voice (chat audit, 2026-09-05).
     if (err && err.isBadReply) err.message = 'lost that one. ask again';
     if (err && err.code === 'UPGRADE_REQUIRED') trackMeterCapped('birdie');
     throw err;
@@ -4022,13 +2962,6 @@ export async function sendAiChat(messages, location, currentContext, locationAge
 // routes/ai.js, migration 100). Both answer { consented, consentedAt }, and
 // /chat refuses this client (it sends consentFlow, see sendAiChat) with
 // BIRDIE_CONSENT_REQUIRED until the grant has landed.
-//
-// The grant says which question this build showed: the panel's and the
-// Settings screen's, which name the time zone with the date and time there.
-// The server records it (migration 122) and reads the zone sendAiChat sends
-// only on a yes to a question that names it, so an account that said yes to
-// the earlier question, which this build never asks again, is not read in its
-// zone. 2 is the first question that names the zone.
 export const BIRDIE_CONSENT_COPY = 2;
 export async function grantBirdieConsent() {
   return request('/api/ai/consent', { method: 'POST', body: JSON.stringify({ copy: BIRDIE_CONSENT_COPY }) });
@@ -4038,13 +2971,8 @@ export async function withdrawBirdieConsent() {
   return request('/api/ai/consent', { method: 'DELETE' });
 }
 
-// Push Notifications
-// timezone is the device's own IANA zone name, and it is what makes quiet
-// hours possible at all: the backend has no other source for a recipient's
-// local clock, and evaluating "do not ring at 3am" against the server's UTC
-// would mute the entire night out for a US user. Optional, because a client
-// whose runtime cannot answer must still be able to register for push;
-// services/pushHelper.js treats an unknown zone as "deliver now".
+// Optional, because a client whose runtime cannot answer must still be able to register
+// for push; services/pushHelper.js treats an unknown zone as "deliver now".
 export async function registerDeviceToken(token, deviceType = 'web', timezone) {
   const body = { token, deviceType };
   if (timezone) body.timezone = timezone;
@@ -4081,10 +3009,8 @@ export async function getSensorHistory(placeId, hours = 24) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/history?hours=${encodeURIComponent(hours)}`);
 }
 
-// Table zones on the same sensor: every table's state and head count now, and
-// tables in use by hour over the last 7 days. Both answer only the venue's
-// verified owner (403 to anyone else, 401 once signed out), and App.js's
-// dashboard read takes any failure as no tables.
+// Table zones on the same sensor: every table's state and head count now, and tables in
+// use by hour over the last 7 days.
 export async function getSensorTables(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables`);
 }
@@ -4094,18 +3020,6 @@ export async function getSensorTableHours(placeId) {
 }
 
 // Table availability for the people choosing a venue, never a table's detail.
-// Both answer any signed-in user with the same shape per place:
-// { open, total, party, fits_now, wait_minutes, busy_hours: [{ dow, hour }],
-// timeZone, updated_at, stale }, where `party` is the group size the fit was
-// judged for (1 to 30); `fits_now` is true, false, or null when tables are
-// open and no open table's fit for the party is known (`wait_minutes` is
-// null then too); `timeZone` is the venue's IANA zone, or null when the
-// server does not know it; `dow` is 0 to 6 with 0 Sunday and `hour` 0 to 23
-// on that zone's clock (UTC when the zone is null); and `stale` is true once
-// the sensor has stopped reporting. The GET answers 404 for a venue with no
-// table data, or one that hid it; the POST simply leaves such venues out of
-// `summaries`. lib/tableSummaries.js is the one caller of either, and it
-// batches, caches and swallows the 404.
 export async function getTableSummary(placeId, party) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/summary?party=${encodeURIComponent(party)}`);
 }
@@ -4117,22 +3031,7 @@ export async function getTableSummaries(placeIds, party) {
   });
 }
 
-// The rest of the Tables tab, on the same sensor and under the same owner-only
-// answers as the two above (401 signed out, 403 for anyone but the verified
-// owner or for a plan below Roost, the plan check's own retryable 403), read
-// by the same loops in App.js (lib/venueTablesReading.js):
-//   /tables/stats     turn times over the last `days` (28 by default): the
-//                     median, a day-by-hour grid of medians, how many
-//                     seatings waited for a server, how long clearing takes
-//                     and the hours the room is usually full; nulls when
-//                     there are too few seatings to say.
-//   /tables/waits     the walk-in wait for a party of 2, 4, 6 and 8 now.
-//   /tables/incoming  flocks with a plan here, each with the table that could
-//                     seat them; party sizes and times, never names.
-//   /tables/settings  whether the tables show in the Flock app and whether
-//                     the owner gets table alerts. The one route here with no
-//                     plan gate, so a venue below Roost can still turn its
-//                     tables off in the app. Both keys default to true.
+// /tables/waits the walk-in wait for a party of 2, 4, 6 and 8 now.
 export const TABLE_STATS_DAYS = 28;
 
 export async function getSensorTableStats(placeId, days = TABLE_STATS_DAYS) {
@@ -4158,9 +3057,6 @@ export async function getSensorTableSettings(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/settings`);
 }
 
-// Writes only the keys it is given, as booleans: the Settings card has one
-// switch per key, and a switch never writes the value of the switch beside
-// it, which is the rule the venue profile's notificationPrefs PUT follows too.
 export async function updateSensorTableSettings(placeId, settings = {}) {
   const body = {};
   if (typeof settings.show_in_app === 'boolean') body.show_in_app = settings.show_in_app;
@@ -4173,8 +3069,6 @@ export async function checkInManual(placeId) {
 }
 
 export async function getNfcCheckin(placeId, sig) {
-  // The tag's HMAC rides along as ?sig — the backend records the tap as
-  // presence-verified only when it matches.
   // retry: false — this GET WRITES a check-in row. An automatic replay on a
   // gateway blip would record the same tap twice.
   const qs = sig ? `?sig=${encodeURIComponent(sig)}` : '';
@@ -4211,9 +3105,8 @@ export async function setAvailability({ status, note, expiresAt }) {
     method: 'POST',
     body: JSON.stringify({ status, note, expires_at: expiresAt }),
   });
-  // The most-tapped control on the home screen was the one nothing measured.
-  // The status is clamped to the three the UI offers, so a forged body
-  // cannot invent product-data categories (the nfc_tap lesson).
+  // The status is clamped to the three the UI offers, so a forged body cannot invent
+  // product-data categories (the nfc_tap lesson).
   track('pulse_set', { status: ['down', 'maybe', 'not'].includes(status) ? status : 'other' });
   return data;
 }
@@ -4233,31 +3126,15 @@ export async function getFriendsAvailability() {
   return request('/api/availability/friends');
 }
 
-/* ── THE NFC TAGS ───────────────────────────────────────────────────────────
-   The only two capture calls in this file that belong to a page rather than to
-   an API call, and they are here for the reason every capture is here: this
-   module is the one place a PostHog capture call may appear, which
-   __tests__/analyticsPrivacy.test.js enforces by scanning all of src/.
+/*
+   `tag` is the ?s= value from the URL (the acrylic table stand sends s=stand, the handout
+   cards send s=card).
 
    src/website/TapPage.js is the caller. It reaches this module through a
    dynamic import so that the REST client is not in its chunk, so nothing below
    may assume it is being called from a signed-in session; it is usually a
    stranger who just tapped a card at a competition.
-
-   `tag` is the ?s= value from the URL (the acrylic table stand sends s=stand,
-   the handout cards send s=card). `choice` is one of a short fixed list of
-   button names the page itself defines. Neither is, or can become, a person.
-
-   THE TAG IS CLAMPED HERE, and the comment that used to sit in this spot said
-   it already happened. It did not. TapPage lowercases the parameter and cuts
-   it to 32 url-safe characters, which bounds the LENGTH of the string and
-   nothing about its contents, so whatever anyone puts after ?s= became a value
-   of the `source` property. Production has a source called 'standbad' to prove
-   it, from one tap on 2026-08-21. That is the whole measurement the printed
-   cards exist to produce, sitting behind a property that a stranger with the
-   URL can add categories to. An allowlist is the only correct bound: the two
-   things that are printed on physical objects, and 'unknown' for everything
-   else, which is what the old comment promised. */
+*/
 const NFC_SOURCES = ['stand', 'card'];
 const NFC_UNKNOWN = 'unknown';
 
@@ -4265,26 +3142,8 @@ function nfcSource(tag) {
   return NFC_SOURCES.includes(tag) ? tag : NFC_UNKNOWN;
 }
 
-/* EVERY FUNNEL STEP MEASURED A COMPLETION AND NOTHING MEASURED AN ATTEMPT.
-   flock_created counts flocks that got made. Nothing counted the people who
-   opened the create screen and backed out, so there was no denominator for a
-   single step in the product and no conversion rate could be computed from
-   any of it. That is not a missing nice-to-have: a funnel is a pair of
-   numbers, and this project had one of each pair.
-
-   The app has no router (index.js reads the URL once and mounts one thing), so
-   posthog's SPA pageview capture sees essentially one $pageview per session and
-   nothing about which screen anyone reached. This is the replacement, and it is
-   one effect on currentScreen rather than a call scattered through the twelve
-   places that navigate.
-
-   AN ALLOWLIST, NOT A PASS-THROUGH, and the reason is specific rather than
-   theoretical. Two of the setCurrentScreen callers pass a variable, and one of
-   them is `msg.navigate.screen` off a BIRDIE reply, which is model output.
-   nfc_tap already learned this lesson the expensive way: its `source` was the
-   ?s= parameter forwarded verbatim, and production holds a category called
-   'standbad' from one tap to prove that a property a stranger can add values to
-   is a property nobody can chart. Everything outside the list is 'unknown'. */
+/* This is the replacement, and it is one effect on currentScreen rather than a call
+   scattered through the twelve places that navigate. */
 const APP_SCREENS = [
   'main',
   'create',
@@ -4313,18 +3172,7 @@ export function trackNfcAction(tag, choice) {
   track('nfc_tap_action', { source: nfcSource(tag), action: choice });
 }
 
-/* THE PAYWALL FUNNEL (2026-09-24). PAYWALL-DECISION.md turns the wall on only
-   when enough weekly actives run into a free limit, and asks how many of them
-   then buy, and nothing here could answer either question. Three events, each
-   carrying one bucket from a fixed list:
-
-     paywall_shown       { trigger }      the Pro sheet or /pro opened, and what opened it
-     meter_capped        { meter }        a free limit refused something
-     purchase_completed  { store, plan }  Pro was bought, in the App Store or on the web
-
-   A cap is recorded once per meter per day on this device: a locked card
-   refetches every few minutes, and the question is how many PEOPLE hit the
-   wall, not how many requests did. No venue, no amount, no price. */
+/* No venue, no amount, no price. */
 const PAYWALL_TRIGGERS = ['birdie', 'forecast', 'settings', 'pro_page'];
 const METERS = ['birdie', 'forecast'];
 const STORES = ['app_store', 'web'];
@@ -4350,45 +3198,14 @@ export function trackPurchaseCompleted(store, plan) {
   });
 }
 
-/* PUSH-NOTIFICATION OPENS. A tap on a notification is the only thing in the
-   funnel that reaches a user who has closed the app, so whether taps happen at
-   all, and what they open, is the difference between push being a working
-   channel and a silent one. services/pushNavigation.js calls this from the
-   three notification-tap sources (the service worker click, the FCM click
-   relay, and the native notificationActionPerformed); a deep link, the OAuth
-   redirect, the launch URL and the invite handoff are deliberately not opens
-   and never call it.
-
-   `destination` is the resolved screen bucket and nothing else. The tap carries
-   a flock id or a user id, which is a person, so it stays out exactly as the
-   venue stays out of a vote. An allowlist, not a pass-through: a notification
-   payload is server-authored data reaching a clamp for the same reason
-   nfc_tap's source is clamped. A tap that resolved to no screen is 'none'; a
-   screen the allowlist does not know is 'unknown'. */
+/* `destination` is the resolved screen bucket and nothing else. */
 const PUSH_DESTINATIONS = ['flock', 'flockInvite', 'flocks', 'dm', 'friends', 'addFriends', 'home', 'admin', 'venueTables'];
 function pushDestination(screen) {
   if (!screen) return 'none';
   return PUSH_DESTINATIONS.includes(screen) ? screen : 'unknown';
 }
 
-/* HOW FAST THE APP ACTUALLY IS, ON REAL DEVICES.
-   Every performance figure this project has ever quoted came from a laptop
-   with a throttle applied. That is a lab reading: it cannot show the spread,
-   and it cannot show the mid-range Android phones where JavaScript parse costs
-   four to six times what it does on a desktop. This is the only thing in the
-   product that reports a real one.
-
-   WHAT IT CARRIES, and nothing else: the metric's name, its value rounded to
-   an integer (CLS is unitless and tiny, so it keeps three decimals or every
-   reading would round to zero), and the route it was measured on. No id, no
-   token, no URL, no user agent string. `route` is matched against a fixed list
-   for the same reason nfc_tap's source is: a value read off the address bar
-   and forwarded verbatim is a property anyone holding a link can invent, and
-   /i/<token> would put an invite token in an analytics property.
-
-   Bounded server-side too, in the sense that matters here: an unknown metric
-   name is dropped rather than filed, so a future version of web-vitals adding
-   a metric cannot silently widen what leaves the device. */
+/* This is the only thing in the product that reports a real one. */
 const WEB_VITALS = ['CLS', 'FID', 'FCP', 'LCP', 'TTFB', 'INP'];
 // The real page ids from index.js's PAGES table, plus 'app' for the product
 // itself. Written out rather than bucketed, because a route list that folds
@@ -4397,9 +3214,7 @@ const WEB_VITALS = ['CLS', 'FID', 'FCP', 'LCP', 'TTFB', 'INP'];
 const VITAL_ROUTES = ['app', 'landing', 'guest-invite', 'privacy', 'terms',
   'guidelines', 'support', 'about', 'delete-account', 'tap', 'moderation', 'other'];
 
-/** The analytics run in progress on this page. Every stop (a sign-out, an
- *  account change, switching off) starts a new one, so a value read earlier
- *  that no longer matches belongs to a run that has ended. */
+/** The analytics run in progress on this page. */
 export function analyticsRunToken() {
   return accountAnalyticsRun;
 }
@@ -4420,18 +3235,7 @@ export function trackPushOpened(screen) {
   track('push_opened', { destination: pushDestination(screen) });
 }
 
-/* WHY A LOCATION REQUEST FAILED, and nothing about where the person is.
-   Added 2026-09-10: a phone with the permission granted kept printing "Could
-   not get your location just now" on Discover, and from here nothing could
-   say whether the plugin had timed out, reported unavailable, or been
-   refused. The service folds seven plugin outcomes into the three web codes
-   and the screen prints the same sentence for two of those, so the only way
-   to learn what the device did was to hold it. Four bounded values: the
-   mapped code (1 denied, 2 unavailable, 3 timeout, 0 for anything else), the
-   plugin's own identifier or the service's marker in `detail` (at most 24
-   characters; the free-text message is never sent), whether the low-accuracy
-   retry ran, and which screen asked, from a fixed list. A failure has no
-   coordinate to leak and this event does not wait for one. */
+/* Why a location request failed, and nothing about where the person is. */
 const LOCATION_SOURCES = ['discover', 'toggle', 'flock_share', 'dm_share', 'emergency'];
 
 export function trackLocationError(err, source) {
@@ -4444,38 +3248,20 @@ export function trackLocationError(err, source) {
   });
 }
 
-/* THE TWO EVENTS THAT BELONG TO A ROUTE, NOT TO A REQUEST
-   index.js is the caller, for the same reason TapPage is the caller above:
+/*
    this file is the only place a capture may appear. It reaches them through a
    dynamic import after the window has loaded, so the REST client stays out of
    the entry chunk and never competes with the chunk a visitor is waiting on.
-
-   invite_link_opened is the hole in the middle of the funnel. An invite link
-   is the one way Flock reaches somebody who has never heard of it, five have
-   been created, and until now nothing recorded whether a single one was ever
-   opened: created and joined were both instrumented, with the step between
-   them dark. The token is not a property and never can be. `complete` is
-   whether the path had anything after /i/ at all, which separates a link that
-   got truncated in a group chat from a real invite that somebody opened.
-
-   app_opened is how "did anyone come back" gets answered. $pageview cannot do
-   it: it fires on the marketing site too, and it cannot say whether the person
-   who opened the app was signed in. This one is capped at one per boot. */
-/* THE GUEST PAGE WAS DARK AFTER THE FIRST EVENT.
-   /i/<token> is how this product spreads: a link pasted into a group chat,
-   opened by somebody with no account. trackInviteLinkOpened below fired on
-   the page load and then nothing else did, so the two questions that decide
-   whether invites work at all had no answer anywhere. Does a stranger who
-   opens the link answer it, and does answering it turn into an account.
+*/
+/*
+   /i/<token> is how this product spreads: a link pasted into a group chat, opened by
+   somebody with no account.
 
    website/GuestInvite.js imports none of this module at page load on purpose
    (it is the most expensive blank screen in the product and api.js must not
    be in the queue ahead of it), so it reaches these through a dynamic import
    at the moment of the tap, which is long after first paint.
-
-   Nothing here may touch the token, the guest's typed name, or the venue.
-   The token is a bearer credential, the name is a real person's name, and the
-   venue is where a specific teenager is going tonight. */
+*/
 export function trackGuestRsvp(status) {
   track('flock_rsvp', { response: status === 'in' ? 'yes' : 'no', surface: 'guest' });
 }
@@ -4485,9 +3271,7 @@ export function trackGuestVenueVote() {
 }
 
 // The handoff out of the guest page and into an account, which is the step
-// services/inviteHandoff.js finishes. Pairs with invite_link_joined: this is
-// the tap, that is the redemption, and the gap between them is where a person
-// who wanted in gave up on making an account.
+// services/inviteHandoff.js finishes.
 export function trackInviteHandoffStarted(destination) {
   track('invite_handoff_started', { destination: destination === '/signup' ? 'signup' : 'app' });
 }
@@ -4500,30 +3284,14 @@ export function trackAppOpened(shell) {
   track('app_opened', { shell: shell === 'native' ? 'native' : 'web', signed_in: isLoggedIn() });
 }
 
-/* THE EMAIL-VERIFICATION OUTCOME. A password signup lands email_verified false,
-   and joining a flock is refused until it is true, so this step is a wall, not
-   a formality. The confirmation page (components/auth/VerifyEmailPage.js)
-   goes to /?email_verified=<outcome> once its button has been pressed, App.js
-   reads and strips it (readEmailVerifiedOutcome) and calls this. '1' is the
-   wall coming down; 'expired', 'invalid' and 'error' are the confirmation link
-   failing, which is the drop most likely to be silently killing activation, so
-   this event is a success and a failure event at once for the step no other
-   event could see. An allowlist, not a pass-through: an outcome the build does
-   not know is still a failed confirmation, so it clamps to 'error'. No token,
-   no email, no id rides. */
+/* A password signup lands email_verified false, and joining a flock is refused until it
+   is true, so this step is a wall, not a formality. */
 const EMAIL_VERIFIED_OUTCOMES = ['1', 'expired', 'invalid', 'error'];
 export function trackEmailVerified(outcome) {
   track('email_verified', { outcome: EMAIL_VERIFIED_OUTCOMES.includes(outcome) ? outcome : 'error' });
 }
 
-/* ARRIVAL AT THE SIGN-IN AND SIGN-UP FORMS. screen_viewed is the in-app
-   denominator, but it fires from an App.js effect that only mounts inside the
-   authed shell, so the two screens a logged-out person sees first, the ones the
-   product's biggest drop sits between, had no arrival event and rode on
-   $pageview alone. This is that arrival, fired from each screen's own mount so
-   it counts a form that was shown and not a returning person who was signed in
-   before either rendered. 'signup' or 'login', clamped; nothing about the
-   person rides. */
+/* 'signup' or 'login', clamped; nothing about the person rides. */
 const AUTH_SCREENS = ['signup', 'login'];
 // The single biggest retention lever's outcome, at each of the four places the
 // app asks (a plan's chat, a direct message thread, Add Friends, Settings). Both properties are clamped: the Notification API's own vocabulary

@@ -1,9 +1,4 @@
-/**
- * The browser gets the same second chance the phone has: a precise request
- * that times out (code 3) or comes back unavailable (code 2) is asked once
- * more at low accuracy before the caller hears a failure. A refusal (code 1)
- * goes straight through, and a coarse request is never retried.
- */
+/** A refusal (code 1) goes straight through, and a coarse request is never retried. */
 describe('web geolocation: one coarse retry after a precise failure', () => {
   let getCurrentPosition;
   let COARSE_RETRY;

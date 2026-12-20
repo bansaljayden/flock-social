@@ -1,17 +1,4 @@
-// ---------------------------------------------------------------------------
 // A notification tap must report push_opened, end to end and at runtime.
-//
-// analyticsEvents.test.js pins what the ONE property of push_opened turns out
-// to be. This file proves the other half a source scan cannot: that a real
-// native notification tap, driven through services/pushNavigation.js, actually
-// reaches api.js's trackPushOpened and files the event. The whole chain runs,
-// with the real pushNavigation module, the real api client, and a fake FCM
-// plugin whose listener we fire ourselves. Nothing here reads a source file.
-//
-// The id the notification carried (a senderId, a flockId) is a person, so it is
-// asserted absent from everything captured, the same discipline every other
-// event in the vocabulary keeps.
-// ---------------------------------------------------------------------------
 
 // track() needs a key or it drops every capture, and posthog-js must be the
 // fake or this would file its fixtures into a live project.
@@ -27,10 +14,8 @@ jest.mock('posthog-js', () => ({
   },
 }));
 
-// A fake @capacitor-firebase/messaging that captures the tap listener so the
-// test can fire it. Plain functions, not jest.fn(): react-scripts sets
-// resetMocks: true, which would strip the implementation between tests. The
-// name must start with "mock" for jest's hoisting to allow the reference.
+// A fake @capacitor-firebase/messaging that captures the tap listener so the test can
+// fire it.
 const mockFcm = {
   listeners: new Map(),
   reset() { this.listeners = new Map(); },
@@ -47,9 +32,6 @@ jest.mock('@capacitor-firebase/messaging', () => ({
   },
 }));
 
-// The native branch also attaches an @capacitor/app appUrlOpen listener and
-// asks getLaunchUrl; a launch with no URL produces nothing, which keeps this
-// test to the FCM path it is about.
 jest.mock('@capacitor/app', () => ({
   App: {
     addListener: () => Promise.resolve({ remove: () => {} }),
@@ -69,10 +51,8 @@ beforeEach(() => {
   jest.resetModules();
   mockCapture.mockClear();
   mockFcm.reset();
-  // Same second precondition as analyticsEvents: api.js refuses a capture, and
-  // refuses even to fetch the SDK, until somebody has said yes. A real
-  // notification tap on a device that declined analytics correctly reports
-  // nothing, which is not the chain this file exists to prove.
+  // Same second precondition as analyticsEvents: api.js refuses a capture, and refuses
+  // even to fetch the SDK, until somebody has said yes.
   window.localStorage.setItem('flock_analytics_consent', 'yes');
   window.Capacitor = { isNativePlatform: () => true };
 });

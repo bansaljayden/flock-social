@@ -1,18 +1,6 @@
 /**
- * "THIS WEEKEND" ON A SATURDAY PAST THE HOUR IS SUNDAY, NOT NEXT SATURDAY.
- *
- * resolveEventTime in App.js turns a day chip and an hour chip into the
- * instant a plan is saved at. Its rule for the weekend chip is "already the
- * weekend: keep today unless that hour is behind us". On a Saturday evening
- * with an earlier hour picked, the hour was behind us and the arithmetic
- * added seven days, so the plan landed a week out while Sunday of the same
- * weekend was still ahead. A Sunday past the hour has no weekend day left and
- * still moves to the next Saturday.
- *
- * The two helpers are lifted out of App.js by source and run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test weekendChipSunday --watchAll=false
+ * resolveEventTime in App.js turns a day chip and an hour chip into the instant a plan is
+ * saved at.
  */
 
 const fs = require('fs');

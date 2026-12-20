@@ -1,13 +1,3 @@
-// An earlier change — independent re-derivation of the venue crowd card, the surface on
-// flockcorp.com and (through routes/crowd.js) inside the app.
-//
-// bestTime.test.js locks the recommendation. These lock everything else the
-// card puts on screen: that the ring, the word and the colour are one decision;
-// that the bars are real values labelled with the hour they were scored at;
-// that a closed venue's card says closed instead of inventing a crowd; and that
-// the freshness line is measured, not asserted.
-//
-// Every failure below was reachable by looking at the card on a phone.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
@@ -40,19 +30,12 @@ function forecast(startHour, scores) {
 // drift again the test fails here rather than on someone's phone.
 const CARD_COLOR = (score) => (score > 84 ? 'red' : score > 39 ? 'amber' : 'green');
 
-// ---------------------------------------------------------------------------
-// 1. the number, the word and the colour are one decision
-// ---------------------------------------------------------------------------
 
 test('every score from 0 to 100 gets exactly one word and one colour', () => {
   const colorByWord = new Map();
   for (let s = 0; s <= 100; s++) {
     const word = getLabel(s);
     const color = CARD_COLOR(s);
-    // Re-cut 2026-08-28: the level 'busy' spans Busy (amber, a normal good
-    // evening) and Packed (the only red), so busy maps to two colours by
-    // design; the boundary-coherence test below still guarantees the colour
-    // only ever changes where the word does.
     const allowed = { calm: ['green'], moderate: ['amber'], busy: ['amber', 'red'] }[getLevel(s)];
     assert.ok(allowed.includes(color),
       `score ${s}: the card paints ${color}, the engine says ${getLevel(s)}`);
@@ -63,10 +46,7 @@ test('every score from 0 to 100 gets exactly one word and one colour', () => {
       colorByWord.set(word, color);
     }
   }
-  // The bug this replaces: one WORD wearing two colours on one card. The
-  // 2026-08-28 reband moved the example scores (65 is Steady now, 75 is
-  // Busy); the invariant is the same word never changes colour, held above
-  // by colorByWord and here at the pair that used to break.
+  // The bug this replaces: one WORD wearing two colours on one card.
   assert.equal(getLabel(70), 'Busy');
   assert.equal(getLabel(84), 'Busy');
   assert.equal(CARD_COLOR(70), CARD_COLOR(84));
@@ -126,9 +106,6 @@ test('bar heights are the real percentages, not normalised to the tallest', () =
   assert.notDeepEqual(quietNight.map(height), packedNight.map(height));
 });
 
-// ---------------------------------------------------------------------------
-// 2. the hour a venue actually closes
-// ---------------------------------------------------------------------------
 
 test('the closing hour is not an hour you can turn up in', () => {
   // A restaurant with close.hour 22 locks the door at 10:00 PM. The bucket
@@ -151,9 +128,6 @@ test('the opening hour still counts as open', () => {
   assert.equal(hourInWindow(10, 11, 22), false);
 });
 
-// ---------------------------------------------------------------------------
-// 3. the hour shapes Google actually sends
-// ---------------------------------------------------------------------------
 
 test('a 24-hour venue is open at 3 AM', () => {
   // Google's shape for always-open: ONE period, an open, and no close at all.
@@ -229,9 +203,6 @@ test('no hours data falls back to type defaults instead of claiming closed', () 
   assert.equal(isOpenAt(venue, 3, 3), false);
 });
 
-// ---------------------------------------------------------------------------
-// 4. a closed venue's card
-// ---------------------------------------------------------------------------
 
 test('a closed venue never gets "now" and never gets a peak it is shut for', () => {
   const hours = buildHoursByDay([
@@ -271,9 +242,6 @@ test('the hour flags a closed card draws its grey bars from', () => {
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// 5. one card, one convention for "tomorrow"
-// ---------------------------------------------------------------------------
 
 test('the peak line and the best-time line never disagree about tonight', () => {
   const club = { types: ['night_club'], openHour: 21, closeHour: 4 };
@@ -308,10 +276,7 @@ test('an hour named by the recommendation is the entry it points at', () => {
 });
 
 test('every hour of the night tonight being identical is not sold as a good time', () => {
-  // 84 -> 86 with the 2026-08-28 reband: Packed talk now starts where the
-  // Packed band starts (85), and a flat-84 night honestly reads "busy", not
-  // "packed". The invariant under test, a flat night names no hour and sells
-  // nothing, is unchanged.
+  // The invariant under test, a flat night names no hour and sells nothing, is unchanged.
   const flat = forecast(20, Array(12).fill(86));
   const rec = recommendBestTime(flat, { types: ['bar'], openHour: 16, closeHour: 2 }, null, null, true, {
     currentHour: 20, currentDay: 5, currentScore: 86,
@@ -325,9 +290,6 @@ test('every hour of the night tonight being identical is not sold as a good time
   assert.equal(peak.startIdx, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 6. the clocks
-// ---------------------------------------------------------------------------
 
 test('a weekday difference is not a number of days', () => {
   // The Saturday-night-in-Los-Angeles case: the server is already on Sunday.
@@ -352,10 +314,6 @@ test('the clock a venue is scored on is the venue\'s hour on a nearby date', () 
       assert.equal(time.getDay(), day);
       assert.equal(time.getHours(), hour);
       assert.equal(time.getMinutes(), 0);
-      // Counted in calendar dates, not elapsed milliseconds: a week that
-      // crosses a daylight-saving change is an hour longer or shorter, so the
-      // worst case here (three days away at the far hour) measured 4.0 days on
-      // 2026-11-03 in New York, three days after the clocks went back.
       const now = new Date();
       const dateOf = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
       const datesAway = Math.abs(dateOf(time) - dateOf(now)) / 86400000;
@@ -369,9 +327,6 @@ test('the clock a venue is scored on is the venue\'s hour on a nearby date', () 
   assert.equal(time.getMonth(), 7);
 });
 
-// ---------------------------------------------------------------------------
-// 7. the freshness line
-// ---------------------------------------------------------------------------
 
 test('a cached card reports its real age, not "just now"', () => {
   const built = Date.now() - 8 * 60_000;

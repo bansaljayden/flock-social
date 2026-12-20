@@ -1,43 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE EXPORT CONTRACT GREW FROM 42 COLUMNS TO 44, AND THE TWO NEW
-// COLUMNS ARE CARRIED, NOT FEATURISED.
-//
-// Migration 025 added `label_source` and `vendor_forecast_pct` to
-// ml_training_data. `vendor_forecast_pct` is BestTime's own forecast for the
-// same moment as the label, handed over in the same response at no extra API
-// call, and it is what makes a 'live' label falsifiable instead of an unbacked
-// assertion. Neither column reached anything, because the export contract did
-// not name them: prepare_features.py refuses any CSV that is not the contract,
-// so a column the exporter does not write is a column the model can never see.
-//
-// This file pins the four things that growth had to get right, none of which
-// the existing contract tests can see:
-//
-//   1. THE GROWTH IS APPEND-ONLY AND AGREED. Both new names sit at the END of
-//      both lists, so no column an older reader knows changed index, and the
-//      first 42 are pinned literally so a reorder cannot hide inside a passing
-//      count. (mlPipelineContracts/mlExportContracts pin the count and the
-//      equality; they cannot tell 44-in-a-new-order from 44.)
-//   2. EMPTY IS NOT ZERO. `vendor_forecast_pct` is NULL on all 3,912,357 rows
-//      in the corpus today and 0 is a legal forecast — a venue the vendor
-//      expects to be empty. If those two ever collapse into each other, 3.9M
-//      "nobody asked" rows silently become 3.9M "the vendor predicted empty",
-//      and no count, no header check and no row-width check would notice.
-//   3. A PRE-ROUND-20 CSV FAILS BY NAME. The columns are carried, not features,
-//      so a 42-column CSV would still TRAIN — which is exactly why its absence
-//      has to be an error. The real prepare_features.py is executed to prove
-//      the refusal names both missing columns.
-//   4. THEY ARE NOT FEATURES, AND THE TWO CHECK EACH OTHER. `label_provenance`
-//      is a pure function of (is_realtime, label_source), so carrying the raw
-//      column beside the derived one turns redundancy into a checksum; and a
-//      'forecast' row whose vendor forecast differs from its own label means
-//      collectRealtime.classifyReading has drifted.
-//
-// ZERO paid API calls. The Postgres instance is created and destroyed here; the
-// Python half is skipped when pandas is unavailable, and every claim it makes
-// also has a source-level pin so a skip cannot silently remove coverage.
-// ---------------------------------------------------------------------------
+// Migration 025 added `label_source` and `vendor_forecast_pct` to ml_training_data.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -55,26 +17,13 @@ const {
 const { removeTempDir } = require('./helpers/removeTempDir');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59761, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlExportColumnGrowth');
 const DB_NAME = 'flock_column_growth_test';
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database. dotenv never overwrites an already-set variable, so pinning
-// these before the require below guarantees nothing here can reach production.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
 
@@ -86,19 +35,11 @@ const exporter = require('../scripts/ml/train/export_training_data');
 
 const HEADER_COLUMNS = exporter.HEADER.split(',');
 const ROUND_20_COLUMNS = ['label_source', 'vendor_forecast_pct'];
-// An earlier change appended one more, on the same terms: carried, never featurised.
-// events_observed says whether a row's fourteen event columns are a measurement
-// or migration 006's defaults. It exists because the corpus could not tell the
-// difference: 3,912,357 rows, 3,688,137 has_nearby_event = false, 224,220 true,
-// 0 NULL, and 22 of 34 cities with ZERO event-positive rows (2,194,300 rows,
-// 56.1%), a fact about Ticketmaster collection coverage that the model reads
-// as a fact about those cities.
+// events_observed says whether a row's fourteen event columns are a measurement or
+// migration 006's defaults.
 const ROUND_25_COLUMNS = ['events_observed'];
 const NEW_COLUMNS = [...ROUND_20_COLUMNS, ...ROUND_25_COLUMNS];
 
-// The 42 columns the contract carried before an earlier change, verbatim. Written out
-// rather than derived so that "the growth was append-only" is a claim about a
-// fixed historical list and not about whatever the file happens to say today.
 const COLUMNS_BEFORE_ROUND_20 = [
   'venue_id',
   'day_of_week', 'hour', 'month', 'season',
@@ -124,9 +65,6 @@ function pyStringList(source, name) {
   return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-// ---------------------------------------------------------------------------
-// 1. THE GROWTH ITSELF
-// ---------------------------------------------------------------------------
 
 test('the contract grew to 48 by APPENDING, so no existing column moved', () => {
   assert.equal(COLUMNS_BEFORE_ROUND_20.length, 42, 'the historical list is wrong');
@@ -158,9 +96,6 @@ test('prepare_features.py declares the identical 48, in the identical order', ()
 });
 
 test('vendor_forecast_pct is probed as optional, not assumed to exist', () => {
-  // A database that has not applied migration 025 does not have the column, and
-  // naming a column that does not exist is a hard SQL error — the failure mode
-  // the removed `ALTER TABLE` in this file used to paper over by creating it.
   assert.ok(Object.prototype.hasOwnProperty.call(exporter.OPTIONAL_COLUMNS, 'vendor_forecast_pct'),
     'vendor_forecast_pct must be in OPTIONAL_COLUMNS so preflight() probes for it ' +
     'through information_schema');
@@ -187,9 +122,6 @@ test('probing for the new column added no write to a read-only script', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. EMPTY IS NOT ZERO — the whole point of the column
-// ---------------------------------------------------------------------------
 
 const at = (line, name) => line.split(',')[HEADER_COLUMNS.indexOf(name)];
 
@@ -215,10 +147,7 @@ test('an absent vendor forecast is an EMPTY field and a zero forecast is "0"', (
   // And the same value never reads as zero after the CSV round trip.
   assert.notEqual(at(exporter.rowToCsv({ ...base }), 'vendor_forecast_pct'), '0');
 
-  // The third state, which is neither: a value nothing can read. It must NOT be
-  // normalised to empty here — that would file it among the 3.9 million rows
-  // that are legitimately empty and it would never be found. It is passed
-  // through so prepare_features.py can refuse it by name.
+  // The third state, which is neither: a value nothing can read.
   assert.equal(at(exporter.rowToCsv({ ...base, vendor_forecast_pct: 'n/a' }), 'vendor_forecast_pct'),
     'n/a',
     'a corrupt value and an absent one are different problems; laundering the first ' +
@@ -287,10 +216,8 @@ test('a text value in either new column still cannot shift the CSV', () => {
   assert.equal(fields[HEADER_COLUMNS.indexOf('vendor_forecast_pct')], '12');
 });
 
-// ---------------------------------------------------------------------------
-// 3. CARRIED, NOT FEATURISED — source-level pins that hold even when the
-//    Python half below is skipped.
-// ---------------------------------------------------------------------------
+// Carried, not featurised — source-level pins that hold even when the Python half below
+// is skipped.
 
 test('neither new column can become a model feature', () => {
   const excludeBlock = PREPARE_SRC.match(/exclude = \{([\s\S]*?)\n    \}/);
@@ -318,11 +245,6 @@ test('the carried columns ride into both pickles, with NaN preserved', () => {
   assert.ok(!/\['vendor_forecast_pct'\]\.fillna\(0\)/.test(PREPARE_SRC),
     'vendor_forecast_pct must never be filled with 0 — that turns "we have no forecast" ' +
     'into "the vendor predicted an empty venue" on every row in the corpus');
-  // An earlier change removed the blanket fill altogether: every feature has its own
-  // named fill and a NaN that survives them stops the run. That is strictly
-  // stronger than "scoped to feature_cols", because a fill that does not exist
-  // cannot reach a carried column either. What must not come back is a blanket
-  // fillna over the whole frame, or over anything that is not feature_cols.
   assert.ok(!/\[feature_cols\]\.fillna\(0\)/.test(PREPARE_SRC),
     'the blanket fillna(0) over the feature columns is back; refuse_unfilled_features ' +
     'replaced it so a forgotten fill is named rather than trained as zero');
@@ -350,12 +272,7 @@ test('the two columns are made to check each other, and the run stops when they 
 });
 
 test('zero coverage is REPORTED, never a refusal', () => {
-  // Both columns are empty on the whole corpus today. A gate on ABSENCE would
-  // block every retrain until a fresh collection run finishes — which is
-  // over-correcting, and not what this change is for. The audit half must
-  // therefore be pure measurement; only the enforce half may stop the run, and
-  // only on a CONTRADICTION.
-  // \r?\n throughout: this file is checked out with CRLF endings on Windows.
+  // Both columns are empty on the whole corpus today.
   const body = PREPARE_SRC.match(/def audit_label_columns\([\s\S]*?\r?\n\r?\ndef /);
   assert.ok(body, 'audit_label_columns is gone');
   assert.ok(!/\braise\b/.test(body[0]),
@@ -366,12 +283,7 @@ test('zero coverage is REPORTED, never a refusal', () => {
     'an all-unknown corpus must produce a WARNING that says what it costs, not a stop');
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE REAL EXPORTER, AGAINST A REAL POSTGRES.
-//
-// Source pins prove the exporter INTENDS to carry the columns. Only a database
-// proves a stored value arrives in the CSV, and that a NULL one arrives empty.
-// ---------------------------------------------------------------------------
+// Source pins prove the exporter INTENDS to carry the columns.
 
 const PLACE = 'ChIJgrowthPhilly1';
 
@@ -418,9 +330,7 @@ test.before(async () => {
 
   // The weekly anchor, so the realtime rows carry a real baseline.
   await insert('weekly', 5, 20, 60, null, null, null);
-  // A LIVE row whose vendor counterfactual differs from the observation. This is
-  // the row the whole column exists for: 90 observed against a vendor that said
-  // 55 is a 35-point disagreement, and until an earlier change the 55 was discarded.
+  // A LIVE row whose vendor counterfactual differs from the observation.
   await insert('realtime', 5, 20, 90, '2026-08-16', 'live', 55);
   // A FORECAST row: the two numbers are one number, by construction.
   await insert('realtime', 5, 20, 70, '2026-08-17', 'forecast', 70);
@@ -531,9 +441,7 @@ test('preflight counts the coverage instead of guessing at it', async () => {
 });
 
 test('an export from a database without migration 025 or 045 still produces 48 columns', async () => {
-  // The state every restored backup and staging clone is in. The column must be
-  // empty, never absent — a 43-column CSV would fail the contract check for the
-  // wrong reason and send the reader looking at the exporter.
+  // The state every restored backup and staging clone is in.
   const outDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-growth-out2-'));
   try {
     const q = exporter.cityQuery('philly',
@@ -558,14 +466,8 @@ test('an export from a database without migration 025 or 045 still produces 48 c
   }
 });
 
-// ---------------------------------------------------------------------------
-// AN UNCHECKED STREET IS NOT AN EMPTY ONE, AT THE CORPUS BOUNDARY.
-//
-// rowToCsv wrote every boolean as `x ? 1 : 0`, so a NULL event state left the
-// exporter as a hard 0, a negative observation nobody made. The serving fix
-// (getNearbyEvents observed/unavailableReason) and migration 044 both stop one
-// layer above this one, and this line quietly undid them.
-// ---------------------------------------------------------------------------
+// The serving fix (getNearbyEvents observed/unavailableReason) and migration 044 both
+// stop one layer above this one, and this line quietly undid them.
 
 test('an unobserved event state exports as EMPTY, not as a fabricated 0', () => {
   const unknown = exporter.rowToCsv({
@@ -624,14 +526,8 @@ test('the owner-label path carries a NULL event context through instead of flatt
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE REAL prepare_features.py, EXECUTED.
-//
-// The contract check, the feature exclusion and the cross-column validation are
-// Python; there is no Python test runner in this repo, so they are driven
-// directly. The CSVs handed to it are produced by the REAL exporter above, so
-// what the Python side reads is what the JS side writes.
-// ---------------------------------------------------------------------------
+// The contract check, the feature exclusion and the cross-column validation are Python;
+// there is no Python test runner in this repo, so they are driven directly.
 
 const PY = (() => {
   for (const bin of ['python', 'python3']) {
@@ -803,10 +699,8 @@ test('prepare_features.py, run for real', {
       assert.equal(s.label_provenance_mismatches, 0);
       assert.equal(s.forecast_rows_disagreeing_with_vendor, 0);
       assert.equal(s.label_source_empty_on_realtime, 1);
-      // Both columns describe realtime rows only, so the weekly row must not
-      // count against coverage. On the real corpus, which is 88% weekly, a
-      // whole-frame denominator would hold the reported coverage near zero
-      // forever and the day it stops being zero would never be visible.
+      // Both columns describe realtime rows only, so the weekly row must not count
+      // against coverage.
       assert.equal(s.label_source_on_non_realtime_rows, 0);
       assert.equal(s.vendor_forecast_on_non_realtime_rows, 0);
       assert.equal(s.vendor_forecast_present_pct_of_realtime, 75,

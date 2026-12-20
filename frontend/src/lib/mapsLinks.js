@@ -1,28 +1,4 @@
 // Where a place opens in a maps app.
-//
-// App Review rejected 1.0 under Guideline 4 on 2026-10-07 (reviewed on an
-// iPad): every way from the app to a map went to Google Maps, and Apple asked
-// for "the option to launch the native Apple Maps app". So every Directions
-// button now offers both apps (components/ui/MapsChooser.js), with Apple Maps
-// first on an Apple device.
-//
-// Google keeps the link each caller already had: Google's own url for the
-// place, or a search by its Google place id, both of which land on the right
-// place page. Apple Maps cannot read a Google place id, so its link is built
-// from what the app knows about the place: a pin at its coordinates, carrying
-// its name, when there are any; otherwise a search for the name at its
-// address, which lands on the place's own card; then the address alone, then
-// the name alone.
-//
-// Apple documents its map links at
-// https://developer.apple.com/documentation/mapkit/unified-map-urls (the
-// older "Map Links" page redirects there). Those unified links (/place,
-// /search, /directions) need iOS 18.4 or later and the app supports iOS 15,
-// so these keep the earlier parameters, which maps.apple.com still maps onto
-// the unified ones: `ll` with `q` is a pin named `q` at a latitude and
-// longitude (/place?coordinate=..&name=..), `address` shows an address
-// without searching for it (/place?address=..), and `q` on its own is a
-// search (/search?query=..).
 
 const MAX_LABEL = 120;
 const MAX_ADDRESS = 240;
@@ -33,22 +9,14 @@ function loneSurrogate(c) {
   return c.length === 1 && unit >= 0xd800 && unit <= 0xdfff;
 }
 
-// Cut by code point, not by UTF-16 unit. A cut through an emoji used to leave
-// half of it behind, encodeURIComponent throws on half an emoji, and the tap
-// opened nothing. Text that arrives already cut that way (names are cut by
-// UTF-16 unit elsewhere in the app and on the server) loses the stray half
-// for the same reason. Array.from walks the text by code point: a regex
-// lookbehind or String.prototype.toWellFormed would be shorter, and the iOS 15
-// web view has neither.
+// Cut by code point, not by UTF-16 unit.
 function clean(text, max) {
   if (typeof text !== 'string') return '';
   const whole = Array.from(text).filter((c) => !loneSurrogate(c)).join('');
   return Array.from(whole.replace(/\s+/g, ' ').trim()).slice(0, max).join('');
 }
 
-// A usable latitude and longitude, or null. 0,0 is a point in the Gulf of
-// Guinea and the value a missing fix tends to default to, so it counts as
-// missing.
+// A usable latitude and longitude, or null.
 export function coordinates(lat, lng) {
   if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return null;
   const la = Number(lat);
@@ -69,9 +37,8 @@ export function appleMapsUrl({ name, address, lat, lng } = {}) {
     params.push(`ll=${at.lat},${at.lng}`);
     params.push(`q=${encodeURIComponent(label || where || 'Location')}`);
   } else if (label) {
-    // Not `address` with `q`: Apple Maps shows that as the bare address card
-    // and titles it with the street address, not the name. A search for the
-    // name at its address lands on the place's own card.
+    // Not `address` with `q`: Apple Maps shows that as the bare address card and titles
+    // it with the street address, not the name.
     params.push(`q=${encodeURIComponent(where ? `${label}, ${where}` : label)}`);
   } else if (where) {
     params.push(`address=${encodeURIComponent(where)}`);
@@ -85,10 +52,7 @@ function userAgent() {
   return typeof navigator !== 'undefined' && navigator ? String(navigator.userAgent || '') : '';
 }
 
-// iPhone, iPad and Mac, which all have Apple Maps. Safari on an iPad reports a
-// Mac, which is the right answer here too. The iOS app is an iPhone app, so on
-// an iPad its web view reports an iPhone; it is known by its capacitor:
-// protocol anyway, since it is served from capacitor://localhost.
+// iPhone, iPad and Mac, which all have Apple Maps.
 export function onAppleDevice(ua = userAgent(), protocol = typeof window !== 'undefined' && window.location ? window.location.protocol : '') {
   return protocol === 'capacitor:' || /iPhone|iPad|iPod|Macintosh/i.test(ua);
 }
@@ -99,10 +63,7 @@ export function onAndroid(ua = userAgent()) {
   return /Android/i.test(ua);
 }
 
-// The caller's Google link as https, or null. An http one is upgraded rather
-// than left out: Google serves its maps links over https too, and the venue
-// card's Get Directions shows for an http google_maps_url, so dropping it
-// would take the Google choice away from a button still on screen.
+// The caller's Google link as https, or null.
 function httpsLink(url) {
   if (typeof url !== 'string') return null;
   const link = url.trim();

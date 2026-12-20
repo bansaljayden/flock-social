@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// A RECEIPT THAT LIES IS WORSE THAN NO RECEIPT
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// Migration 065 gave the chat its first record of whether a message reached a
-// device and whether anybody looked. frontend/src/components/chat/StatusLine.js
-// has been able to draw the whole ladder for some time and has been handed
-// nothing but 'sending' and 'failed', because the server had no other word it
-// could honestly say. Its own comment is the standard this suite holds the
-// backend to: "NEVER A STATE THE SERVER CANNOT BACK."
-//
-// What is pinned here, in order:
-//
-//   1. THE LADDER. utils/messageStatus.js turns stored state into one of three
-//      words and answers nothing for everything else. A receipt only ever
-//      appears on the viewer's OWN message, because it is the sender's fact.
-//   2. DELIVERED IS NOT OPENED. A message can sit on 'delivered' forever. The
-//      history read marks delivery and must NEVER mark an open: a client pages
-//      history on reconnect and on a background catch-up, and calling either
-//      of those "Opened" is the lie the whole feature turns on.
-//   3. A GROUP, PARTLY READ. Some members opened it and some did not, and the
-//      names in "Opened by Sam and two others" are exactly the ones who did.
-//   4. BLOCKS AND BANS. A blocked or banned member never appears in an
-//      "Opened by" list and never receipts a DM in either direction.
-//   5. THE MIGRATION SURVIVES A REPLAY. __tests__/migrationBootSafety.test.js
-//      runs the real chain twice over live data; this asserts the property that
-//      makes 065 able to pass it, in a form that names the mistake.
-//
-// No database and no real Socket.io: pool.query is a strict fixture dispatcher
-// (an unscripted query throws rather than returning an empty result, so a query
-// nobody modelled cannot pass silently) and `io` is a recorder.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -65,11 +33,7 @@ const pushMod = require('../services/pushHelper');
 pushMod.pushIfOffline = async () => ({ skipped: true, reason: 'test' });
 pushMod.pushIfOfflineDebounced = async () => ({ skipped: true });
 pushMod.pushBadgeSync = async () => ({ skipped: true });
-// Delivery-on-send asks this and nothing else. Overridden per test.
-// UNINSPECTABLE is the broadcaster shape pushHelper's real isUserOnline throws
-// on (no `sockets.adapter` behind it): a partial stub, or a Socket.io whose
-// internals moved. The wrapper in sockets/handlers.js has to answer "no"
-// rather than let that become an exception, or a receipt.
+// Delivery-on-send asks this and nothing else.
 const UNINSPECTABLE = Symbol('io with no adapter behind it');
 let ONLINE = new Set();
 pushMod.isUserOnline = (ioArg, userId) => {
@@ -128,9 +92,6 @@ async function call(method, p, body) {
 // `emits` straight after the fetch resolves is racing it.
 const settle = () => new Promise((r) => setTimeout(r, 25));
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. THE LADDER
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a DM that was delivered and not opened reads "delivered", and stays there', () => {
   const row = { id: 9, sender_id: 1, delivered_at: '2026-09-05T10:00:00Z', opened_at: null };
@@ -163,14 +124,9 @@ test('only the five words StatusLine knows are ever produced', () => {
   }
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. A GROUP, PARTLY READ
-// ═════════════════════════════════════════════════════════════════════════════
 
-// Four members, deliberately at four different points on the ladder: two have
-// read up to 100, one received everything and read almost none of it, and one
-// has barely received anything. Every delivery watermark is at or above its own
-// open watermark, which is the invariant the write paths keep.
+// Every delivery watermark is at or above its own open watermark, which is the invariant
+// the write paths keep.
 const ROSTER = [
   { user_id: 2, name: 'Sam Okafor', last_delivered_message_id: 120, last_opened_message_id: 100 },
   { user_id: 3, name: 'Maya Lindqvist', last_delivered_message_id: 120, last_opened_message_id: 100 },
@@ -228,10 +184,7 @@ test('a watermark that arrives as a string still compares as a number', () => {
 });
 
 test('each reader carries the membership row its marks belong to', () => {
-  // Leaving deletes the flock_members row and coming back inserts a new one
-  // at zero, so the row id is what tells the app an old membership's marks
-  // from a new one's (frontend services/flockReaders.js lifts only across the
-  // same seat). The history read selects it under that name.
+  // The history read selects it under that name.
   const [sam] = messageStatus.flockRoster([
     { user_id: 2, name: 'Sam', last_delivered_message_id: 20, last_opened_message_id: 9, seat_id: '41' },
   ]);
@@ -243,9 +196,6 @@ test('each reader carries the membership row its marks belong to', () => {
 });
 
 test('every live flock_read names the membership row its marks belong to', () => {
-  // The four writers that emit flock_read return the row id beside the two
-  // marks, and the one payload builder carries it as seatId, so the app can
-  // tell a rejoined member's new zero from the old membership's marks.
   const handlersSrc = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
   const routeSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
   const returning = (src) => (src.match(/RETURNING (?:user_id, )?last_delivered_message_id, last_opened_message_id(?:, id AS seat_id)?`/g) || []);
@@ -255,9 +205,6 @@ test('every live flock_read names the membership row its marks belong to', () =>
   assert.match(handlersSrc, /function flockReadPayload\(flockId, userId, name, row\) \{[\s\S]{0,700}seatId: Number\(row\.seat_id\) \|\| null,/);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. THE FLOCK HISTORY READ
-// ═════════════════════════════════════════════════════════════════════════════
 
 function scriptFlockHistory({ rows, roster, invisible = [], members = [2, 3, 4, 5] }) {
   on(/^SELECT id FROM flock_members WHERE flock_id/, () => ({ rows: [{ id: 10 }], rowCount: 1 }));
@@ -267,9 +214,6 @@ function scriptFlockHistory({ rows, roster, invisible = [], members = [2, 3, 4, 
   on(/FROM messages m LEFT JOIN users u/, () => ({ rows: rows.slice().reverse(), rowCount: rows.length }));
   on(/FROM emoji_reactions er/, () => ({ rows: [], rowCount: 0 }));
   on(/FROM flock_members fm JOIN users u/, (p) => {
-    // The route hands its invisible set to the query; the fixture honours it
-    // the way Postgres would, so this test proves the FILTER and not just that
-    // a parameter was passed.
     const hidden = new Set((p[2] || []).map(Number));
     const visible = roster.filter((m) => !hidden.has(Number(m.user_id)));
     return { rows: visible, rowCount: visible.length };
@@ -299,9 +243,7 @@ test('a flock history read carries the roster and a receipt on the viewer\'s own
   // 88 is under Sam's and Maya's watermarks (100) and over Devon's (42).
   assert.strictEqual(byId[88].status, 'opened');
   assert.deepStrictEqual(byId[88].openedBy, ['Sam', 'Maya']);
-  // 105 is over every open watermark but under three delivery watermarks:
-  // three phones have it and nobody has looked. This is the state the whole
-  // feature turns on, and nothing may promote it on its own.
+  // This is the state the whole feature turns on, and nothing may promote it on its own.
   assert.strictEqual(byId[105].status, 'delivered');
   assert.strictEqual(byId[105].openedBy, undefined);
   // Somebody else's message never carries a receipt.
@@ -364,9 +306,6 @@ test('an older cursor page writes no receipt at all', async () => {
   await settle();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. OPENING IS ITS OWN DOOR
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('PUT /flocks/:id/opened sets the open watermark and the delivery one with it', async () => {
   let updateSql = null;
@@ -409,9 +348,8 @@ test('the open route rejects a missing or unusable watermark', async () => {
 
 test('the open watermark is a different column from the unread cursor of 056', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
-  // PUT /flocks/:id/read writes the badge cursor; PUT /flocks/:id/opened writes
-  // the receipt. If one route ever writes the other's column, every receipt in
-  // the product becomes a claim the client made about its own unread dot.
+  // PUT /flocks/:id/read writes the badge cursor; PUT /flocks/:id/opened writes the
+  // receipt.
   assert.ok(/last_read_message_id = GREATEST/.test(src), 'the 056 cursor route is still here');
   assert.ok(!/last_read_message_id[^\n]*last_opened_message_id/.test(src),
     'the badge cursor and the open receipt must never be written together');
@@ -420,17 +358,10 @@ test('the open watermark is a different column from the unread cursor of 056', (
     'nothing in the receipt path may read or write the client-owned badge cursor');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 5. DMs
-// ═════════════════════════════════════════════════════════════════════════════
 
 function scriptDmThread({ rows, bannedCounterparts = [] }) {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
-  // The thread read's ban gate. It asks about the ONE person in the URL — one
-  // row for one id — rather than reading back every banned account in the
-  // product to scan for that id, so the fixture answers per id. Anchored to the
-  // whole statement, because a loose `FROM users` would also catch reads that
-  // have nothing to do with bans and hand them a ban verdict.
+  // The thread read's ban gate.
   on(/^SELECT 1 FROM users WHERE id = \$1 AND is_banned IS TRUE$/, (p) => (
     bannedCounterparts.map(Number).includes(Number(p[0]))
       ? { rows: [{ '?column?': 1 }], rowCount: 1 }
@@ -478,9 +409,6 @@ test('reading a DM thread marks delivery, tells the sender, and marks no open', 
   await settle();
 
   assert.match(deliverSql, /delivered_at IS NULL/, 'idempotent: a second read writes nothing');
-  // The redundant opened_at predicate is what lets the planner use the partial
-  // idx_dm_receipts_pending (065, WHERE opened_at IS NULL): without it the
-  // sweep walked the whole one-way thread on every read and send.
   assert.match(deliverSql, /delivered_at IS NULL AND opened_at IS NULL/,
     'the delivery sweep must carry the index predicate');
   assert.match(deliverSql, /COALESCE\(is_hidden, false\) = false AND sender_deleted_at IS NULL/,
@@ -495,10 +423,7 @@ test('reading a DM thread marks delivery, tells the sender, and marks no open', 
 test('PUT /dm/:userId/opened is the only thing that sets an open receipt', async () => {
   let openSql = null;
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
-  // Neither gate fires for this pair: not blocked, and the counterparty is not
-  // banned. The route asks the second one about user 2 alone now, so this says
-  // "no such banned row" for the id it is actually given rather than for the
-  // whole product.
+  // Neither gate fires for this pair: not blocked, and the counterparty is not banned.
   on(/^SELECT 1 FROM users WHERE id = \$1 AND is_banned IS TRUE$/, () => ({ rows: [], rowCount: 0 }));
   on(/^UPDATE direct_messages SET opened_at = NOW\(\)/, (p, sql) => {
     openSql = sql;
@@ -531,12 +456,8 @@ test('a blocked pair receipts nothing in either direction', async () => {
 
 test('a banned counterpart receipts nothing either', async () => {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
-  // The ban is stated the way the route now asks for it: user 2 is banned, as a
-  // pair question about user 2. It used to be stated by handing back a whole
-  // invisible set with 2 in it, which is the same fact through a statement this
-  // route no longer runs. Deliberately keyed on the id, so a route that asked
-  // about the WRONG person — the caller, say — would get "not banned", write the
-  // receipt, and fail this test instead of passing it by accident.
+  // The ban is stated the way the route now asks for it: user 2 is banned, as a pair
+  // question about user 2.
   on(/^SELECT 1 FROM users WHERE id = \$1 AND is_banned IS TRUE$/, (p) => (
     Number(p[0]) === 2 ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 }
   ));
@@ -548,9 +469,7 @@ test('a banned counterpart receipts nothing either', async () => {
 });
 
 test('the marker refuses a blocked pair even when a caller forgets to check', async () => {
-  // markDmDelivered / markDmOpened are called from four places. The block gate
-  // lives INSIDE them, and fails closed, so one forgetful call site cannot open
-  // a live channel between two people who blocked each other.
+  // markDmDelivered / markDmOpened are called from four places.
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [{ '?column?': 1 }], rowCount: 1 }));
   on(/^UPDATE direct_messages/, () => { throw new Error('reached the UPDATE past a block'); });
   assert.deepStrictEqual(await socketHandlers.markDmDelivered(io, 1, 2, null), []);
@@ -566,9 +485,6 @@ test('a repeat receipt writes nothing and announces nothing', async () => {
   assert.strictEqual(emits.length, 0, 'no rows moved, so nobody is told anything moved');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 6. THE SEND ECHO
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a DM send echo says "sent", and the recipient\'s copy says nothing', async () => {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
@@ -691,9 +607,6 @@ test('a blocked member never appears in a delivery sweep', async () => {
   await settle();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 7. THE MIGRATION
-// ═════════════════════════════════════════════════════════════════════════════
 
 const MIGRATIONS = path.join(__dirname, '..', 'migrations');
 
@@ -710,10 +623,8 @@ test('065 is the number the directory actually left free', () => {
 test('065 survives a replay over live data: it moves no rows', () => {
   const sql = fs.readFileSync(path.join(MIGRATIONS, '065_chat_read_receipts.sql'), 'utf8');
   const body = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-  // migrationBootSafety wipes schema_migrations and runs the whole chain a
-  // second time over a populated database, asserting not one row moves. A
-  // backfill here would be caught there; this names the mistake where somebody
-  // would make it.
+  // migrationBootSafety wipes schema_migrations and runs the whole chain a second time
+  // over a populated database, asserting not one row moves.
   assert.ok(!/\b(INSERT|DELETE)\s+(INTO|FROM)\b/i.test(body), 'no data statements');
   assert.ok(!/^\s*UPDATE\s/im.test(body), 'no backfill: existing rows carry no receipt, which is the truth');
   // And it has to survive being applied twice in a row on its own terms.
@@ -721,9 +632,6 @@ test('065 survives a replay over live data: it moves no rows', () => {
   assert.strictEqual(alters.length, 4);
   for (const a of alters) assert.match(a, /ADD COLUMN IF NOT EXISTS/i, a);
   assert.match(body, /CREATE INDEX CONCURRENTLY IF NOT EXISTS/);
-  // Split on either ending: a Windows checkout gives this file CRLF, and
-  // db/migrate.js reads the directive with startsWith, so a trailing \r
-  // there is no defect for the runner and must not be one for this test.
   assert.match(sql.split(/\r?\n/)[0], /^-- @noTransaction$/,
     'CREATE INDEX CONCURRENTLY cannot run inside a transaction block');
 });
@@ -736,26 +644,18 @@ test('065 promises the four columns the code reads', () => {
     'flock_members.last_delivered_message_id',
     'flock_members.last_opened_message_id',
   ]) {
-    // The runner's post-condition check. 032 and 038 were both recorded as
-    // applied with their columns absent because a swallowed lock_timeout looks
-    // exactly like success; a file can declare what it must leave behind.
     assert.ok(sql.includes(`-- @requires column ${col}`), `065 must promise ${col}`);
   }
 });
 
 test('the watermark columns default to 0 rather than NULL', () => {
   const sql = fs.readFileSync(path.join(MIGRATIONS, '065_chat_read_receipts.sql'), 'utf8');
-  // Every read is a >= comparison against the watermark. NULL >= anything is
-  // NULL, which WHERE discards, so a member who had never opened anything
-  // would drop out of the roster instead of reading as "opened nothing".
+  // Every read is a >= comparison against the watermark.
   const watermarks = sql.match(/ADD COLUMN IF NOT EXISTS last_(delivered|opened)_message_id[^;]*/g) || [];
   assert.strictEqual(watermarks.length, 2);
   for (const w of watermarks) assert.match(w, /INTEGER NOT NULL DEFAULT 0/);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 8. THE SOCKET DOOR
-// ═════════════════════════════════════════════════════════════════════════════
 
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
 
@@ -763,19 +663,14 @@ test('four inbound receipt events exist, and they share one rate bucket', () => 
   for (const event of ['dm_ack', 'dm_open', 'flock_ack', 'flock_open']) {
     assert.ok(HANDLERS_SRC.includes(`socket.on('${event}'`), `${event} is not registered`);
   }
-  // One bucket for all four, because the client batches them and they are
-  // writes on the two hottest tables in the chat. Four independent allowances
-  // would add up to four times the number that is written down.
+  // One bucket for all four, because the client batches them and they are writes on the
+  // two hottest tables in the chat.
   const buckets = HANDLERS_SRC.match(/allowEvent\(socket, 'receipt', RECEIPT_LIMIT, RECEIPT_WINDOW_MS\)/g) || [];
   assert.strictEqual(buckets.length, 4, 'every receipt event goes through the one bucket');
 });
 
 test('only the two _open doors may set an open receipt', () => {
-  // The whole feature rests on this. markFlockOpened and markDmOpened are the
-  // only writers of an open receipt, and a client saying "this thread is on
-  // screen" is the only thing allowed to call them. If a history read, a push
-  // tap, a presence check or the 056 badge cursor ever reaches one of these,
-  // every "Opened" in the product becomes a guess.
+  // The whole feature rests on this.
   const callers = HANDLERS_SRC.match(/await mark(Flock|Dm)Opened\(/g) || [];
   assert.strictEqual(callers.length, 2, `markFlockOpened/markDmOpened called ${callers.length} times in handlers.js`);
   const flockOpen = HANDLERS_SRC.slice(
@@ -802,10 +697,8 @@ test('only the two _open doors may set an open receipt', () => {
 });
 
 test('a receipt never rides on a hidden or unsent message', () => {
-  // Every other read path on direct_messages filters these two, so a receipt
-  // on a taken-down or unsent row would be a receipt about content nobody is
-  // allowed to see. The predicate is shared by both DM markers, which is why
-  // it is one constant and not two copies that can drift.
+  // Every other read path on direct_messages filters these two, so a receipt on a
+  // taken-down or unsent row would be a receipt about content nobody is allowed to see.
   const scope = HANDLERS_SRC.slice(
     HANDLERS_SRC.indexOf('const DM_RECEIPT_SCOPE'),
     HANDLERS_SRC.indexOf('const DM_RECEIPT_SCOPE') + 300
@@ -816,9 +709,6 @@ test('a receipt never rides on a hidden or unsent message', () => {
 });
 
 test('delivery may be claimed from a live socket, and attention may not', () => {
-  // deliveredToLiveSocket wraps pushHelper's isUserOnline and answers false for
-  // a broadcaster it cannot inspect, so an unreadable io proves no delivery
-  // rather than asserting one.
   ONLINE = new Set([5]);
   assert.strictEqual(socketHandlers.deliveredToLiveSocket(io, 5), true, 'a socket in the room is a device');
   assert.strictEqual(socketHandlers.deliveredToLiveSocket(io, 6), false);

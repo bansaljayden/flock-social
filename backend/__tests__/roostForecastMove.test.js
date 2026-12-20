@@ -1,34 +1,4 @@
-// Run: node --test __tests__/roostForecastMove.test.js  (from backend/)
-//
-// ROOST'S MONEY MOVE ANSWERS FROM THE WEEK AHEAD CARD WHEN THAT IS ALL THERE IS
-// (2026-11-03).
-//
-// Filming the demo on a new venue with no crowd history, "What is our best
-// money move this week?" answered "We can't answer that yet. We have no crowd
-// history for this venue." while the same dashboard's Week Ahead card read
-// Sat 74, Sun 45, Mon 48, Tue 48, Wed 48, Thu 64. Pinned here:
-//   1. the facts: the card's own week (GET /api/venue-dashboard/intelligence,
-//      venueIntelligence) becomes Roost facts with the card's numbers, source
-//      category_pattern, ids of their own, and a label and note that call it
-//      Flock's forecast for places like this one; never a week holding a model
-//      number, and never a daytime venue's evening scan;
-//   2. the answer: the money move names the card's quietest and busiest days
-//      with the card's numbers, from the same function and the same cache
-//      entry (no second estimate), said as Flock's forecast for places like
-//      yours, with the move naming the quiet day; so do the other week chips;
-//      today and the listing lines, which the card does not carry, are as
-//      they were;
-//   3. the phrasing input and the check: the model is handed those facts with
-//      their source and note; a draft that does not open on whose forecast it
-//      is, or puts "you" or "your" beside a ranking of its days, goes to the
-//      template; an invented number loses its line;
-//   4. advice: the advice model is never handed the card; the playbook's
-//      answer leads with it, framed, and names the day in its move;
-//   5. no history and no card: the refusal stands, word for word, and costs
-//      no model call;
-//   6. a venue with its own crowd history never reads the card;
-//   7. the review's other findings: a level card week, a cafe, a tie, and a
-//      failed lookup paid for once.
+// Run: node --test __tests__/roostForecastMove.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -135,9 +105,8 @@ let placeTypes = ['bar'];
 // test gives the place either.
 let placePrimary = null;
 let placePeriods = null;
-// The listing's clock: Google's utcOffsetMinutes, and its IANA zone when a
-// test gives the place one. A venue on UTC unless a test moves it, so "today"
-// at the venue is the UTC day (new Date().getUTCDay() in the tests below).
+// The listing's clock: Google's utcOffsetMinutes, and its IANA zone when a test gives the
+// place one.
 let placeOffset = 0;
 let placeZone = null;
 // How long Google takes to answer. Zero answers at once; a test that needs
@@ -284,10 +253,6 @@ const DEMO_INTEL = {
   ].map(([date, weekday, peakScore, peakHour]) => ({ date, weekday, peakScore, peakHour, method: 'rule_engine_no_baseline' })),
 };
 const demoCard = () => advisorFacts.projectionFacts(DEMO_INTEL, { hourOf: venueDashboardRouter.hourOfLabel });
-// That Friday, for a route test that needs the demo's week: 11 AM in New
-// York, 16:00 at the venue this file's listing puts on UTC, whose card then
-// runs DEMO_INTEL's Saturday to Thursday. The card's week starts tomorrow, so
-// on a venue's own Saturday, Sunday or Monday that day is today and not in it.
 const DEMO_FRIDAY = Date.parse('2026-11-06T16:00:00Z');
 
 // ── 1. The facts ────────────────────────────────────────────────────────────
@@ -372,9 +337,6 @@ test('a card that is not a week of category priors read on hours the venue keeps
 // ── 2. The answer ───────────────────────────────────────────────────────────
 
 test('the money move names the card\'s quietest and busiest days, from the card\'s own function and cache entry', async (t) => {
-  // On the demo's Friday: its quiet Sunday and busy Saturday, pinned below,
-  // are both in the week ahead only from a venue's Monday to its Friday, and
-  // this failed on the others (2026-11-05).
   const clock = pinClock(DEMO_FRIDAY);
   t.after(() => clock.restore());
   setUp({ placeId: 'ChIJforecastMoneyMove0000' });
@@ -389,9 +351,6 @@ test('the money move names the card\'s quietest and busiest days, from the card\
   // The demo's card: Sunday is the quiet one at 45, Saturday the busy one at 74.
   assert.strictEqual(low.peakScore, 45);
   assert.strictEqual(top.peakScore, 74);
-  // The move names the day it fills: the playbook's "Give your slowest day"
-  // under a card's Sunday would call Sunday the venue's own slowest day, and
-  // "that day" after "against 74 on Saturday" reads as Saturday.
   const move = roostPlaybook.moveFor('money_move', { facts: advisorFacts.projectionFacts(intel) }, roostPlaybook.venueOf({ profile }));
   assert.strictEqual(move.topic, 'fill_slow_days', 'a week with a quiet day to fill');
   assert.match(move.move, /^Give your slowest day /);
@@ -446,9 +405,6 @@ test('the other week questions answer from the card the same way, and what the c
   assert.strictEqual(tonight.body.mode, 'template', tonight.body.text);
   assert.strictEqual(intel.today.peakScore, CARD[intel.today.weekday], 'today\'s number on the card');
   assert.strictEqual(tonight.body.text, `In Flock's forecast for places like yours, today peaks around 9 PM at ${intel.today.peakScore} on our 0 to 100 index.`);
-  // The kitchen line sets the venue's own forecast beside its last orders,
-  // never a forecast for places like it: it reads back what the owner told
-  // us, as it did before the card was read, and does not read the card.
   const cardReads = countCardReads();
   try {
     const kitchen = await call('/api/venue/advisor/ask', { intentId: 'kitchen_vs_peak' });
@@ -487,10 +443,6 @@ test('the model is handed the card\'s facts with their source and note, and an a
   assert.ok(r.body.text.includes(`places like yours peak highest on ${busy} around 9 PM, reaching ${top.peakScore}.`), r.body.text);
   assert.ok(r.body.sources.every((s) => s.source === 'category_pattern'), JSON.stringify(r.body.sources));
 
-  // What the model was given: the two days and their source, which the
-  // system prompt reads as Flock's forecast for places like this one (no note
-  // says it again since 2026-11-04, the notes say which end of the week a day
-  // is), the ids it may write, and the playbook's move naming the quiet day.
   const facts = payloadFacts(payload);
   assert.ok(facts.length >= 6 && facts.every((f) => f.source === 'category_pattern' && f.id.startsWith('typical_peak_')), JSON.stringify(facts));
   assert.ok(facts.every((f) => !/forecast for places like/i.test(f.note || '')), JSON.stringify(facts));
@@ -591,9 +543,6 @@ test('the playbook\'s copy beside the card names the quiet day, and leaves the b
 // ── 4. Advice ───────────────────────────────────────────────────────────────
 
 test('the advice model is never handed the card; its answer reads as it did, and the playbook\'s leads with the card, framed', async (t) => {
-  // On the demo's Friday: a named day's lead reads the week ahead, and on a
-  // venue's own Monday the week ahead holds no Monday, so this failed there
-  // (2026-11-05).
   const clock = pinClock(DEMO_FRIDAY);
   t.after(() => clock.restore());
   setUp({ placeId: 'ChIJforecastAdvice000000', phrasing: true });
@@ -787,11 +736,6 @@ test('a lookup that failed is not paid for again in the same question', async ()
   assert.strictEqual(placesCalls - before, 1, 'the named day read the failed card a second time');
 });
 
-// ── 8. Roost's own card and chips (2026-11-03, second pass) ─────────────────
-//
-// The same gap in two more places: Roost's own Week ahead card refused under
-// the dashboard card's numbers, and the four week chips were never offered to
-// a venue with no crowd history, though their answers now come from that card.
 
 const cardById = (body, id) => (body.cards || []).find((c) => c.id === id);
 const offeredIds = (body) => [
@@ -944,14 +888,8 @@ test('the dashboard, Roost\'s card and Roost\'s chips opening together build the
   assert.strictEqual(placesCalls - calls, 2, 'a failed lookup was kept as the answer');
 });
 
-// ── 9. Any kind the card reads on its hours, and today (2026-11-04) ─────────
-//
-// The card read every venue on the evening, so a cafe or a bakery was refused.
-// It now reads each day on the venue's own listed hours, or the window for its
-// kind (routes/venueDashboard.js dayScanHours), and Roost answers any venue
-// read that way, under the same rules as a bar. "How does today look?" is
-// answered off the card's today, which the card's own function reads on
-// today's hours although its week starts tomorrow.
+// is answered off the card's today, which the card's own function reads on today's hours
+// although its week starts tomorrow.
 
 // Google's periods: one window per listed weekday (0 is Sunday).
 const periodsOf = (byDay) => Object.entries(byDay).map(([day, [open, close]]) => ({
@@ -988,9 +926,6 @@ test('a no-history bakery with hours on its listing answers every week chip from
     const a = await call('/api/venue/advisor/ask', { intentId: id });
     assert.notStrictEqual(a.body.mode, 'refusal', `${id}: ${a.body.text}`);
     assert.match(a.body.text, /^(?:Fill \w+\. )?In Flock's forecast for places like yours, /, `${id}: ${a.body.text}`);
-    // The card's reading never says "your"; beside it the playbook's quiet-day
-    // words name the day, and its busy-hour words are about the owner's own
-    // room and stay (services/kindForecast.js unownDays).
     assert.ok(!NO_YOUR_RANKING.test(a.body.text.split('\n')[0]), `${id}: ${a.body.text}`);
     assert.ok(!/\byour (?:quietest|slowest)\b/i.test(a.body.text), `${id}: ${a.body.text}`);
     assert.ok(a.body.sources.some((s) => s.source === 'category_pattern'), `${id}: ${JSON.stringify(a.body.sources)}`);
@@ -1061,10 +996,8 @@ test('a today closed by the listing says so, and today with nothing else to read
     const gate = advisorFacts.corpusGate(p);
     return `We can't answer that yet. ${gate.reason} ${gate.whatWouldUnlock}`;
   };
-  // Closed today by its listed hours, open every other day: today says so
-  // plainly, and the week still answers. It refused with "We have no crowd
-  // history for this venue" until 2026-11-06, the wrong reason, and the chip
-  // was held back as one that would refuse; it answers now, so it is offered.
+  // Closed today by its listed hours, open every other day: today says so plainly, and
+  // the week still answers.
   setUp({ placeId: 'ChIJforecastTodayClosed00' });
   const todayDow = new Date().getUTCDay();
   placePeriods = periodsOf(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => d !== todayDow).map((d) => [d, [16, 23]])));
@@ -1115,28 +1048,14 @@ test('typed, "how does today look" is answered off the card the same way, and th
   assert.ok(!/category_pattern|typical_peak_/.test(advicePayload), 'today\'s fact reached the advice model');
 });
 
-// ── 10. Any day of the week, and the turn of the UTC day (2026-11-05) ──────
-//
-// The bakery test above was added on Wednesday 2026-11-04 and failed at 8:10
-// PM on Thursday 2026-11-05 in New York, 01:10 on Friday in UTC, the clock of
-// the venue this file's listing puts on UTC. The venue's day was read right:
-// it was Friday there. The card's week starts tomorrow, so on a venue's
-// Friday or Saturday the weekend in it holds one open day for a venue shut on
-// Sundays, and one day is no week to rank: the weekend shaper stepped aside
-// and the twin led with that day's own label, which names whose forecast it
-// is last (advisorPhrasing shapeWeek). Pinned here: every template over every
-// set of the card's days, and the week chips on every day of a week, at the
-// turn of the UTC day and at midday, for a venue on UTC and one in New York,
-// so the day and the hour the suite runs at cannot decide whether they pass.
 
 const FRAMED = /^(?:Fill [A-Z][a-z]+(?: night)?\. )?In Flock's forecast for places like yours, /;
 
 test('a template built on the card opens on whose forecast it is whatever days it holds: one day, part of a week, a named day, or an intent with no shaper', () => {
   const card = demoCard();
   let renders = 0;
-  // Every set of the card's six days a plan could hand over, under each week
-  // chip and an intent with no shaper of its own, asked plainly and about
-  // each weekday by name.
+  // Every set of the card's six days a plan could hand over, under each week chip and an
+  // intent with no shaper of its own, asked plainly and about each weekday by name.
   for (let mask = 1; mask < 1 << card.length; mask += 1) {
     const facts = card.filter((_, i) => mask & (1 << i));
     for (const intent of [...WEEK_CHIPS, 'around_you']) {
@@ -1151,10 +1070,8 @@ test('a template built on the card opens on whose forecast it is whatever days i
     }
   }
   assert.strictEqual(renders, 63 * 6 * 8);
-  // The answer that failed: a venue shut on Sundays, asked about the weekend
-  // on its Friday, has Saturday alone. It read "Saturday projects busiest
-  // around 10 PM, at 74 on our 0 to 100 index, in Flock's forecast for places
-  // like yours." until 2026-11-05.
+  // The answer that failed: a venue shut on Sundays, asked about the weekend on its
+  // Friday, has Saturday alone.
   const saturday = card.filter((f) => f.value.weekday === 'Saturday');
   assert.strictEqual(advisorPhrasing.renderTemplate({ intent: 'weekend_outlook', facts: saturday }).text,
     'In Flock\'s forecast for places like yours, Saturday peaks around 10 PM at 74 on our 0 to 100 index.');
@@ -1184,9 +1101,8 @@ function bakeryAt({ placeId, zone = null, offset = 0, shut = 0 }) {
   placePeriods = periodsOf(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => d !== shut).map((d) => [d, [6, 14]])));
 }
 
-// The global clock pinned at `iso` while `fn` runs (helpers/pinnedClock.js),
-// then the real one back. Every venue under a pin has a place id of its own,
-// so no cache entry made at one instant is read at another.
+// The global clock pinned at `iso` while `fn` runs (helpers/pinnedClock.js), then the
+// real one back.
 async function pinnedAt(iso, fn) {
   const clock = pinClock(Date.parse(iso));
   try {
@@ -1198,11 +1114,8 @@ async function pinnedAt(iso, fn) {
 
 const NEW_YORK = { zone: 'America/New_York', offset: -300 };
 
-// This weekend on a card as an owner means it (2026-11-06): the open days
-// from today through the first Sunday, of Friday, Saturday and Sunday. On
-// Monday to Thursday that is the coming Friday to Sunday; on a Friday,
-// Saturday or Sunday it starts today; it never reaches the week after. The
-// card's today and its six days are a run of seven from today.
+// On Monday to Thursday that is the coming Friday to Sunday; on a Friday, Saturday or
+// Sunday it starts today; it never reaches the week after.
 function weekendIds(intel) {
   const run = [intel.today, ...intel.week];
   const sunday = run.findIndex((d) => d.weekday === 'Sun');
@@ -1224,9 +1137,8 @@ test('at 01:10 UTC on a Friday, still Thursday evening in New York, each venue\'
     });
   }
   const { utc, newYork } = seen;
-  // On UTC it is Friday: the card's week starts on Saturday, and the weekend
-  // is today and Saturday (Sunday is shut), 66 and 74, inside the ordering
-  // floor. It was Saturday alone, with today left out, until 2026-11-06.
+  // On UTC it is Friday: the card's week starts on Saturday, and the weekend is today and
+  // Saturday (Sunday is shut), 66 and 74, inside the ordering floor.
   assert.deepStrictEqual([utc.intel.today.weekday, utc.intel.week[0].weekday], ['Fri', 'Sat']);
   assert.strictEqual(utc.weekend.mode, 'template', utc.weekend.text);
   assert.strictEqual(utc.weekend.text, 'In Flock\'s forecast for places like yours, no day stands out this weekend: every day peaks between 66 and 74 on our 0 to 100 index.');
@@ -1248,9 +1160,6 @@ test('every week chip answers the bakery framed on every day of a week, at the t
       const iso = `2026-11-${String(6 + d).padStart(2, '0')}T${time}:00Z`;
       for (const [tag, clock] of [['U', {}], ['N', NEW_YORK]]) {
         runs += 1;
-        // The venue's own today, and the bakery shut on Sundays, or on
-        // Mondays when today is a Sunday, so that the shut day is in the week
-        // ahead and today's chip is offered (the bakery test above).
         const today = new Intl.DateTimeFormat('en-US', { timeZone: clock.zone || 'UTC', weekday: 'short' }).format(Date.parse(iso));
         const where = `${iso}, ${clock.zone || 'UTC'} (${today})`;
         await pinnedAt(iso, async () => {
@@ -1268,10 +1177,8 @@ test('every week chip answers the bakery framed on every day of a week, at the t
             assert.ok(!NO_YOUR_RANKING.test(a.body.text.split('\n')[0]), `${where}: ${id}: ${a.body.text}`);
             assert.ok(!/\byour (?:quietest|slowest)\b/i.test(a.body.text), `${where}: ${id}: ${a.body.text}`);
             if (id === 'weekend_outlook') {
-              // The weekend is this one, on the venue's own dates: its open
-              // days from today through the coming Sunday (weekendIds). With a
-              // day shut there are never more than two of them, and the answer
-              // names both.
+              // The weekend is this one, on the venue's own dates: its open days from
+              // today through the coming Sunday (weekendIds).
               assert.deepStrictEqual(a.body.sources.map((s) => s.id).sort(), weekendIds(intel).sort(), `${where}: ${a.body.text}`);
             }
           }
@@ -1312,20 +1219,6 @@ test('on a tie at the quiet end every chip names the first of the quietest days,
     'Your quietest day this week is Monday, with its peak around 9 PM at 48 on our 0 to 100 index.');
 });
 
-// ── 11. This weekend, and today asked by name (2026-11-06) ──────────────────
-//
-// Two answers left over from section 10, with one cause: a venue with no
-// crowd history is answered from its card, whose week starts tomorrow, while
-// a venue's own week runs seven days from today. On its Saturday the demo bar
-// heard "the busiest day this weekend is Friday", next Friday, with today's
-// Saturday at 74 left out, and a venue's own week held next Friday on its
-// Saturday too. On a Monday, "How do I fill a slow Monday?" found no Monday on
-// the card and had no number to lead with. Pinned here: "this weekend" is the
-// one in progress or the next one (today through Sunday on a Friday, Saturday
-// or Sunday; the coming Friday to Sunday on Monday to Thursday), the same days
-// with history and without, and the same days for the template and the
-// phrasing model; and a question about today's weekday is answered from
-// today's entry on the card, said beside the week and never ranked in it.
 
 const PLANS = advisorRouter.__INTENT_PLANS;
 const addDays = (date, n) => {
@@ -1372,10 +1265,6 @@ test('on the demo\'s Friday the weekend is today, Saturday and Sunday, and "When
 });
 
 test('on its Saturday the bar\'s weekend is today and Sunday, never next Friday, and the phrasing model is handed the same two days', async (t) => {
-  // It read "In Flock's forecast for places like yours, the busiest day this
-  // weekend is Friday, with its peak around 9 PM at 66 on our 0 to 100
-  // index." and "Sunday is next, around 9 PM at 45." until 2026-11-06:
-  // Friday the 13th, and today's 74 nowhere in it.
   const clock = pinClock(Date.parse('2026-11-07T16:00:00Z'));
   t.after(() => clock.restore());
   setUp({ placeId: 'ChIJweekendSaturday000000', phrasing: true });
@@ -1540,11 +1429,6 @@ test('the bar on every day of a week, at the turn of the UTC day and at midday, 
             `• ${peakMove()}`,
           ], where);
           assert.deepStrictEqual(named.body.sources.map((s) => s.id), [`typical_peak_${intel.today.date}`, 'roost_playbook'], where);
-          // And as advice, the model out: the playbook leads with today's
-          // number and names the day in its move, on every day of the week:
-          // the owner calls it slow, and the day they name to fill stays the
-          // day the move names, Saturday at the week's high included (third
-          // recheck, 2026-11-06).
           route = { mode: 'advice', intentId: 'quiet_nights' };
           const advice = await call('/api/venue/advisor/question', { question: `How do I fill a slow ${day}?` });
           assert.strictEqual(advice.body.mode, 'advice', `${where}: ${advice.body.text}`);
@@ -1585,9 +1469,6 @@ test('on a Monday, "How do I fill a slow Monday?" leads with Monday off the card
   assert.strictEqual(r.body.mode, 'advice', r.body.text);
   assert.ok(advicePayload && !/category_pattern|typical_peak_/.test(advicePayload), 'the card reached the advice model');
 
-  // Typed and grounded: the model is handed today's entry alone, the one day
-  // the template answers with, every part of it carrying the note that sets
-  // it beside the week; a draft built on it is served.
   route = { mode: 'grounded', intentId: 'peak_hours' };
   let payload = null;
   draftFor = (role, p) => {
@@ -1610,8 +1491,6 @@ test('on a Monday, "How do I fill a slow Monday?" leads with Monday off the card
 
 test('today asked by name is never ranked against the card\'s week: the bar on its Sunday, quieter than every day ahead', async (t) => {
   // Sunday's 45 is under every day on the card (Monday to Wednesday at 48).
-  // Ranked with them it would be "the quietest day this week" while the money
-  // move and the dashboard's tiles say Monday.
   const clock = pinClock(Date.parse('2026-11-08T16:00:00Z'));
   t.after(() => clock.restore());
   setUp({ placeId: 'ChIJweekendSundayRank0000', phrasing: true });
@@ -1671,10 +1550,6 @@ test('today beside the card\'s week, read directly: the template and the playboo
 });
 
 test('a bakery shut on Sundays, on its Sunday, has no open day left this weekend: the weekend says so plainly and goes on to next weekend, and today says it is closed', async () => {
-  // It answered about next Friday and Saturday as this weekend until
-  // 2026-11-06, and then, for a day, with "We can't answer that yet. We have
-  // no crowd history for this venue." (review: the wrong reason); today did
-  // too.
   await pinnedAt('2026-11-08T15:00:00Z', async () => {
     bakeryAt({ placeId: 'ChIJweekendBakerySunday00', shut: 0 });
     const { intel } = await cardWeek();
@@ -1697,23 +1572,12 @@ test('a bakery shut on Sundays, on its Sunday, has no open day left this weekend
   });
 });
 
-// ── 12. The review of section 11 (2026-11-06) ───────────────────────────────
-//
-// A review of section 11 found the phrasing model, handed today
-// beside the card's week, writing "Flock's forecast for places like yours has
-// Sunday as the quietest day this week" on the bar's Sunday while the money
-// move said to fill Monday, and that answer was served. Today is now handed to
-// the model alone, the check sends any ranking of today to the template, and
-// the move and what to ask next name the day the answer does. A card week too
-// level to name a quiet day still answers about today, and a block reads the
-// card once, so a weekend asked as the hour turns comes off one build.
+// Today is now handed to the model alone, the check sends any ranking of today to the
+// template, and the move and what to ask next name the day the answer does.
 
 const quietMove = () => roostPlaybook.moveFor('quiet_nights', { facts: [] }, roostPlaybook.venueOf({ profile })).move;
 
 test('a phrased answer never ranks today: on the bar\'s Sunday the model\'s "Sunday as the quietest day this week" goes to the template, and the model is handed Sunday alone', async (t) => {
-  // The review's draft was served for both questions until 2026-11-06: "Flock's
-  // forecast for places like yours has Sunday as the quietest day this week,
-  // peaking at 45 on our index."
   const clock = pinClock(Date.parse('2026-11-08T16:00:00Z'));
   t.after(() => clock.restore());
   setUp({ placeId: 'ChIJreviewRankToday000000', phrasing: true });
@@ -1762,9 +1626,6 @@ test('the check reads a draft built on today for any ranking of the day, its day
     assert.strictEqual(advisorPhrasing.applyValve(say(answer, points), block, { reject: (r) => { why.push(r); return null; } }), null, answer);
     assert.deepStrictEqual(why, ['today, ranked against the days of the week'], answer);
   }
-  // A ranking of the night's own hours, or of the staff and the menu, is not
-  // a ranking of the day (second review, 2026-11-06: these went to the
-  // template until then).
   for (const [answer, points] of [
     [`${opening} has Sunday peaking around {{fact:${id('hour')}}} at {{fact:${id('score')}}} on our index.`, []],
     [`${opening} has Sunday peaking at {{fact:${id('score')}}}.`, [`Have your second bartender on before {{fact:${id('hour')}}}.`]],
@@ -1794,15 +1655,6 @@ test('the check reads a draft built on today for any ranking of the day, its day
 });
 
 test('today asked by name on every day of a week: the answer, its move and what to ask next all name today, for the quiet days and the peaks, and a busy today is never given a fill move', async () => {
-  // Until 2026-11-06 the quiet answer led with today and moved on Sunday, the
-  // card's quiet day, on every day of the week: "Saturday peaks around 9 PM at
-  // 74" over "Give Sunday one recurring reason to visit", under "How do I fill
-  // Saturdays?". Then it moved on today whatever today was, so Saturday at 74,
-  // the week's high, got "Give Saturday one recurring reason to visit"
-  // (second review). Today is filled only from the quiet end of its week,
-  // within the ordering floor of its quietest day: the card's Monday to
-  // Wednesday (48 against Sunday's 45) and its Sunday (45 against 48), and
-  // Thursday to Saturday get the peaks chip's move and question instead.
   const FILLED = new Set(['Mon', 'Tue', 'Wed', 'Sun']);
   const PEAKS_NEXT = 'How do I handle the rush without losing covers?';
   for (let d = 0; d < 7; d += 1) {
@@ -1856,10 +1708,6 @@ test('a card week too level to name a quiet day still answers a question about t
 });
 
 test('a block reads the card once: a weekend asked as the hour turns comes off one build, with one Places lookup', async () => {
-  // A cold build that started before midnight and finished after it was read
-  // twice until 2026-11-06, once for the week and once for today, from two
-  // builds a day apart: "the busiest day this weekend is Saturday ... •
-  // Saturday is close behind", Saturday's id twice, and two Places lookups.
   const realHourly = mlPredictor.predictHourlyForecast;
   mlPredictor.predictHourlyForecast = async (...args) => {
     await new Promise((resolve) => { setTimeout(resolve, 120); });
@@ -1883,9 +1731,6 @@ test('a block reads the card once: a weekend asked as the hour turns comes off o
   }
 });
 
-// The day a question asks about, read against the venue's own today (review,
-// 2026-11-06): "today" and "tonight" are today, "Sat" and "Fri" are days, and
-// "next Monday" asked on a Monday is a week away, which nothing held stands for.
 
 // A venue's own week of seven days from `start`, as buildWeekAhead walks them,
 // and the corpus row that gives the venue its clock.
@@ -1996,9 +1841,6 @@ test('today and tonight are answered from today\'s entry, as today by name is, a
   const { intel } = await cardWeek();
   assert.deepStrictEqual([intel.today.weekday, intel.today.peakScore], ['Mon', 48]);
   const lead = 'In Flock\'s forecast for places like yours, Monday peaks around 9 PM at 48 on our 0 to 100 index.';
-  // Until 2026-11-06 the two typed peak questions got the week's answer
-  // ("the busiest day this week is Saturday ...") and "Is tonight going to be
-  // slow?" got the week's quietest day ("the quietest day this week is Sunday").
   for (const question of ['How busy will we be tonight?', 'How busy will we be today?']) {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question });
@@ -2008,10 +1850,7 @@ test('today and tonight are answered from today\'s entry, as today by name is, a
   let r = await call('/api/venue/advisor/question', { question: 'Is tonight going to be slow?' });
   assert.deepStrictEqual(r.body.text.split('\n'), [lead, `• ${kindForecast.unownDays(quietMove(), 'Monday')}`]);
   assert.ok(r.body.followUps.some((f) => f.text === 'How do I fill Mondays?'), JSON.stringify(r.body.followUps));
-  // As advice, the model out. "How do I fill tonight?" led with no number at
-  // all until 2026-11-06. "How do I fill a slow night tonight?" is no plain
-  // form (sixth recheck, 2026-11-07; roostDayReader.dayConfidence), so it is
-  // answered exactly as main answers it: with Sunday, the week's quietest day.
+  // As advice, the model out.
   route = { mode: 'advice', intentId: 'quiet_nights' };
   r = await call('/api/venue/advisor/question', { question: 'How do I fill a slow night tonight?' });
   assert.ok(r.body.text.startsWith('In Flock\'s forecast for places like yours, Sunday projects as the quietest day this week. Give Sunday '), r.body.text);
@@ -2028,12 +1867,6 @@ test('today and tonight are answered from today\'s entry, as today by name is, a
 });
 
 test('a day past the week ahead is said to be, with or without crowd history: "next Monday" on a Monday, "Friday next week", "the Friday after next"', async () => {
-  // "Next Monday" on a Monday read "Monday peaks around 9 PM at 48 on our 0
-  // to 100 index." until the first review, and then the week's answer with
-  // the Monday taken out; "How busy will Friday next week be?" on a Monday
-  // answered with this Friday's 66 until the second (2026-11-06). Neither
-  // said the day asked about is past the forecast, and a week answered with
-  // a day taken out can name the wrong busiest day.
   const PAST = [
     ['How busy will next Monday be?', 'We can\'t answer that yet. Next Monday is past the seven days the forecast covers. It comes into them tomorrow.'],
     ['How busy will Friday next week be?', 'We can\'t answer that yet. Friday next week is past the seven days the forecast covers. It comes into them on Saturday.'],
@@ -2050,9 +1883,6 @@ test('a day past the week ahead is said to be, with or without crowd history: "n
       }
     }
     assert.ok(!modelCalls.some((c) => c.role === 'phrasing'), 'a refusal costs no model call');
-    // As advice: no lead, rather than one about the week's quietest day
-    // (it led with "Sunday projects as the quietest day this week" until
-    // 2026-11-06), and no second read of the week.
     for (const intentId of ['quiet_nights', null]) {
       route = { mode: 'advice', intentId };
       const r = await call('/api/venue/advisor/question', { question: 'How do I fill next Monday?' });
@@ -2064,9 +1894,8 @@ test('a day past the week ahead is said to be, with or without crowd history: "n
     const staff = await call('/api/venue/advisor/question', { question: 'How should I staff next Monday?' });
     assert.ok(!/projects/.test(staff.body.text), staff.body.text);
 
-    // A venue with crowd history: its week holds today's Monday, which is not
-    // next Monday either, and the model is handed none of it. "Tonight" on
-    // the same venue is today's Monday.
+    // A venue with crowd history: its week holds today's Monday, which is not next Monday
+    // either, and the model is handed none of it.
     setUp({ placeId: 'ChIJreviewNextMondayOwn00', extra: { corpus_status: 'baselines', corpus_baseline_rows: 168 }, phrasing: true });
     mlVenueRow = CORPUS_ROW;
     const realWeek = advisorFacts.buildWeekAhead;
@@ -2114,10 +1943,8 @@ const weatherOn = (date) => advisorFacts.makeFact({
 });
 
 test('a venue with crowd history, shut on Sundays, on its Sunday: its curve shows nothing today or for the rest of the weekend, said plainly, then next weekend, never the weather alone', async () => {
-  // The review's case: "Sunday Nov 8: clear sky, around 60 F midday." and
-  // nothing else, until 2026-11-06, because one weather fact kept the week's
-  // refusal out. The week here is the real builder's, over a curve with no
-  // Sunday hours, so the shut day is the sentence it writes.
+  // The week here is the real builder's, over a curve with no Sunday hours, so the shut
+  // day is the sentence it writes.
   await pinnedAt('2026-11-08T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJreviewShutSundayOwn00', extra: { corpus_status: 'baselines', corpus_baseline_rows: 168 } });
     mlVenueRow = CORPUS_ROW;
@@ -2144,9 +1971,6 @@ test('a venue with crowd history, shut on Sundays, on its Sunday: its curve show
         ['weekend_closed', 'google_baseline'], ['peak_2026-11-14', 'model_holdout'], ['peak_2026-11-13', 'model_holdout'],
         ['next_weekend_past_forecast', 'model_holdout'], ['weather_2026-11-13', 'weather'], ['weather_2026-11-14', 'weather'],
       ]);
-      // Today, the same way. With today's weather line beside the refusal it
-      // read "Sunday Nov 8: clear sky, around 60 F midday." and nothing else
-      // until 2026-11-06.
       const today = await call('/api/venue/advisor/ask', { intentId: 'tonight_outlook' });
       assert.strictEqual(today.body.mode, 'template', today.body.text);
       assert.strictEqual(today.body.text, 'Your Google profile\'s curve shows no activity today.');
@@ -2257,10 +2081,8 @@ test('"next weekend" is the one after this weekend from Friday to Sunday: the da
     assert.deepStrictEqual(handedDates(payload), ['2026-11-13', '2026-11-14']);
     assert.ok(payloadFacts(payload).filter((f) => f.id.startsWith('typical_peak_')).every((f) => advisorFacts.isNextWeekendDay(f)), payload);
   });
-  // On a Saturday it holds next Friday alone: the answer is about next
-  // Friday, and then says plainly that next Saturday and Sunday are past the
-  // forecast. It read "Friday peaks around 9 PM at 66" and nothing more,
-  // until 2026-11-06.
+  // On a Saturday it holds next Friday alone: the answer is about next Friday, and then
+  // says plainly that next Saturday and Sunday are past the forecast.
   await pinnedAt('2026-11-07T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJreviewNextWeekendSat0', phrasing: true });
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -2308,9 +2130,8 @@ test('"next weekend" is the one after this weekend from Friday to Sunday: the da
 });
 
 test('a venue on a half-hour offset reads today\'s card after its own midnight, though the server\'s hour has not turned', async () => {
-  // Kolkata is UTC+5:30: 18:20 UTC is 11:50 PM on Friday there, and 18:40 UTC
-  // is 12:10 AM on Saturday, inside one server hour. Until 2026-11-06 the
-  // second read answered with Friday's card for up to half an hour.
+  // Kolkata is UTC+5:30: 18:20 UTC is 11:50 PM on Friday there, and 18:40 UTC is 12:10 AM
+  // on Saturday, inside one server hour.
   let first = null;
   await pinnedAt('2026-11-06T18:20:00Z', async () => {
     setUp({ placeId: 'ChIJreviewHalfHourZone000' });
@@ -2331,14 +2152,6 @@ test('a venue on a half-hour offset reads today\'s card after its own midnight, 
   });
 });
 
-// ── 13. The second review of section 11 (2026-11-06) ────────────────────────
-//
-// The day a question asks about is read where a day is written, and today's
-// words set it only for a question about the day's crowd; a day past the week
-// ahead is said to be; in the small hours tonight is the night still running;
-// the ranking check reads the day, not the night's hours; a shut weekend's
-// draft may open on its listing's own line; "next weekend" from Monday to
-// Thursday is the coming one; and a busy today is never given a fill move.
 
 // A listing open 8 PM to 2 AM on `days` (0 is Sunday): each night runs into
 // the small hours of the next day.
@@ -2361,9 +2174,6 @@ test('words that only look like days lead with no day, and today\'s words set th
     setUp({ placeId: 'ChIJr4MisreadMon00000000', phrasing: true });
     draftFor = () => null;
     await cardWeek();
-    // Each opened on a forecast for a day nobody asked about until 2026-11-06:
-    // the week's quietest Sunday, Saturday's peak, or today's, and the last
-    // two read the week a second time to do it.
     for (const [intentId, question] of [
       [null, 'Sun Devils fans pack the place on game days, how do I upsell them?'],
       [null, 'How do I compete with the Sun Valley festival crowd?'],
@@ -2393,23 +2203,15 @@ test('words that only look like days lead with no day, and today\'s words set th
     const fill = await call('/api/venue/advisor/question', { question: 'How do I fill tonight?' });
     assert.ok(fill.body.text.startsWith(lead), fill.body.text);
     assert.ok(fill.body.sources.some((s) => s.id === 'typical_peak_2026-11-09'), JSON.stringify(fill.body.sources));
-    // "I am short staffed tonight, what do I cut?" is no plain form (sixth
-    // recheck, 2026-11-07; roostDayReader.dayConfidence), so it is answered
-    // exactly as main answers it: main names no day in it and leads with the
-    // week's busiest.
     route = { mode: 'advice', intentId: 'peak_hours' };
     const cut = await call('/api/venue/advisor/question', { question: 'I am short staffed tonight, what do I cut?' });
     assert.ok(cut.body.text.startsWith('In Flock\'s forecast for places like yours, Saturday projects as the busiest day this week. '), cut.body.text);
-    // "Sat" beside tonight may be a day, and the reading does not use it
-    // (fourth recheck, 2026-11-06; roostDayReader.dayConfidence), so the
-    // question is answered exactly as main answers it: main reads no day in
-    // it and leads with the week's quietest.
     route = { mode: 'advice', intentId: 'quiet_nights' };
     const sat = await call('/api/venue/advisor/question', { question: 'Sat through another slow night, how do I fill tonight?' });
     assert.ok(sat.body.text.startsWith('In Flock\'s forecast for places like yours, Sunday projects as the quietest day this week. '), sat.body.text);
-    // Typed as a question about the venue's numbers, "Sun" and "SAT" in the
-    // same misreadings name no day either: the week's answer, as for any
-    // question that names none.
+    // Typed as a question about the venue's numbers, "Sun" and "SAT" in the same
+    // misreadings name no day either: the week's answer, as for any question that names
+    // none.
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const week = await call('/api/venue/advisor/question', { question: 'When do we peak this week?' });
     const devils = await call('/api/venue/advisor/question', { question: 'When do the Sun Devils fans peak this week?' });
@@ -2418,12 +2220,6 @@ test('words that only look like days lead with no day, and today\'s words set th
 });
 
 test('"next week" belongs to the day beside it, and a day said beside next week is no plain form: on a Friday, "Friday compared to next week" is answered as main answers it', async () => {
-  // Until 2026-11-06 "next week" anywhere in a question made the day a week
-  // out. The reader reads the day beside it (dayWords), but a day compared
-  // with next week, or set against waiting until next week, is no plain form
-  // (sixth recheck, 2026-11-07; roostDayReader.dayConfidence), so each is
-  // answered exactly as main answers it: the week's ranking, and advice that
-  // names no day.
   const { dayConfidence } = require('../services/roostDayReader');
   for (const q of ['How busy will Friday be compared to next week?', 'Should I run the special Friday or wait until next week?']) {
     assert.deepStrictEqual(dayConfidence(q), { sure: false, why: 'not one of the plain forms' }, q);
@@ -2517,10 +2313,8 @@ test('"next weekend" from Monday to Thursday is the coming weekend, said with it
 });
 
 test('in the small hours a bar with no crowd history, listed until 2 AM, is never told it is closed while it is open', async () => {
-  // No crowd history, listed Tuesday to Saturday, 8 PM to 2 AM: at 1 AM on
-  // Sunday, Saturday night is still running. It was told "Your Google listing
-  // has you closed today." and "closed for the rest of this weekend" until
-  // 2026-11-06.
+  // No crowd history, listed Tuesday to Saturday, 8 PM to 2 AM: at 1 AM on Sunday,
+  // Saturday night is still running.
   await pinnedAt('2026-11-08T01:00:00Z', async () => {
     setUp({ placeId: 'ChIJr4NightRunningBar000' });
     placePeriods = overnight([2, 3, 4, 5, 6]);
@@ -2545,12 +2339,8 @@ test('in the small hours a bar with no crowd history, listed until 2 AM, is neve
 });
 
 test('in the small hours a venue with crowd history reads its weekend and "tonight" from the night still running, as its today chip does', async () => {
-  // A venue with crowd history open to 1 AM, its Sunday evening shut, so
-  // Sunday has only Saturday night's small hours. At 12:30 AM on Sunday its
-  // weekend said "Your Google profile's curve shows no activity for the rest
-  // of this weekend" while its today chip said Saturday at 74, and at 12:30 AM
-  // on Saturday "How busy will we be tonight?" answered Saturday while the
-  // chip answered Friday night (until 2026-11-06).
+  // A venue with crowd history open to 1 AM, its Sunday evening shut, so Sunday has only
+  // Saturday night's small hours.
   await onUtc(async () => {
     for (const [iso, night, nightDate] of [
       ['2026-11-08T00:30:00Z', 'Saturday', '2026-11-07'],
@@ -2633,10 +2423,6 @@ test('a shut weekend\'s draft may open on its listing\'s own line, and the forec
     assert.ok(handed.filter((f) => f.id.startsWith('weekend_closed_')).every((f) => f.says === shutLine), JSON.stringify(handed));
     assert.ok(handed.filter((f) => f.id.startsWith('next_weekend_past_forecast_')).every((f) => f.says === 'Next Sunday is past the seven days the forecast covers.'), JSON.stringify(handed));
     assert.ok(handed.filter((f) => f.id.startsWith('typical_peak_')).every((f) => !('says' in f)));
-    // The template, as before, for a forecast after it that does not open on
-    // whose it is, a line that is not the listing's own, and a draft that
-    // cites no fact (the review's: its "Next Friday and Saturday are the next
-    // days you open" is not so for a bakery open on Monday).
     for (const draft of [
       (f) => ({ answer: shutLine, points: [`Next Saturday peaks around {{fact:${idFor(f, 'Saturday', 'hour')}}} at {{fact:${idFor(f, 'Saturday', 'score')}}} on our index.`] }),
       (f) => ({ answer: 'Your Google listing shows you shut for the rest of the weekend.', points: [framed(f)] }),
@@ -2693,10 +2479,6 @@ test('a level stretch whose days peak alike says the one number, and names every
 });
 
 test('a weekday the weekend\'s route is asked about that this weekend does not hold is answered from the week ahead, and one past it is said to be', async () => {
-  // Until the final review (2026-11-06), on its Saturday "How busy will
-  // Friday be?" routed to the weekend got "the busiest day this weekend is
-  // Saturday", on its Sunday "How busy will Saturday be?" got Sunday's line,
-  // and "How busy will next Saturday be?" on a Saturday got this weekend.
   const kind = 'In Flock\'s forecast for places like yours, ';
   let n = 0;
   for (const [iso, question, lead, source] of [
@@ -2733,11 +2515,6 @@ test('a weekday the weekend\'s route is asked about that this weekend does not h
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
     let r = await call('/api/venue/advisor/question', { question: 'How busy will next Saturday be?' });
     assert.deepStrictEqual([r.body.mode, r.body.text], ['refusal', 'We can\'t answer that yet. Next Saturday is past the seven days the forecast covers. It comes into them tomorrow.']);
-    // A day said with a weekend is one the reader is not sure of (third
-    // recheck, 2026-11-06: "How busy will next weekend be on Saturday?" at a
-    // cafe shut on weekends was answered with the week's ranking under the
-    // weekend's name), so it is answered exactly as main answers it, from
-    // the weekend days the seven days hold (roostDayReader.dayConfidence).
     r = await call('/api/venue/advisor/question', { question: 'How busy will Saturday be next weekend?' });
     assert.deepStrictEqual([r.body.mode, r.body.text], ['template', `${kind}the busiest day this weekend is Friday, with its peak around 9 PM at 66 on our 0 to 100 index.\n• Sunday is next, around 9 PM at 45.`]);
     // The chip and a question naming no day are the weekend's, as before.
@@ -2766,11 +2543,8 @@ test('a weekday the weekend\'s route is asked about that this weekend does not h
 });
 
 test('a block of facts that are their own sentence alone costs no model call and no charge: today shut, and a weekend shut with nothing after it', async () => {
-  // Each went to the model until the final review (2026-11-06), charged to
-  // the venue's daily allowance, and the draft the prompt asks for, that
-  // sentence word for word, was refused as citing no fact, so the template
-  // served the same sentence. A shut weekend with next weekend's days after
-  // it still goes to the model (the listing's-own-line test above).
+  // A shut weekend with next weekend's days after it still goes to the model (the
+  // listing's-own-line test above).
   const realQuery = pool.query;
   let charges = 0;
   pool.query = async (sql, params) => {
@@ -2800,9 +2574,6 @@ test('a block of facts that are their own sentence alone costs no model call and
 });
 
 test('after an answer that opens on the venue being shut, today or for a weekend, the week ahead is offered, and no staffing or busy-weekend question', async () => {
-  // Until the final review (2026-11-06) "Your Google listing has you closed
-  // today." was followed by "How should I staff today?", and a shut weekend
-  // by "How do I get more out of a busy weekend?".
   const weekAhead = [{ kind: 'intent', id: 'peak_hours', label: advisorPhrasing.ADVISOR_INTENTS.peak_hours.chip }];
   await pinnedAt('2026-11-08T15:00:00Z', async () => {
     bakeryAt({ placeId: 'ChIJr5ShutFollowUpSun0000', shut: 0 });
@@ -2830,10 +2601,6 @@ test('after an answer that opens on the venue being shut, today or for a weekend
   });
 });
 
-// THE DAY WORDS, READ BY A SMALL GRAMMAR (2026-11-06). Every
-// phrasing four review rounds found misread, read by roostDayReader: a short
-// form only where written as a day, the clause that asks, a possessive only
-// alone, and two days both kept.
 test('the day words of a question are read where it asks, a short form only where written as a day, two days both kept', () => {
   const { dayWords } = require('../services/roostDayReader');
   const said = (q) => dayWords(q).map((w) => (w.kind === 'weekday'
@@ -2895,9 +2662,6 @@ test('two days asked are both answered, never one picked from them: the bar on t
     setUp({ placeId: 'ChIJr5BothDaysBar00000', phrasing: true });
     draftFor = () => null;
     route = { mode: 'grounded', intentId: 'peak_hours' };
-    // A comparison leads with the days it names, the higher first, today's
-    // beside the card's week, and the week's busiest after them (recheck,
-    // 2026-11-06; it led with the week's ranking before).
     let r = await call('/api/venue/advisor/question', { question: 'Is Thursday busier than Friday?' });
     assert.deepStrictEqual(r.body.text.split('\n').slice(0, 3), [
       `${kind}Friday peaks around 9 PM at 66 on our 0 to 100 index.`,
@@ -2907,20 +2671,12 @@ test('two days asked are both answered, never one picked from them: the bar on t
     for (const id of ['typical_peak_2026-11-06', 'typical_peak_2026-11-12']) {
       assert.ok(r.body.sources.some((s) => s.id === id), `${id}: ${JSON.stringify(r.body.sources)}`);
     }
-    // A day said in the past is the setup, and the reading sets it aside;
-    // a word the reading does not use leaves it unsure (fourth recheck,
-    // 2026-11-06), so this is answered exactly as main answers it: the
-    // week's ranking, which holds tomorrow, Saturday.
     r = await call('/api/venue/advisor/question', { question: 'Tonight was dead so I\'m wondering if tomorrow will pick up' });
     assert.deepStrictEqual(r.body.text.split('\n').slice(0, 2), [
       `${kind}the busiest day this week is Saturday, with its peak around 9 PM at 74 on our 0 to 100 index.`,
       '• Thursday is next, around 9 PM at 64.',
     ]);
     assert.ok(r.body.sources.some((s) => s.id === 'typical_peak_2026-11-07'), JSON.stringify(r.body.sources));
-    // Two weekends, and a weekday beside a weekend, are readings the reader
-    // is not sure of (third recheck, 2026-11-06; roostDayReader
-    // .dayConfidence), so each is answered exactly as main answers it: the
-    // weekend days the card's week holds, never refused outright.
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
     r = await call('/api/venue/advisor/question', { question: 'how does this weekend compare to next weekend?' });
     assert.strictEqual(r.body.mode !== 'refusal', true, r.body.text);
@@ -3029,9 +2785,6 @@ test('today shut, asked beside another day or the week on today\'s route, opens 
   });
 });
 
-// A bar with crowd history, its curve 6 PM to 11 PM and on to 3 AM, each
-// night peaking at 9 PM on the card's number for its weekday, while `fn` runs
-// on the server's UTC calendar.
 async function withNightCurve(placeId, fn) {
   setUp({ placeId, extra: { corpus_status: 'baselines', corpus_baseline_rows: 168 }, phrasing: true });
   draftFor = () => null;
@@ -3074,11 +2827,6 @@ test('today is ranked with the week only when the question puts it in, left out 
     r = await call('/api/venue/advisor/question', { question: 'Which day is busiest this week, including today?' });
     assert.ok(r.body.text.startsWith(`${kind}the busiest day this week is Saturday, `), r.body.text);
     assert.strictEqual(r.body.sources[0].id, 'typical_peak_2026-11-07');
-    // Neither: today never ranked in the card's week, and a comparison leads
-    // with the two days, today's 74 first; the card's busiest, Friday's 66,
-    // is never called the busiest day this week under it (recheck,
-    // 2026-11-06: it opened "the busiest day this week is Friday ... at 66"
-    // and then said Saturday peaks at 74).
     r = await call('/api/venue/advisor/question', { question: 'Will tomorrow be busier than tonight?' });
     assert.deepStrictEqual(r.body.text.split('\n'), [
       `${kind}Saturday peaks around 9 PM at 74 on our 0 to 100 index.`,
@@ -3097,9 +2845,7 @@ test('today is ranked with the week only when the question puts it in, left out 
 });
 
 test('a Sunday night still running ends the weekend: at 12:30 AM on a Monday this weekend is the coming one, and tonight is still Sunday night', async () => {
-  // A venue with crowd history open to 3 AM. Its Sunday night runs on past
-  // midnight, and at 12:30 AM on Monday "How busy will this weekend be?" was
-  // answered with that Sunday night alone until 2026-11-06.
+  // A venue with crowd history open to 3 AM.
   await withNightCurve('ChIJr6MondaySmallHours00', () => pinnedAt('2026-11-09T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
     let r = await call('/api/venue/advisor/question', { question: 'How busy will this weekend be?' });
@@ -3133,10 +2879,6 @@ test('a day given as the reason or said in the past counts only alone, so the qu
   ]) {
     assert.strictEqual(saidDays(q), want, q);
   }
-  // The day the reading sets aside is a word it does not use (fourth
-  // recheck, 2026-11-06), and neither is a plain form (sixth recheck,
-  // 2026-11-07), so each is a reading the reader is not sure of and is
-  // answered exactly as main answers it: on the tonight route, tonight.
   const { dayConfidence } = require('../services/roostDayReader');
   for (const q of ['How busy will tonight be since tomorrow is a holiday?', 'Tonight was dead so I\'m wondering if tomorrow will pick up']) {
     assert.deepStrictEqual(dayConfidence(q), { sure: false, why: 'not one of the plain forms' }, q);
@@ -3172,12 +2914,7 @@ test('a short form is a day only where it is written as one, and never where it 
   ]) {
     assert.strictEqual(saidDays(q), want, q);
   }
-  // Through the route: "Fri night" is Friday's line. "We sat 40 covers" is
-  // no Saturday to the grammar, but "sat" may be a day, and a word the
-  // reading does not use leaves it unsure (fourth recheck, 2026-11-06); it is
-  // no plain form either (sixth recheck, 2026-11-07). So that question is
-  // answered exactly as main answers it: main reads no day in it and gives
-  // the week's peaks.
+  // Through the route: "Fri night" is Friday's line.
   await pinnedAt('2026-11-11T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr6ShortFormsWed00000', phrasing: true });
     draftFor = () => null;
@@ -3192,9 +2929,6 @@ test('a short form is a day only where it is written as one, and never where it 
   });
 });
 
-// ── THE ACCEPTANCE ROUND (2026-11-06) ────────────────────────────────────────
-// Each test below is one finding of the acceptance review of the day reader,
-// read on the demo's bar (CARD) unless it says otherwise, on a pinned clock.
 const sourceIds = (r) => r.body.sources.map((s) => s.id);
 const KIND_OPEN = 'In Flock\'s forecast for places like yours, ';
 
@@ -3213,9 +2947,6 @@ test('two days named on the weekend\'s route are both answered on a Sunday, poss
     setUp({ placeId: 'ChIJr7TwoDaysSunday00000', phrasing: true });
     draftFor = () => null;
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
-    // Two days beside a weekend are a reading the reader is not sure of
-    // (third recheck, 2026-11-06), answered exactly as main answers it: the
-    // last day named, off the weekend days the card's week holds.
     let r = await call('/api/venue/advisor/question', { question: 'How will Friday\'s crowd compare to Saturday\'s this weekend?' });
     assert.deepStrictEqual(r.body.text.split('\n'), [`${KIND_OPEN}Saturday peaks around 9 PM at 74 on our 0 to 100 index.`]);
     assert.deepStrictEqual(sourceIds(r), ['typical_peak_2026-11-14']);
@@ -3246,10 +2977,6 @@ test('two days named on the weekend\'s route are both answered on a Sunday, poss
 
 test('"weekends" is a habit, read from every Friday, Saturday and Sunday of the week ahead, so on a Sunday it is never that Sunday alone', async () => {
   assert.strictEqual(saidDays('Are weekends busier than weekdays for us?'), 'weekend:habit');
-  // Weekends as a habit are a reading the reader is not sure of (third
-  // recheck, 2026-11-06), answered exactly as main answers it: every
-  // Friday, Saturday and Sunday the week read holds, the card's from
-  // tomorrow.
   await pinnedAt('2026-11-08T20:00:00Z', async () => {
     setUp({ placeId: 'ChIJr7WeekendsHabitSun00', phrasing: true });
     draftFor = () => null;
@@ -3282,13 +3009,8 @@ test('the days the owner says the venue is shut on are no day of its weekend: on
   ]) {
     assert.deepStrictEqual(saidShut(q), want, q);
   }
-  // The weekend's plan leaves the days the owner says are shut out of the
-  // weekend (weekend_outlook). But a day the owner says is shut is a day word
-  // the reading does not use, which leaves the reader unsure (fourth recheck,
-  // 2026-11-06: "What if we close on Sundays, how busy is the weekend?" says
-  // the same words of a weekend still open), and no such question is a plain
-  // form (sixth recheck, 2026-11-07), so a question that says one is
-  // answered exactly as main answers it.
+  // The weekend's plan leaves the days the owner says are shut out of the weekend
+  // (weekend_outlook).
   const { dayConfidence } = require('../services/roostDayReader');
   assert.deepStrictEqual(dayConfidence('We\'re closed Sundays. How does this weekend look?'), { sure: false, why: 'not one of the plain forms' });
   await pinnedAt('2026-11-08T20:00:00Z', async () => {
@@ -3310,11 +3032,6 @@ test('the days the owner says the venue is shut on are no day of its weekend: on
 });
 
 test('a day of the weekend a question names that the listing has the venue shut on is said to be first, never answered with another day alone', async () => {
-  // The office cafe, open Monday to Friday, on its Friday: each of these was
-  // "Friday peaks around 8 AM at 66" until 2026-11-06, saying nothing of the
-  // closure. On the weekend's route the weekend is answered, its shut days
-  // said first (second recheck, 2026-11-06: the shut line alone lost Friday,
-  // which main had said).
   await pinnedAt('2026-11-06T16:00:00Z', async () => {
     cafeOpenOn('ChIJr7OfficeFriday000000', [1, 2, 3, 4, 5]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -3324,15 +3041,9 @@ test('a day of the weekend a question names that the listing has the venue shut 
       assert.strictEqual(r.body.text, weekend, question);
       assert.deepStrictEqual(sourceIds(r), ['weekend_closed', 'typical_peak_2026-11-06'], question);
     }
-    // A day beside a weekend is a reading the reader is not sure of (third
-    // recheck, 2026-11-06): main's answer, from the card's week, which starts
-    // tomorrow and holds no open weekend day.
     const r = await call('/api/venue/advisor/question', { question: 'Sunday Funday is this weekend, how busy will it be?' });
     assert.deepStrictEqual([r.body.mode, r.body.text], ['refusal', "We can't answer that yet. Nothing we track at your venue grounds it so far."]);
   });
-  // The cafe shut on Sundays: Saturday's line, after Sunday shut, and no
-  // Friday mixed in ("no day stands out this weekend: every day peaks
-  // between 66 and 74" until 2026-11-06).
   await pinnedAt('2026-11-06T16:00:00Z', async () => {
     cafeOpenOn('ChIJr7CafeShutSunFri0000', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -3367,11 +3078,6 @@ test('advice on two days named is no plain form, and is answered as main answers
   await pinnedAt('2026-11-06T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr7AdviceTwoDays00000', phrasing: true });
     draftFor = () => null;
-    // Staffing, prep and promotion are plain forms only with one day (sixth
-    // recheck, 2026-11-07; roostDayReader.dayConfidence), so advice on two
-    // days is answered exactly as main answers it: main reads no full day
-    // name in "fri and sat" and leads with the week's busiest, and on
-    // "thursday or friday" it writes the move for the slow day, with no lead.
     route = { mode: 'advice', intentId: 'peak_hours' };
     let r = await call('/api/venue/advisor/question', { question: 'how many bartenders for fri and sat' });
     assert.strictEqual(r.body.mode, 'advice', r.body.text);
@@ -3520,10 +3226,6 @@ test('"good", "super" and "giving" before a day, and "this sun", are ordinary wo
   ]) {
     assert.strictEqual(saidDays(q), want, q);
   }
-  // A weekend gone by is a weekend word the reading does not use, which
-  // leaves the reader unsure (fourth recheck, 2026-11-06), and the question
-  // is no plain form (sixth recheck, 2026-11-07), so on a Sunday it is
-  // answered exactly as main answers it.
   const { dayConfidence } = require('../services/roostDayReader');
   assert.deepStrictEqual(dayConfidence('Is next weekend going to beat last weekend'), { sure: false, why: 'not one of the plain forms' });
   await pinnedAt('2026-11-08T16:00:00Z', async () => {
@@ -3540,9 +3242,6 @@ test('"good", "super" and "giving" before a day, and "this sun", are ordinary wo
 });
 
 test('in the small hours of a night still running, this morning and this afternoon are the day ahead, and tonight and today the night still running', async () => {
-  // A venue with crowd history open to 3 AM, at 12:30 AM on a Saturday with
-  // Friday night still running: until 2026-11-06 a morning or an afternoon
-  // was answered with Friday night, a peak already past.
   await withNightCurve('ChIJr7SmallHoursDayParts', () => pinnedAt('2026-11-07T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'tonight_outlook' };
     let r = await call('/api/venue/advisor/question', { question: 'How busy will this afternoon be?' });
@@ -3562,9 +3261,6 @@ test('in the small hours of a night still running, this morning and this afterno
 });
 
 test('a question reads advisorFacts once, never a path per fact on every payload', async () => {
-  // Each require() resolved its path again, and read for every fact the
-  // phrasing payload carried it was most of a question's time (acceptance,
-  // 2026-11-06: a sweep ran three times as long as on main).
   const Module = require('node:module');
   await pinnedAt('2026-11-08T16:00:00Z', async () => {
     cafeOpenOn('ChIJr7RequireOnceSun0000', [1, 2, 3, 4, 5, 6]);
@@ -3587,9 +3283,6 @@ test('a question reads advisorFacts once, never a path per fact on every payload
   });
 });
 
-// ── THE RECHECK (2026-11-06) ─────────────────────────────────────────────────
-// Each test below is one finding of the independent recheck of the day
-// reader, on a pinned clock.
 
 // A bar listed 5 PM to 2 AM, Tuesday to Saturday: shut on Sundays and Mondays.
 function barShutSundayMonday(placeId) {
@@ -3599,12 +3292,6 @@ function barShutSundayMonday(placeId) {
 }
 
 test('a weekend question that also names a day is a reading the reader is not sure of, answered as main answers it, the weekend\'s open days kept', async () => {
-  // The cafe shut on Sundays, on its Wednesday: each of these was "Your
-  // Google listing has you closed on Sunday." alone at one point, and Friday
-  // and Saturday were lost (main said both). A day beside a weekend has
-  // been read wrong by three rounds in turn (third recheck, 2026-11-06), so
-  // it is answered exactly as main answers it (roostDayReader.dayConfidence),
-  // which keeps the weekend's open days.
   await pinnedAt('2026-11-11T15:00:00Z', async () => {
     cafeOpenOn('ChIJr8WeekendShutSunWed00', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -3630,12 +3317,8 @@ test('a weekend question that also names a day is a reading the reader is not su
 });
 
 test('in the small hours, tomorrow is answered as main answers it; past them, a tomorrow the venue is shut on is said to be, and a shut day asked is followed by the next day it opens', async () => {
-  // A bar shut on Sundays and Mondays, at 12:30 AM on a Saturday with Friday
-  // night still running. Tomorrow then may be the coming daytime or the
-  // calendar's next day, and each round read a new case of it wrong (third
-  // recheck, 2026-11-06: "How should I staff tomorrow?" lost main's day), so
-  // in the small hours a day counted on from tonight is answered exactly as
-  // main answers it: today's chip says today, Saturday, 74.
+  // A bar shut on Sundays and Mondays, at 12:30 AM on a Saturday with Friday night still
+  // running.
   await pinnedAt('2026-11-07T00:30:00Z', async () => {
     barShutSundayMonday('ChIJr8SmallHoursBarShut00');
     route = { mode: 'grounded', intentId: 'tonight_outlook' };
@@ -3687,9 +3370,6 @@ const busiestClaims = (text) => {
 };
 
 test('a comparison leads with the days compared, the higher first, and never under a busiest day that a number it says beats', async () => {
-  // The card's Saturday, today 74 beside its week, whose busiest is Friday
-  // 66: each of these opened "the busiest day this week is Friday, with its
-  // peak around 9 PM at 66" and then said Saturday peaks at 74.
   await pinnedAt('2026-11-07T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr8CompareCardSat0000', phrasing: true });
     draftFor = () => null;
@@ -3759,11 +3439,6 @@ test('only the owner\'s own venue said shut takes a day out, never another venue
     assert.deepStrictEqual(saidShut(q), want, q);
   }
   assert.strictEqual(saidDays('how busy will friday be, saturday we are closed'), 'Friday');
-  // A day said shut, by the owner or by anyone else, is a day word the
-  // reading does not use, which leaves the reader unsure (fourth recheck,
-  // 2026-11-06), and none of these is a plain form (sixth recheck,
-  // 2026-11-07), so on the bar's Wednesday each is answered exactly as main
-  // answers it: main's reader takes the last weekday named.
   const { dayConfidence } = require('../services/roostDayReader');
   const shutSaid = [
     'The bar next door is closed Sundays, how busy will we be this weekend?',
@@ -3790,14 +3465,7 @@ test('only the owner\'s own venue said shut takes a day out, never another venue
 // Each test below is one finding of the second recheck, on a pinned clock.
 
 test('on the weekend\'s route, a weekend day the venue is shut on is said with the weekend\'s open days; a day beside a weekend word is answered as main answers it', async () => {
-  // The cafe shut on Sundays, on its Wednesday: each of these was "Your
-  // Google listing has you closed on Sunday." alone at one point, where main
-  // said Friday and Saturday. A day asked on the weekend's route alone is
-  // said with the weekend's open days. A day beside a weekend word, however
-  // the owner spells the weekend, is a reading the reader is not sure of
-  // (third recheck, 2026-11-06: a new wording of it was read wrong in each
-  // round), and is answered exactly as main answers it, which keeps the
-  // weekend's open days (roostDayReader.dayConfidence).
+  // alone at one point, where main said Friday and Saturday.
   await pinnedAt('2026-11-11T15:00:00Z', async () => {
     cafeOpenOn('ChIJr9WeekendRouteCafe000', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -3817,17 +3485,11 @@ test('on the weekend\'s route, a weekend day the venue is shut on is said with t
       assert.strictEqual(r.body.text, `${KIND_OPEN}no day stands out this weekend: every day peaks between 66 and 74 on our 0 to 100 index.`, question);
       assert.deepStrictEqual(sourceIds(r).sort(), ['typical_peak_2026-11-13', 'typical_peak_2026-11-14'], question);
     }
-    // Main's answer to a weekend day named that the weekend holds open is
-    // that day's line; a day another venue closes on says nothing of this
-    // one, and the weekend is answered.
     r = await call('/api/venue/advisor/question', { question: 'How busy will the wkend be? Especially Saturday' });
     assert.strictEqual(r.body.text, `${KIND_OPEN}Saturday peaks around 8 AM at 74 on our 0 to 100 index.`);
     r = await call('/api/venue/advisor/question', { question: 'Our competitor closes Sundays; how busy is this weekend?' });
     assert.strictEqual(r.body.text, `${KIND_OPEN}no day stands out this weekend: every day peaks between 66 and 74 on our 0 to 100 index.`);
   });
-  // The office cafe, shut Saturday and Sunday: a shut Saturday asked about
-  // on the weekend's route is said beside a shut Sunday, then Friday; beside
-  // a weekend word, main's answer, Friday.
   await pinnedAt('2026-11-11T15:00:00Z', async () => {
     cafeOpenOn('ChIJr9WeekendRouteOffice0', [1, 2, 3, 4, 5]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -3847,11 +3509,8 @@ test('on the weekend\'s route, a weekend day the venue is shut on is said with t
     }
   });
   const { dayWords, weekdaysNamed, dayConfidence } = require('../services/roostDayReader');
-  // "wknd" and "wkend" are words the grammar does not read, and beside a day
-  // it does read they leave the reader unsure. Alone they are a weekend word
-  // the reading does not use, which leaves it unsure too (fourth recheck,
-  // 2026-11-06: "wknd outlook? sat esp" on a Sunday was Sunday alone), and
-  // neither is a day reference of a plain form (sixth recheck, 2026-11-07).
+  // "wknd" and "wkend" are words the grammar does not read, and beside a day it does read
+  // they leave the reader unsure.
   assert.deepStrictEqual(dayWords('how busy this wknd'), []);
   assert.deepStrictEqual(dayConfidence('how busy this wknd'), { sure: false, why: 'not one of the plain forms' });
   assert.strictEqual(dayConfidence('how busy this wknd esp sunday').sure, false);
@@ -3872,9 +3531,6 @@ test('"the day after" where the question says tomorrow is the day after tomorrow
   assert.deepStrictEqual(dayWords('Is tomorrow busier than the day after that?'), [{ kind: 'tomorrow' }]);
   assert.deepStrictEqual(dayWords('tomorrow or the day after we reopen?'), [{ kind: 'tomorrow' }]);
   assert.deepStrictEqual(dayWords('Is the day after a holiday? How busy will tomorrow be?'), [{ kind: 'tomorrow' }]);
-  // Each is a day said from another day (third recheck, 2026-11-06), and no
-  // plain form (sixth recheck, 2026-11-07; roostDayReader.dayConfidence),
-  // which the route answers as main answers it.
   const { dayConfidence } = require('../services/roostDayReader');
   for (const q of ['Is tomorrow busier than the day after?', 'Is tomorrow busier than the day after that?', 'and the day after?', 'Is the day after a holiday? How busy will tomorrow be?']) {
     assert.deepStrictEqual(dayConfidence(q), { sure: false, why: 'not one of the plain forms' }, q);
@@ -3884,10 +3540,6 @@ test('"the day after" where the question says tomorrow is the day after tomorrow
 
 test('tomorrow against the day after is answered as main answers it, with the week\'s ranking that holds both days', async () => {
   // The bar on its Thursday: tomorrow Friday 66, the day after Saturday 74.
-  // This was "Friday peaks around 9 PM at 66" alone at one point, where
-  // main's ranking held both; "the day after that" then lost the second day
-  // the same way (third recheck, 2026-11-06). A day said from another day is
-  // a reading the reader is not sure of, so it is main's ranking.
   await pinnedAt('2026-11-12T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr9DayAfterCardThu000', phrasing: true });
     draftFor = () => null;
@@ -3905,9 +3557,6 @@ test('tomorrow against the day after is answered as main answers it, with the we
 });
 
 test('one day against the same weekday past the seven days leads with the day the forecast holds and claims no busiest day it beats', async () => {
-  // The card's Saturday, today 74 beside its week, whose busiest is Friday
-  // 66: "the busiest day this week is Friday, with its peak around 9 PM at
-  // 66 ... Saturday peaks around 9 PM at 74" before.
   await pinnedAt('2026-11-07T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr9SameWeekdayCardSat', phrasing: true });
     draftFor = () => null;
@@ -3924,12 +3573,8 @@ test('one day against the same weekday past the seven days leads with the day th
 });
 
 test('under the quiet days\' chip a busy day alone gets the busy day\'s move, and advice keeps the day the owner names', async () => {
-  // The cafe shut on Sundays at 12:30 AM on its Saturday: "Is tomorrow a
-  // write-off?" said the shut Sunday, then Saturday at 74, the week's high,
-  // and ended on "Give Saturday one recurring reason to visit" (second
-  // recheck). Tomorrow in the small hours may be the coming daytime or the
-  // calendar's next day, so it is answered as main answers it (third
-  // recheck, 2026-11-06): the week's quiet days.
+  // said the shut Sunday, then Saturday at 74, the week's high, and ended on "Give
+  // Saturday one recurring reason to visit" (second recheck).
   await pinnedAt('2026-11-07T00:30:00Z', async () => {
     cafeOpenOn('ChIJr9WriteOffCafeSat000', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'quiet_nights' };
@@ -3951,10 +3596,6 @@ test('under the quiet days\' chip a busy day alone gets the busy day\'s move, an
   const day = (weekday, score, quietEnd) => ({ id: `typical_peak_${weekday}`, value: { weekday, peakHour: 8, peakScore: score }, ...(quietEnd === false ? { quietEnd } : {}) });
   assert.notStrictEqual(roostPlaybook.moveFor('quiet_nights', { facts: [day('Saturday', 74, false)] }).topic, 'fill_slow_days');
   assert.strictEqual(roostPlaybook.moveFor('quiet_nights', { facts: [day('Saturday', 74, false), day('Monday', 48)] }).topic, 'fill_slow_days');
-  // Advice keeps the day the owner names to fill, discount or promote, as
-  // main does, whatever the forecast ranks it (third recheck, 2026-11-06:
-  // "Should I discount Friday?" and "Our Saturdays are half empty lately"
-  // had the week's quiet day swapped in, unsaid).
   const week = [['Saturday', 74], ['Sunday', 45], ['Monday', 48], ['Tuesday', 48], ['Wednesday', 48], ['Thursday', 64], ['Friday', 66]]
     .map(([weekday, score]) => ({ ...day(weekday, score), source: 'category_pattern' }));
   for (const askedFor of ['Saturday', 'Friday', 'Thursday', 'Monday', 'Sunday']) {
@@ -3969,12 +3610,7 @@ test('under the quiet days\' chip a busy day alone gets the busy day\'s move, an
 });
 
 test('next weekend beside a day of it is a reading the reader is not sure of, answered as main answers it', async () => {
-  // "How busy will next weekend be, especially Sunday?" was read three ways
-  // in three rounds: Sunday's refusal alone, then next Friday with Sunday
-  // said to be shut or past the seven days; "How busy will next weekend be
-  // on Saturday?" at the office cafe on its Sunday got the week's ranking
-  // under the weekend's name (third recheck, 2026-11-06). A day beside a
-  // weekend is answered exactly as main answers it.
+  // A day beside a weekend is answered exactly as main answers it.
   await pinnedAt('2026-11-07T16:00:00Z', async () => {
     cafeOpenOn('ChIJr9NextWeekendCafeSat0', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -4000,10 +3636,7 @@ test('next weekend beside a day of it is a reading the reader is not sure of, an
 });
 
 test('a day said beside the card\'s week never stands under a quietest day it beats', async () => {
-  // The card's Sunday, today 45 beside a week whose quietest is Monday 48:
-  // "How busy will Saturday and Sunday be?" said "the busiest day this week
-  // is Saturday ... Sunday peaks around 9 PM at 45 ... Monday is the
-  // quietest, around 9 PM at 48".
+  // Sunday peaks around 9 PM at 45 ...
   await pinnedAt('2026-11-08T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr9QuietestBeatenSun0', phrasing: true });
     draftFor = () => null;
@@ -4020,12 +3653,6 @@ test('a day said beside the card\'s week never stands under a quietest day it be
   });
 });
 
-// ── THE READING IS USED ONLY WHERE IT IS SURE (third recheck, 2026-11-06) ──
-// Each recheck found a new kind of question where main's whole ranking held
-// the day the owner meant and the reader's narrower reading did not. A
-// reading the reader is not sure of is answered exactly as main answers it
-// (roostDayReader.dayConfidence, routes/advisor.js answerFor), and since the
-// sixth recheck (2026-11-07) the reader is sure only of the plain forms.
 
 test('the reader is sure only of a plain form whose reading holds its days: one day or weekend asked plainly, two different days compared, the week ranked with today put in or left out, and staffing, prep or promotion on one day', () => {
   const { dayConfidence, __plainForm: plainForm } = require('../services/roostDayReader');
@@ -4080,14 +3707,7 @@ test('the reader is sure only of a plain form whose reading holds its days: one 
     assert.deepStrictEqual(dayConfidence(q), { sure: true }, q);
     assert.strictEqual(plainForm(q).form, form, q);
   }
-  // Any other question is no plain form, whatever its day words: what the
-  // rechecks found, and what was sure before (a question with no day word, a
-  // day said again to be the day asked, two days joined in other words).
   for (const q of [
-    // Five rechecks' findings: ranges, holidays, dates, days counted on,
-    // three days, two weekends, a day beside a weekend, words that may be a
-    // day, a day the reading does not use, two days not joined, a day left
-    // out.
     'How busy are we Friday thru Sunday?', 'Thu-Sat forecast?', 'Will Black Friday be busy for us?', 'How busy will Good Friday be?',
     'How busy will it be after tomorrow?', 'How busy in two days?', 'Is Saturday busier than the day before?', 'How busy will the 14th be?',
     'How busy will Sat Nov 21 be?', 'Fri, Sat or Sun, which is busiest?', 'how does this weekend compare to next weekend?',
@@ -4098,9 +3718,6 @@ test('the reader is sure only of a plain form whose reading holds its days: one 
     'We\'re open Mon-Fri, how busy will Wed be?', 'Who even goes out on a Monday? How\'s Tuesday?', 'Saturday, I mean Sunday, how busy?',
     'How busy will tonight be if it rains tomorrow?', 'Is Friday busy? Or should I ask about Thursday?', 'Which day is busiest besides Saturday?',
     'Is Friday or Saturday busier? Never mind Saturday.',
-    // The fifth recheck: a day set aside after it or in words no list held,
-    // corrections joined by "or", pairs narrowed by saying one day again, a
-    // day glued to a word, other languages and alphabets, a time of night.
     'Which day is busiest, Saturday aside?', 'Busiest night excl. Saturday?', 'Which night is busiest w/o Saturday?',
     'Busiest night this week sans Saturday?', 'Drop Saturday — which night is busiest?', 'Busiest night, Saturday not included?',
     'Which day is quietest if Sunday doesn\'t count?', 'Which is our quietest night, Sunday off the table?',
@@ -4116,10 +3733,6 @@ test('the reader is sure only of a plain form whose reading holds its days: one 
     'We\'re short staffed, how busy will we be tonight?', 'How does the coming weekend look?',
     // A mark that says no, and a day said twice in a pair.
     '❌ Saturday', 'busiest night 🚫 saturday', '!Saturday?', 'Is Friday lunch busier than Friday dinner?',
-    // The sixth round's own look-alikes of the plain forms: a tail or a lead
-    // that moves or withdraws the day, a negation, marks and emoji that carry
-    // meaning, spellings the table does not hold, a day gone by, a second day
-    // beside advice, a weekday left out of the week.
     'how busy will friday be lol jk saturday', 'is tomorrow busy or is it just me', 'how busy will tonight be at the other location',
     'nvm, how busy is saturday', 'not friday, how busy is saturday', 'no, how busy will sunday be', 'is friday not busy?',
     'How busy will (not Friday) Saturday be?', 'how busy will ~~friday~~ saturday be', 'Fri 🆚 Sat?', 'how busy will satuday be',
@@ -4128,11 +3741,7 @@ test('the reader is sure only of a plain form whose reading holds its days: one 
   ]) {
     assert.deepStrictEqual(dayConfidence(q), { sure: false, why: 'not one of the plain forms' }, q);
   }
-  // A plain form is sure only where the reading holds its days and passes
-  // every check behind it: in lower case "sun", "sat" and "mon" are words the
-  // grammar does not read as a day there, a day said with "!!!" is a
-  // sentence of its own to it, and a day owned beside another is no day it
-  // reads.
+  // is a sentence of its own to it, and a day owned beside another is no day it reads.
   for (const [q, why] of [
     ['how about sun', 'a day word the reading does not use'],
     ['how busy is sat?', 'a day word the reading does not use'],
@@ -4148,12 +3757,6 @@ test('the reader is sure only of a plain form whose reading holds its days: one 
 });
 
 test('a plain form is read only on the routes it is proven on: today or tomorrow against another day as advice, two days on the money move, and today or tomorrow on the weekend\'s route, are answered as main answers them', async () => {
-  // A fuzz of the plain forms on every route (sixth recheck, 2026-11-07)
-  // found the reading worse than main only off the routes the catalogs and
-  // batteries prove: there the playbook's lead named neither of two days
-  // when one was today or tomorrow, the money move said "Fill Wednesday"
-  // above a move for Monday, and the weekend's plan dropped tonight or
-  // tomorrow (routes/advisor.js formOnRoute).
   const advisorRoute = require('../routes/advisor');
   for (const [q, mode, intentId, want] of [
     ['Is Thursday busier than Friday?', 'grounded', 'peak_hours', true],
@@ -4199,9 +3802,6 @@ test('a plain form is read only on the routes it is proven on: today or tomorrow
 });
 
 test('a reading the reader is not sure of is answered exactly as main answers it: a range, a holiday, after tomorrow, the day after that, a date', async () => {
-  // Each answer below is main's own, from origin/main on the same card and
-  // clock (third recheck, 2026-11-06); the branch had answered each with a
-  // narrower reading that lost a day main's ranking held.
   const ranking = [
     `${KIND_OPEN}the busiest day this week is Saturday, with its peak around 9 PM at 74 on our 0 to 100 index.`,
     '• Friday is close behind, around 9 PM at 66.',
@@ -4222,10 +3822,6 @@ test('a reading the reader is not sure of is answered exactly as main answers it
       assert.deepStrictEqual(sourceIds(r).slice(0, 3), ['typical_peak_2026-11-14', 'typical_peak_2026-11-13', 'typical_peak_2026-11-15'], question);
     }
   });
-  // A holiday inside the seven days: main read Black Friday as the coming
-  // Friday, which it is, and Thanksgiving weekend from the card's weekend
-  // days, which on that Saturday are Thanksgiving weekend's Friday and this
-  // Sunday.
   await pinnedAt('2026-11-22T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJrAUnsureMainCardSun0', phrasing: true });
     draftFor = () => null;
@@ -4248,10 +3844,6 @@ test('a reading the reader is not sure of is answered exactly as main answers it
 });
 
 test('on the weekend\'s route a weekday written outside the reading is answered as main answers it', async () => {
-  // "Skip Sunday, how does Saturday look?" of a cafe shut on Sundays: the
-  // weekend's answer says every weekday a question names anywhere, and said
-  // the shut Sunday and the weekend's range, never Saturday's own line,
-  // where main said Saturday (fourth repair, 2026-11-06).
   await pinnedAt('2026-11-11T15:00:00Z', async () => {
     cafeOpenOn('ChIJrASkipSundayCafeWed00', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'weekend_outlook' };
@@ -4281,10 +3873,8 @@ test('advice keeps the day the owner names to fill, discount or promote, in its 
 });
 
 test('in the small hours, advice about tomorrow or the day after leads as main led it', async () => {
-  // At 2 AM on the card's Saturday, "How should I staff tomorrow?" and "How
-  // should I staff the day after tomorrow?" lost main's day lead (third
-  // recheck's 33 sweep rows): tomorrow then may be the coming daytime or the
-  // calendar's next day, so the lead is main's, the week's busiest.
+  // lost main's day lead (third recheck's 33 sweep rows): tomorrow then may be the coming
+  // daytime or the calendar's next day, so the lead is main's, the week's busiest.
   await pinnedAt('2026-11-07T02:00:00Z', async () => {
     setUp({ placeId: 'ChIJrASmallHoursStaff000', phrasing: true });
     draftFor = () => null;
@@ -4296,13 +3886,8 @@ test('in the small hours, advice about tomorrow or the day after leads as main l
   });
 });
 
-// ── The calendar's seven days in the small hours (seventh recheck, 2026-11-07) ──
-//
-// A venue with its own curve reads tonight as the night still running, and
-// its week used to be counted from that night: at 12:30 AM on a Saturday,
-// Friday to Thursday, which leaves out the calendar's seventh day, next
-// Friday. The weekend and two days beside tonight now read the calendar's
-// seven days, as main and a single day do, with tonight said beside them.
+// The weekend and two days beside tonight now read the calendar's seven days, as main and
+// a single day do, with tonight said beside them.
 
 test('in the small hours of a Saturday or a Sunday next weekend is read from the calendar\'s seven days: the days of it they hold, the rest said past them, never a refusal', async () => {
   for (const [n, q] of [[1, 'What does next weekend look like?'], [2, 'what will the following weekend look like']]) {
@@ -4355,9 +3940,8 @@ test('the refusal for a weekend past the seven days never names today as the day
 });
 
 test('in the small hours a day past the seven days comes into them on a day said by name, never "tomorrow", which the owner still up could hear as today', async () => {
-  // It said "Sunday next week is past the seven days the forecast covers. It
-  // comes into them tomorrow." at 12:30 AM on a Sunday, with Saturday night
-  // still running, where it comes into them on Monday.
+  // at 12:30 AM on a Sunday, with Saturday night still running, where it comes into them
+  // on Monday.
   await withNightCurve('ChIJr9ComesInSmallHours0', () => pinnedAt('2026-11-08T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'How slow will Sunday be next week?' });
@@ -4372,9 +3956,6 @@ test('in the small hours a day past the seven days comes into them on a day said
 });
 
 test('in the small hours of a Friday next weekend is the coming one for every venue, as main reads its days, with crowd history and without', async () => {
-  // At 12:30 AM on a Friday the bar with its own curve answered the coming
-  // weekend, Nov 6 to 8, and the bar answered from its card said next weekend
-  // was past the seven days, where main gave that weekend's days.
   const q = 'How busy is next weekend looking?';
   for (const iso of ['2026-11-06T00:30:00Z', '2026-11-06T04:30:00Z']) {
     await pinnedAt(iso, async () => {
@@ -4403,10 +3984,6 @@ test('in the small hours of a Friday next weekend is the coming one for every ve
 });
 
 test('tonight beside a weekday in the small hours: the calendar\'s seven days are ranked, tonight is said beside them, and the same weekday a week on is told apart from it', async () => {
-  // At 12:30 AM on a Saturday "Will tonight be busier than Friday?" dropped
-  // next Friday, the day asked, and said tonight under its name ("Friday is
-  // close behind, around 9 PM at 66" was tonight), from a week that ran
-  // Friday to Thursday.
   await withNightCurve('ChIJr9TonightVsFriday000', () => pinnedAt('2026-11-07T00:30:00Z', async () => {
     let payload = null;
     draftFor = (role, p) => { if (role === 'phrasing') payload = p; return null; };
@@ -4472,9 +4049,6 @@ test('on today\'s route, tonight and the same weekday a week on are told apart: 
 });
 
 test('in the small hours a day said from today that reads two ways is answered as main answers it: next Saturday on a Saturday, and on a Monday Friday next week and the following weekend', async () => {
-  // At 12:30 AM on a Saturday, with Friday night still running, "next
-  // Saturday" is that Saturday or next week's; the reading said it was past
-  // the seven days, where main gave the coming Saturday.
   await withNightCurve('ChIJr9NextSatOnSat00000', () => pinnedAt('2026-11-07T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'next sat packed?' });
@@ -4486,9 +4060,6 @@ test('in the small hours a day said from today that reads two ways is answered a
     ]);
     assert.deepStrictEqual(sourceIds(r).slice(0, 3), ['peak_2026-11-07', 'peak_2026-11-13', 'peak_2026-11-08']);
   }));
-  // At 12:30 AM on a Monday, with Sunday night still running, "next week" is
-  // the week starting today or the one after it, and the following weekend
-  // the coming one or the one after it.
   await withNightCurve('ChIJr9NextWeekOnMon00000', () => pinnedAt('2026-11-09T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     let r = await call('/api/venue/advisor/question', { question: 'How busy is Friday next week?' });
@@ -4553,9 +4124,6 @@ test('the quietest day of a weekend that has one day left is said as that day, n
 });
 
 test('today put in the week ranked is ranked with it, never said as a line of its own before the ranking\'s days', async () => {
-  // "Counting today, which day is slowest?" said today's line between the
-  // quietest day and the next: "Friday peaks around 9 PM at 66" on a Friday,
-  // "Saturday peaks around 9 PM at 74", the week's high, on the card's Saturday.
   await withNightCurve('ChIJr9CountingTodayOwn00', () => pinnedAt('2026-11-06T16:00:00Z', async () => {
     route = { mode: 'grounded', intentId: 'quiet_nights' };
     const r = await call('/api/venue/advisor/question', { question: 'Counting today, which day is slowest?' });
@@ -4584,9 +4152,6 @@ test('today put in the week ranked is ranked with it, never said as a line of it
 // ── Rankings, pairs and reads the reading answered worse than main (seventh recheck, 2026-11-07) ──
 
 test('today put in a ranking that says no week takes main\'s path, and with a week word it is still ranked', async () => {
-  // "Including today, when are we busiest?" read today alone: its ranking
-  // words say no week, so the route answered "Friday peaks around 9 PM at 66"
-  // on a Friday and lost the week's busiest day, which main names.
   const roostDayReader = require('../services/roostDayReader');
   for (const q of ['Including today, when are we busiest?', 'The busiest night, counting tonight', 'including tonight what\'s the quietest night', 'starting today, what are the busiest days']) {
     assert.deepStrictEqual(roostDayReader.dayConfidence(q), { sure: false, why: 'today put in a ranking that says no week' }, q);
@@ -4610,9 +4175,8 @@ test('today put in a ranking that says no week takes main\'s path, and with a we
 });
 
 test('today put in the week ranked takes main\'s path while last night is still running', async () => {
-  // At 12:30 AM on a Sunday, with Saturday night still running, "Counting
-  // tonight, which night will be the busiest?" is ranked from the calendar's
-  // Sunday, as main ranks it: next Saturday, never the night still running.
+  // is ranked from the calendar's Sunday, as main ranks it: next Saturday, never the
+  // night still running.
   await withNightCurve('ChIJr10CountingTonightSm', () => pinnedAt('2026-11-08T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'counting tonight, which night will be the busiest' });
@@ -4622,9 +4186,6 @@ test('today put in the week ranked takes main\'s path while last night is still 
 });
 
 test('the week ranked on the weekend\'s route takes main\'s path: on a Sunday it is never that Sunday alone', async () => {
-  // "Which days this week will be the busiest?", given the weekend's route on
-  // a Sunday, was answered "Sunday projects busiest around 9 PM, at 45", the
-  // week's quietest day, where main named next Friday and Saturday.
   const advisorRoute = require('../routes/advisor');
   const q = 'which days this week will be the busiest';
   assert.strictEqual(advisorRoute.__formOnRoute(q, 'grounded', 'weekend_outlook'), false);
@@ -4638,10 +4199,8 @@ test('the week ranked on the weekend\'s route takes main\'s path: on a Sunday it
 });
 
 test('two days joined by "and" on the peaks\' route lead with the day main leads with, the other day and the week\'s ends after it', async () => {
-  // "How steady will it be today and Wednesday?" on a Sunday, and "How busy
-  // will Sunday and Monday be?" on a Friday, opened on the week's busiest
-  // day, where main opens on the weekday its reader names, the last written
-  // out.
+  // on a Friday, opened on the week's busiest day, where main opens on the weekday its
+  // reader names, the last written out.
   await withNightCurve('ChIJr10PairAndLeadSun000', () => pinnedAt('2026-11-08T16:00:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'how steady will it be today and wednesday' });
@@ -4690,9 +4249,8 @@ test('a question about the quiet end that leaves today out is ranked from the qu
 });
 
 test('advice never reads the week a second time where main does not: a weekday written short, on a route with no plan of its own', async () => {
-  // "Should I bring in extra staff Mon?" read the card a second time for
-  // Monday, one more Google Places lookup, where main's reader reads weekdays
-  // written out and read none.
+  // read the card a second time for Monday, one more Google Places lookup, where main's
+  // reader reads weekdays written out and read none.
   await pinnedAt('2026-11-06T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr10AdviceShortMon000', phrasing: true });
     draftFor = () => null;
@@ -4711,11 +4269,8 @@ test('advice never reads the week a second time where main does not: a weekday w
       reads.restore();
     }
   });
-  // On a route about the week's days the day asked is read with the route's
-  // own facts, never a second time, and main's lead is never drawn from them:
-  // of a bar shut on Mondays, on its Sunday evening, "should I bring in extra
-  // staff tomorrow?" never says "Tuesday projects as the busiest day this
-  // week" from the shut Monday's answer.
+  // never says "Tuesday projects as the busiest day this week" from the shut Monday's
+  // answer.
   await pinnedAt('2026-11-08T20:00:00Z', async () => {
     setUp({ placeId: 'ChIJr10AdviceShutTmrw000', phrasing: true });
     draftFor = () => null;
@@ -4751,11 +4306,7 @@ test('advice never reads the week a second time where main does not: a weekday w
 });
 
 test('a weekday outside Friday to Sunday, or a day the venue is shut on, asked on the weekend\'s route takes main\'s path: no weekday is said inside the weekend', async () => {
-  // "When does the rush start on Sat?" of a cafe open Monday to Friday, and
-  // "How busy is Monday looking?", given the weekend's route, were answered
-  // from the peaks' plan under the weekend's template: "the busiest day this
-  // weekend is Friday ... Thursday is close behind ... Monday is the quietest"
-  // (eighth recheck, 2026-11-07).
+  // Thursday is close behind ...
   const insideWeekend = (text) => /\b(?:this|the coming|next) weekend\b/.test(text) && /\b(?:Monday|Tuesday|Wednesday|Thursday)\b/.test(text);
   await pinnedAt('2026-11-22T18:00:00Z', async () => {
     cafeOpenOn('ChIJr11WeekendShutSat000', [1, 2, 3, 4, 5]);

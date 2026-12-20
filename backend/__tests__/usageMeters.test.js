@@ -1,20 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE FREE-TIER METERS SURVIVE A RESTART, AND THE FIRST WEEK IS FREE.
-//
-// services/forecastUsage.js and services/birdieUsage.js enforce from memory and
-// Railway restarts the process on every push, so until migration 075 a month's
-// forecast allowance was really an allowance per deploy. services/usageStore.js
-// writes the meters through to usage_meters and loads the current period back
-// at boot. This suite runs that against a real, migrated Postgres and simulates
-// the restart by loading fresh copies of the three modules, which is exactly
-// what a new process is to them: empty maps, then hydrate().
-//
-// It also runs the first-week grace (services/entitlements.js
-// NEW_ACCOUNT_GRACE_DAYS) against real rows, because the end of the week is
-// computed by Postgres from a naive TIMESTAMP column and only a real database
-// can say whether that arithmetic lands on the right day.
-// ---------------------------------------------------------------------------
+// services/usageStore.js writes the meters through to usage_meters and loads the current
+// period back at boot.
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -78,9 +64,6 @@ test.after(async () => {
 });
 
 let n = 0;
-// Verified by default: the first week is only for an address that was proved
-// (services/entitlements.js), so a helper account that never confirmed would
-// make every grace test below read as metered for the wrong reason.
 async function makeUser({ daysOld = 30, verified = true } = {}) {
   n += 1;
   const r = await testPool.query(
@@ -211,9 +194,6 @@ test('deleting the account deletes its meters', async () => {
   assert.deepStrictEqual(await rowsFor(uid), []);
 });
 
-// ---------------------------------------------------------------------------
-// THE FIRST WEEK
-// ---------------------------------------------------------------------------
 
 test('an account made today is in its unmetered week, ending seven days after it was made', async () => {
   const { getPremiumState, NEW_ACCOUNT_GRACE_DAYS } = require('../services/entitlements');

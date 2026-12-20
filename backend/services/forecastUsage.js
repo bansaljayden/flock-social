@@ -1,19 +1,4 @@
 // Monthly per-user meter for crowd levels AND the AI crowd forecast.
-//
-// Product rule (Flock Pro, 2026-09-24): a free account gets the crowd level
-// ("how busy right now") and the forecast (best time to go, the hourly curve,
-// the peak window) for FREE_MONTHLY_FORECASTS distinct venues each calendar
-// month. Once those are spent, a venue it has not opened this month shows
-// neither (routes/crowd.js lockedCard and crowdVisibility); a venue it already
-// opened stays fully open. The live level used to be free forever; that rule
-// was retired on this date.
-//
-// Enforced from memory, per calendar month (UTC), mirroring
-// services/birdieUsage.js. It used to reset on every deploy, and Railway
-// deploys on every push, so the monthly allowance was really an allowance per
-// deploy. services/usageStore.js now writes every change to usage_meters
-// (migration 075) and loads the current month back at boot, so the count and
-// the venues already charged survive a restart. Memory is still what enforces.
 const usageStore = require('./usageStore');
 
 const FREE_MONTHLY_FORECASTS = 30;
@@ -25,11 +10,6 @@ function monthKey() {
   return new Date().toISOString().slice(0, 7); // YYYY-MM
 }
 
-// '5' and 5 are the same account and must share one bucket, and anything that
-// is not a real id gets no bucket at all. Copied in intent from
-// services/birdieUsage.js accountKey(), which this module already says it
-// mirrors — and which states the rule this one was missing.
-//
 // Why it matters even though every caller today passes a number: this is a Map
 // keyed by whatever it is handed, so the moment ONE call site reaches it with a
 // string id (a route param, a socket payload, a JSON body — the shapes user ids
@@ -37,22 +17,13 @@ function monthKey() {
 // allowance, and the same person can spend the free tier twice. It also stops
 // `undefined` from becoming a single shared bucket that every unidentified
 // caller in the process draws down together.
-//
-// Fail closed: an unusable id records nothing and reads as 0 used. That is the
-// safe direction for a METER, because routes/crowd.js gateForecast compares
-// `used >= FREE_MONTHLY_FORECASTS` — an id we cannot attribute is one we cannot
-// bill, and it must not be able to bill somebody else instead.
 function accountKey(userId) {
   if (typeof userId !== 'number' && typeof userId !== 'string') return null;
   const n = Number(userId);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-// A venue already viewed this month is free to view again. The detail card
-// refreshes every few minutes while open, a map pin and the detail modal each
-// fetch, and people re-open the bar they are deciding on; counting requests
-// burned a month's allowance in one evening on one venue. The allowance is
-// "N different venues a month", which is what the upgrade copy says.
+// A venue already viewed this month is free to view again.
 function hasViewed(userId, placeId) {
   const id = accountKey(userId);
   if (id === null || typeof placeId !== 'string' || !placeId) return false;
@@ -76,11 +47,7 @@ function persist(id, rec) {
   });
 }
 
-// Record one forecast view. Returns the post-increment count, or 0 when the
-// caller could not be identified (nothing was recorded). Call this only when
-// a free (non-premium) user is actually consuming a gated forecast.
-// With a placeId, a venue already counted this month is not counted again.
-// Without one (Birdie charges one view per turn), every call counts.
+// Call this only when a free (non-premium) user is actually consuming a gated forecast.
 function recordView(userId, placeId) {
   const id = accountKey(userId);
   if (id === null) return 0;
@@ -100,11 +67,7 @@ function recordView(userId, placeId) {
   return rec.count;
 }
 
-// Boot only (services/usageStore.js hydrate). Loads one stored row for the
-// CURRENT month; a row for any other month is ignored. Merges rather than
-// replaces, keeping the larger count and the union of venues, so a retry after
-// a failed boot load can never lower a count that grew in memory meanwhile.
-// Returns true when the row was taken.
+// Loads one stored row for the CURRENT month; a row for any other month is ignored.
 function __hydrate(row) {
   const id = accountKey(row && row.user_id);
   if (id === null || !row || row.period !== monthKey()) return false;
@@ -117,11 +80,6 @@ function __hydrate(row) {
     usage.set(id, { month: row.period, count: Math.max(count, set.size), venues: set });
   } else {
     for (const v of venues) rec.venues.add(v);
-    // Every venue in the set was charged once, so the count can never be
-    // below the set's size. A retry after a failed boot load merges two
-    // different months' worth of venues (the stored one and the one memory
-    // collected meanwhile); keeping only the larger count left, say, 60
-    // venues open on a meter reading 30.
     rec.count = Math.max(rec.count, count, rec.venues.size);
   }
   return true;

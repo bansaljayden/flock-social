@@ -1,62 +1,4 @@
-/**
- * THE PAY SURFACE — one plain link to their handle, or a bird saying there
- * isn't one.
- *
- * The brief, 2026-08-14: "when you go to pay it should show a link to their Venmo
- * that's all if they have it if they don't add a bird icon and say that they
- * don't simple".
- *
- * WHAT THIS LOCKS
- *
- *   1. THE CHIPS ARE GONE. Each method used to render a 40px rounded square
- *      filled with that wallet's brand GRADIENT, holding one letter (V, $, Z).
- *      Two banned patterns in one control: the icon-in-rounded-square card
- *      formula (DESIGN-STANDARD A14) and a blue gradient (H2, and §M's "purple
- *      gradient" tell). Both are asserted absent from the pay region
- *      specifically, not from the file, so a legitimate gradient elsewhere
- *      cannot mask a regression here and vice versa.
- *
- *   2. A HANDLE RENDERS A REAL LINK, CARRYING THE AUDITED HREF. Not a div with
- *      an onClick and not a button dressed as a link: an <a href> whose value
- *      is paymentRoutes(m).webUrl, the same web route the fallback sheet
- *      offers. paymentRoutes is lifted out of App.js and evaluated here, so
- *      "the audited href" is proved rather than asserted by name.
- *
- *   3. THE CLICK STILL GOES THROUGH THE AUDITED RACE. The href is the honest
- *      destination and the last-resort fallback; the handler is the better
- *      route (deep link first, fallback sheet when the phone does nothing).
- *      startPaymentHandoff is still the only thing that arms it, and the two
- *      call sites are both inside this sheet. paymentHandoffAndDeepLinks
- *      counts them globally; this file says WHERE they are.
- *
- *   4. NO HANDLE MEANS A BIRD AND ONE SENTENCE, AND NO CONTROL AT ALL. The
- *      app cannot make somebody add a handle, so the empty state does not
- *      offer that or anything else. It is a decorative BirdieStill with its
- *      box reserved, plus one plain sentence, and nothing tappable inside it.
- *
- *   5. TAPPING "SETTLE UP" NO LONGER MARKS THE DEBT PAID BY ITSELF. The old
- *      zero-handle branch called settleShare on the spot, which recorded a
- *      payment nobody made. Same class as auto-settling on a handoff, which
- *      an earlier pass already removed from startPaymentHandoff.
- *
- *   6. AN EMPTY-STRING HANDLE IS NOT A HANDLE, on both sides. The route's
- *      truthiness guards keep '' out of `methods` entirely (so this sheet sees
- *      the no-handle state, correctly), and the sheet still refuses to print a
- *      handle line with nothing readable in it.
- *
- * HOW IT SCANS. App.js cannot be imported (it is the whole app and pulls
- * maplibre and a QR scanner), so the pay region is read out of the source
- * between two JSX-unique anchors and asserted against, the same technique
- * paymentHandoffAndDeepLinks.test.js and birdBrandMoments.test.js use. The
- * region is read RAW, for the reason that file records: a whole-file comment
- * stripper cannot be trusted on JSX, because one apostrophe in ordinary prose
- * between tags reads as the start of a string literal. So the region's own
- * comments describe the pattern they replaced instead of quoting it, and the
- * banned-string assertions below can be made against raw source.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** The pay surface — one plain link to their handle, or a bird saying there isn't one. */
 
 const fs = require('fs');
 const path = require('path');
@@ -70,31 +12,15 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 const readSource = (...p) =>
   fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
 
-// The flock chat screen left App.js on 2026-08-26: it lives in
-// screens/ChatDetail.js now, and the message list, the composer, the reaction
-// row and the report entry went with it. Nothing asserted below changed. The
-// app source is simply in two files, so both are read, in the order they used
-// to be one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the Venmo, Cash App and Zelle entry fields
-// went with it, so that file is read too. paymentRoutes, evaluated below, is
-// module scope in App.js and stayed there.
-// Both pay sheets left App.js on 2026-09-13 for components/PaymentSheets.js,
-// to get 171 lines of JSX that only a tap on Settle Up can reach off the boot
-// chunk. The region sliced below, its empty state and its wallet rows all
-// moved verbatim, so that file is read too and every assertion here still
-// reads the same text. It is read LAST, after the two screens, because the
-// slices above it anchor inside ChatDetail and must keep resolving there.
+// paymentRoutes, evaluated below, is module scope in App.js and stayed there.
 const APP = readSource('frontend', 'src', 'App.js')
   + readSource('frontend', 'src', 'screens', 'ChatDetail.js')
   + readSource('frontend', 'src', 'screens', 'ProfileSettings.js')
   + readSource('frontend', 'src', 'components', 'PaymentSheets.js');
 const BILLING = readSource('backend', 'routes', 'billing.js');
 
-// ───────────────────────────────────────────────────────────────────────────
-// The region under test: the pay sheet, from its own comment header to the
-// start of the fallback sheet that follows it.
-// ───────────────────────────────────────────────────────────────────────────
+// The region under test: the pay sheet, from its own comment header to the start of the
+// fallback sheet that follows it.
 const REGION_START = '{/* THE PAY SURFACE.';
 const REGION_END = '{/* The wallet app never came to the foreground';
 
@@ -108,9 +34,7 @@ const slice = (from, to) => {
 
 const PAY_SHEET = slice(REGION_START, REGION_END);
 
-// The Settle Up handler, from its declaration to its own catch. It starts at
-// the declaration since the sheet opens on the tap (with its loading shapes),
-// before the lookup rather than after it.
+// The Settle Up handler, from its declaration to its own catch.
 const SETTLE_UP = slice(
   'const startSettleUp = async () => {',
   'Could not load payment links.'
@@ -126,11 +50,8 @@ const EMPTY_STATE = (() => {
 
 const count = (src, re) => (src.match(re) || []).length;
 
-// ───────────────────────────────────────────────────────────────────────────
-// paymentRoutes, lifted out of App.js and evaluated, so "the audited href" is
-// a value this file can check rather than a variable name it trusts. Same
-// extraction as paymentHandoffAndDeepLinks.test.js.
-// ───────────────────────────────────────────────────────────────────────────
+// paymentRoutes, lifted out of App.js and evaluated, so "the audited href" is a value
+// this file can check rather than a variable name it trusts.
 function skipInert(source, i) {
   const ch = source[i];
   const next = source[i + 1];
@@ -183,14 +104,10 @@ const VENMO = { method: 'venmo', label: 'Venmo', handle: '@ben', deepLink: SCHEM
 const CASHAPP = { method: 'cashapp', label: 'Cash App', handle: '$ben', deepLink: SCHEME('cashapp'), webLink: 'https://cash.app/$ben/12.5' };
 const ZELLE = { method: 'zelle', label: 'Zelle', handle: 'ben@example.com', deepLink: null, webLink: null, instructions: 'Open your banking app and send $12.50 to ben@example.com via Zelle' };
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The banned chip is gone
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the brand-gradient letter chips are gone from the pay rows', () => {
   test('no gradient of any kind is painted in the pay sheet', () => {
-    // The three that were here: #3D95CE to #008CFF, #00C244 to #00D64B, and
-    // #6C1CD3 to #8A2BE2. Asserted as the CSS function rather than as those
-    // hexes, so a differently-coloured gradient cannot pass.
+    // Asserted as the CSS function rather than as those hexes, so a differently-coloured
+    // gradient cannot pass.
     expect(PAY_SHEET).not.toMatch(/linear-gradient/);
     expect(PAY_SHEET).not.toMatch(/radial-gradient/);
     expect(PAY_SHEET).not.toMatch(/conic-gradient/);
@@ -203,9 +120,8 @@ describe('the brand-gradient letter chips are gone from the pay rows', () => {
   });
 
   test('no icon-in-rounded-square box is drawn in the pay sheet', () => {
-    // The formula DESIGN-STANDARD A14 names: a fixed square with a corner radius,
-    // holding a glyph. Matched as the shape rather than as the literal 40px,
-    // so shrinking it to 36 is not a way through.
+    // Matched as the shape rather than as the literal 40px, so shrinking it to 36 is not
+    // a way through.
     expect(PAY_SHEET).not.toMatch(/width: '\d+px', height: '\d+px', borderRadius: '\d+px'/);
   });
 
@@ -226,9 +142,6 @@ describe('the brand-gradient letter chips are gone from the pay rows', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. A saved handle renders a real link, carrying the audited href
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a payee with a handle gets a plain link to it', () => {
   test('the wallet row is an anchor, not a div or a button, and it is the only href here', () => {
     expect(PAY_SHEET).toMatch(/<a\n\s+className="hit44"/);
@@ -274,9 +187,6 @@ describe('a payee with a handle gets a plain link to it', () => {
   });
 
   test('every sized icon in the pay sheet clears the 12px legibility floor', () => {
-    // Paren-aware to one level of nesting: a bare [^)]* cannot read past the
-    // closing paren of a colour like 'var(--text-tertiary)', which is exactly
-    // how the sub-12px calls hid from the first sweep in appIconFloorAndAlerts.
     const sizes = [...PAY_SHEET.matchAll(/Icons\.[A-Za-z]+\((?:[^()]|\([^()]*\))*?,\s*(\d+)\)/g)]
       .map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThan(0);
@@ -284,15 +194,8 @@ describe('a payee with a handle gets a plain link to it', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The audited handoff machinery is untouched, and this sheet is where it
-//    is reached from
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the link behaviour is the audited one, unchanged', () => {
   test('both call sites of the handoff live in this sheet', () => {
-    // paymentHandoffAndDeepLinks pins the count across the file; this pins
-    // that both of them are the two rows above, which is what stops a third
-    // surface growing its own copy of the open-the-deep-link line.
     expect(count(APP, /startPaymentHandoff\(/g)).toBe(2);
     expect(count(PAY_SHEET, /startPaymentHandoff\(m, paymentOptions\);/g)).toBe(2);
   });
@@ -316,9 +219,6 @@ describe('the link behaviour is the audited one, unchanged', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. No handle: a bird, one sentence, and nothing to tap
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a payee with nothing saved gets a bird and a plain sentence', () => {
   test('the sentence says the true thing, names the three services, and stops', () => {
     expect(PAY_SHEET).toContain(
@@ -341,9 +241,8 @@ describe('a payee with nothing saved gets a bird and a plain sentence', () => {
   });
 
   test('it invents no action, offers no control, and has nothing tappable in it', () => {
-    // There is no way to make somebody add a handle from here, so the empty
-    // state does not imply one. Nothing in it is a button, a link, or a
-    // handler, which is what stops it becoming the dead control it replaced.
+    // There is no way to make somebody add a handle from here, so the empty state does
+    // not imply one.
     expect(EMPTY_STATE).not.toMatch(/onClick/);
     expect(EMPTY_STATE).not.toMatch(/<button/);
     expect(EMPTY_STATE).not.toMatch(/<a[\s>]/);
@@ -368,10 +267,6 @@ describe('a payee with nothing saved gets a bird and a plain sentence', () => {
   });
 
   test('that bird really is decorative and really does reserve its box', () => {
-    // Rendered for real, at the size the sheet asks for: the sentence beside
-    // it carries the meaning, so the images must be alt="" under an
-    // aria-hidden wrapper, and the wrapper must be sized before the photos
-    // land or the sheet jumps as they arrive.
     const { container } = render(React.createElement(BirdieStill, { size: 64 }));
     const wrap = container.firstChild;
     expect(wrap.getAttribute('aria-hidden')).toBe('true');
@@ -383,9 +278,6 @@ describe('a payee with nothing saved gets a bird and a plain sentence', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. Everything about the money is unchanged
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the sheet still says who, how much, and what for', () => {
   test('the amount and the note survive both states', () => {
     // They are printed above the branch, so an empty-handle payee is still
@@ -403,7 +295,7 @@ describe('the sheet still says who, how much, and what for', () => {
   });
 
   test('nothing in the pay sheet uses an em dash', () => {
-    // DESIGN-STANDARD A2/H18, the standing #1 regression risk on new copy.
+    // house rules A2/H18, the standing #1 regression risk on new copy.
     const copyOnly = PAY_SHEET
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
@@ -412,28 +304,20 @@ describe('the sheet still says who, how much, and what for', () => {
   });
 
   test('the row is laid out so a long handle cannot push the sheet sideways', () => {
-    // 320px is the floor the whole app is checked at (DESIGN-STANDARD H19), and a
+    // 320px is the floor the whole app is checked at (house rules H19), and a
     // Cash App cashtag can be 50 characters.
     expect(PAY_SHEET).toMatch(/overflowWrap: 'anywhere'/);
     expect(PAY_SHEET).toMatch(/minWidth: 0/);
     expect(PAY_SHEET).toMatch(/flexShrink: 0/);
-    // Two of these are the handle row's own boxes, which is what this test is
-    // about. The third is the sheet backdrop: it carries
-    // paddingBottom: var(--cb-height) so the consent bar cannot sit on top of
-    // the sheet's last control, and a padding added to a fixed, full-height
-    // element only stays inside it with border-box.
+    // Two of these are the handle row's own boxes, which is what this test is about.
     expect(count(PAY_SHEET, /boxSizing: 'border-box'/g)).toBe(3);
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. Settle Up: one surface, and no payment recorded that nobody made
-// ═══════════════════════════════════════════════════════════════════════════
 describe('tapping Settle Up opens the sheet instead of settling anything', () => {
   test('the handler no longer marks the debt paid by itself', () => {
-    // The old zero-handle branch called settleShare here, so a payee with no
-    // handles turned "Settle Up" into "record this as paid", with no payment
-    // and no confirmation.
+    // The old zero-handle branch called settleShare here, so a payee with no handles
+    // turned "Settle Up" into "record this as paid", with no payment and no confirmation.
     expect(SETTLE_UP).not.toMatch(/settleShare\(/);
     expect(SETTLE_UP).not.toMatch(/Marked as settled/);
   });
@@ -482,9 +366,8 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
     expect(text).toContain('Loading the ways to pay.');
     expect(text).not.toMatch(/has not added|Pay them|\$0\.00/);
     expect(loading.container.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
-    // The grey rows are the busy part and the sentence sits beside them, not
-    // inside (components/ui/Skeleton.js SkeletonStatus says why); Close is in
-    // no busy element.
+    // The grey rows are the busy part and the sentence sits beside them, not inside
+    // (components/ui/Skeleton.js SkeletonStatus says why); Close is in no busy element.
     const line = loading.getByRole('status');
     expect(line.textContent).toBe('Loading the ways to pay.');
     expect(line.closest('[aria-busy="true"]')).toBeNull();
@@ -517,14 +400,8 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. An empty-string handle, on both sides of the wire
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a saved-but-empty handle is not a handle', () => {
   test('the route never builds a method for one', () => {
-    // '' is falsy, so these guards are what keep an empty column out of
-    // `methods` and put this sheet into its no-handle state instead of
-    // rendering "Pay on Venmo" pointing at nobody.
     for (const column of ['venmo_username', 'cashapp_cashtag', 'zelle_identifier']) {
       expect(BILLING).toMatch(new RegExp(`if \\(payer\\.${column}\\) \\{`));
     }
@@ -540,9 +417,6 @@ describe('a saved-but-empty handle is not a handle', () => {
   });
 
   test('and the one field that could store whitespace now trims it', () => {
-    // Venmo and Cash App strip whitespace through their character filter
-    // already; the Zelle field took anything, and '   ' is truthy to the
-    // route, which would build a method whose handle names nobody.
     expect(APP).toMatch(
       /aria-label="Zelle email or phone number"[\s\S]{0,220}transform=\{\(v\) => v\.trim\(\)\.slice\(0, 255\)\}/
     );

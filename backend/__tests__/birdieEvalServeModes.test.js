@@ -1,30 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE BIRDIE EVAL READS THE SERVING SWITCHES THE WAY SERVING DOES.
-//
-// scripts/birdie/birdieEval.js answers the crowd tool from fixture curves,
-// shaped the way the serving switches in force shape a real answer. It used to
-// read CROWD_SERVE_MODE with a comparison of its own that knew only
-// curve_offset, so under model_when_fresh (the mix the November retrain ships
-// with) it served every venue as the model, and with the nowcast off as if no
-// switch were on at all. It now reads every switch with mlPredictor's own
-// readers (serveMode, nowcastEnabled, hourlyAttributionOn, isFreshReading).
-//
-// This drives the eval's --fixtures preview, which needs no model key and
-// makes no network call, at the eval's own pinned clocks, under each setting,
-// and compares what the crowd tool tells Birdie: each venue's headline source,
-// its confidence figure and each forecast hour's source and live-readings yes
-// or no.
-//
-// The model side answers as an artifact, read from its metadata through the
-// serving code's readers: by default the one serving loads, or --artifact=F.
-// So the shape the November retrain serves under the mix (no crowd_method,
-// live readings yes: its hour-old reading is a model input, and no nowcast
-// or offset follows the graph) is put in front of Birdie before it ships, and
-// every number carries the confidence figure serving publishes for the
-// arithmetic that made it, never the model's figure on a curve's number.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// scripts/birdie/birdieEval.js answers the crowd tool from fixture curves, shaped the way
+// the serving switches in force shape a real answer.
 
 'use strict';
 
@@ -40,13 +15,8 @@ const EVAL = path.join(BACKEND, 'scripts', 'birdie', 'birdieEval.js');
 const cases = require('../scripts/birdie/birdieEvalCases');
 const serving = require('../services/mlPredictor')._internals;
 
-// The artifacts the previews answer as, written once outside the repo from
-// the metadata serving loads. `starling` is v2.6.0-starling as served today:
-// the version the quantile map and the model-table nowcast were fitted on,
-// reading no live features. `retrained` is the November ship's shape: the
-// live features among its inputs and a version neither table was fitted on.
-// Every preview answers as starling unless it names another, so these tests
-// describe the same artifacts after the ship changes the file serving loads.
+// The artifacts the previews answer as, written once outside the repo from the metadata
+// serving loads.
 const artifacts = new Map();
 function artifactFile(name) {
   if (artifacts.has(name)) return artifacts.get(name);
@@ -68,11 +38,7 @@ function artifactFile(name) {
 }
 const STARLING = () => [`--artifact=${artifactFile('starling').file}`];
 
-// One preview per setting, read once. The child gets only what a process
-// needs to start, the eval's zone and the switches: no key of any kind.
-// `extra` is the rest of the eval's arguments: the starling artifact unless
-// a test names another (--artifact=F, --replay=F), or [] for the artifact
-// serving loads.
+// One preview per setting, read once.
 const previews = new Map();
 const artifactOf = new Map();
 function preview(switches, extra = STARLING()) {
@@ -97,14 +63,6 @@ const artifactUnder = (switches, extra = STARLING()) => {
   return artifactOf.get(JSON.stringify([switches, extra]));
 };
 
-// The preview's venue lines, one record per clock and venue:
-//   head   the line after `open=`
-//   score, label  the headline number and its word (null on an error line)
-//   source crowd_source, method crowd_method (null when none was sent)
-//   conf   { published, percent, metric }: confidence, and the measured
-//          percent and metric confidence_measurement gives (both null when
-//          it is unmeasured); null when the result carries neither
-//   hours  [{ hour, score, method, live }], live true, false or undefined
 function parsePreview(stdout) {
   const lines = stdout.split(/\r?\n/);
   const out = [];
@@ -156,10 +114,6 @@ test('unset, model and a value serving does not know answer alike, as they do in
 });
 
 test('under model_when_fresh a venue with an hour-old reading gets the model setting\'s answer and every other venue its curve', () => {
-  // The best-time and peak words are left out: the route ranks "now" against
-  // later hours on the curve plus the offset whenever an hour of the strip was
-  // made by the curve (crowdEngine servedCurveShift), so under the mix they
-  // can change with the same numbers, as they do in serving.
   const said = (r) => ({ score: r.score, label: r.label, source: r.source, method: r.method });
   let modelSide = 0;
   let curveSide = 0;
@@ -205,14 +159,8 @@ test('under model_when_fresh with the nowcast off the eval still sees a switch, 
     assert.deepEqual(r.hours.map((h) => h.score), off[i].hours.map((h) => h.score), `${where}: the fixture's numbers`);
     for (const h of off[i].hours) assert.equal(h.live, undefined, `${where} ${h.hour}: switched off, no hour says`);
     if (!corpus(r.key) || r.source !== 'model_holdout') return;
-    // A fresh reading is one the model setting's nowcast carried; with the
-    // nowcast off the model makes that number with nothing blended in, and
-    // the curve makes every other one.
     const fresh = MODEL_SIDE.test(model[i].method || '');
     assert.equal(r.method, fresh ? null : 'venue_pattern', where);
-    // Every hour says what made it, which the switched-off preview never does,
-    // and none has a live reading in it: no nowcast, and the fixture keeps no
-    // trailing offset.
     for (const h of r.hours) assert.equal(h.live, false, `${where} ${h.hour}`);
     attributed++;
   });
@@ -234,13 +182,8 @@ test('under curve_offset every model-path number is the venue\'s curve or its ho
 });
 
 test('every model-path answer carries the confidence figure serving publishes for the arithmetic that made it', () => {
-  // servedConfidence's figures, per arithmetic: the curve and offset, their
-  // nowcast at an hour, the model's number with an hour-old reading blended
-  // in (the quantile map is on and starling is the artifact it and the
-  // model-table nowcast were fitted on, so the model_qmap table), and the
-  // quantile map's figure for the model's number alone. Every fixture city
-  // has a weather reading, so nothing is taken off the published integer for
-  // its absence.
+  // Every fixture city has a weather reading, so nothing is taken off the published
+  // integer for its absence.
   const { SERVE_MEASURED, QMAP_MEASURED } = serving;
   const nowcastModel = ['within_15_nowcast_model_qmap_lag1', SERVE_MEASURED.nowcast.model_qmap[1].within15];
   const figure = {
@@ -273,17 +216,8 @@ test('every model-path answer carries the confidence figure serving publishes fo
 });
 
 test('with the month average on, a number it reaches publishes no measured figure, and nothing moves where it does not serve', () => {
-  // Every eval clock is in November, outside the months starling trained on,
-  // and the month average serves only in the configuration it was measured in
-  // (monthSupportServes): the model, the nowcast on, the quantile map off.
   for (const at of Object.values(cases.CLOCKS)) assert.ok(![3, 4, 5].includes(new Date(at).getUTCMonth() + 1), at);
   const measured = { ...MODEL, CROWD_QMAP_ENABLED: 'false' };
-  // The month average's only figures were measured on readings the data
-  // provider generated from its own weekly forecast (mlPredictor
-  // SWITCHED_UNMEASURED), so where it reaches the number the figure goes from
-  // the model's own, or a blended reading's, to unmeasured, and nowhere else:
-  // a reading carried at full weight, the curve and every other path keep
-  // theirs.
   let reached = 0;
   paired(preview({ ...measured, CROWD_MONTH_SUPPORT: 'true' }), preview(measured)).forEach(([on, off]) => {
     const where = `${on.clock} ${on.key}`;
@@ -303,10 +237,7 @@ test('with the month average on, a number it reaches publishes no measured figur
 });
 
 test('as an artifact that reads the live features, a venue with an hour-old reading under the mix gets the model\'s number with no crowd_method and live readings yes', () => {
-  // The November retrain's shape: its version takes neither the quantile map
-  // nor the model-table nowcast, and it takes no offset after the graph, so
-  // the hour-old reading reaches the number only as one of the graph's
-  // inputs. The confidence figure is the artifact's own measured one.
+  // The confidence figure is the artifact's own measured one.
   const { file, meta } = artifactFile('retrained');
   const art = [`--artifact=${file}`];
   const own = meta.training_metrics_by_population.realtime_served.within_15;
@@ -333,9 +264,8 @@ test('as an artifact that reads the live features, a venue with an hour-old read
       assert.equal(now.hours.length, was.hours.length, where);
       now.hours.forEach((h, k) => {
         const w = was.hours[k];
-        // Under the mix a venue's curve-side hour is its pattern alone, and
-        // every other attributed hour of a venue with a curve is the model's,
-        // with the reading in it.
+        // Under the mix a venue's curve-side hour is its pattern alone, and every other
+        // attributed hour of a venue with a curve is the model's, with the reading in it.
         if (w.live === undefined || w.method === 'venue_pattern' || !corpus(now.key)) assert.deepEqual(h, w, `${where} ${h.hour}`);
         else assert.deepEqual(h, { ...w, method: null, live: true }, `${where} ${h.hour}: the model read the reading`);
       });
@@ -357,9 +287,6 @@ test('with no --artifact the eval answers as the artifact serving loads', () => 
   // While that is v2.6.0-starling, the starling fixture these tests pin is
   // the same artifact, so every answer matches it.
   if (served === serving.QMAP_FITTED_ON) assert.deepEqual(preview(MIX, []), preview(MIX));
-  // An artifact measured on real readings publishes that figure on a model
-  // number here as predictBusyness does (REAL_READINGS_MEASURED): every
-  // fixture city has a weather reading, so nothing is taken off it.
   const real = serving.REAL_READINGS_MEASURED[served];
   if (real) {
     const model = preview(MIX, []).filter((r) => r.source === 'model_holdout' && r.method === null && r.conf);

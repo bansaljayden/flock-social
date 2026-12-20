@@ -1,20 +1,6 @@
 /**
- * NO EXIT FROM THE DM THREAD CAN SKIP THE CLEAR.
- *
- * The DM half of the guard chatComposerAndInviteSheet.test.js holds over the
- * flock chat, and the half c7563c6 never shipped. The composer ref and its
- * armed flag are App-level state shared across every thread, so a draft left
- * behind by ANY exit from DmDetail rides into the next conversation anybody
- * opens: the input remounts visually empty, Send is still armed, and one tap
- * sends the abandoned draft, written for one person, to another person.
- *
- * Found by the 2026-08-27 chat audit: the back arrow cleared everything and
- * the other five exits (Map, Change, Add a Venue, a venue card's View
- * Details, Delete Conversation) cleared nothing. The same walk that keeps the
- * flock side shut now keeps this side shut: every function that navigates
- * away from the screen must call leaveDmScreen(), and leaveDmScreen() must
- * really clear the shared composer. An AST walk, not a regex, because a
- * comment naming setCurrentScreen is a comment and a call is a call.
+ * An AST walk, not a regex, because a comment naming setCurrentScreen is a comment and a
+ * call is a call.
  */
 
 const fs = require('fs');
@@ -77,10 +63,8 @@ const clearCallsMade = (() => {
 
 describe('no exit from the DM thread can skip the clear', () => {
   test('the walk found the exits it is meant to be checking', () => {
-    // Vacuity guard: a scan that matches nothing passes every assertion under
-    // it in silence. Six distinct handlers navigate away as of 2026-08-27
-    // (back, Map, two venue-pick buttons, View Details, Delete). Losing an
-    // exit later is fine; losing the ability to see them is not.
+    // Vacuity guard: a scan that matches nothing passes every assertion under it in
+    // silence.
     expect(navigatingFunctions.size).toBeGreaterThanOrEqual(6);
     expect(clearingFunctions.size).toBeGreaterThanOrEqual(6);
   });
@@ -106,27 +90,13 @@ describe('no exit from the DM thread can skip the clear', () => {
   });
 
   test('a photo picked and then abandoned does not ride into the next thread', () => {
-    /* THE SAME DEFECT AS THE DRAFT, one state over, and worse.
-       `dmPendingImage` is App-level and nothing in App.js ever clears it. Pick
-       a photo in one conversation, press back without sending, open another:
-       the photo was still pending, it armed Send on its own, and the first
-       thing typed in the new thread went out as ITS caption. One person's
-       photo delivered to somebody else entirely.
-
-       It was unreachable until 2026-09-05 only by accident. The full-screen
-       confirm covered the whole screen including the back arrow, so Cancel and
-       Send were the only exits, and Send passed an explicit empty string so
-       the draft could never become the caption. Putting the preview into the
-       composer's own row removed both accidental guards at once. */
+    /* The same defect as the draft, one state over, and worse. */
     expect(clearCallsMade.map((c) => c.name)).toEqual(
       expect.arrayContaining(['setShowDmImagePreview', 'setDmPendingImage']),
     );
   });
 
   test('leaving also ends a live location share, whatever door was used', () => {
-    // The back arrow used to be the ONLY exit that stopped the GPS emit loop;
-    // leaving through Map or a venue card kept streaming a fix every ten
-    // seconds with no indicator anywhere else in the app.
     expect(clearCallsMade.map((c) => c.name)).toEqual(
       expect.arrayContaining(['dmStopSharingLocation', 'setDmSharingLocation']),
     );
@@ -135,9 +105,6 @@ describe('no exit from the DM thread can skip the clear', () => {
 
 describe('the DM header stopped claiming online unconditionally', () => {
   test('the three-state connection read exists and feeds the header', () => {
-    // 9d87b73 fixed the hardcoded "online" on the flock header only; the DM
-    // screen was extracted with the old literal frozen in. Same states, same
-    // words, same sampling.
     expect(SCREEN_SOURCE).toMatch(/const readConnection = \(\) => \{/);
     expect(SCREEN_SOURCE).toMatch(/\{connectionState !== 'online' && <div/);
     expect(SCREEN_SOURCE).toMatch(/connectionState === 'offline' \? 'You are offline' : 'reconnecting\.\.\.'/);
@@ -150,10 +117,9 @@ describe('the DM header stopped claiming online unconditionally', () => {
 
 describe('the DM cash pool theater is gone', () => {
   test('no pool UI, no Pay button that moves no money', () => {
-    // Component state with no backend: the progress bar and Paid status lived
-    // on one phone and died on reload, and "Pay $20" posted "I paid" as fact
-    // while moving nothing. design rule 5: never claim a feature that does not
-    // exist. The flock bill split is the real, server-backed feature.
+    // Component state with no backend: the progress bar and Paid status lived on one
+    // phone and died on reload, and "Pay $20" posted "I paid" as fact while moving
+    // nothing.
     expect(SCREEN_SOURCE).not.toMatch(/dmCashPool/);
     expect(SCREEN_SOURCE).not.toMatch(/Split the bill/);
     expect(SCREEN_SOURCE).not.toMatch(/to the pool!/);

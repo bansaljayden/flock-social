@@ -1,48 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — the venue tier at expiry, and the published cost arithmetic
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// Two unrelated things live here because they share one property: both are
-// claims the codebase makes about itself, and both are checked against the
-// constants the code actually runs on rather than against the prose.
-//
-// PART ONE — venue tier.
-//
-//   P. AN EXPIRED GRANT LOSES ROOST, AND ONLY ROOST.
-//      services/venueEntitlements.js resolves a tier from venue_subscriptions
-//      (grant status + expires_at) and treats venue_profiles.tier as a cache
-//      that must never be trusted over the grant, so a lapsed comp is refused
-//      on every owner-facing Roost route the moment it lapses. What it does
-//      NOT lose is its deal: deals are free on every plan (VENUE-PRICING.md
-//      section 4), so GET /api/venue-dashboard/public-promotions/:placeId
-//      reads no plan at all and keeps serving it, view counter and all. That
-//      read used to join the grant, when deals were a paid plan's feature;
-//      the tests below walk the same cases (lapsed, canceled, past_due, no
-//      grant at all) against the new rule.
-//
-//   Q. WHAT venueTierExpiry.test.js DOES NOT COVER. That file drives the
-//      Roost routes and the public read; this keeps the case it could not
-//      see, and pins the two enum-normalisation gaps it leaves open.
-//
-// PART TWO — utils/cacheKeyInventory.js publishes the arithmetic for starving
-// production. Two sentences in it were flagged in the public-repo audit. Both
-// are re-derived here from the live constants:
-//
-//   R. "reachable with about 40 addresses" — the 40 still holds, but the two
-//      photo constants it is computed from have both changed and the clause
-//      attached to it ("left the authenticated product 300 calls a day") is
-//      now wrong by a factor of four. A stale published number is worse than
-//      no number, in both directions.
-//
-//   S. "~34 cooperating accounts ... for about three dollars" — still exactly
-//      true, to the account and to the cent.
-//
-//   T. And the cheaper attack the inventory does not name: the photo proxy
-//      charges the shared Places ledger BEFORE it charges its own dollar
-//      brake, so junk photo references exhaust the whole unauthenticated
-//      Places share from 18 addresses without buying a single photo.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -107,9 +63,7 @@ async function dispatch(sql, params) {
   // the JOIN does and does not consult.
   if (/^SELECT p\.id, p\.title, p\.description, p\.time_slot, p\.days FROM venue_promotions p/.test(flat)) {
     const [placeId, billingOn, servingTiers, liveStatuses] = [p[0], p[1], p[2], p[3]];
-    // Which rules the statement ACTUALLY carries, read off the statement. The
-    // route reads no plan today; a plan clause that creeps back in is applied
-    // here as written, so it takes a free venue's deal down in these tests.
+    // Which rules the statement ACTUALLY carries, read off the statement.
     const readsCachedTier = /vp\.tier\b/.test(flat);
     const joinsGrant = /LEFT JOIN venue_subscriptions vs ON vs\.user_id = vp\.user_id/.test(flat);
     const readsStatus = /vs\.status\b/.test(flat);
@@ -176,15 +130,9 @@ async function call(method, p) {
 }
 
 function expireTheComp() {
-  // The grant lapsed yesterday. The admin route is the only writer of
-  // venue_profiles.tier and it only runs on an explicit downgrade, so the
-  // cached column keeps saying 'premium' exactly as it does in production.
   world.profile.expires_at = new Date(Date.now() - 86400e3).toISOString();
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// PART ONE — P. AN EXPIRED GRANT LOSES ROOST, AND ONLY ROOST
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('P: a lapsed comp is refused on the owner\'s Roost routes and keeps its deal on the card', async () => {
   expireTheComp();
@@ -256,9 +204,7 @@ test('P4: past_due keeps Roost, because a card that failed on Tuesday is a card'
 });
 
 test('P5: a venue with NO grant row keeps its cached plan, which is rule 1 of the resolver', async () => {
-  // Pre-migration-040 rows and scripts/e2e-local.js drive venue_profiles.tier
-  // directly. A row with no grant has no expiry to have missed. The stored
-  // word here is the retired 'premium', which is Roost.
+  // Pre-migration-040 rows and scripts/e2e-local.js drive venue_profiles.tier directly.
   world.profile.grant_tier = null;
   world.profile.grant_status = null;
   world.profile.expires_at = null;
@@ -271,9 +217,7 @@ test('P5: a venue with NO grant row keeps its cached plan, which is rule 1 of th
 });
 
 test('P6: the public read binds the place id and nothing else; the status list lives in the service', async () => {
-  // Stripe's status map has one definition, used by the gates. The public
-  // read has no use for it, and binding it anyway would be a plan read by
-  // another name.
+  // Stripe's status map has one definition, used by the gates.
   CURRENT_USER = { id: READER, name: 'Reader', email_verified: true, role: 'user' };
   await call('GET', `/api/venue-dashboard/public-promotions/${PLACE}`);
   const q = log.find((x) => /FROM venue_promotions p/.test(x.sql));
@@ -282,9 +226,6 @@ test('P6: the public read binds the place id and nothing else; the status list l
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// Q. THE GAPS venueTierExpiry.test.js LEAVES
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('GAP: no client value reaches a tier decision — attacked, held', async () => {
   expireTheComp();
@@ -299,9 +240,7 @@ test('GAP: no client value reaches a tier decision — attacked, held', async ()
 });
 
 test('GAP: an unrecognised tier string resolves to free on the gate, and the public read never sees it', async () => {
-  // venueTierExpiry.test.js walks junk STATUSES and junk DATES, never a junk
-  // tier. The gate has to reject one; the public read reads no tier, so a
-  // junk one changes nothing about a free deal.
+  // venueTierExpiry.test.js walks junk STATUSES and junk DATES, never a junk tier.
   for (const junk of ['platinum', '__proto__', 'constructor', '', null, 7, true]) {
     assert.strictEqual(resolveGrantedTier({ tier: junk, grant_tier: junk, grant_status: 'active', expires_at: null }, Date.now()), 'free',
       `tier ${JSON.stringify(junk)} must not rank`);
@@ -326,9 +265,6 @@ test('GAP: a cached tier with NO grant row can never expire, by design and witho
     'an expires_at with no grant_tier is ignored entirely');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// PART TWO — the published cost arithmetic
-// ═════════════════════════════════════════════════════════════════════════════
 
 const inventorySrc = fs.readFileSync(path.join(BACKEND, 'utils', 'cacheKeyInventory.js'), 'utf8');
 const placesBudget = require('../utils/placesBudget');
@@ -396,9 +332,6 @@ test('ABUSE T: the photo proxy charges the shared Places ledger before its own d
   // the DOLLARS; it is not safe for the shared unauthenticated allowance.
   assert.match(src, /allowGlobalPlacesCall\s*\n?\/\/ is charged just before chargePhotoFetch|is charged just before chargePhotoFetch/);
 
-  // A junk photo reference always misses both cache layers, so every request
-  // is a "miss" and every miss spends one unit of the unauthenticated share
-  // before the 451/day photo brake ever gets a say.
   const perAddressPerHour = venueSearchTest.PHOTO_MISS_PER_IP_HOURLY;
   const addressesToDrainUnauth = Math.ceil(placesBudget.UNAUTH_DAILY / perAddressPerHour);
   assert.strictEqual(addressesToDrainUnauth, 18);
@@ -411,10 +344,7 @@ test('ABUSE T: the photo proxy charges the shared Places ledger before its own d
 });
 
 test('the inventory is self-describing about which rows are still open, so a stale row is a live claim', () => {
-  // cacheKeyInventory.test.js checks structure (every Map has a row, every
-  // OPEN row names a fix) and pins no numbers, which is exactly why the stale
-  // arithmetic above survived. Pinned here so the next edit to those constants
-  // has one place that fails.
+  // Pinned here so the next edit to those constants has one place that fails.
   const openRows = (inventorySrc.match(/verdict: 'OPEN'/g) || []).length;
   assert.ok(openRows > 0, 'the file still carries open rows');
   assert.match(inventorySrc, /utils\/placesBudget\.js/);

@@ -1,49 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE FULLER VENUE REGISTRATION, and the two things it is really for.
-//
-// 1. THE PLACE ID IS THE JOIN KEY, AND IT WAS OPTIONAL.
-//    services/mlPredictor.js getBaseline reads ml_venue_baselines BY
-//    google_place_id, and when there is no row for that id the model does not
-//    degrade, it refuses (services/crowdEngine.js case 3). So a claimed venue
-//    that is outside the corpus can never be shown anything model-backed, at
-//    any tier, and NOTHING recorded whether that was the case. The one real
-//    venue_profiles row in production is not in ml_venues, which makes that the
-//    normal outcome of a claim rather than an unusual one.
-//
-//    corpus_status / corpus_baseline_rows / corpus_checked_at are that answer,
-//    written at claim time and refreshed on a day's TTL (a retrain can move a
-//    venue into the corpus without anybody touching the profile row). The tests
-//    below pin the three answers, the refresh, and the direction it fails in: a
-//    lookup that cannot run leaves the stored answer alone rather than demoting
-//    a real corpus venue to 'absent'.
-//
-// 2. EIGHTEEN NEW COLUMNS ON A ROUTER WITH TWO WRITE PATHS.
-//    routes/venueProfile.js already carried the warning in a comment — "Same
-//    shape rule as the create route, the two must not drift" — and eighteen
-//    fields copied into two validator arrays is eighteen chances to prove it
-//    right. They live in validators/venueIntake.js and both routes spread the
-//    same array, which is asserted here as source text, because a drift that
-//    only shows up on one verb is exactly the shape of bug a behavioural test
-//    on the other verb passes straight through.
-//
-//    The bounds are the venueDashboard.js lesson re-applied: `capacity:
-//    3000000000` against an INTEGER column is a 22003 from Postgres, i.e. a 500
-//    for a plainly bad request. Every numeric here is bounded on BOTH ends.
-//
-//    And the three owner-typed strings are screened. A business account is
-//    still a user account, and routes/venueDashboard.js already settled how:
-//    freeText for the shape and the markup, rejectIfProfane for the words, run
-//    on the STRIPPED value so `f<b>u</b>ck` cannot split a word past the filter.
-//
-// 3. IT IS EDITABLE. category, description and goals were accepted by the PUT
-//    from the day it shipped and exposed in Settings by nothing, so they were
-//    answerable exactly once. A kitchen close time read off a year-old profile
-//    is worse than no kitchen close time, so the settings surface is pinned too.
-//
-// No database and no renderer: the router runs against a scripted pg fake and
-// frontend/src/App.js is read as text. Same two idioms as
-// __tests__/eventFieldScreening.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -95,9 +50,7 @@ test.after(() => new Promise((resolve) => { server.close(() => resolve()); }));
 
 const PLACE = 'ChIJrTLr_TestPlaceId';
 
-// Sensible defaults for every statement the routes make. Registered in
-// specificity order, because dispatch takes the FIRST regex that matches and
-// both venue_profiles UPDATEs would otherwise answer to the same pattern.
+// Sensible defaults for every statement the routes make.
 function baseHandlers({ profile = {}, corpus = null } = {}) {
   const row = {
     id: 1, user_id: 7, business_name: 'The Blue Heron', google_place_id: PLACE,
@@ -141,9 +94,6 @@ async function call(method, path_, body) {
 function followUpColumns() {
   assert.ok(lastFollowUp, 'the intake/corpus follow-up UPDATE never ran');
   const out = {};
-  // The SET list only. `user_id = $N` is the WHERE clause, not a column this
-  // statement writes, and counting it would make the "a read writes nothing an
-  // owner typed" assertion below unreadable.
   const setList = lastFollowUp.sql.slice(0, lastFollowUp.sql.indexOf(' WHERE '));
   for (const m of setList.matchAll(/(\w+) = \$(\d+)/g)) {
     out[m[1]] = lastFollowUp.params[Number(m[2]) - 1];
@@ -172,9 +122,6 @@ const FULL_INTAKE = {
   quirks: 'The patio holds 40 more but we close it below 55 degrees.',
 };
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Every intake field reaches its own column, on both verbs
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a full intake lands in every column it names, on POST', async () => {
   baseHandlers();
@@ -213,9 +160,8 @@ test('the same full intake lands in the same columns on PUT', async () => {
   assert.deepStrictEqual(cols.anchor_types, ['stadium_arena', 'transit_hub']);
 });
 
-// The comment on the PUT has said "the two must not drift" since long before
-// these fields existed. Text, not behaviour: a chain that stops being spread
-// into one of the two arrays is invisible to any test that exercises the other.
+// The comment on the PUT has said "the two must not drift" since long before these fields
+// existed.
 test('both write paths spread the SAME intake chain', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueProfile.js'), 'utf8');
   const spreads = src.match(/\.\.\.intakeRules/g) || [];
@@ -243,9 +189,6 @@ test('a weekday set is stored in one canonical order', async () => {
     'two spellings of the same set must not be two values');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Bounds: a bad number is a 400, never a Postgres exception
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('every numeric is bounded on both ends', async () => {
   const cases = [
@@ -313,9 +256,7 @@ test('a set refuses anything not on its list, and refuses being over-filled', as
   }
 });
 
-// validators/shape.js, applied to eighteen new doors at once. An array coerces
-// past isLength and past the profanity screen, and then reaches a scalar column
-// as a Postgres array literal — a 500 for what should be a 400.
+// validators/shape.js, applied to eighteen new doors at once.
 test('a non-scalar cannot reach a scalar intake column', async () => {
   for (const body of [
     { capacity: [220] }, { serviceStyle: ['mixed'] }, { kitchenLastOrder: ['21:00'] },
@@ -328,9 +269,6 @@ test('a non-scalar cannot reach a scalar intake column', async () => {
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The free text is screened, on both verbs
-// ═══════════════════════════════════════════════════════════════════════════
 
 const { moderateText } = require('../utils/moderation');
 const DIRTY = ['shit', 'fuck', 'bitch'].find((w) => !moderateText(w).allowed);
@@ -381,9 +319,6 @@ test('over-long prose is a 400, not a truncated column', async () => {
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. A stored contradiction is made unrepresentable
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('all ages clears the time the age rule starts', async () => {
   baseHandlers();
@@ -401,9 +336,6 @@ test('a request that never mentions the age policy leaves the stored time alone'
     'an unrelated save wiped a field the owner set earlier');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. Corpus membership
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a claim records which of the three answers this venue is', async () => {
   const cases = [
@@ -487,9 +419,6 @@ test('repointing the profile at a different place re-asks immediately', async ()
     'the corpus answer for the OLD place survived a change of place');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The read side: unknown is never permission
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('only a real baseline curve counts as model-backed', () => {
   assert.strictEqual(hasModelBackedData({ corpus_status: 'baselines', corpus_baseline_rows: 168 }), true);
@@ -511,17 +440,7 @@ test('the profile a client receives carries the answer and the sentence', async 
   assert.match(res.body.corpus_summary, /no crowd history/i);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. The form and the server agree, and the form is reachable twice
-// ═══════════════════════════════════════════════════════════════════════════
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and the venue settings card
-// this section reads went with it. The venue signup onboarding followed on
-// 2026-08-27 into screens/VenueOnboarding.js, taking the canAdvance place-id
-// guard and the skippable-steps set this section reads. Nothing asserted below
-// changed. The app source is simply in three files now, so all three are read,
-// in the order they used to be one.
 const CLIENT_SRC = path.join(__dirname, '..', '..', 'frontend', 'src');
 const APP_JS = fs.readFileSync(path.join(CLIENT_SRC, 'App.js'), 'utf8')
   + fs.readFileSync(path.join(CLIENT_SRC, 'screens', 'VenueDashboard.js'), 'utf8')
@@ -551,9 +470,8 @@ test('every option the venue form offers is a value the server accepts', () => {
 });
 
 test('the picker requires a real Google place, not a typed name', () => {
-  // The place id is the join key to ml_venue_baselines, ml_venues, the badge,
-  // NFC taps and the one-owner-per-place claim. It used to be captured only if
-  // the owner happened to tap a suggestion.
+  // The place id is the join key to ml_venue_baselines, ml_venues, the badge, NFC taps
+  // and the one-owner-per-place claim.
   assert.match(APP_JS, /venueOnboardingStep === 1\) return !!venueOnboardingData\.googlePlaceId/,
     'venue onboarding step 1 no longer requires a picked place id');
 });
@@ -563,11 +481,8 @@ test('everything the form asks is answerable again in settings', () => {
   // PUT and exposed in settings by nothing, so they could be set exactly once.
   const start = APP_JS.indexOf('About Your Venue');
   assert.notStrictEqual(start, -1, 'the venue settings intake card is gone');
-  // 14000, not 12000: the last key in the list sat 22 characters outside the
-  // old window after an unrelated edit above the card, and a fixed window that
-  // narrow fails for reasons that have nothing to do with what it is testing.
-  // The slack is cheap here -- a false pass needs an unrelated mention of one
-  // of these exact names inside the same card.
+  // The slack is cheap here -- a false pass needs an unrelated mention of one of these
+  // exact names inside the same card.
   const card = APP_JS.slice(start, start + 14000);
   for (const key of [
     'category', 'description', 'goals', 'capacity', 'serviceStyle', 'hasOutdoorSeating',
@@ -581,7 +496,7 @@ test('everything the form asks is answerable again in settings', () => {
 });
 
 test('the optional onboarding steps say they are optional', () => {
-  // DESIGN-STANDARD §G10: onboarding screens get a Skip, and a longer form needs it
+  // house rules §G10: onboarding screens get a Skip, and a longer form needs it
   // more than a short one did.
   assert.match(APP_JS, /const skippableSteps = new Set/, 'the intake steps lost their Skip');
 });

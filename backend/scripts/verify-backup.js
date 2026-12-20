@@ -1,70 +1,5 @@
 #!/usr/bin/env node
-/**
- * Restore-verify a Flock dump. A backup that has never been restored is a hope,
- * not a backup, and this file is the other half of scripts/dump-db.js: it takes
- * a dump, restores it into a throwaway embedded Postgres, and then checks that
- * what came out is the database that went in.
- *
- * Usage:
- *     node scripts/verify-backup.js <path-to-dump.sql | .sql.gz>
- *
- * Encrypted (.gpg) files are refused on purpose. Decryption is a human step
- * with a human-held passphrase (see BACKUP-AND-VERIFICATION.md); decrypt to a
- * pipe or a temp file first:
- *     gpg -d backups/flock-STAMP.sql.gz.gpg > /tmp/flock-STAMP.sql.gz
- *     node scripts/verify-backup.js /tmp/flock-STAMP.sql.gz
- * and destroy the plaintext afterwards.
- *
- * What it proves, in order:
- *   1. STRUCTURE  — the file is a complete dump-db.js dump: header present,
- *                   BEGIN + replica mode at the top, COMMIT; as the last line
- *                   (dump-db.js writes COMMIT; last, so this catches a dump
- *                   truncated mid-write), and a per-table row-count manifest
- *                   (the `-- table (N)` comments the dump carries).
- *   2. SCHEMA     — a fresh database is built from the repo's migrations alone,
- *                   via the same db/migrate.js that production boots run.
- *   3. RESTORE    — every statement in the dump executes, first error aborts
- *                   loudly with the table and statement it died in. This is the
- *                   psql ON_ERROR_STOP=1 semantic, without needing psql.
- *   4. MIGRATIONS — the restored schema_migrations matches the repo's migration
- *                   file list exactly. An extra name means the dump came from a
- *                   NEWER schema than this checkout, and restoring it here
- *                   would be a silent downgrade.
- *   5. COUNTS     — every table's restored row count equals the manifest count
- *                   the dump carries. A single dropped row fails here. Then
- *                   the restored database is booted the way the app's first
- *                   boot on it would: the same runner again, whose every-boot
- *                   steps put back what a dump from before a migration loads
- *                   without, and delete what must not be sent from it
- *                   (db/migrate.js, "Every boot"). The counts are read before
- *                   it, because that boot deletes rows on purpose. A restore
- *                   the app could not boot on fails here.
- *   6. INTEGRITY  — every foreign key in the schema is swept for orphans.
- *                   This is not paranoia: the dump restores under
- *                   session_replication_role = replica, which DISABLES foreign
- *                   key enforcement, so a corrupt dump can insert orphans
- *                   without a single error. This sweep is the only net.
- *   7. SEQUENCES  — every serial sequence is positioned above its table's max
- *                   id, so the first INSERT after a real restore does not
- *                   collide on a duplicate primary key.
- *   8. INVARIANTS — named semantic checks: no user without an email, no
- *                   flock_member without a flock, every ml_training_data row
- *                   resolves to an ml_venues row, busyness_pct in range, and
- *                   every bill from before August 27 in a plan with a budget
- *                   in the quarantine migration 089 put it in (a dump taken
- *                   before 089 loads those bills without the flag, and the
- *                   boot above must have put it back), with no push waiting
- *                   in the outbox to carry one of their figures (091).
- *
- * What it CANNOT prove: a value silently corrupted in place (row counts and
- * constraints intact, contents wrong) is invisible to every check here, and so
- * is anything that happened to the database BEFORE the dump was taken. It also
- * does not touch encryption — verify the .gpg with its .sha256 and `gzip -t`
- * per the runbook before decrypting.
- *
- * Runs entirely against an embedded Postgres in a temp directory. It cannot
- * touch production: DATABASE_URL is never read.
- */
+/** Encrypted (.gpg) files are refused on purpose. */
 'use strict';
 
 const fs = require('fs');
@@ -78,26 +13,16 @@ const { COUNT_OUTSIDE_QUARANTINE_SQL, COUNT_QUEUED_BILL_PUSHES_SQL } = require('
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
-// ---------------------------------------------------------------------------
-// Dump-format helpers. These target the exact output of scripts/dump-db.js:
-// line comments only at statement boundaries, single-quoted literals with ''
-// escaping (which may span lines), every statement ending with `;` at end of
-// line. No dollar quoting, no block comments. If dump-db.js ever changes its
-// format, change these with it — the unit test pins the contract.
-// ---------------------------------------------------------------------------
+// No dollar quoting, no block comments.
 
-// `-- users (12)` -> { table: 'users', count: 12 }. Anything else -> null.
-// The other comments a dump contains (`-- Flock data dump ...`, `-- Restore:`,
-// `-- sequences`) do not match this shape.
+// `-- users (12)` -> { table: 'users', count: 12 }.
 function parseManifestLine(line) {
   const m = /^-- ([A-Za-z_][A-Za-z0-9_]*) \((\d+)\)\s*$/.exec(line);
   return m ? { table: m[1], count: Number(m[2]) } : null;
 }
 
-// Reassembles statements from a stream of lines, tracking single-quote state
-// so a literal containing `;` or spanning lines cannot end a statement early.
-// push(line) returns a completed statement or null; comments at statement
-// boundaries go to onComment.
+// Reassembles statements from a stream of lines, tracking single-quote state so a literal
+// containing `;` or spanning lines cannot end a statement early.
 class StatementAssembler {
   constructor(onComment) {
     this.lines = [];
@@ -110,17 +35,13 @@ class StatementAssembler {
       if (probe.trim() === '') return null;
       if (probe.startsWith('--')) { this.onComment(probe); return null; }
     }
-    // Walk the quote state first. '' inside a literal toggles twice: net
-    // unchanged, which is exactly right for an escaped quote. (\r never
-    // affects quote state, so scanning before the strip below is safe.)
+    // Walk the quote state first.
     let inSingle = this.inSingle;
     for (let i = 0; i < rawLine.length; i++) {
       if (rawLine[i] === "'") inSingle = !inSingle;
     }
-    // Strip one trailing \r (CRLF transfer artifact) only when the line ENDS
-    // outside a literal — a \r at the end of a line INSIDE a literal is data.
-    // The end-of-line state is the one that matters: a literal can open
-    // mid-line, in which case the start-of-line state would lie.
+    // Strip one trailing \r (CRLF transfer artifact) only when the line ENDS outside a
+    // literal — a \r at the end of a line INSIDE a literal is data.
     const line = !inSingle && rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     this.lines.push(line);
     this.inSingle = inSingle;
@@ -148,10 +69,8 @@ function openDumpStream(file) {
   return gz;
 }
 
-// ---------------------------------------------------------------------------
-// Result collection. Every check lands here so the summary at the end can be
-// read by someone who has never seen this codebase.
-// ---------------------------------------------------------------------------
+// Every check lands here so the summary at the end can be read by someone who has never
+// seen this codebase.
 const results = [];
 function record(section, ok, detail) {
   results.push({ section, ok, detail });
@@ -170,9 +89,7 @@ function freePort() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Pass 1: structure scan. Streams the file once, no database involved.
-// ---------------------------------------------------------------------------
+// Streams the file once, no database involved.
 async function scanStructure(file) {
   const manifest = new Map();
   let firstLine = null;
@@ -214,10 +131,7 @@ async function scanStructure(file) {
   return { ok, manifest, lineCount };
 }
 
-// ---------------------------------------------------------------------------
-// Pass 2: restore. Streams the file again, executing statement by statement.
-// First error aborts with the table it died in — psql ON_ERROR_STOP semantics.
-// ---------------------------------------------------------------------------
+// Streams the file again, executing statement by statement.
 async function restoreDump(file, client) {
   let currentTable = '(preamble)';
   let statements = 0;
@@ -251,9 +165,7 @@ async function restoreDump(file, client) {
   return statements;
 }
 
-// ---------------------------------------------------------------------------
 // Checks against the restored database.
-// ---------------------------------------------------------------------------
 async function checkMigrations(client) {
   console.log('\n[4/8] Migrations vs the repo');
   const repoFiles = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
@@ -419,9 +331,7 @@ const INVARIANTS = [
   ['every ML training busyness value is in range 0..100',
     `SELECT COUNT(*)::bigint AS n FROM ml_training_data
      WHERE busyness_pct IS NULL OR busyness_pct < 0 OR busyness_pct > 100`],
-  // Migration 089's quarantine, read after the boot in bootRestored(). A bill
-  // out of it here would reach the app with one person's budget answer in it,
-  // so a restore that leaves one is not one to rely on.
+  // Migration 089's quarantine, read after the boot in bootRestored().
   ['every bill from before August 27 in a plan with a budget is in quarantine (migration 089)',
     COUNT_OUTSIDE_QUARANTINE_SQL],
   // And no push waiting to go out with one of those bills' figures in it
@@ -430,13 +340,7 @@ const INVARIANTS = [
     COUNT_QUEUED_BILL_PUSHES_SQL],
 ];
 
-// The app's first boot on the restored database: the same runner again. The
-// schema was built before the data landed, so every backfill in the chain was
-// recorded against empty tables, and a dump from before a migration loads rows
-// without what that migration wrote into them. db/migrate.js puts those back
-// after the files on every boot (its "Every boot" section), before server.js
-// calls listen(), so this is the database the app would first serve. Returns
-// whether the boot succeeded; a restore the app could not boot on fails.
+// The app's first boot on the restored database: the same runner again.
 async function bootRestored(pool, client) {
   console.log('\n[5/8] ...and the app\'s first boot on the restored database (db/migrate.js again)');
   const { migrate } = require('../db/migrate');
@@ -478,9 +382,6 @@ async function checkInvariants(client) {
   return ok;
 }
 
-// ---------------------------------------------------------------------------
-// Main.
-// ---------------------------------------------------------------------------
 async function main() {
   const arg = process.argv[2];
   if (!arg) {
@@ -543,10 +444,7 @@ async function main() {
     password: 'postgres',
     port,
     persistent: false,
-    // io_method=sync, for the reason spelled out in __tests__/helpers/embeddedPgPort.js:
-    // PostgreSQL 18's default `worker` method starts io_worker children that
-    // outlive a killed run forever, because nothing they do ever notices the
-    // parent is gone. `sync` starts none, so a Ctrl-C here cannot leave one behind.
+    // `sync` starts none, so a Ctrl-C here cannot leave one behind.
     postgresFlags: ['-c', 'io_method=sync'],
     onLog: (msg) => pgLog.push(String(msg)),
     onError: (msg) => pgLog.push(String(msg)),
@@ -559,12 +457,7 @@ async function main() {
   try {
     await pg.initialise();
     await pg.start();
-    // NOT pg.createDatabase(): on Windows initdb inherits the OS locale, so the
-    // cluster default encoding is WIN1252 — and a dump containing any emoji or
-    // non-Latin text (i.e. any real Flock dump; the messages table is Gen Z
-    // chat) dies mid-restore with "has no equivalent in encoding WIN1252".
-    // Production is UTF8, so the throwaway database must be too. Measured, not
-    // theorised: a fixture row containing Cyrillic failed exactly that way.
+    // Production is UTF8, so the throwaway database must be too.
     {
       const admin = new Client({
         connectionString: `postgresql://postgres:postgres@127.0.0.1:${port}/postgres`,
@@ -601,11 +494,8 @@ async function main() {
       await client.query('ROLLBACK').catch(() => {});
     }
 
-    // ---- checks ------------------------------------------------------------
-    // The counts are the restore's, so they are read before the boot, which
-    // deletes rows on purpose (a queued push that carries a quarantined bill's
-    // figure). Everything after it is read off the database the app would
-    // first serve.
+    // checks The counts are the restore's, so they are read before the boot, which
+    // deletes rows on purpose (a queued push that carries a quarantined bill's figure).
     if (restored) {
       let ok = true;
       ok = (await checkMigrations(client)) && ok;
@@ -624,12 +514,6 @@ async function main() {
   } finally {
     if (client) await client.end().catch(() => {});
     if (pool) await pool.end().catch(() => {});
-    // Teardown must never decide the verdict: on Windows pg.stop() can hit
-    // EBUSY removing the temp dir while postgres is still releasing files
-    // (same caveat as scripts/e2e-local.js). The results above stand. A full
-    // production restore leaves a multi-GB data directory, so it is worth a
-    // patient retry rather than telling the operator to delete it by hand —
-    // fs.rm's maxRetries exists for exactly this Windows condition.
     try {
       await pg.stop();
     } catch (e) {

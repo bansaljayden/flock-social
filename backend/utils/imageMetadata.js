@@ -1,61 +1,6 @@
-// ---------------------------------------------------------------------------
-// EXIF / XMP / IPTC stripping for stored user images
-// ---------------------------------------------------------------------------
-// Every user image in this app is stored INLINE as a base64 data: URL. The
-// avatar sits in users.profile_image_url, the story in stories.image_url, the
-// chat photo in messages.image_url and direct_messages.image_url, and every one
-// of those columns is read straight back out and rendered as an <img src> to
-// somebody else. Whatever the phone wrote into the file travels with it.
-//
-// A photo taken on an iPhone with location services on carries an EXIF GPS
-// block accurate to a few metres. A selfie taken at home is a home address, and
-// the person who sends it has no idea they sent one. It also carries the device
-// model, the serial number on some bodies, the capture timestamp, and on many
-// cameras a full-size EXIF thumbnail of the ORIGINAL, pre-crop frame, so
-// cropping someone out of a photo does not necessarily remove them from the
-// file. None of that is visible in any UI, so nobody can
-// discover it and nobody can undo it after the fact. It has to come off before
-// the bytes are stored.
-//
-// WHY THIS IS HAND-ROLLED. The obvious answer is sharp, and sharp is a native
-// module with a platform-specific binary that would have to build on Railway
-// and on a Mac and in CI. It also RE-ENCODES, which means every avatar in the
-// app changes quality the day it lands. What is actually needed here is much
-// smaller: walk the container, drop the metadata segments, leave the compressed
-// image data byte-identical. That is a few hundred lines of container walking
-// with no dependency and no re-encode, and it is exactly the kind of parsing
-// utils/moderation.js already does to count frames.
-//
-// THE CONTRACT, and it is the important part: this NEVER corrupts an image. If
-// anything about the container does not parse exactly as the format says it
-// should (a length that runs past the end, a chunk table that does not close, a
-// signature that is not there), the ORIGINAL buffer is returned unchanged and
-// nothing is claimed. Returning the input identically is also what happens when
-// there was no metadata to remove, which is the common case and keeps the
-// callers' "the payload is byte-for-byte untouched" tests honest.
-//
-// GIF IS DELIBERATELY NOT HANDLED. GIF has no EXIF: the format predates it, and
-// no camera produces one. Its metadata surface is the Comment and Application
-// extension blocks, which carry authoring-tool strings rather than location.
-// Walking a GIF safely means walking every LZW sub-block of every frame, which
-// is real risk of corrupting a working image for no privacy gain. Left alone,
-// on purpose, rather than half-done.
-// ---------------------------------------------------------------------------
+// Strips EXIF, GPS included, from uploaded photos before anyone else can see them.
 
-// --- JPEG -------------------------------------------------------------------
-// Markers whose whole segment comes out. APP1 is Exif AND XMP, which is the one
-// that matters. APP13 is the Photoshop/IPTC block (it carries a location field
-// of its own). APP12 is Ducky/"Picture Info". COM is a free-text comment.
-// APP3..APP11 and APP15 are vendor metadata blocks of various kinds; none of
-// them is needed to decode the image.
-//
-// KEPT, and each for a reason a future reader should not have to guess:
-//   APP0  (0xE0) JFIF/JFXX: the density header; a decoder reads it.
-//   APP2  (0xE2) ICC_PROFILE: dropping it changes the COLOURS of the image on
-//                a wide-gamut display. That is a visible regression, and an ICC
-//                profile is a colour space, not a person.
-//   APP14 (0xEE) Adobe: carries the colour transform flag; dropping it makes
-//                some CMYK/YCCK JPEGs decode with inverted colours.
+// JPEG Markers whose whole segment comes out.
 const JPEG_DROP_MARKERS = new Set([
   0xE1, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9,
   0xEA, 0xEB, 0xEC, 0xED, 0xEF,
@@ -110,15 +55,8 @@ function stripJpeg(buf) {
   return null;
 }
 
-// --- PNG --------------------------------------------------------------------
-// PNG metadata lives in ancillary chunks, all of them optional and all of them
-// safe to remove: eXIf is the EXIF block (GPS included), tEXt/zTXt/iTXt are
-// text (iTXt is where XMP lives), tIME is the modification timestamp.
-//
-// Everything else is copied through untouched, INCLUDING chunks this file does
-// not recognise. An unknown chunk might be APNG's acTL/fcTL/fdAT, and dropping
-// half an animation would produce a broken file. The rule here is "remove the
-// four things known to carry metadata", never "keep only what is known".
+// Everything else is copied through untouched, INCLUDING chunks this file does not
+// recognise.
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 const PNG_DROP_CHUNKS = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
 
@@ -156,16 +94,7 @@ function stripPng(buf) {
   return null;
 }
 
-// --- WebP -------------------------------------------------------------------
-// WebP is a RIFF container. Metadata rides in two optional chunks, 'EXIF' and
-// 'XMP ' (note the trailing space, it is a four-character code). Both only
-// exist in the extended form, which opens with a VP8X chunk whose first payload
-// byte is a flags bitfield announcing which optional chunks are present.
-//
-// Removing a chunk without clearing its flag leaves a file that ANNOUNCES an
-// EXIF block it does not contain, which strict decoders reject. Both halves, or
-// neither. The RIFF size field is rewritten to match the shorter body for the
-// same reason.
+// WebP WebP is a RIFF container.
 const WEBP_DROP_CHUNKS = new Set(['EXIF', 'XMP ']);
 const WEBP_IMAGE_CHUNKS = new Set(['VP8 ', 'VP8L', 'VP8X']);
 // VP8X flags byte, MSB first: Rsv Rsv I(CC) L(alpha) E(xif) X(mp) A(nim) Rsv.
@@ -232,10 +161,8 @@ function stripWebp(buf) {
   return trailing.length ? Buffer.concat([header, body, trailing]) : Buffer.concat([header, body]);
 }
 
-// Returns a buffer with the metadata segments removed, or THE SAME buffer when
-// there was nothing to remove or the container did not parse. Never throws:
-// this runs on the send path of every photo in the app and a metadata parser is
-// not allowed to be the reason a message fails.
+// Never throws: this runs on the send path of every photo in the app and a metadata
+// parser is not allowed to be the reason a message fails.
 function stripImageMetadata(buf) {
   if (!Buffer.isBuffer(buf) || buf.length === 0) return buf;
   try {
@@ -252,11 +179,7 @@ function stripImageMetadata(buf) {
   }
 }
 
-// The data: URL form, for the four columns that store an image as one. The MIME
-// prefix is preserved exactly as given: re-typing it is restampImageMime's job
-// in sockets/handlers.js and this must not become a second opinion about what
-// the bytes are. Non-strings, non-data: URLs and payloads that do not decode
-// come back untouched, the same way restampImageMime treats them.
+// The data: URL form, for the four columns that store an image as one.
 function stripDataUrlMetadata(dataUrl) {
   if (typeof dataUrl !== 'string') return dataUrl;
   const comma = dataUrl.indexOf(',');

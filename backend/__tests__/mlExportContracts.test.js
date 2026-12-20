@@ -1,33 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE TWO ENDS OF THE RETRAIN PIPELINE, against real systems.
-//
-// scripts/ml/train/export_training_data.js turns the production database into
-// the CSV every later step reads, and scripts/ml/train/export_model.py turns the
-// trained model into the ONNX artifact services/mlPredictor.js loads. Neither
-// had ever been reviewed. Between them they own four things that cannot be
-// checked by reading:
-//
-//   1. the 45-column contract prepare_features.py refuses to run without;
-//   2. `baseline_busyness` — this is a DELTA model, so the anchor the export
-//      writes IS the answer, and it must equal the anchor buildBaselines.js
-//      puts in ml_venue_baselines for mlPredictor to add the delta to;
-//   3. the hour axis: after migration 023 a weekly row that does not declare
-//      `hour_axis = 'venue_local'` holds a BestTime array index six hours off
-//      the venue clock, and it must not reach the CSV;
-//   4. FEATURE ORDER. The ONNX graph consumes positions; metadata.feature_names
-//      is the only record of what each position means. If those two lists ever
-//      disagree in ORDER, every width check in the stack still passes,
-//      onnxruntime does not throw, and every served number is built from a
-//      shuffled vector. That case is reproduced below against the real
-//      mlPredictor.verifyModelShape — it returns NO problems — which is exactly
-//      why export_model.py has to be the thing that catches it.
-//
-// So: a real Postgres (the repo's embedded-postgres dev dependency, the full
-// migration chain via db/migrate.js) for the exporter, and the real Python
-// export driven against a synthetic model fixture for the ONNX side. ZERO paid
-// API calls; the database is created and destroyed here.
-// ---------------------------------------------------------------------------
+// The two ends of the retrain pipeline, against real systems.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -45,26 +17,13 @@ const {
 const { removeTempDir } = require('./helpers/removeTempDir');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59723, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlExportContracts');
 const DB_NAME = 'flock_export_test';
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database. dotenv never overwrites an already-set variable, so pinning
-// these before any require below guarantees nothing here can reach production.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
 
@@ -83,15 +42,7 @@ const mlPredictor = require('../services/mlPredictor');
 
 const HEADER_COLUMNS = exporter.HEADER.split(',');
 
-// ---------------------------------------------------------------------------
-// 1. THE COLUMN CONTRACT — no database needed.
-//
-// mlPipelineContracts.test.js already pins HEADER against prepare_features.py's
-// EXPORT_COLUMNS list. What nothing pinned is the OTHER half: that rowToCsv
-// emits those columns, in that order, that many of them. A field added to the
-// header and forgotten in the row builder shifts every column after it by one
-// and still produces a file prepare_features accepts.
-// ---------------------------------------------------------------------------
+// The column contract — no database needed.
 
 function pyStringList(source, name) {
   const m = source.match(new RegExp(`^${name}[^=]*=\\s*\\[([\\s\\S]*?)^\\]`, 'm'));
@@ -187,13 +138,7 @@ test('label provenance never claims more confidence than the row has', () => {
   assert.equal(p({ collection_mode: 'realtime', label_source: 'nonsense' }), 'unknown');
 });
 
-// ---------------------------------------------------------------------------
-// 2. READ-ONLY AGAINST PRODUCTION — source-level.
-//
-// This script is run by hand against the live Railway database. It opened with
-// `ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS label_source ...` —
-// DDL, on production, from a script whose entire job is to read.
-// ---------------------------------------------------------------------------
+// Read-only against production — source-level.
 
 // Comments in this file DESCRIBE the ALTER TABLE that was removed, so the scan
 // below runs on code with every comment form stripped out.
@@ -239,9 +184,6 @@ test('a partial export can never be left where prepare_features.py will read it'
     'passes and the retrain runs on a silently shortened corpus');
 });
 
-// ---------------------------------------------------------------------------
-// 3. THE EXPORTER AGAINST A REAL POSTGRES.
-// ---------------------------------------------------------------------------
 
 const PHILLY_PLACE = 'ChIJexportPhilly1';   // train city
 const MIAMI_PLACE = 'ChIJexportMiami1';     // holdout city
@@ -266,11 +208,8 @@ const WEEKLY = [
   { venue: 'miami', dow: 6, hour: 19, busyness: 55 },
 ];
 
-// Realtime rows. The pair at (5, 20) is the load-bearing fixture: two live
-// observations of ONE slot, 20 points apart. Under the round-13 leave-one-out
-// anchor (computed across BOTH modes) each of them would have been anchored
-// partly on the OTHER one — a different number per row, and a number production
-// cannot compute. Under the production definition both are anchored on 60.
+// The pair at (5, 20) is the load-bearing fixture: two live observations of ONE slot, 20
+// points apart.
 const REALTIME = [
   { venue: 'philly', dow: 5, hour: 20, busyness: 90, date: '2026-05-08', source: 'live' },
   { venue: 'philly', dow: 5, hour: 20, busyness: 70, date: '2026-05-15', source: 'live' },
@@ -311,14 +250,8 @@ test.before(async () => {
   const { migrate } = require('../db/migrate');
   await migrate(pool);
 
-  // `label_source` is NOT in the migration chain — collectRealtime.js creates it
-  // with its own ADD COLUMN IF NOT EXISTS on first run. That is precisely what
-  // the exporter's `ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS
-  // label_source` was covering for: DDL on production, from a read-only script,
-  // to avoid a hard SQL error on a database where the collector had not run.
-  // The fix is to probe instead, so both states are exercised: here the column
-  // exists (the collector has run), and the optional-column test below runs the
-  // query as though it did not.
+  // `label_source` is NOT in the migration chain — collectRealtime.js creates it with its
+  // own ADD COLUMN IF NOT EXISTS on first run.
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS label_source VARCHAR(10)`);
 
   for (const [key, place, city, name] of [
@@ -350,9 +283,8 @@ test.before(async () => {
   for (const r of WEEKLY) await insert(r, 'weekly');
   for (const r of REALTIME) await insert(r, 'realtime');
 
-  // one live row carrying the legacy event type eventService.js wrote
-  // until 2026-09-04. The exporter must carry it AS STORED (the raw corpus is
-  // not to look cleaner than it is) and its preflight census must name it.
+  // The exporter must carry it AS STORED (the raw corpus is not to look cleaner than it
+  // is) and its preflight census must name it.
   const { rows: evented } = await pool.query(
     `INSERT INTO ml_venues (google_place_id, name, city, latitude, longitude,
                             venue_category, google_types, timezone, price_level, rating, review_count)
@@ -394,9 +326,8 @@ test.before(async () => {
     [bulk.map((r) => r.id)]
   );
 
-  // Without statistics the planner turns the baseline aggregate into a nested
-  // loop and the fixture export takes ~17s instead of ~1s. Production has
-  // statistics; a test that does not is measuring the wrong thing.
+  // Without statistics the planner turns the baseline aggregate into a nested loop and
+  // the fixture export takes ~17s instead of ~1s.
   await pool.query('ANALYZE ml_training_data');
   await pool.query('ANALYZE ml_venues');
   await pool.query('ANALYZE venue_feedback');
@@ -559,12 +490,6 @@ test('label_provenance survives the round trip through the database', () => {
 // ── the event-type vocabulary ─────────────────────────────────────
 
 test('a legacy event type is carried as stored, and the preflight census names it', async () => {
-  // eventService.js wrote 'concert' for the Music segment until 2026-09-04 and
-  // collectRealtime.js copied it into nearest_event_type from 2026-09-01: 1,964
-  // live rows in production carry it. The CSV must carry the value AS STORED,
-  // because the exporter normalising it would leave the raw corpus looking
-  // cleaner than it is; the mapping (concert -> music, by the fixed function's
-  // own reading) lives in prepare_features.py, which is pinned separately.
   const rows = readCsv(path.join(outDir, 'training_data.csv')).rows
     .filter((r) => r.venue_id === String(venueIds.evented));
   assert.equal(rows.length, 1);
@@ -608,9 +533,8 @@ test('a city larger than one cursor FETCH is exported whole', () => {
 // ── The hour axis ───────────────────────────────────────────────────────────
 
 test('an undeclared or legacy-axis weekly row stops the export dead', async () => {
-  // Reconstruct the pre-023 state. The CHECK constraints 023 added make this
-  // impossible through normal writes, which is the point — they are dropped
-  // here to reproduce a corpus that predates them.
+  // The CHECK constraints 023 added make this impossible through normal writes, which is
+  // the point — they are dropped here to reproduce a corpus that predates them.
   await pool.query('ALTER TABLE ml_training_data DROP CONSTRAINT ml_training_data_weekly_axis_declared');
   await pool.query(
     `INSERT INTO ml_training_data (venue_id, collection_mode, hour_axis, day_of_week, hour,
@@ -646,9 +570,7 @@ test('an undeclared or legacy-axis weekly row stops the export dead', async () =
 });
 
 test('a realtime row without an axis stamp is NOT a refusal', async () => {
-  // Realtime rows have always been on the venue clock, stamped or not. Refusing
-  // them would throw away every pre-2026-08-15 observation — the weight-1.0
-  // rows the model actually learns from.
+  // Realtime rows have always been on the venue clock, stamped or not.
   await pool.query(`UPDATE ml_training_data SET hour_axis = NULL WHERE collection_mode = 'realtime'`);
   try {
     const r = await exporter.runExport({ pool: roPool, outDir, log: quiet });
@@ -685,9 +607,8 @@ test('a failure mid-export leaves no CSV at all', async () => {
 });
 
 test('the exporter tolerates a database without the optional columns', async () => {
-  // A database whose server has never booted the current chain has no
-  // label_source and no observed_date. A missing column is a hard SQL error,
-  // which is what the ALTER TABLE this file used to run was hiding.
+  // A database whose server has never booted the current chain has no label_source and no
+  // observed_date.
   const optional = { label_source: false, observed_date: false, hour_axis: true };
   const q = exporter.cityQuery('philly', optional);
   assert.match(q.text, /NULL AS label_source/);
@@ -726,12 +647,8 @@ test('the anchor aggregate is buildBaselines\' statement, not a second definitio
     'the same rounding buildBaselines applies before storing a smallint');
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE ONNX ARTIFACT.
-//
-// The server's own load gate is the specification, so it is imported and run
-// rather than described.
-// ---------------------------------------------------------------------------
+// The server's own load gate is the specification, so it is imported and run rather than
+// described.
 
 const FEATURES = ['aa_feat', 'bb_feat', 'cc_feat', 'hour', 'is_weekend', 'rating'];
 
@@ -862,14 +779,7 @@ const META_FIXTURE = {
   refined_baselines: { bar_1_1_5_20: 50.0 },
 };
 
-// The REAL export_model.py, executed against a synthetic model. Two spawns:
-// importing xgboost + onnxruntime costs seconds each, so the four refusal cases
-// share one process and report as JSON.
-//
-// `refusals` mutates model_metadata.json, snapshots BOTH artifacts, calls
-// main(), and records what happened AND whether either file changed. "It
-// refused" and "it refused without leaving a half-written pair behind" are two
-// different claims, and after a crash the second is the one that matters.
+// The REAL export_model.py, executed against a synthetic model.
 const DRIVER = `
 import importlib.util, json, pickle, sys
 from pathlib import Path

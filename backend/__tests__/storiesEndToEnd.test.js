@@ -1,50 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// STORIES, WALKED END TO END AS THE PEOPLE IN IT: post, see, expire, moderate,
-// pay for, and fail.
-//
-// __tests__/storiesFlow.test.js already pins the route's individual rules. This
-// file exists because nobody had ever walked the FEATURE, and three of the four
-// things found by doing so are things no per-rule test could have caught: they
-// are properties of how the pieces join up, or of a piece that is correct and
-// unreachable.
-//
-//   1. THE RETENTION PURGE COULD NOT RUN. It hung off one trigger, a feed read,
-//      and the feed has no callers: the 2026-08-14 product decision is that
-//      stories never get a UI, and `getStories` in frontend/src/services/api.js
-//      is uncalled by design. Meanwhile POST is live and routes/users.js's data
-//      export says so out loud ("No UI can create a story (server-only by
-//      decision), but the API can"). Rows could be created and nothing would
-//      ever delete one, so "stories last 24 hours" was true of the VIEW and
-//      false of the ROW, which is the exact case the purge's own comment says
-//      must not happen. It now runs off the write doors too.
-//
-//   2. THE TWO RATE-LIMIT REFUSALS NAMED THE WRONG TIME. Both instants came
-//      out of `TIMESTAMP` columns, timestamp WITHOUT time zone, and node-
-//      postgres builds a Date for that type out of the LOCAL calendar fields,
-//      because there is no offset to honour. Whenever the app process and the
-//      database session disagree about the zone, the whole difference lands in
-//      the answer. Measured against a real Postgres with the session on UTC and
-//      the process on America/New_York: a ten-minute wait was reported as four
-//      hours ten minutes, with `Retry-After: 15000` on it. Both legs are cast
-//      to timestamptz now. It is the same class as the naive-column bug
-//      `__tests__/dumpLiteralRestore.test.js` exists for.
-//
-//   3. THE FEED WAS CACHEABLE. It hands out other people's photographs as
-//      inline base64 under a promise that they stop existing in a day.
-//      routes/admin.js sets `no-store, private` on the SAME BYTES for one
-//      moderator; the feed set nothing for everyone the author is friends with.
-//
-//   4. THE EXIF PROOF FOR THIS DOOR WAS A GREP. imageMetadataStrip.test.js
-//      checks that routes/stories.js CONTAINS the string
-//      `sanitizeStoredImage(image_url)`. That is the kind of assertion that
-//      keeps passing after it has stopped meaning anything. Below, a real JPEG
-//      carrying a real GPS block goes through the real door, and the bytes
-//      handed to the INSERT are read.
-//
-// No database is involved. pool.query is a fixture-backed dispatcher and an
-// unmodelled statement is recorded rather than answered with zero rows, which
-// is how an authorization test passes for the wrong reason.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -78,9 +32,7 @@ function reset() {
   state = {
     lastHour: 0,
     active: 0,
-    // What the driver hands back for the two refusal instants. The FIXED query
-    // asks for timestamptz, so these are parsed with a real offset; see the
-    // clock tests for what the naive column used to produce instead.
+    // What the driver hands back for the two refusal instants.
     hourFreesAt: new Date(Date.now() + 10 * 60 * 1000),
     activeFreesAt: new Date(Date.now() + 9 * 60 * 60 * 1000),
     insertReturns: [{ id: 501, user_id: 1, caption: null, created_at: new Date(), expires_at: new Date() }],
@@ -160,9 +112,6 @@ test.after(() => { pool.query = realQuery; return pool.end().catch(() => {}); })
 
 test.beforeEach(() => {
   reset();
-  // The purge is debounced to once an hour per process and its clock starts at
-  // module load, so without this every test after the first would see a no-op
-  // and pass for the wrong reason.
   S.setLastPurgeAt(0);
 });
 
@@ -198,9 +147,6 @@ function stubImageModeration(impl) {
 // response is written, so the fetch resolving does not mean it has run.
 const settle = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
-// --- a real JPEG carrying a real GPS block ----------------------------------
-// Built byte by byte, the same way imageMetadataStrip.test.js does it, because
-// a fixture that is not actually a JPEG proves nothing about a JPEG.
 
 const GPS_NEEDLE = 'GPSLatitudeRef=N;40.0193,-75.2952';
 
@@ -228,9 +174,6 @@ const PHOTO_WITH_GPS_URL = `data:image/jpeg;base64,${PHOTO_WITH_GPS.toString('ba
 
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. POSTING ONE
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the GPS block in a phone photo is screened but never stored', async () => {
   const seen = stubImageModeration(async () => ({ allowed: true, reason: null }));
@@ -243,10 +186,6 @@ test('the GPS block in a phone photo is screened but never stored', async () => 
   assert.ok(Buffer.from(seen[0].url.slice(seen[0].url.indexOf(',') + 1), 'base64')
     .includes(GPS_NEEDLE), 'moderation was handed the stripped copy, not the upload');
 
-  // What was STORED has no location in it. This is the assertion the source
-  // grep in imageMetadataStrip.test.js cannot make: it reads the file, not the
-  // bytes, so it would keep passing if the call were moved, shadowed or made
-  // conditional.
   const insert = find('INSERT INTO stories');
   const stored = insert.params[1];
   assert.ok(stored.startsWith('data:image/jpeg;base64,'), 'the stored MIME was not re-typed from the bytes');
@@ -271,10 +210,8 @@ test('a post with no photo is refused by name, and costs nothing', async () => {
 });
 
 test('the size refusal quotes a photo size, not the encoded ceiling it is derived from', async () => {
-  // The two numbers are in different units on purpose: the ceiling is on the
-  // base64 data URL, the person is holding a photo, and base64 inflates by 4/3.
-  // A refusal that quoted 700 would send someone back with a 700 KB photo to be
-  // refused a second time by the same sentence.
+  // The two numbers are in different units on purpose: the ceiling is on the base64 data
+  // URL, the person is holding a photo, and base64 inflates by 4/3.
   assert.ok(S.IMAGE_TOO_LARGE_MESSAGE.includes(String(S.ADVERTISED_PHOTO_KB)));
   assert.ok(!S.IMAGE_TOO_LARGE_MESSAGE.includes(String(Math.round(S.MAX_IMAGE_DATA_URL_BYTES / 1024))),
     'the refusal quotes the encoded ceiling, which is not a number the user can act on');
@@ -309,18 +246,11 @@ test('a refusal is never dressed as an empty state: every 400 on this door says 
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. WHO CAN SEE IT
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the feed enforces the visibility rule by CALLING it, not by keeping a copy of it', async () => {
   await call('GET', '/api/stories', 'bo');
   const feed = find('SELECT s.id, s.user_id, s.image_url');
 
-  // utils/relationships.js owns the rule. The route must run byte-for-byte what
-  // that owner emits for the feed's settings, so a hand-edit in either place is
-  // a failure here rather than a silent divergence, which is exactly how the
-  // report gate and the feed drifted apart before the rule was centralised.
   const owned = storyVisibilitySql({ viewer: '$1', authorAlias: 'u' })
     .replace(/\s+/g, ' ').trim();
   assert.ok(feed.sql.includes(owned),
@@ -353,19 +283,11 @@ test('the rule is exactly: live, not taken down, author not banned, no block eit
   assert.ok(/fm1\.user_id = \$1 AND fm1\.status = 'accepted'/.test(sql), 'flock reach ignores the viewer status');
   assert.ok(/fm2\.status = 'accepted'/.test(sql), 'flock reach ignores the author status');
 
-  // Someone who WAS a friend when it was posted and is not now: the friendship
-  // predicate is evaluated at read time against the current row, and an
-  // unfriend deletes it, so there is nothing left to match. Nothing anywhere
-  // records who could see a story when it was written.
   assert.ok(!/posted_at|snapshot|audience_at/.test(sql),
     'the audience is frozen at post time somewhere, which an unfriend cannot undo');
 });
 
 test('a deleted account takes its stories off every feed by construction', () => {
-  // Two independent reasons, and it is worth having both written down: the row
-  // is CASCADE-deleted with the user (migrations/000_bootstrap.sql), and the
-  // feed inner-JOINs users for the name and avatar, so a story with no author
-  // row cannot be selected even if one somehow survived.
   const bootstrap = fs.readFileSync(
     path.join(__dirname, '..', 'migrations', '000_bootstrap.sql'), 'utf8');
   const table = bootstrap.slice(bootstrap.indexOf('CREATE TABLE IF NOT EXISTS stories'));
@@ -386,15 +308,10 @@ test('there is no by-id read path, so no story is reachable by guessing a number
   ], 'the story router grew a route; check it against the visibility rule before allowing it');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. EXPIRY: which clock decides, and where the filter runs
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('one clock decides expiry, and it is the database', () => {
   const code = ROUTE_SRC.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  // Written by NOW(), read against NOW(), purged against NOW(). No JS date
-  // arithmetic anywhere near the lifetime, so the app process clock cannot move
-  // an expiry and two instances cannot disagree about one.
+  // Written by NOW(), read against NOW(), purged against NOW().
   assert.match(code, /expires_at\)\s*\n?\s*SELECT [^\n]*NOW\(\) \+ INTERVAL '24 hours'/,
     'the 24 hours is not written by the database clock');
   assert.ok(!/Date\.now\(\)\s*\+|new Date\([^)]*\)\s*\.\s*setHours/.test(code),
@@ -402,9 +319,7 @@ test('one clock decides expiry, and it is the database', () => {
 });
 
 test('expiry is filtered in SQL before the LIMIT, never in JavaScript after the fetch', async () => {
-  // The difference is not stylistic. Filtering after the rows are fetched means
-  // the expired row was selected, serialised and sent to this process, and one
-  // forgotten `.filter` puts it on the wire.
+  // The difference is not stylistic.
   state.feedRows = [
     { id: 1, user_id: 9, image_url: 'a', caption: null, created_at: 't', expires_at: 't', user_name: 'Cy', profile_image_url: null },
     { id: 2, user_id: 9, image_url: 'b', caption: null, created_at: 't', expires_at: 't', user_name: 'Cy', profile_image_url: null },
@@ -444,9 +359,8 @@ test('the live predicate and the purge predicate are exact complements, so the b
 // --- the two refusal clocks -------------------------------------------------
 
 test('neither refusal instant reaches the driver as a naive timestamp', () => {
-  // stories.created_at and stories.expires_at are TIMESTAMP, and node-postgres
-  // parses that type by reading the calendar fields as LOCAL time. Cast to
-  // timestamptz, Postgres sends an offset and the driver honours it.
+  // stories.created_at and stories.expires_at are TIMESTAMP, and node-postgres parses
+  // that type by reading the calendar fields as LOCAL time.
   const sql = ROUTE_SRC.match(/const STORY_LIMIT_STATE_SQL = `([\s\S]*?)`;/)[1];
   const legs = sql.split('\n').filter((l) => /AS (hour|active)_frees_at/.test(l));
   assert.strictEqual(legs.length, 2, 'the limit statement no longer has two frees-at legs');
@@ -456,21 +370,7 @@ test('neither refusal instant reaches the driver as a naive timestamp', () => {
   }
 });
 
-// The test above pins TWO legs by name. That was the whole guard, and it is why
-// the same bug was still in this file: when the naive-timestamp problem was
-// found, the two refusal legs were cast, a test was written that named those
-// two legs, and the feed and the post response went on handing the driver a
-// bare `timestamp` for weeks. The guard proved the fix, not the property.
-//
-// So this one asks the question by property instead of by name: take every SQL
-// literal in the module, look at what each one SELECTs or RETURNS, and require
-// that no naive timestamp column is in that output list without a cast. A leg
-// added tomorrow is covered without anyone remembering to come back here.
-//
-// Parenthesised groups are removed first, which is what keeps this honest
-// rather than noisy: `COUNT(*) FILTER (WHERE created_at > NOW())::int` and
-// `(SELECT MIN(expires_at) ...)::timestamptz` both MENTION a naive column, and
-// neither one hands it to the driver. Only the top level does that.
+// The test above pins TWO legs by name.
 test('no SELECT or RETURNING in this module hands the driver a naive timestamp', () => {
 
   const stripParens = (text) => {
@@ -495,17 +395,10 @@ test('no SELECT or RETURNING in this module hands the driver a naive timestamp',
     `expected to find the module's SELECT/RETURNING lists; found ${outputLists.length}, so this guard is scanning nothing`);
 
   // A regex LITERAL, deliberately, and not `new RegExp` over a template string.
-  // The first version of this guard built its pattern with new RegExp and a
-  // template literal, and a template literal eats its own backslashes: the \b
-  // became a backspace character, \s and \w became plain s and w, and the
-  // pattern matched nothing at all. The test passed on every input, including
-  // the two bare columns it had been written that same minute to catch. An
-  // inert guard is worse than no guard, because it reads like coverage.
   const COLUMN = /(AS\s+)?(?:\w+\.)?\b(created_at|expires_at)\b(::timestamptz)?/g;
 
-  // The pattern must be known to fire on a string that IS an offender, or an
-  // empty offender list below proves nothing. This is exactly the check the
-  // broken version would have failed on immediately.
+  // The pattern must be known to fire on a string that IS an offender, or an empty
+  // offender list below proves nothing.
   const canary = [...' s.expires_at, u.name '.matchAll(COLUMN)];
   assert.strictEqual(canary.length, 1,
     'the column pattern no longer matches a bare column, so an empty offender list means nothing');
@@ -527,9 +420,7 @@ test('no SELECT or RETURNING in this module hands the driver a naive timestamp',
 });
 
 test('the wait a rate-limited poster is told is the wait the database meant', async () => {
-  // Both legs, both refusal sentences, and the header and body fields with
-  // them. utils/retryAfter.js exists because a refusal that names a window the
-  // caller can follow and still be refused is worse than one that names none.
+  // Both legs, both refusal sentences, and the header and body fields with them.
   for (const leg of ['hour', 'active']) {
     reset();
     S.setLastPurgeAt(0);
@@ -552,9 +443,7 @@ test('the wait a rate-limited poster is told is the wait the database meant', as
 });
 
 test('the capacity refusal offers the thing that clears it, and the rate refusal does not pretend to', async () => {
-  // Different ceilings on different clocks. Deleting a story frees a live slot
-  // instantly and does nothing at all for the hourly rate, so offering it on
-  // the wrong one sends somebody back all evening to the same refusal.
+  // Different ceilings on different clocks.
   stubImageModeration(async () => ({ allowed: true, reason: null }));
   state.active = S.MAX_ACTIVE_STORIES;
   const capacity = await (await call('POST', '/api/stories', 'ava', { image_url: TINY_PNG })).json();
@@ -569,22 +458,12 @@ test('the capacity refusal offers the thing that clears it, and the rate refusal
   assert.match(rate.error, /most per hour/);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. RETENTION: the purge has to be able to run
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the feed is not the only thing that can trigger the purge, because nothing reads the feed', async () => {
-  // The launch client never calls GET /api/stories: the product decision of
-  // 2026-08-14 is that stories get no UI, and it holds. So a purge wired only
-  // to the read path is a purge that never runs on any deployed instance, and
-  // "stories last 24 hours" stops being true of the row.
   const api = fs.readFileSync(
     path.join(__dirname, '..', '..', 'frontend', 'src', 'services', 'api.js'), 'utf8');
   assert.ok(/export async function getStories/.test(api), 'the wrapper this reasoning rests on is gone');
-  // Every mention of the name in CODE, minus the declaration itself. Comment
-  // lines are dropped first, because the comment sitting above that declaration
-  // names the function while arguing that nothing calls it. This is that claim
-  // measured rather than believed.
+  // Every mention of the name in CODE, minus the declaration itself.
   const apiCode = api.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   const callers = (apiCode.match(/getStories\b/g) || []).length - 1;
   assert.strictEqual(callers, 0, 'getStories now has callers; re-read the purge trigger comment');
@@ -599,10 +478,7 @@ test('the feed is not the only thing that can trigger the purge, because nothing
 });
 
 test('a delete drives the purge, and so does the branch that only pretends to delete', async () => {
-  // The retire branch is the one that most needs it. The row survived because a
-  // moderator has an open report on it; the author was told "Story removed" and
-  // all that happened was an expiry brought forward. The bytes leave when the
-  // purge runs, and only then.
+  // The retire branch is the one that most needs it.
   state.deleteReturns = [];                  // evidence guard held
   state.updateReturns = [{ id: 501 }];       // so the row was retired instead
   const retired = await call('DELETE', '/api/stories/501', 'ava');
@@ -666,9 +542,6 @@ test('the purge preserves evidence a moderator is still being asked to judge', a
     'the purge is unbounded or unordered');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. MODERATION: a takedown has to hold, and a ban has to retract
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a hidden story still counts against the live cap: a takedown does not hand back a slot', async () => {
   stubImageModeration(async () => ({ allowed: true, reason: null }));
@@ -680,9 +553,6 @@ test('a hidden story still counts against the live cap: a takedown does not hand
 });
 
 test('the report gate and the feed differ only where a reason is recorded for it', () => {
-  // Two callers of one rule. The feed hides takedowns and banned authors; the
-  // report gate must not, or reporting a story someone else has already
-  // reported answers "that content could not be found".
   const feed = storyVisibilitySql({ viewer: '$1', authorAlias: 'u' });
   const gate = storyVisibilitySql({ viewer: '$2', includeOwn: true, excludeHidden: false, excludeBannedAuthor: false });
   assert.ok(feed.includes('is_hidden') && !gate.includes('is_hidden'));
@@ -707,9 +577,6 @@ test('there is no edit route and no un-expire route, so screened bytes stay the 
     'the retire branch can push an expiry later, which un-expires a story');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. COST, ABUSE AND WHAT LEAVES THE SERVER
-// ═══════════════════════════════════════════════════════════════════════════
 
 test("the feed is never cached: it is other people's photographs under a 24 hour promise", async () => {
   state.feedRows = [];
@@ -729,11 +596,8 @@ test('the worst-case feed response is bounded, and the bound is the reason the p
 });
 
 test('a capped account cannot spend a Cloud Vision call, and every call this door makes is metered to its account', async () => {
-  // The flood check runs BEFORE the paid screen, so a script that has already
-  // hit either ceiling burns none of the day's budget. That ordering is the
-  // only thing this door contributes to the spend controls: a REFUSED image
-  // writes no row, so neither story ceiling counts it, and what actually bounds
-  // an attacker here is utils/visionBudget.js's per-account leg.
+  // The flood check runs BEFORE the paid screen, so a script that has already hit either
+  // ceiling burns none of the day's budget.
   const seen = stubImageModeration(async () => ({ allowed: true, reason: null }));
   state.lastHour = S.STORIES_PER_HOUR;
   const res = await call('POST', '/api/stories', 'ava', { image_url: TINY_PNG });
@@ -763,9 +627,6 @@ test('a moderation refusal and a budget exhaustion read the same to the user, an
     assert.ok(!/budget|quota|billing|vision/i.test(said.error));
     assert.ok(!find('INSERT INTO stories'), `${reason} stored the image anyway`);
   }
-  // The one refusal that must NOT wear the generic sentence: an animated image
-  // is refused by policy, and there is nothing a person can do to a GIF to make
-  // it verify as safe.
   reset();
   S.setLastPurgeAt(0);
   stubImageModeration(async () => ({ allowed: false, reason: 'animated_image' }));
@@ -798,42 +659,11 @@ test('no user-visible string on this door carries an em dash', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// THE PURGE HAS A TIMER OF ITS OWN, AND KEEPS IT
-// ---------------------------------------------------------------------------
-// The route deletes expired stories opportunistically, off a feed read, a
-// successful post and a delete. That is a floor. It is not retention.
-//
-// Before this sweep existed the ONLY unattended trigger was the tail of
-// GET /api/stories, and the shipping client never calls that route, so a table
-// of expired rows in a process nobody posts to stayed full forever. The feed
-// filtered on expires_at, so "stories last 24 hours" was true of what a person
-// could SEE and false of what the database HELD: the image stayed. That is a
-// retention promise about a photograph on a product whose enforced age floor is
-// 13, so it is worth a test rather than a comment.
-//
-// Deleting the schedule is invisible: every stories test still passes, because
-// they all drive the route, which still purges. Nothing would notice until
-// somebody looked at the table. So this asserts the two halves that make it
-// unattended, and asserts them by property rather than by spelling: the purge
-// is handed to setInterval somewhere in boot, and the handle is cleared in
-// shutdown. A rename of the local variable is fine; losing the timer is not.
+// The purge has a timer of its own, and keeps it The route deletes expired stories
+// opportunistically, off a feed read, a successful post and a delete.
 test('the expired-story purge is scheduled on its own timer and cleared on shutdown', () => {
-  // Comments are stripped before anything is matched here, and that is not a
-  // flourish. The first version of this test read the raw file, so commenting
-  // the schedule out left the words setInterval(storyPurge sitting in the
-  // source and the assertion passed while the timer was gone. My own mutation
-  // check is what caught it. It is the same shape the em dash sweep had to fix:
-  // a check that reads source text cannot tell code from a comment unless it is
-  // made to.
+  // Comments are stripped before anything is matched here, and that is not a flourish.
   const rawServerSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  // The \r strip is load-bearing on Windows and was the second bug in this one
-  // assertion. This repository checks out CRLF here and LF in CI, and a JS dot
-  // does not match \r, so `//.*$` stopped before the carriage return, never
-  // matched, and left the comment in place. The guard then passed over a
-  // commented-out timer on a developer machine and would have behaved
-  // differently in CI, which is the environment-dependent class this repository
-  // has already been bitten by twice.
   const serverSrc = rawServerSrc
     .replace(/\r/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -856,21 +686,14 @@ test('the expired-story purge is scheduled on its own timer and cleared on shutd
     'the route stopped purging opportunistically; the hourly sweep alone leaves a window');
 });
 
-// This one is not a source-text check, and that is the point: the two above can
-// only ever prove that some words are present in a file. This one loads the
-// module the way boot() loads it and asks the object what it actually has, so
-// it fails on the thing that would really take production down, which is the
-// export disappearing or being wrapped in an environment check. Boot happens
-// before listen(), so this is not a degraded feature: it is the port never
-// opening.
+// This one is not a source-text check, and that is the point: the two above can only ever
+// prove that some words are present in a file.
 test('routes/stories exports purgeExpiredStories to boot code, unconditionally', () => {
   const stories = require('../routes/stories');
   assert.strictEqual(typeof stories.purgeExpiredStories, 'function',
     'server.js destructures purgeExpiredStories from this module at boot; without it boot() throws before listen() and the service never opens its port');
 
-  // And it must not be reachable only outside production. NODE_ENV is read at
-  // require time by anything that gates on it, so the check has to survive a
-  // fresh load with the production value set.
+  // And it must not be reachable only outside production.
   const before = process.env.NODE_ENV;
   const modPath = require.resolve('../routes/stories');
   try {

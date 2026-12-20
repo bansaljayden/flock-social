@@ -1,38 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE NEIGHBOUR CACHE DEFEATED THE COORDINATE BUCKETING — audit, I3-2
-// ---------------------------------------------------------------------------
-// 2878da5 bucketed the caller's coordinates to 2 decimals in
-// POST /api/crowd/batch so the event cache, the weather bucket and this cache
-// would collapse. It worked for the event cache. It did nothing here, because
-// the neighbour key was `lat.toFixed(3)_lng.toFixed(3)_place_id` and `place_id`
-// on that route is deliberately not shape-checked:
-//
-//     {"venues":[{"place_id":"aaa000001","location":{"latitude":40.71,...}},
-//                {"place_id":"aaa000002","location":{"latitude":40.71,...}}, ...]}
-//
-// Twenty items, one location, twenty unique ids — twenty guaranteed misses, and
-// a miss is the lat/lng RANGE SCAN over ml_venues ⋈ ml_venue_baselines. The
-// audit measured ~4,000 of those a minute from a single account, against the
-// primary pool (20 connections, 15-second statement timeout).
-//
-// WHAT THIS FILE PINS.
-//
-//   1. Two different place ids at coordinates in the SAME bucket produce ONE
-//      range scan, not two — the attack request above, reduced to one query.
-//   2. A genuinely different area still queries. A cache that collapses
-//      everything is not a fix, it is a wrong answer.
-//   3. The venue is still excluded from its own neighbourhood, ARITHMETICALLY
-//      rather than by a `!=` in the WHERE clause, which is what makes the
-//      shared entry legitimate. This is the parity half: it is the same
-//      subtraction scripts/ml/train/prepare_features.py add_neighbor_features
-//      performs (window totals first, self taken off afterwards).
-//   4. The range-scan SQL no longer carries a place id at all.
-//
-// No database. pool.query dispatches on the CLAUSE UNDER TEST — the two
-// statements are told apart by their own WHERE clauses, not by a prefix — and
-// an unrecognised statement is RECORDED and asserted against.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -45,9 +11,8 @@ const pool = require('../config/database');
 const { _internals } = require('../services/mlPredictor');
 const { getNeighborActivity } = _internals;
 
-// ── The corpus the fake range scan answers from ─────────────────────────────
-// Four venues around one Manhattan block plus one in Los Angeles. Every venue
-// carries a baseline for (dow 5, hour 21) only; nothing else is asked for.
+// The corpus the fake range scan answers from Four venues around one Manhattan block plus
+// one in Los Angeles.
 const DOW = 5;
 const HOUR = 21;
 const VENUES = [
@@ -156,9 +121,6 @@ test('a genuinely different area still queries, and gets its own answer', async 
   // NYC seen from venue a: three venues in the box, a itself removed.
   assert.strictEqual(nyc.count, 2);
   assert.strictEqual(nyc.mean, 70); // (60 + 80) / 2
-  // LA has exactly one venue in its box, and it is the caller — so no
-  // neighbours at all, which is the case that must NOT come back as
-  // "one neighbour whose baseline happens to be my own".
   assert.deepStrictEqual(la, { count: 0, mean: 0 });
   assertModelled();
 });
@@ -212,17 +174,10 @@ test('a place id that is not in the corpus subtracts nothing, and is not re-soug
 // ── 4. The key and the SQL, pinned against the source ───────────────────────
 
 test('the range-scan SQL carries no place id, and the cache key is coordinates only', () => {
-  // Normalised for line endings before anything is sliced out of it: this file
-  // is CRLF in the repo and LF after most tooling touches it, and a slice that
-  // silently misses turns this whole case into a pass on an empty string.
   const source = fs
     .readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8')
     .replace(/\r\n/g, '\n');
-  // The slice starts at scanNeighborBox, not at getNeighborActivity. R4-I2
-  // split the range scan out into that helper so the budget gate could sit in
-  // front of it, and a slice that started at getNeighborActivity would no
-  // longer contain the SQL this case exists to pin — it would pass every
-  // assertion below by looking at the wrong function.
+  // The slice starts at scanNeighborBox, not at getNeighborActivity.
   const start = source.indexOf('async function scanNeighborBox');
   assert.notStrictEqual(start, -1, 'scanNeighborBox is gone from mlPredictor.js');
   const end = source.indexOf('async function getNeighborActivity', start);
@@ -240,11 +195,6 @@ test('the range-scan SQL carries no place id, and the cache key is coordinates o
   assert.ok(!/neighborCache\.get\([^)]*placeId/.test(body),
     'the cache is still being read with a place id in the key');
 
-  // The one range scan in the file is parameterised on the two bucketed
-  // coordinates, the box width and the weekday (2026-11-10: the box is read a
-  // weekday at a time). The weekday is a closed set of seven, checked before
-  // the read, so it cannot widen the key space the way a place id did; any
-  // other parameter would be the caller-chosen value coming back.
   assert.match(body, /\[Number\(bLat\), Number\(bLng\), NEIGHBOR_BOX_DEG, dow\]/,
     'the range scan must be parameterised on the bucketed coordinates, the box width and the weekday');
   assert.match(body, /if \(!Number\.isInteger\(dow\) \|\| dow < 0 \|\| dow > 6\) return none;/,
@@ -254,27 +204,14 @@ test('the range-scan SQL carries no place id, and the cache key is coordinates o
 test('the box width is one constant, shared by the scan and the self check', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
   assert.match(source, /const NEIGHBOR_BOX_DEG = 0\.0075;/);
-  // Two literal 0.0075s would let the box the totals were taken over and the
-  // box the self check tests against drift apart — a venue could then be
-  // subtracted from a box it was never counted in.
   const code = source.split(/\r?\n/).filter((l) => !l.trim().startsWith('//')).join('\n');
   const literals = code.match(/0\.0075/g) || [];
   assert.strictEqual(literals.length, 1,
     'the ~1 km box width is written more than once; it must be the one constant');
 });
 
-// ── 5. R4-I2: the bucket is the caller's number too ─────────────────────────
-//
-// An earlier change took `place_id` out of the key. An earlier change's answer was that what
-// replaced it — `lat.toFixed(3)_lng.toFixed(3)` — is just as much the caller's
-// to pick: routes/crowd.js rounds the batch coordinates to 2 decimals, which
-// still leaves ~648 million reachable buckets, so twenty DISTINCT coordinate
-// pairs in one POST /api/crowd/batch were still twenty guaranteed range scans
-// on no budget at all. Every case above holds ONE coordinate fixed and varies
-// the place id, which is exactly why none of them caught it.
-//
-// The control can no longer be the cache, because no part of the key is
-// server-derived. It is a per-account budget on the MISS.
+// Every case above holds ONE coordinate fixed and varies the place id, which is exactly
+// why none of them caught it.
 
 const uid = (() => { let n = 900000; return () => ++n; })();
 
@@ -314,9 +251,6 @@ test('R4-I2: a refused miss runs no query AND writes no cache entry', async () =
     'a refused lookup must degrade to the same `none` every other failure path returns');
   assert.strictEqual(rangeScans.length, scansAtCeiling,
     'the refused caller still ran the range scan — the gate is on the wrong side of the query');
-  // The eviction half of R4-I2: twenty fresh buckets a request against a
-  // 2,000-entry FIFO churns real users' entries out, so a refused account must
-  // also be unable to WRITE.
   assert.strictEqual(_internals.neighborCacheSize(), sizeAtCeiling,
     'a refused caller still wrote a cache entry, so it can still evict real users');
   assertModelled();
@@ -337,9 +271,8 @@ test('R4-I2: exhausting one account refuses neither another account nor the unme
     'a second account was refused a scan the first account had spent');
   assert.deepStrictEqual(got, { count: 0, mean: 0 }); // LA holds only the caller
 
-  // And the callers with no account at all keep the un-metered behaviour
-  // allowEventFetch already grants them. `!allow(undefined)` would have
-  // refused every one of them, because createUserBudget fails closed.
+  // And the callers with no account at all keep the un-metered behaviour allowEventFetch
+  // already grants them.
   const before2 = rangeScans.length;
   await getNeighborActivity('ChIJ_nyc_a', 41.9, -75.5, DOW, HOUR);
   assert.strictEqual(rangeScans.length, before2 + 1,
@@ -361,10 +294,8 @@ test('R4-I2: a supplied-but-malformed userId is refused, not waved through', asy
 });
 
 test('R4-I2: concurrent callers on one bucket coalesce into ONE scan and ONE charge', async () => {
-  // routes/crowd.js scores its twenty venues in a Promise.all, so all twenty
-  // reach the miss branch before any of them has written an entry. A cache is
-  // a memory of a FINISHED query; without coalescing this stayed at twenty
-  // scans no matter how well the key space collapsed.
+  // routes/crowd.js scores its twenty venues in a Promise.all, so all twenty reach the
+  // miss branch before any of them has written an entry.
   const user = uid();
   const results = await Promise.all(
     Array.from({ length: 20 }, (_, i) => getNeighborActivity(`spoof-${i}`, 40.71, -74.01, DOW, HOUR, user))
@@ -404,18 +335,14 @@ test('R4-I2: the budget gate sits in FRONT of the query, pinned against the sour
   assert.ok(gate < q,
     'the budget is charged AFTER the range scan, so the scan it exists to prevent still runs');
 
-  // The optional-identity contract. `!allow(undefined)` refuses every
-  // background producer and the whole unauthenticated demo, because
-  // createUserBudget.allow fails closed on anything that is not an id.
+  // `!allow(undefined)` refuses every background producer and the whole unauthenticated
+  // demo, because createUserBudget.allow fails closed on anything that is not an id.
   assert.match(scan, /userId != null && !neighborUserBudget\.allow\(userId\)/,
     'the identity guard must be `userId != null && !allow(userId)`, matching allowEventFetch');
 });
 
-// ── 6. A weekday at a time (2026-11-10) ──────────────────────────────────────
-// The box is read one weekday at a time: a score needs one hour, and the full
-// read was 168 hours of every venue in the box (11,088 rows and 1.15 s for a
-// cold Chicago box on production). Another weekday is another read; the same
-// weekday is free; a weekday outside 0..6 reads nothing.
+// Another weekday is another read; the same weekday is free; a weekday outside 0..6 reads
+// nothing.
 
 test('another weekday is another scan, the same weekday is free, and the scan asks for that weekday', async () => {
   const [a] = VENUES;

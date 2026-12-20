@@ -1,28 +1,4 @@
-/**
- * "Flock Paper" and "Flock Night", the Discover basemap (components/map/flockStyle).
- *
- * What this pins, and why each one matters:
- * - the two themes share every layer id and every source, so a light/dark
- *   setStyle only repaints and keeps the tiles it already has;
- * - the empty `flock-first-label` layer sits above every road and below every
- *   label, because the app inserts the crowd heat and the accuracy ring under
- *   the first symbol layer;
- * - exactly one extrusion, on the MapTiler Buildings source, whose colour reads
- *   the `crowdBand` feature state (two stacked extrusions z-fight);
- * - the adult subclasses Planet v4 files next to nightclubs are filtered out,
- *   and nightclubs stay (the app has users from 13);
- * - house numbers, one-way arrows and exit numbers are gone, and POIs fill in
- *   tier by tier as the map zooms in rather than all at once;
- * - every label colour clears 4.5:1 on its ground and every icon 3:1, with the
- *   same WCAG arithmetic the palette was designed with, and no colour is purple;
- * - only fonts MapTiler really hosts are named;
- * - the key appears nowhere but inside `?key=` values, and no key means no style.
- *
- * Nothing here touches the network: the style is a plain object.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern flockStyle
- */
+/** "Flock Paper" and "Flock Night", the Discover basemap (components/map/flockStyle). */
 
 const {
   buildFlockStyle,
@@ -71,10 +47,6 @@ const hueSat = (hex) => {
   return [(h + 360) % 360, s];
 };
 
-// --- a small evaluator for the expression subset the style uses --------------
-// Enough to ask "would this feature be drawn by this layer at this zoom?"
-// without a browser. It throws on anything it does not know, so a new operator
-// in the style fails loudly here rather than evaluating to a quiet false.
 const evaluate = (expr, f, zoom) => {
   if (!Array.isArray(expr)) return expr;
   const [op, ...a] = expr;

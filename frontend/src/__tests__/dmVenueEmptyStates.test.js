@@ -1,35 +1,6 @@
 /**
- * THE DM BLAMED A WORKING SERVICE FOR A COORDINATE IT NEVER HAD.
- *
- * Two panels in screens/DmDetail.js, one tap apart, both keyed off lists that
- * are fed by the user's location and by nothing else:
- *
- *   suggestedVenues comes off popularVenues, and App.js's loadPopularVenues
- *   opens with `if (!userLocation) return;`.
- *   allVenues is only ever filled by loadVenuesAtLocation(lat, lng), which
- *   nothing calls without a coordinate.
- *
- * So on a fresh account that declined the location prompt, or had not yet been
- * asked, both lists are empty because nothing was ever requested. The vote
- * panel said "No votes yet. Be the first to suggest a venue!" over an empty
- * suggestion list, and the only other door it offered, Share a venue to chat,
- * opened a sheet reading "Venue search is unavailable right now". Two screens
- * in a row, the first naming an action with nothing to do it with, the second
- * naming a cause that was false, and a Close button as the only exit.
- *
- * screens/ChatDetail.js, which draws the same two panels for a flock, was
- * fixed on 2026-08-27 and carries the comment this file is named after:
- * "Blaming search when the app simply never had a coordinate told a fresh
- * account a working feature was broken." The DM half was never touched, and
- * could not have been: DmDetail was extracted with a scope walk of the names
- * it referenced, it referenced no coordinate, so userLocation was not among
- * its 93 props and the distinction was structurally unavailable to it.
- *
- * Rendered, not source-scanned. Which branch a person sees is the whole
- * finding, and the props are the only input that decides it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test dmVenueEmptyStates --watchAll=false
+ * suggestedVenues comes off popularVenues, and App.js's loadPopularVenues opens with `if
+ * (!userLocation) return;`.
  */
 
 const React = require('react');
@@ -66,9 +37,8 @@ const COLORS = {
 const DM = { id: 7, userId: 7, name: 'Sam Diaz', profile_image_url: null, messages: [] };
 
 /**
- * Every name the screen destructures, so a branch is never taken because a
- * prop arrived undefined by accident. The test below this proves the list is
- * still complete against the screen's own parameter list.
+ * Every name the screen destructures, so a branch is never taken because a prop arrived
+ * undefined by accident.
  */
 function dmProps(over = {}) {
   const fn = () => jest.fn();
@@ -186,9 +156,7 @@ function dmProps(over = {}) {
 
 const HAS_LOCATION = { latitude: 40.6, longitude: -75.4 };
 
-// ---------------------------------------------------------------------------
 // The props list cannot silently fall behind the screen.
-// ---------------------------------------------------------------------------
 
 describe('the harness above covers the screen it renders', () => {
   test('every prop the screen destructures is supplied here', () => {
@@ -214,16 +182,10 @@ describe('the harness above covers the screen it renders', () => {
     expect(Array.isArray(declared)).toBe(true);
 
     const supplied = new Set(Object.keys(dmProps()));
-    // A prop added to the screen and forgotten here would arrive undefined and
-    // quietly take the other branch, which is the exact failure this file is
-    // about: userLocation was undefined in this screen for six days.
     expect(declared.filter((name) => !supplied.has(name))).toEqual([]);
   });
 });
 
-// ---------------------------------------------------------------------------
-// The vote panel.
-// ---------------------------------------------------------------------------
 
 describe('the DM vote panel with nothing to vote on', () => {
   const openPanel = (over) => dmProps({ showDmVotePanel: true, ...over });
@@ -255,18 +217,14 @@ describe('the DM vote panel with nothing to vote on', () => {
   });
 
   test('a failed votes read still speaks for itself, not for the location', () => {
-    // dmVenueVotesError already suppresses this whole block. Adding a location
-    // branch inside it must not resurrect an empty-state claim over a read that
-    // never landed.
+    // dmVenueVotesError already suppresses this whole block.
     render(React.createElement(DmDetail, openPanel({ dmVenueVotesError: 'Votes did not load.' })));
     expect(screen.queryByText(/be the first to suggest a venue/i)).toBeNull();
     expect(screen.queryByText(/Flock needs your location/i)).toBeNull();
   });
 });
 
-// ---------------------------------------------------------------------------
 // The Share a Venue sheet, the only other door the panel offers.
-// ---------------------------------------------------------------------------
 
 describe('the DM Share a venue sheet with an empty list', () => {
   const openSheet = (over) => dmProps({ showDmVenueSearch: true, ...over });
@@ -284,37 +242,7 @@ describe('the DM Share a venue sheet with an empty list', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE STREAM, AFTER THE CHAT MODULE TOOK IT OVER.
-//
-// This harness is the only one in the suite that RENDERS the DM screen, which
-// is why these live here rather than beside the module's own unit tests: the
-// module is proven against fixture rows, and what is proven below is that this
-// screen still says the same things through it. Six claims, and the last three
-// are defects and not preferences.
-//
-//   1. An empty thread still opens with the invitation, not with silence.
-//   2. A blocked pair still gets its own sentence, because a conversation with
-//      months of history behind it must not read as a fresh chat.
-//   3. In-chat search still counts its matches, still marks them inside the
-//      message, and still says so when nothing matched.
-//   4. Scrolling the thread does not take the keyboard down with it. The list
-//      container used to blur whatever input held focus on every scroll event,
-//      so a message arriving mid-sentence closed the keyboard under the
-//      person typing. MessageList's scroller does not do that, and this fires
-//      a real scroll at it with the composer focused to prove it.
-//   5. "Sending" sits under EVERY message in flight. It was pinned to the
-//      thread's last own row, so a second send while the first was still on
-//      the wire left one of them silent, and during a search "the last own
-//      row" was the last own row that MATCHED, which is a different message
-//      from the one that has not landed.
-//   6. A shared venue card draws its card and no caption, on the search path
-//      as well as off it. The caption ("Check out Kome!") is blanked from the
-//      display row because the card's first line is already the venue's name;
-//      the highlight pass rebuilt `text` from the shell's own copy and put it
-//      straight back, so a search for a word in the caption grew a duplicate
-//      line under the card.
-// ---------------------------------------------------------------------------
+// Six claims, and the last three are defects and not preferences.
 
 const THREAD = (messages) => ({ ...DM, messages });
 
@@ -391,9 +319,8 @@ describe('the DM stream through the chat module', () => {
   });
 
   test('a search cannot move Sending onto a row that already landed', () => {
-    // The row still on the wire is not the last own row here, and a filtered
-    // list makes that ordinary rather than rare. Pinned to "last own", the one
-    // message that had not sent was the one with nothing under it.
+    // The row still on the wire is not the last own row here, and a filtered list makes
+    // that ordinary rather than rare.
     const { container } = render(React.createElement(DmDetail, dmProps({
       selectedDm: THREAD([
         { id: 'temp-1', sender: 'You', senderId: 1, text: 'pizza soon', pending: true, sentAt: '2026-09-05T18:00:00Z' },
@@ -442,10 +369,6 @@ describe('the DM stream through the chat module', () => {
     const { container } = render(React.createElement(DmDetail, dmProps({
       selectedDm: THREAD([{ id: 1, sender: 'Sam Diaz', senderId: 7, text: 'here yet?', sentAt: '2026-09-05T18:00:00Z' }]),
     })));
-    // The bar's field, not the old `data-dm-input` node. What is under test
-    // is unchanged and is the whole reason this exists: the stream used to
-    // blur the focused input on every scroll event, so the keyboard shut
-    // whenever a message arrived.
     const field = container.querySelector('.chat-composer-field');
     expect(field).toBeTruthy();
     field.focus();
@@ -457,11 +380,7 @@ describe('the DM stream through the chat module', () => {
   });
 });
 
-// THE HEADER'S "offline" IS api.js isOffline(), the answer request() acts on.
-// A WebView can hold navigator.onLine at false on a network that works; the
-// offline gate's Try again proves it and tells api.js, and requests go out
-// from then on. Read raw here, the header kept saying offline over a thread
-// that was sending.
+// The header's "offline" IS api.js isOffline(), the answer request() acts on.
 describe('the DM header takes offline from api.js', () => {
   const apiModule = require('../services/api');
   const socketModule = require('../services/socket');

@@ -1,8 +1,4 @@
-// Run: node --test __tests__/advisorMoneyMove.test.js  (from backend/)
-//
-// THE MONEY MOVE, in the chat and in the Monday email (2026-10-28). One
-// service picks the day, the move and the money (services/advisorMoneyMove.js)
-// and both surfaces read it, so the email says exactly what the chip says.
+// Run: node --test __tests__/advisorMoneyMove.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

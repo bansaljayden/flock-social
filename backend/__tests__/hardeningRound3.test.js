@@ -1,9 +1,3 @@
-/**
- * HARDENING REVIEW thirteen findings, pinned.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/hardeningRound3.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -27,11 +21,8 @@ test('admin: omitting expiresAt keeps only a live grant', () => {
 
 test('safety: the audience is written before the alarm, and empty snapshots are authoritative', () => {
   const src = read('routes/safety.js');
-  // Written before the alarm, and since migration 084 only while the alert is
-  // still standing: a leg whose alert was stood down during the email fan-out
-  // tells nobody (sosStandDownEndsTheChase.test.js drives that branch).
-  // The same write also reads the alarm's time (told_ms) while it holds the
-  // row, so the app can tell this alarm from a stand-down's.
+  // The same write also reads the alarm's time (told_ms) while it holds the row, so the
+  // app can tell this alarm from a stand-down's.
   assert.match(src, /const audience = members\.rows\.map\(\(row\) => Number\(row\.user_id\)\);[\s\S]{0,600}?if \(alertId\) \{\n\s+const recorded = await pool\.query\(\n\s+`UPDATE emergency_alerts SET flock_recipient_ids = \$1::int\[\]\n\s+WHERE id = \$2 AND withdrawn_at IS NULL\n\s+RETURNING id,[\s\S]{0,400}?AS told_ms`,\n\s+\[audience, alertId\]\n\s+\);/);
   assert.match(src, /alertFlockMembers\(req\.app\.get\('io'\), req\.user, coords, emailsSent, alertId, flockLeg\)/);
   assert.match(src, /VALUES \(\$1, \$2, \$3, 0, '\{\}'::int\[\], '\[\]'::jsonb\) RETURNING id/);
@@ -50,14 +41,6 @@ test('moderation and friends: a block keeps the decline cooldown, cancel is not 
   const fr = read('routes/friends.js');
   assert.match(fr, /if \(withdrawn\.rows\.length > 0\) return res\.json\(\{ message: 'Removed' \}\);/);
   const msgs = read('routes/messages.js');
-  // Same guard, asked a cheaper way: the thread read puts the ban question to
-  // the ONE counterparty instead of pulling the product's whole invisible set
-  // back to Node to scan it. What is pinned is the answer the banned pair
-  // still gets, so the call site is identified by its json body — the receipt
-  // route calls the same helper and refuses with a 403 instead.
-  // The DM thread asks the block gate and the ban gate together; either one
-  // refusing hides the thread before anything else is read, even when the
-  // other read failed (__tests__/dmGatePrecedence.test.js drives that).
   assert.match(msgs, /isBlockedBetween\(req\.user\.id, otherUserId\),\n\s+counterpartyIsBanned\(req\.user\.id, otherUserId\),\n\s+\]\);\n\s+if \(gates\.some\(\(g\) => g\.status === 'fulfilled' && g\.value\)\) \{\n\s+return res\.json\(\{ messages: \[\], blocked: true \}\);/);
   // And the helper has to READ the ban rather than assume it, or the guard
   // above is a call into a stub that always answers "not banned".

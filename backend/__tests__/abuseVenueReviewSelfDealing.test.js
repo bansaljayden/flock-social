@@ -1,66 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — venue reviews and the owner reply (routes/venueDashboard.js)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The review system had one careful gate (presence: a signed NFC tap, or a
-// flock with two accepted members) and one careful anti-self-dealing rule.
-// The anti-self-dealing rule was on PROMOTION VIEW COUNTS: the UPDATE carries
-// `venue_user_id <> $2` and a long comment explaining that an owner must not
-// move a number the product charges them to read. Nothing of the kind existed
-// on the star rating, which is the number consumers actually choose venues by.
-//
-// Four findings were pinned here as REPRODUCIBLE. All four are now closed, and
-// each test says what the hole was and what the rule is:
-//
-//   I. THE OWNER COULD REVIEW THEIR OWN VENUE. POST /submit-review never
-//      compared req.user.id to venue_profiles.user_id for the place id being
-//      rated, so a verified owner posted themselves five stars and it landed
-//      in both aggregates as an ordinary customer review with their own name
-//      and photo. FIXED on the write path (403 OWNER_CANNOT_REVIEW) AND on the
-//      read path, because a write gate alone cannot see the other ordering:
-//      review the bar as a customer first, claim it afterwards.
-//
-//   J. THE SAME ACCOUNT COULD BE BOTH VOICES: a five-star customer review AND
-//      the verified business reply, on the same venue, on the same page, with
-//      nothing linking them. FIXED by the same guard. venue_reviews still has
-//      no author column on the reply, and it does not need one now that one
-//      account cannot hold both roles.
-//
-//   K. A REVIEW IS ITS OWN PERPETUAL PRESENCE PROOF, and that STAYS. The third
-//      EXISTS in the presence check is "you already have a review row here",
-//      so presence is bought once per (account, venue) and never expires. It is
-//      what lets somebody fix a typo in their own words two months later. What
-//      it used to ALSO buy was a fresh position on the page, and that is gone:
-//      an edit no longer re-dates the review.
-//
-//   L. SUPPRESSION WITHOUT MODERATION. The public list is
-//      `ORDER BY created_at DESC LIMIT n` and the upsert set
-//      `created_at = NOW()` on every edit, so five puppet accounts resubmitting
-//      reviews they already had pushed a genuine complaint off the visible page
-//      with no takedown, no reply and not one new row. FIXED: created_at now
-//      means when this person reviewed this venue.
-//
-//   L2. THE VANISHING OWNER REPLY. An edit deleted the reply outright, which
-//      handed the reviewer a repeatable way to strip a business's answer and
-//      told the owner nothing. FIXED as RETIREMENT rather than deletion: the
-//      text survives, it stops being published, and the owner's tab says so.
-//
-//   M. THE NFC TAP IS A PERMANENT TRANSFERABLE CREDENTIAL, and this route is
-//      now one of the things it buys. The signature is a static HMAC over the
-//      place id, so one tap URL photographed off a tag is proof of presence at
-//      that venue for anybody holding it, forever. That was priced when a tap
-//      only bought a crowd report. submit-review now mounts requireVerified,
-//      which does not make the credential untransferable (that is a change to
-//      how routes/checkin.js signs a tap, and it belongs with the NFC hardware
-//      work) but does put a confirmed email address behind every account that
-//      spends one. The flock branch already implied a verified account, so this
-//      costs an honest reviewer nothing.
-//
-// And what HELD, asserted so it stays that way: an unverified claim cannot
-// reply, a hidden review cannot be replied to, and no non-'nfc' check-in
-// source has ever been able to buy presence.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -97,11 +35,6 @@ function profileFor(userId) {
 function claimsThisPlace(userId, placeId) {
   return world.profiles.some((p) => p.user_id === userId && p.google_place_id === placeId);
 }
-// The visibility rules, executed from the statement that was actually sent
-// rather than assumed. `NOT_OWNER_OF_THE_PLACE` is the shared fragment the
-// route interpolates into all four review reads; if it is dropped from one of
-// them, that read starts counting owner reviews again and the tests below say
-// which read it was.
 function visibleReviews(placeId, sql) {
   const excludesOwners = /NOT EXISTS \( SELECT 1 FROM venue_profiles vpo WHERE vpo\.user_id = vr\.user_id AND vpo\.google_place_id = vr\.google_place_id \)/.test(sql);
   return world.reviews
@@ -177,9 +110,7 @@ async function dispatch(sql, params) {
   if (/^INSERT INTO venue_reviews/.test(flat)) {
     const [placeId, userId, rating, text] = [p[0], Number(p[1]), Number(p[2]), p[3]];
     const existing = world.reviews.find((r) => r.google_place_id === placeId && r.user_id === userId);
-    // Three behaviours the DO UPDATE list may or may not carry. All three are
-    // modelled, so a revert shows up as a failing abuse test rather than as a
-    // query the fake does not recognise.
+    // Three behaviours the DO UPDATE list may or may not carry.
     const redatesOnEdit = /created_at = NOW\(\)/.test(flat);
     const deletesReply = /venue_reply = CASE WHEN EXCLUDED\.rating IS DISTINCT FROM/.test(flat);
     const retiresReply = /venue_replied_at = CASE WHEN EXCLUDED\.rating IS DISTINCT FROM/.test(flat);
@@ -222,13 +153,6 @@ async function dispatch(sql, params) {
       rowCount: 1,
     };
   }
-  // public-reviews list. `END AS venue_reply` is what makes this the PUBLIC read
-  // and not the owner's: the card gets the reply through a CASE, because it is
-  // published only while the claim behind it is verified and the reply is still
-  // live. The owner list below opens with the same first three columns now that
-  // it names them instead of selecting `vr.*`, so the prefix alone answers for
-  // either read, and whichever matcher sat first would have quietly served the
-  // other statement a page built under the wrong rules.
   if (/^SELECT vr\.id, vr\.rating, vr\.text,/.test(flat) && /END AS venue_reply,/.test(flat)) {
     const limit = Number(p[2]);
     const gated = /vp\.verified = true/.test(flat);
@@ -252,9 +176,6 @@ async function dispatch(sql, params) {
         venue_reply: shown ? r.venue_reply : null,
         venue_replied_at: claimOk(r) ? r.venue_replied_at : null,
         created_at: new Date(r.created_at).toISOString(),
-        // No profile_image_url: the statement stopped selecting it, the card
-        // draws a letter in a circle, and a fake that keeps returning a column
-        // the read does not ask for is how the column creeps back unnoticed.
         name: world.users.get(r.user_id)?.name || null,
       };
     });
@@ -273,16 +194,8 @@ async function dispatch(sql, params) {
       rowCount: 1,
     };
   }
-  // owner dashboard list. Named columns, not `vr.*`: the star was shipping
-  // u.profile_image_url, an uncapped base64 data URL, on every row of a list
-  // that draws no photograph. vr.user_id is still selected, which matters here
-  // because it is the column the self-dealing rule is read through (finding I2
-  // checks whose reviews the owner's own tab counts).
-  //
-  // Matched on the owner read's plain `vr.venue_reply, vr.venue_replied_at`
-  // projection, which the public list above cannot have: it computes both
-  // through a CASE. So neither matcher can answer the other's statement, in
-  // either order.
+  // Matched on the owner read's plain `vr.venue_reply, vr.venue_replied_at` projection,
+  // which the public list above cannot have: it computes both through a CASE.
   if (/^SELECT vr\.id, vr\.rating, vr\.text, vr\.venue_reply, vr\.venue_replied_at,/.test(flat)) {
     const flags = /\(vr\.venue_reply IS NOT NULL AND vr\.venue_replied_at IS NULL\) AS reply_needs_review/.test(flat);
     const rows = visibleReviews(p[0], flat).slice(0, Number(p[1])).map((r) => ({
@@ -354,9 +267,8 @@ function fabricatedFlock(id, placeId, userIds, { daysAgo = 1 } = {}) {
   for (const uid of userIds) world.members.push({ flock_id: id, user_id: uid, status: 'accepted' });
 }
 
-// A review row that already exists, written straight into the world rather than
-// through the route. This is how a row that PREDATES the owner's claim gets
-// into the table, and it is the case a write-time gate can never catch.
+// This is how a row that PREDATES the owner's claim gets into the table, and it is the
+// case a write-time gate can never catch.
 function seedReview(placeId, userId, rating, text, { agoDays = 0 } = {}) {
   const row = {
     id: world.nextReviewId++, google_place_id: placeId, user_id: userId, rating,
@@ -367,9 +279,6 @@ function seedReview(placeId, userId, rating, text, { agoDays = 0 } = {}) {
   return row;
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// I. THE OWNER REVIEWS THEIR OWN VENUE
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED I: the verified owner of a venue cannot give it five stars', async () => {
   const OWNER = 500;
@@ -404,9 +313,8 @@ test('FIXED I: the verified owner of a venue cannot give it five stars', async (
 });
 
 test('FIXED I2: an owner review that predates the claim stops counting, on both surfaces', async () => {
-  // The ordering a write gate cannot see: review the bar as a customer, then
-  // claim and verify it. The row is already in the table, so the rating has to
-  // be defined on the read side as well.
+  // The row is already in the table, so the rating has to be defined on the read side as
+  // well.
   const OWNER = 510;
   const CUSTOMER = 511;
   as(OWNER, 'Rick'); as(CUSTOMER, 'Real Customer');
@@ -455,9 +363,6 @@ test('FIXED I3: an UNVERIFIED claim is still a claim, and cannot review the plac
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// J. BOTH VOICES AT ONCE
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED J: one account can be the business voice OR a customer, never both', async () => {
   const OWNER = 520;
@@ -488,19 +393,14 @@ test('FIXED J: one account can be the business voice OR a customer, never both',
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// K. PRESENCE IS STILL PERPETUAL, AND NOW IT BUYS ONLY WHAT IT SHOULD
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED K: an old review can still be edited, and editing it moves nothing', async () => {
   const A = 530;
   const B = 531;
   as(A, 'Mallory'); as(B, 'Puppet');
 
-  // One fabricated flock, 29 days old, buys presence for BOTH accounts at once:
-  // the >= 2 clause counts the flock's members, not each reviewer's evidence.
-  // That is unchanged, and it is the honest limit of a presence rule with no
-  // hardware behind it.
+  // One fabricated flock, 29 days old, buys presence for BOTH accounts at once: the >= 2
+  // clause counts the flock's members, not each reviewer's evidence.
   fabricatedFlock(1, PLACE, [A, B], { daysAgo: 29 });
   as(A, 'Mallory');
   const first = await review(PLACE, 1, 'Terrible.');
@@ -510,9 +410,7 @@ test('FIXED K: an old review can still be edited, and editing it moves nothing',
   assert.strictEqual((await review(PLACE, 1, 'Also terrible.')).status, 201,
     'one flock, two reviewers');
 
-  // The flock ages out of the 30-day window. The existing row is still its own
-  // proof, deliberately: locking someone out of correcting their own words two
-  // months later would be absurd.
+  // The flock ages out of the 30-day window.
   world.flocks.get(1).event_time = new Date(world.clock - 400 * 86400e3).toISOString();
   world.clock = Date.now() + 60 * 86400e3;
 
@@ -520,9 +418,6 @@ test('FIXED K: an old review can still be edited, and editing it moves nothing',
   const rewrite = await review(PLACE, 1, 'Still terrible, a year on, and I have not been back.');
   assert.strictEqual(rewrite.status, 201, rewrite.text);
   assert.match(rewrite.body.text, /a year on/);
-  // THE PART THAT CHANGED: the row keeps the date it was written on, so the
-  // perpetual edit right buys the ability to change your own words and nothing
-  // else. It no longer buys a position on the page.
   assert.strictEqual(world.reviews.find((r) => r.id === first.body.id).created_at, writtenAt,
     'an edit re-dated the review, which is the suppression tool in finding L');
 
@@ -535,9 +430,6 @@ test('FIXED K: an old review can still be edited, and editing it moves nothing',
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// L. SUPPRESSION WITHOUT MODERATION
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED L: resubmitting old reviews cannot push a complaint off the page', async () => {
   const OWNER = 550;
@@ -619,9 +511,6 @@ test('FIXED L2: a reviewer editing their review RETIRES the owner\'s reply inste
   assert.strictEqual(pub.body.reviews[0].venue_reply, 'Thanks for coming!',
     'an identical resubmit threw away the reply');
 
-  // A REAL edit. The reply stops being published, because it answers words that
-  // no longer exist, and misleading the reader is the harm that outranks
-  // annoying the owner.
   as(REVIEWER, 'Reviewer');
   const edited = await review(PLACE, 1, 'Actually the worst night of my life.');
   assert.strictEqual(edited.body.venue_reply, null,
@@ -653,9 +542,6 @@ test('FIXED L2: a reviewer editing their review RETIRES the owner\'s reply inste
 });
 
 test('FIXED L3: when verification moves to another account, the old owner\'s reply leaves the card', async () => {
-  // The reply was published whenever ANY verified claim stood on the place, so
-  // an admin moving verification from one account to another left the first
-  // account's words on the card under the second one's badge (migration 083).
   const OLD = 580;
   const NEW = 581;
   const REVIEWER = 582;
@@ -696,16 +582,11 @@ test('FIXED L3: when verification moves to another account, the old owner\'s rep
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// M. WHAT A LEAKED TAP BUYS
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED M: an unverified account cannot review, so a leaked tap is not unlimited five stars', async () => {
   const U = 630;
   as(U, 'Throwaway');
-  // A perfectly valid signed tap, on an account whose email address nobody has
-  // confirmed. Before requireVerified this was a 201, and the tap URL that
-  // produced it works for the next throwaway account too, and the one after.
+  // A perfectly valid signed tap, on an account whose email address nobody has confirmed.
   world.checkins.push({ user_id: U, venue_place_id: PLACE, checkin_source: 'nfc', ageDays: 0 });
   CURRENT_USER = { id: U, name: 'Throwaway', email_verified: false, role: 'user' };
   const r = await review(PLACE, 5, 'Five stars from an address nobody confirmed.');
@@ -720,16 +601,11 @@ test('FIXED M: an unverified account cannot review, so a leaked tap is not unlim
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// WHAT HELD
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('HELD: no check-in source other than a signed NFC tap can buy presence', async () => {
   const U = 580;
   as(U, 'Walker');
-  // A manual check-in, an unsigned tap and a gps row, all at the venue, all
-  // recent. routes/checkin.js writes 'manual' for the in-app button and
-  // 'nfc_unverified' for a tap with no valid HMAC; nothing writes 'gps' at all.
+  // A manual check-in, an unsigned tap and a gps row, all at the venue, all recent.
   world.checkins.push(
     { user_id: U, venue_place_id: PLACE, checkin_source: 'manual', ageDays: 0 },
     { user_id: U, venue_place_id: PLACE, checkin_source: 'nfc_unverified', ageDays: 0 },

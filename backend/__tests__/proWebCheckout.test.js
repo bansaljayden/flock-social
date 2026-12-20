@@ -1,24 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// FLOCK PRO ON THE WEB: the rules that decide whether money is taken, and
-// whether a payer gets what they paid for.
-//
-//   * checkout is OFF unless every part exists (paywall on, Stripe key and
-//     price, RevenueCat secret), because a sale that cannot be delivered, or a
-//     sale of features everyone already has, is the worst outcome here;
-//   * a Checkout Session carries app_user_id in BOTH the session and the
-//     subscription metadata, which is what RevenueCat reads to attribute it;
-//   * the renewal terms sit next to a required consent box;
-//   * nobody who is already Pro, or already has a live web subscription, can
-//     start a second one;
-//   * the webhook, once RevenueCat's API is configured, writes what RevenueCat
-//     says the subscriber has, not what one event's type implies;
-//   * a refund (CANCELLATION / CUSTOMER_SUPPORT) revokes on the fallback path;
-//   * a confirm for somebody else's checkout session is refused.
-//
-// Stripe is a fake installed in the require cache before the billing service
-// loads it; RevenueCat is a fake global fetch. Nothing leaves the process.
-// ---------------------------------------------------------------------------
+// The rules that decide whether money is taken, and whether a payer gets what they paid
+// for.
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -29,13 +11,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
 // ---- the fake Stripe ------------------------------------------------------
 const stripeCalls = [];
-// invoicePayments: PaymentIntent id -> the invoice ids it paid, the lookup
-// Stripe documents for finding a charge's subscription since 2025-03-31.basil.
 // invoices: invoice id -> the invoice, whose parent names its subscription.
-// createdIds: the ids customers.create answers with, in order (cus_TEST123 once
-// they run out). deletedCustomers: customers Stripe has deleted, which a
-// retrieve still answers, flagged deleted. replays: idempotency key -> the
-// customer Stripe already made under it, handed back instead of a new one.
 const stripeState = { subscriptions: [], sessions: {}, openSessions: [], charges: {}, invoicePayments: {}, invoices: {}, promoCodes: [], promoLookupFails: false, refuseDiscounts: false, createdIds: [], deletedCustomers: [], replays: {} };
 function FakeStripe() {
   return {
@@ -164,10 +140,8 @@ function stubPool(handler) {
     return r || { rows: [], rowCount: 0 };
   };
   pool.query = run;
-  // The Pro sync (routes/revenuecat.js syncPremiumFromRevenueCat) runs in a
-  // transaction on a checked-out client, under a per-account lock. Its
-  // statements land in the same log, in order, so a test can see the lock taken
-  // before RevenueCat is read and the write made before the COMMIT.
+  // The Pro sync (routes/revenuecat.js syncPremiumFromRevenueCat) runs in a transaction
+  // on a checked-out client, under a per-account lock.
   pool.connect = async () => ({
     query: async (text, params) => {
       const sql = String(text);
@@ -280,9 +254,7 @@ test('the paywall being off keeps checkout off even with every key set', () => {
 });
 
 test('the review list opens web checkout for the listed account only', async () => {
-  // With the paywall off for everyone, an account on the review list can buy
-  // on flockcorp.com/pro, which is how the path to the app is proven live
-  // before launch. The signed-out offer keeps the global answer.
+  // The signed-out offer keeps the global answer.
   setEnv({ ...ON, PAYWALL_ENABLED: undefined, PAYWALL_PREVIEW_USER_IDS: String(ME.id) });
   assert.strictEqual(billing.webCheckout().ready, false, 'the review list opened checkout for everyone');
   assert.strictEqual(billing.webCheckout(ME.id).ready, true);
@@ -437,8 +409,6 @@ test('sync after an App Store restore writes what RevenueCat says for the signed
 });
 
 // Holds the first RevenueCat subscriber read open until release() is called.
-// The answer is taken when the read is made, so a change to rcEntitlement
-// afterwards is what a LATER read sees, the way a purchase landing mid-read is.
 function holdFirstSubscriberRead() {
   const realGlobalFetch = global.fetch;
   let release;
@@ -539,10 +509,8 @@ test('the webhook writes RevenueCat state, so an Apple EXPIRATION cannot switch 
 });
 
 test('under the subscriber re-read order does not matter: a stale purchase replayed after expiry writes what RevenueCat says now', async () => {
-  // The reordering routes/revenuecat.js's REPLAY AND ORDERING describes for the
-  // fallback path. With the key set, as in production, a purchase delivery
-  // retried for eighty minutes and landing after the subscription lapsed
-  // re-reads the subscriber and writes "not Pro" instead of granting it again.
+  // The reordering routes/revenuecat.js's REPLAY AND ORDERING describes for the fallback
+  // path.
   setEnv(ON);
   rcEntitlement = null;
   const { calls, restore } = stubPool(async (sql, params) => (sql.includes('FROM users WHERE id = ANY') ? { rows: params[0].map((id) => ({ id })) } : sql.includes('SELECT 1 FROM users WHERE id = $1') ? { rows: [{ '?column?': 1 }] } : null));
@@ -593,22 +561,12 @@ test('closing a Stripe customer deletes it; with no key it reports "not closed" 
   assert.strictEqual(await billing.closeCustomer('cus_TEST123'), true);
   assert.ok(stripeCalls.some((c) => c[0] === 'customers.del' && c[1] === 'cus_TEST123'));
   assert.strictEqual(await billing.closeCustomer(null), false);
-  // No key: nothing was attempted, so this answers false and logs. The
-  // deletion route reads that false as a refusal and keeps the account
-  // (__tests__/accountDeletionSurface.test.js), because deleting it would
-  // leave the card billed with nothing left to cancel it from.
   setEnv({ STRIPE_SECRET_KEY: undefined });
   billing.__test.resetStripe();
   assert.strictEqual(await billing.closeCustomer('cus_TEST123'), false);
 });
 
-// A DELETED CUSTOMER IS NEVER THE ONE A CHECKOUT IS BUILT ON. Account deletion
-// closes the Stripe customer and clears the column before its own transaction
-// (routes/users.js), so a deletion that then failed leaves an account with no
-// customer, and the first checkout's hourly idempotency key still names the
-// deleted one: a checkout in the same hour was handed it back, saved it, and
-// every checkout and portal visit after that failed for good. The account's
-// customer table, as the routes write it: the WHERE clauses decide.
+// The account's customer table, as the routes write it: the WHERE clauses decide.
 function customerColumn(initial) {
   let stored = initial;
   return {
@@ -649,9 +607,8 @@ test('a checkout in the same hour as a failed account deletion does not save the
 
 test('a replacement Stripe has deleted since is not built on either', async () => {
   setEnv(ON);
-  // Inside one hour: a failed deletion closed A, a checkout replaced it with B
-  // under the key naming A, and a second failed deletion closed B and cleared
-  // the column. Both keys still replay, and both hand back a deleted customer.
+  // Inside one hour: a failed deletion closed A, a checkout replaced it with B under the
+  // key naming A, and a second failed deletion closed B and cleared the column.
   const hour = Math.floor(Date.now() / 3600e3);
   stripeState.replays = {
     [`flock-customer-7-${hour}`]: 'cus_A',
@@ -785,13 +742,8 @@ test('a TRANSFER under the subscriber re-read re-reads both sides instead of tru
 });
 
 test('two Pro syncs for one account run one after the other, so the last write is the freshest read', async () => {
-  // THE RACE THIS PINS. Stripe's checkout.session.completed and RevenueCat's
-  // own webhook, or a refund and a retried renewal, each re-read RevenueCat and
-  // write an absolute is_premium. Unserialised, a slow read taken before a
-  // refund committed after a fast read taken after it and left the refunded
-  // account Pro, with no later event to correct it. The lock below behaves the
-  // way Postgres's advisory lock does: a second holder of the same key waits
-  // until the first transaction ends.
+  // Stripe's checkout.session.completed and RevenueCat's own webhook, or a refund and a
+  // retried renewal, each re-read RevenueCat and write an absolute is_premium.
   setEnv(ON);
   const { syncPremiumFromRevenueCat } = revenuecatRoutes;
   const realQuery = pool.query;
@@ -1044,9 +996,8 @@ test('/status still answers, without an offer, when Stripe cannot describe a pri
 
 // ---- the 2026-09-24 attack pass: what it found, pinned shut ----
 
-// A dispute names a charge, and the charge's invoice names the one
-// subscription that money paid for. The ending is recorded once per dispute
-// (migration 118), so this fake keeps the table in memory.
+// A dispute names a charge, and the charge's invoice names the one subscription that
+// money paid for.
 function endingsDb(endings) {
   return async (sql, params) => {
     if (sql.includes('INSERT INTO stripe_subscription_endings')) {
@@ -1101,11 +1052,7 @@ test('a chargeback cancels the subscription its charge paid for, and nothing els
 });
 
 test('a replayed dispute ends nothing the customer bought after it', async () => {
-  // THE CASE THE REVIEW FOUND. A dispute cancels subscription A. The owner
-  // buys B on the same Stripe customer. The old dispute event arrives again
-  // (Stripe resends it, or somebody resends it from the dashboard), and the
-  // handler used to list the customer's CURRENT subscriptions and cancel B
-  // for a charge B never made.
+  // A dispute cancels subscription A.
   setEnv(ON);
   chargeFunds('ch_A', 'sub_A');
   stripeState.subscriptions = [{ id: 'sub_A', status: 'active', metadata: { kind: 'venue', flock_venue_user_id: '7' } }];
@@ -1184,9 +1131,6 @@ test('a refresh RevenueCat refuses still re-reads and writes, then answers 500 s
 });
 
 test("a refused receipt post logs RevenueCat's own code and message, and only the status when there are none", async () => {
-  // 2026-10-25: a renewal's refresh was refused twice and the line said only
-  // "answered 400", which cannot tell a passing state from one that returns
-  // every month.
   setEnv(ON);
   const prev = global.fetch;
   const warnings = [];
@@ -1251,9 +1195,8 @@ test('two checkouts started at once are built one after the other, so only one c
 });
 
 test('a checkout that finds the account already deleted makes no Stripe customer and no session', async () => {
-  // Account deletion holds the checkout queue until its COMMIT, so a build
-  // queued behind one reads the account after it is gone. A customer made
-  // then would be one no account points at and nothing in Flock can cancel.
+  // A customer made then would be one no account points at and nothing in Flock can
+  // cancel.
   setEnv(ON);
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT stripe_customer_id')) return { rows: [] };
@@ -1301,10 +1244,8 @@ test('a sandbox purchase unlocks nothing unless the account is allowlisted, and 
   assert.strictEqual(await billing.fetchProActive(8), false);
 });
 
-// A lifetime unlock never expires, and RevenueCat files its purchases as a list
-// under non_subscriptions, not under subscriptions. Looking in subscriptions
-// alone found no source for one, and a free TestFlight purchase of it read as
-// production Pro for good.
+// A lifetime unlock never expires, and RevenueCat files its purchases as a list under
+// non_subscriptions, not under subscriptions.
 test('a sandbox lifetime unlock is not production Pro either: one-time purchases follow the same rule', async () => {
   setEnv({ ...ON, REVENUECAT_SANDBOX_USER_IDS: undefined });
   const future = new Date(Date.now() + 30 * 864e5).toISOString();
@@ -1590,11 +1531,6 @@ test('/status says when a web subscription is set to end, so the page offers Kee
   } finally { restore(); }
 });
 
-// hasWebSubscription has three answers. False is "Stripe says there is no
-// live web subscription", and the app reads it as "Pro is billed somewhere
-// else" and offers Apple's subscriptions screen, which can neither show nor
-// cancel a Stripe subscription. So a read that FAILED has to say so: null,
-// which every reader that only tests the field for truth reads as before.
 test('/status sends null, not false, when Stripe could not say whether a web subscription is live', async () => {
   setEnv(ON);
   const Stripe = require.cache[require.resolve('stripe')];
@@ -1748,10 +1684,8 @@ test('an acknowledgment that fails to send never fails the Pro write, and gives 
   }
 });
 
-// The webhook and the buyer's return to the app usually run within a second or
-// two of each other. Both used to find no row, both sent, and the buyer got the
-// same email twice (backend audit 2026-10-03). The row is claimed first now, and
-// only the path whose claim it is sends.
+// The webhook and the buyer's return to the app usually run within a second or two of
+// each other.
 test('the webhook and the return to the app running together send one acknowledgment', async () => {
   setEnv(ON);
   const { acknowledgePurchase } = require('../services/proAcknowledgment');
@@ -1778,10 +1712,6 @@ test('the webhook and the return to the app running together send one acknowledg
   } finally { restore(); mail.restore(); }
 });
 
-// Review of the claim (2026-10-03): the path that stood aside had
-// finished by the time the claimer's send failed and gave the claim back, so a
-// provider error at that moment meant no acknowledgment at all. The path that
-// stands aside now looks again later, and sends if the claim was given back.
 test('a path that stood aside sends on its recheck when the other send failed', async () => {
   setEnv(ON);
   const ack = require('../services/proAcknowledgment');

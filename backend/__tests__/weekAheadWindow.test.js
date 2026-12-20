@@ -1,23 +1,4 @@
-// Run: node --test __tests__/weekAheadWindow.test.js  (from backend/)
-//
-// THE WEEK AHEAD READS EACH DAY ON HOURS THE VENUE KEEPS (2026-11-04).
-//
-// GET /api/venue-dashboard/intelligence scanned 5 PM to midnight for every
-// venue, so a cafe that opens 7 to 3 was given a 6 PM peak on every day of its
-// week and on "Tonight's Peak". Pinned here:
-//   1. a venue whose Google listing has hours is read on them: a cafe on its
-//      mornings, a closed day not at all, a split day without its gap;
-//   2. with no hours listed, the window for its kind: the day (6 AM to 5 PM)
-//      for a cafe or a bakery, the evening, as before, for a bar, a club or a
-//      restaurant, and the evening for a kind with no window of its own;
-//   3. a bar, a club or a restaurant keeps the evening part of its hours, is
-//      read past midnight when its hours run there, and is read on its own
-//      hours only on a day it does not open in the evening;
-//   4. today's peak is read on today's hours, from the bars the dashboard
-//      draws, and the response says which words fit (peakWindow, today.window)
-//      and where the hours came from (scanFrom);
-//   5. on the night the clocks spring forward, the hour the strip walks on into
-//      is the next morning's, never this day's.
+// Run: node --test __tests__/weekAheadWindow.test.js (from backend/)
 
 process.env.TZ = 'UTC'; // Railway's clock, as server.js sets it.
 const test = require('node:test');
@@ -59,10 +40,8 @@ const authMod = require('../middleware/auth');
 
 authMod.authenticate = (req, _res, next) => { req.user = { id: 1, name: 'Owner', role: 'venue_owner' }; next(); };
 
-// ── The forecast, scripted ──────────────────────────────────────────────────
-// A morning rush at 8, a lunch at noon, a 3 PM that is the day's strongest,
-// an evening stronger still at 6 PM and a 1 AM above everything. Any hour a
-// venue is shut that the scan wrongly reads wins outright.
+// The forecast, scripted A morning rush at 8, a lunch at noon, a 3 PM that is the day's
+// strongest, an evening stronger still at 6 PM and a 1 AM above everything.
 const LEVEL = {
   0: 40, 1: 95, 2: 35, 3: 30, 4: 20, 5: 10, 6: 20, 7: 55, 8: 60, 9: 50, 10: 40, 11: 45,
   12: 58, 13: 50, 14: 35, 15: 70, 16: 30, 17: 75, 18: 90, 19: 80, 20: 70, 21: 65, 22: 60, 23: 50,
@@ -312,9 +291,6 @@ test('a restaurant is read on its own hours only on a day it does not open in th
 // ── 5. The night the clocks spring forward ──────────────────────────────────
 
 test('on a spring-forward night the hour the strip walks on into is the next morning\'s, never this day\'s', async () => {
-  // Open round the clock: each day is read from 5 AM to 4 AM the next
-  // morning, and the 5 AM the strip walks on into after skipping 2 AM is the
-  // next day's 5 AM, however loud.
   springForward = true;
   try {
     const { body, weekRuns } = await intel('PLACE_CAFE_24H_DST', {

@@ -1,30 +1,3 @@
-/**
- * A RETRY IS THE SAME SEND, UNDER THE SAME ID.
- *
- * The app waits a few seconds for its own message to come back and, hearing
- * nothing, shows "Didn't send. Tap to retry". On a connection that dropped
- * after the server stored the row, the retry used to be a new message with a
- * new id, so everybody else read the line twice. And a photo whose echo was
- * lost stayed up as an unsent bubble beside its own stored row, because no
- * stored row said which send it was.
- *
- * The server now keeps a send's client id on its row (migration 141), answers
- * a send whose id it already holds with that row, and returns the id on the
- * reader's own history rows. What the app has to do for that to work:
- *
- *   1. A retry carries the id of the bubble it retries, in a plan and in a DM.
- *   2. A stored row's id reaches the row on screen (the two row mappers).
- *   3. When a bubble and a stored row both carry an id, the id decides whether
- *      the row is that send: for text as well as photos, and whatever the
- *      bubble thinks is the newest row it was sent after.
- *
- * App.js cannot be imported (it is the whole app), so its helpers are lifted
- * out by name and run, the way chatEchoOrderAndRetraction.test.js does it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');

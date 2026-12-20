@@ -8,11 +8,8 @@ const app = read('App.js');
 const chat = read('screens/ChatDetail.js');
 const detail = read('screens/FlockDetail.js');
 const create = read('screens/CreateScreen.js');
-// The venue detail sheet left App.js on 2026-09-13 for
-// components/overlays/VenueDetailSheet.js, and the Discover footer that decides
-// between suggesting a venue and setting it went with it. Nothing asserted
-// below changed; the three lines that traced that footer read the file it is in
-// now.
+// Nothing asserted below changed; the three lines that traced that footer read the file
+// it is in now.
 const venueSheet = read('components/overlays/VenueDetailSheet.js');
 const flocks = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'flocks.js'), 'utf8');
 const aasa = fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'apple-app-site-association.js'), 'utf8');
@@ -24,14 +21,8 @@ test('a tie at the top is a tie, not "Leading" with a flame', () => {
 });
 
 test('the vote row is not a button with a button inside it', () => {
-  // The first version of this rule swapped the outer <button> for a
-  // <div role="button">, which fixes the invalid HTML and leaves the real
-  // problem in place: WebKit collapses a control nested in a control into ONE
-  // accessible element, so the row read as "The Dandelion Leading You 1
-  // Confirm" and a screen reader could not land on Confirm at all. Build 43 of
-  // the demonstration recording found it by the same route, because Maestro
-  // reads the same tree. So: the container is not a control of any kind, the
-  // vote is its own button, and Confirm is its sibling.
+  // Build 43 of the demonstration recording found it by the same route, because Maestro
+  // reads the same tree.
   expect(chat).not.toMatch(/<div role="button" tabIndex=\{0\} aria-pressed=\{isMyVote\} key=\{v\.venue\}/);
   expect(chat).not.toMatch(/<button key=\{v\.venue\}/);
   expect(chat).toMatch(/<div key=\{v\.venue\} className="glass-btn glass-secondary"/);
@@ -82,11 +73,6 @@ test('a member picking on Discover suggests; only the creator sets the venue', (
 test('the create screen caps invitees at the server\'s ceiling and counts what the server kept', () => {
   expect(create).toMatch(/disabled=\{flockFriends\.length >= 25\}/);
   expect(create).toMatch(/25 invited, the most at once\. Add more from the chat\./);
-  // What the server kept is beside the flock in POST /api/flocks's answer,
-  // { flock, invited_user_ids }, and `f` is the flock alone. This pin used to
-  // assert the line that read f.invited_user_ids, a key the flock row never
-  // has, so the count always fell back to everyone asked for and the toast
-  // below never showed. Both ends are pinned now, so neither can move alone.
   expect(flocks).toMatch(/res\.status\(201\)\.json\(\{ flock, invited_user_ids: invitedUids \}\);/);
   expect(create).toMatch(/const f = data\.flock;/);
   expect(create).toMatch(/const acceptedInvites = Array\.isArray\(data\.invited_user_ids\) \? data\.invited_user_ids\.length : invitedIds\.length;/);
@@ -102,9 +88,6 @@ test('the invite helper\'s live card says when, where and how many', () => {
   const helper = flocks.slice(i, next === -1 ? undefined : i + 1 + next);
   expect(helper).toMatch(/SELECT f\.event_time, f\.venue_name, f\.status,/);
   expect(helper).toMatch(/finished: false,\s*eventTime,\s*venueName,\s*goingCount,\s*\}\);/);
-  // A plan that had ended by the time the invite is announced is announced
-  // to nobody on the server, and the phone refuses the card on its own too,
-  // so neither end can show a finished plan as open.
   expect(helper).toMatch(/if \(planStatus === 'completed' \|\| planStatus === 'cancelled'\) \{\s*return \{ invited, throttled, full, closed: true \};/);
   expect(app).toMatch(/onFlockInviteReceived\(\(data\) => \{[\s\S]{0,500}if \(data\.finished\) return;/);
 });
@@ -119,18 +102,10 @@ test('the friend link is claimed, and routed by the build that claimed it', () =
 test('the invite link is claimed and routed', () => {
   expect(aasa).toMatch(/\{ '\/': '\/i\/\*', comment: 'invite link; routed by intentFromUrl and redeemed by inviteHandoff' \}/);
   expect(aasa).not.toMatch(/'\/i\/\*', exclude: true/);
-  // Remembered with the guest identity this person answered that link under,
-  // when the device holds one, so the redeem retires the by-name answer the
-  // membership replaces (guestIdentityCarry.test.js pins the carry itself).
   expect(app).toMatch(/\} else if \(intent\.screen === 'invite' && intent\.token\) \{[\s\S]{0,700}rememberInvite\(intent\.token, \{[\s\S]{0,200}\}\);\s*loadFlocks\(\);/);
 });
 
 test('a chat venue card shows your vote and can take it back', () => {
-  // The flock chat draws shared venues with the chat module's VenueCardRow
-  // (App.js's old VenueCard, which nothing rendered, is gone), so the two facts
-  // are carried by these names: the screen works out
-  // whether the vote on this venue is yours, and hands that to the card as the
-  // state of its one action.
   expect(chat).toMatch(/const existingVote = \(flock\.votes \|\| \[\]\)\.find\(v => v\.venue === vc\.name\);/);
   expect(chat).toMatch(/const voted = !!existingVote && \(existingVote\.voters \|\| \[\]\)\.includes\('You'\);/);
   expect(chat).toMatch(/actionActive=\{voted\}/);

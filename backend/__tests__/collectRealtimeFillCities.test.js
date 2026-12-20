@@ -1,33 +1,9 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// FILL CITIES (2026-10-30). The six-city main scope finishes well inside the
-// hourly sweep's fifty minutes at the faster pace (17 minutes at 4 AM Eastern,
-// most of its venues shut), so most of the hour went unused. --fill-cities
-// names cities swept after the main scope in the time it leaves. Pinned here:
-//   * the flag is checked and refused when it cannot mean what it says;
-//   * fill blocks always come after every main block, so the budget reaches
-//     them first, and they start from a different city each hour;
-//   * with open shares from the weekly curves the fill goes highest share
-//     first, near-equal shares trade places at the rate FILL_SHARE_SPREAD sets,
-//     and fillOpenShares counts what the open-hours skip would call at each
-//     city's own local hour (loadBusyNow's query is pinned against a real
-//     Postgres in mlOpenHoursSkip.test.js);
-//   * on a simulated clock, a fill that cannot fit never costs a main venue
-//     its call, fill calls stop FILL_EARLY_STOP_MS before the budget, and a
-//     fill block reached after that is skipped without a weather call;
-//   * run() is wired to all of it.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/collectRealtimeFillCities.test.js
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-// NOTHING HERE MAY REACH A REAL SERVICE, for the reasons
-// collectRealtimeConcurrency.test.js gives: a database URL on a port nothing
-// listens on, an empty BestTime key, and the three services replaced outright.
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
 process.env.PGSSLMODE = 'disable';
 process.env.BESTTIME_API_KEY = '';
@@ -65,9 +41,6 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collect
 
 const MAIN = ['philly', 'lehigh'];
 
-// ===========================================================================
-// 1. The flag
-// ===========================================================================
 
 test('no flag: no fill, and the line says the flag never arrived', () => {
   const r = parseFillCities(['node', 'collectRealtime.js'], { cityScope: MAIN, allCities: false });
@@ -118,9 +91,6 @@ test('repeats and cities already in the main scope are dropped, in the order giv
   assert.match(all.note, /already in the main scope/);
 });
 
-// ===========================================================================
-// 2. The order
-// ===========================================================================
 
 const byCityOf = (keys) => Object.fromEntries(keys.map((k) => [k, [{ id: k }]]));
 const keysOf = (order) => order.map(([k]) => k);
@@ -199,9 +169,6 @@ test('near-equal shares trade places at the rate FILL_SHARE_SPREAD sets; far-apa
     assert.strictEqual(order[3], 'nola', `a city 65 points behind did not come last: ${order}`);
     if (order[1] === 'amsterdam') amsterdamFirst++;
   }
-  // Five points apart: the noise is Gumbel, so the difference of two cities'
-  // noise is logistic and the 0.75 city comes first 1 / (1 + e^(0.05 / 0.05)),
-  // 26.9% of the time.
   assert.strictEqual(FILL_SHARE_SPREAD, 0.05);
   const expected = 1 / (1 + Math.exp(0.05 / FILL_SHARE_SPREAD));
   assert.ok(Math.abs(amsterdamFirst / RUNS - expected) < 0.03,
@@ -222,9 +189,8 @@ test('fillOpenShares counts what the open-hours skip would call, at each city\'s
   };
   const busyNow = new Map([['bangkok', new Set([1, 99])], ['london', new Set([5, 6])], ['seoul', new Set([7])]]);
   const shares = fillOpenShares(byCity, ['bangkok', 'london', 'seoul', 'nyc'], masks, busyNow, at);
-  // bangkok at 19: venue 1 is open, venue 2 by the two hours' padding, venue 3
-  // is shut and venue 4 has no curve, so neither is counted; of the two, venue
-  // 1 is busy. 99 is busy but not in this run.
+  // bangkok at 19: venue 1 is open, venue 2 by the two hours' padding, venue 3 is shut
+  // and venue 4 has no curve, so neither is counted; of the two, venue 1 is busy.
   assert.strictEqual(shares.get('bangkok'), 0.5);
   // london at 12, not 19: both its venues are open and busy.
   assert.strictEqual(shares.get('london'), 1);
@@ -234,9 +200,6 @@ test('fillOpenShares counts what the open-hours skip would call, at each city\'s
   assert.deepStrictEqual([...shares.keys()], ['bangkok', 'london', 'seoul', 'nyc']);
 });
 
-// ===========================================================================
-// 3. The sweep, on a simulated clock
-// ===========================================================================
 
 function venuesFor(city, n, firstId) {
   return Array.from({ length: n }, (_, i) => ({
@@ -422,9 +385,6 @@ test('run() asks per block, reports the skips, and counts them before refusing a
 // SWEEP: the sweep ends where it would have ended had the rebuild not run.
 test('minutes spent on a baseline rebuild before the sweep come off its budget, so it ends where it would have', async () => {
   assert.strictEqual(TARGETED_REBUILD_BUDGET_MS, 4 * MINUTE);
-  // Container at :07:30, a three-minute rebuild, setup to :15: without the
-  // rebuild the sweep would have started at :12, so its fill stops at :59, as
-  // a sweep started at :12 stops it.
   const main = venuesFor('philly', 100, 1);
   const london = venuesFor('london', 1000, 1001);
   const { result, calls, lines } = await sweepWithFill(
@@ -444,9 +404,6 @@ test('minutes spent on a baseline rebuild before the sweep come off its budget, 
     { fillEarlyStopMs: FILL_EARLY_STOP_NO_REBUILD_MS, start: START + 8 * MINUTE, beforeSweepMs: MINUTE });
   const earlyLast = Math.max(...early.calls.map((c) => c.startAt));
   assert.ok(earlyLast <= fillEnd && earlyLast > fillEnd - MINUTE, `the fill stopped at ${new Date(earlyLast).toISOString()}`);
-  // The due check alone (milliseconds, every run; under three seconds on a
-  // cold cache) prints no budget line, even for a sweep that started after
-  // :12 and so has the plain fifty.
   for (const beforeSweepMs of [30, 2500, 9999]) {
     const quiet = await sweepWithFill([['philly', venuesFor('philly', 5, 1)]], [],
       { start: START + 13 * MINUTE, beforeSweepMs });
@@ -482,9 +439,6 @@ test('a fill that fits is swept whole, and nothing is left over', async () => {
   assert.strictEqual(firstFill, 60);
 });
 
-// ===========================================================================
-// 4. run() is wired to it
-// ===========================================================================
 
 test('run() parses the flag, reads the fill with the main scope, orders it last and tallies by city', () => {
   const src = SRC.replace(/\r\n/g, '\n');

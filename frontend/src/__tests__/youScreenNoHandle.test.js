@@ -1,25 +1,11 @@
-/**
- * NO @HANDLE NOBODY CHOSE (2026-11-06).
- *
- * The You screen printed "@" and the local part of the account's email under
- * the name. Nobody ever chose it: there is no username column, and the old
- * Username field saved nothing. A tester who signed in with Apple's Hide My
- * Email read "@h7h8vgjm2n", the relay mailbox's random name, and everyone
- * else had half their email address on the screen they show friends. The card
- * shows the name alone until people can pick a handle; the handle was drawn
- * nowhere else and searched nowhere.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=youScreenNoHandle
- */
+/** The You screen printed "@" and the local part of the account's email under the name. */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
 const { render, screen, within } = require('@testing-library/react');
 
-// Plain functions, not jest.fn: the suite resets mock implementations before
-// each test, which would leave the reads the screen makes on mount answering
-// undefined.
+// Plain functions, not jest.fn: the suite resets mock implementations before each test,
+// which would leave the reads the screen makes on mount answering undefined.
 jest.mock('../services/api', () => ({
   deleteAccount: () => Promise.resolve(),
   trackNotificationPermission: () => {},
@@ -56,9 +42,6 @@ const ProfileSettings = require('../screens/ProfileSettings').default;
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
-// Every parameter the screen takes, read off its signature, each with a
-// neutral value of the kind its name says (accountReconfirmInPlace.test.js
-// builds its harness the same way).
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));

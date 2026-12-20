@@ -1,17 +1,6 @@
 /**
- * "ADD" ON THE INTERESTS SCREEN NEVER DOES NOTHING.
- *
- * The 2026-10-20 button sweep pressed Add on You > Interests with the field
- * empty and nothing happened: no focus, no message, no change. It swallowed a
- * duplicate the same way. Now an empty field takes the tap (the keyboard
- * opens), a duplicate says it is already on the list, and the button is drawn
- * quieter until there is something to add.
- *
- * The real ProfileSettings is rendered on its Interests page, with every
- * parameter given a neutral value the way usageAnalyticsSwitch.test.js does.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false interestsAddNeverSilent
+ * Now an empty field takes the tap (the keyboard opens), a duplicate says it is already
+ * on the list, and the button is drawn quieter until there is something to add.
  */
 const React = require('react');
 const fs = require('fs');

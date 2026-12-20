@@ -1,51 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Object-authorization sweep of routes/venueDashboard.js (audit 2026-08-14).
-// Threat model: venue owner A (authenticated, verified) probing venue B's data
-// through every endpoint, and a plain user (no venue profile at all) probing
-// any venue's owner surfaces. Every endpoint here was found correctly scoped;
-// this file PINS that, so a future edit that drops an ownership predicate
-// fails a named test instead of shipping an IDOR.
-//
-// The pg fake is deliberately adversarial: for each statement it EXTRACTS the
-// ownership predicate from the SQL the route actually sent (`venue_user_id =
-// $n`, `google_place_id = $n`, `vv.venue_id = $n`) and only filters the
-// in-memory rows when that predicate is present. If a route ever loses its
-// ownership clause, the fake stops filtering, B's row comes back to A, and the
-// attack assertion fails — the fake cannot silently supply the security the
-// route forgot.
-//
-// Matrix pinned here:
-//   1. Promotions: list/edit/delete are scoped to the caller; A editing or
-//      deleting B's promotion is a 404 and B's row is untouched. A hidden
-//      promotion of B's answers A the same 404, never the 409 CONTENT_HIDDEN
-//      that would leak B's moderation state.
-//   2. Events: same matrix, same verdicts.
-//   3. Reviews: the reply write is keyed to the caller's OWN verified place;
-//      replying to a review of B's venue is a 404 with no write. A plain user
-//      and an unverified claim are both 403 before any UPDATE exists to run.
-//   4. Incoming flocks / owner reviews tab: the place id is derived
-//      server-side from the caller's profile; client-supplied place ids in the
-//      query string are ignored, and the WHERE clause carries the caller's own
-//      place id only.
-//   4b. The reviews tab reads a reply back only to the account that wrote it,
-//      and only while that account is the verified owner: an unverified
-//      co-claim on the same place reads no reply, and a verified owner does
-//      not read a previous owner's. The reply write records its author from
-//      the session.
-//   5. Intelligence / strip: the Google fetch is for the caller's own linked
-//      place regardless of what the query string claims; a plain user gets
-//      available:false without spending the shared Places budget.
-//   6. Ownership is never client-supplied on the write path: venue_user_id /
-//      google_place_id smuggled into a create body are discarded in favour of
-//      req.user.id and the server-side profile row.
-//   7. Plan gates (billing on): the Roost surfaces (the forecast, the strip,
-//      the weekly summary) refuse a free venue with UPGRADE_REQUIRED before
-//      touching its data; everything else here, deals, events, the flocks
-//      feed, the owner's own lists, the reviews tab and the reply, answers a
-//      free venue (VENUE-PRICING.md section 4: a free account and Roost).
-//   8. Id-type confusion: non-numeric, fractional, and beyond-int4 ids are
-//      refused by the validators before any SQL runs.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -77,9 +30,6 @@ function resetTables() {
     { id: 601, venue_user_id: 1, google_place_id: 'PLACE_A', title: 'A trivia night', event_date: null, event_time: null, capacity: 50, is_hidden: false, owner_deleted_at: null, open_report: false },
     { id: 602, venue_user_id: 2, google_place_id: 'PLACE_B', title: 'B secret gala', event_date: null, event_time: null, capacity: 50, is_hidden: false, owner_deleted_at: null, open_report: false },
   ];
-  // created_at is here because the owner list names its columns now and asks for
-  // it by name; a row without it would make the fake answer a column the route
-  // selects with undefined.
   REVIEWS = [
     { id: 701, google_place_id: 'PLACE_B', user_id: 9, rating: 2, text: 'meh', is_hidden: false, venue_reply: null, venue_replied_at: null, created_at: '2026-08-01T20:00:00.000Z' },
     { id: 702, google_place_id: 'PLACE_A', user_id: 9, rating: 5, text: 'great', is_hidden: false, venue_reply: null, venue_replied_at: null, created_at: '2026-08-02T20:00:00.000Z' },
@@ -91,9 +41,8 @@ function resetTables() {
   ];
 }
 
-// Extract the 0-based param index bound to a predicate in the SQL the route
-// actually sent. Returns null when the predicate is ABSENT — in which case the
-// fake does not filter, which is exactly what a real database would do.
+// Extract the 0-based param index bound to a predicate in the SQL the route actually
+// sent.
 function pidx(sql, re) {
   const m = sql.match(re);
   return m ? parseInt(m[1], 10) - 1 : null;
@@ -218,17 +167,8 @@ function dispatch(rawSql, params = []) {
     const dist = (k) => visible.filter((r) => r.rating === k).length;
     return { rows: [{ total: n, average: avg, r1: dist(1), r2: dist(2), r3: dist(3), r4: dist(4), r5: dist(5) }] };
   }
-  // The owner list, which names its columns instead of selecting `vr.*` (the
-  // star was shipping an uncapped base64 avatar no review card draws). Matched on
-  // the owner read's own projection, `vr.venue_reply, vr.venue_replied_at` as
-  // plain columns: the PUBLIC reviews list opens with the same three columns and
-  // then computes its reply through a CASE, so the shorter
-  // `SELECT vr.id, vr.rating, vr.text` prefix identifies neither read on its own.
   if (/^SELECT vr\.id, vr\.rating, vr\.text, vr\.venue_reply, vr\.venue_replied_at/.test(sql)) {
     const p = pidx(sql, /google_place_id = \$(\d+)/);
-    // Answer exactly the columns asked for. The route no longer returns
-    // google_place_id, is_hidden or the avatar, and a fake that keeps handing
-    // them over would hide the next such leak instead of catching it.
     const rows = REVIEWS
       .filter((r) => (p === null || r.google_place_id === params[p]) && !r.is_hidden)
       .map((r) => ({
@@ -358,9 +298,6 @@ const promo = (id) => PROMOS.find((r) => r.id === id);
 const event = (id) => EVENTS.find((r) => r.id === id);
 const review = (id) => REVIEWS.find((r) => r.id === id);
 
-// ───────────────────────────────────────────────────────────────────────────
-// 1. Promotions: A cannot read, edit, or delete B's
-// ───────────────────────────────────────────────────────────────────────────
 
 test('GET /promotions returns only the caller\'s rows', async () => {
   const res = await call('GET', '/api/venue-dashboard/promotions');
@@ -414,9 +351,6 @@ test('a smuggled venue_user_id / place id on promotion create is discarded for r
   assert.strictEqual(ins.params[1], 'PLACE_A', 'the insert did not use the server-side profile place id');
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 2. Events: same matrix
-// ───────────────────────────────────────────────────────────────────────────
 
 test('GET /events returns only the caller\'s rows', async () => {
   const res = await call('GET', '/api/venue-dashboard/events');
@@ -456,9 +390,6 @@ test('a smuggled owner on event create is discarded for req.user', async () => {
   assert.strictEqual(ins.params[1], 'PLACE_A');
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3. Review reply: keyed to the caller's own verified place
-// ───────────────────────────────────────────────────────────────────────────
 
 test('A replying to a review of B\'s venue is a 404 with no write', async () => {
   const res = await call('POST', '/api/venue-dashboard/reviews/701/reply', { reply: 'Thanks from the wrong bar' });
@@ -493,9 +424,6 @@ test('an unverified claim cannot speak as the business', async () => {
   assert.strictEqual(review(702).venue_reply, null);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4. Incoming flocks and the owner reviews tab: place id is server-derived
-// ───────────────────────────────────────────────────────────────────────────
 
 test('incoming-flocks is keyed to the caller\'s own place, query string ignored', async () => {
   const res = await call('GET', '/api/venue-dashboard/incoming-flocks?placeId=PLACE_B&venueId=PLACE_B&google_place_id=PLACE_B');
@@ -539,13 +467,8 @@ test('a plain user probing the owner reviews tab gets nothing and no query runs'
   assert.strictEqual(ran(/FROM venue_reviews/).length, 0);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4b. Whose reply the reviews tab reads back (migration 083)
-// ───────────────────────────────────────────────────────────────────────────
+// Whose reply the reviews tab reads back (migration 083)
 
-// The partial unique index allows one verified claim per place and any number
-// of unverified ones, so a second account can hold an unverified claim on
-// PLACE_A while A is its verified owner.
 const CO_CLAIM = { id: 4, name: 'Dee', role: 'venue_owner' };
 function repliedReviews() {
   REVIEWS.push(
@@ -597,9 +520,6 @@ test('the reply write records who wrote it, from the session and nothing else', 
   assert.strictEqual(review(702).venue_reply_user_id, 1);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 5. Intelligence and strip: the model runs on the caller's own place
-// ───────────────────────────────────────────────────────────────────────────
 
 test('intelligence forecasts the caller\'s own place, whatever the query string claims', async () => {
   const res = await call('GET', '/api/venue-dashboard/intelligence?placeId=PLACE_B&googlePlaceId=PLACE_B');
@@ -628,9 +548,6 @@ test('a plain user gets available:false from intelligence and spends nothing', a
   assert.deepStrictEqual(placesFetches, []);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 6. Plan gates, billing on: the paid boundary matches the dashboard UI
-// ───────────────────────────────────────────────────────────────────────────
 
 // Roost, and only Roost. Deals, events and the flocks feed are free on every
 // plan (VENUE-PRICING.md section 4), so they are below, answering.
@@ -678,9 +595,7 @@ test('a free venue posts, edits and deletes its own deals and events with billin
 });
 
 test('the Free-tier surfaces still answer with billing on: own lists, reviews, reply', async () => {
-  // Free: the claimed profile, reviews and replies, deals, events and the
-  // flocks feed. The list GETs return the owner's OWN rows only, so they stay
-  // free with the reviews tab.
+  // Free: the claimed profile, reviews and replies, deals, events and the flocks feed.
   process.env.VENUE_BILLING_ENABLED = 'true';
   const lists = await Promise.all([
     call('GET', '/api/venue-dashboard/promotions'),
@@ -693,9 +608,6 @@ test('the Free-tier surfaces still answer with billing on: own lists, reviews, r
   assert.strictEqual(ran(/FROM venue_profiles vp LEFT JOIN venue_subscriptions/).length, 0, 'a Free-tier surface consulted the tier gate');
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 7. Id-type confusion: refused before any SQL
-// ───────────────────────────────────────────────────────────────────────────
 
 test('non-numeric, fractional and beyond-int4 ids never reach the database', async () => {
   for (const bad of ['abc', '501.5', '99999999999999999999', '-1', '0']) {

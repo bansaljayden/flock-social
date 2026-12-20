@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// IMAGE TRUST — two findings from the 2026-08-14 security sweep, pinned.
-//
-//   1. THE STORED MIME IS THE SNIFFED ONE. A chat/story image arrives as a
-//      data: URL whose MIME prefix the CLIENT wrote. The byte-level frame gate
-//      in utils/moderation.js is what actually protects users (the declared
-//      type gates nothing — browsers sniff), but the declared string used to be
-//      stored verbatim in messages.image_url / direct_messages.image_url /
-//      stories.image_url even when the payload's magic bytes contradict it.
-//      Only the avatar path re-typed from the bytes. All four chat/story write
-//      paths (flock REST, DM REST, socket send_message, socket send_dm) plus
-//      stories now restamp the prefix from the sniffed format via ONE shared
-//      byte-typer, restampImageMime in sockets/handlers.js — which must agree
-//      with the repo's other two byte-typers (routes/users.js
-//      detectImageFormat and utils/moderation.js inspectImageFrames) about
-//      what a file IS, or the truncated-signature seam users.js an earlier change
-//      closed reopens between files.
-//
-//      What it must NOT do: become a second gate. Accept/reject behaviour is
-//      pinned by __tests__/chatTransportParity.test.js and
-//      __tests__/imageRouteParity.test.js, several of whose happy paths send
-//      payloads that decode to no recognisable image at all (with the
-//      moderation screen stubbed open). Unrecognised bytes therefore keep
-//      their declared prefix and moderateImage stays the sole judge of whether
-//      they are stored.
-//
-//   2. venue_profiles.photo_url ONLY HOLDS WHAT THE APP MINTS. The old rule
-//      accepted any https URL on the strength of a comment about an upload
-//      endpoint (/uploads/...) that was removed in routes/users.js an earlier change.
-//      The honest contract is the one venue cards and DM pins already live
-//      under: utils/venuePayload.safeVenuePhotoUrl, i.e. our own Places photo
-//      proxy path and nothing else, with absolute spellings re-anchored to the
-//      relative form at the write.
-//
-// No database, no network: pool.query is a scripted dispatcher that REJECTS
-// unmodelled statements, and moderateImage is wrapped so tests can open the
-// screen and count billed calls.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -144,9 +107,6 @@ const JUNK_PAYLOAD = 'A'.repeat(64);
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
 const payloadOf = (dataUrl) => dataUrl.slice(dataUrl.indexOf(',') + 1);
 
-// ---------------------------------------------------------------------------
-// 1a. The shared byte-typer itself
-// ---------------------------------------------------------------------------
 
 const RETYPE_CASES = [
   ['PNG bytes declared as jpeg', asDataUrl('image/jpeg', PNG_BYTES), 'image/png'],
@@ -193,19 +153,13 @@ test('unrecognised bytes keep the declared prefix — this is a re-typer, not a 
 });
 
 test('the three byte-typers in this repo agree about what a file is', () => {
-  // restampImageMime (sockets/handlers.js), detectImageFormat (routes/users.js,
-  // the avatar path) and inspectImageFrames (utils/moderation.js, the frame
-  // gate). Two of these disagreeing about the same bytes is a moderation bypass
-  // waiting for someone to find the seam — the exact bug users.js an earlier change
-  // fixed by adopting full signatures.
+  // restampImageMime (sockets/handlers.js), detectImageFormat (routes/users.js, the
+  // avatar path) and inspectImageFrames (utils/moderation.js, the frame gate).
   const { detectImageFormat } = require('../routes/users').__testing;
   const { inspectImageFrames } = require('../utils/moderation').__test;
 
-  // The last two are the round-19 seam fixtures themselves: a 4-byte PNG
-  // prefix with a wrong continuation, and the `GIF8Xa` version that does not
-  // exist. TRUNCATED signatures type both; full signatures refuse both. A
-  // typer that says "png"/"gif" here disagrees with the frame gate about what
-  // the file is — the exact divergence this test exists to keep closed.
+  // The last two are the round-19 seam fixtures themselves: a 4-byte PNG prefix with a
+  // wrong continuation, and the `GIF8Xa` version that does not exist.
   const FAKE_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x00]), Buffer.alloc(16)]);
   const FAKE_GIF = Buffer.concat([Buffer.from([0x47, 0x49, 0x46, 0x38, 0x58, 0x61]), Buffer.alloc(16)]);
   const cases = [
@@ -228,9 +182,6 @@ test('the three byte-typers in this repo agree about what a file is', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 1b. Every write path stores the restamped value
-// ---------------------------------------------------------------------------
 
 function scriptFlockSend() {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/, () => ({ rows: [{ id: 1 }] }));
@@ -285,10 +236,6 @@ for (const [name, method, url, script, table, imageParam] of REST_PATHS) {
 }
 
 test('chat routes: unsniffable payloads are stored exactly as sent (parity contract)', async () => {
-  // __tests__/chatTransportParity.test.js and imageRouteParity.test.js pin
-  // this same property through their own fixtures; restated here so a future
-  // "refuse what we cannot sniff" edit fails THIS file with the reason spelled
-  // out rather than a parity test with a confusing diff.
   scriptFlockSend();
   const junk = `data:image/jpeg;base64,${JUNK_PAYLOAD}`;
   const res = await call('POST', '/api/flocks/42/messages', { message_type: 'image', image_url: junk });
@@ -354,9 +301,6 @@ test('socket paths leave an unsniffable payload exactly as sent', async () => {
   assert.strictEqual(wrote('messages')[0].params[5], junk);
 });
 
-// ---------------------------------------------------------------------------
-// 2. venue_profiles.photo_url — only what the app mints
-// ---------------------------------------------------------------------------
 
 const scriptVenueUpdate = () => on(/UPDATE venue_profiles SET/i, (p) => ({ rows: [{ user_id: p[p.length - 1] }] }));
 const venueUpdates = () => log.filter((q) => /UPDATE venue_profiles SET/i.test(q.sql));
@@ -370,9 +314,6 @@ test('the photo proxy path is accepted and stored as-is', async () => {
 });
 
 test('an absolute spelling of our own proxy is re-anchored to the relative path', async () => {
-  // Same normalization the DM-pin and venue-card paths apply: what the sender
-  // wrote as a host is discarded, so the stored value can only ever resolve
-  // against our own origin.
   scriptVenueUpdate();
   const res = await call('PUT', '/api/venue-profile', {
     photoUrl: 'https://api.flockcorp.com/api/venues/photo?ref=abc123',

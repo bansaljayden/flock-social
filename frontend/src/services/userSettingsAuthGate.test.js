@@ -1,20 +1,4 @@
-/**
- * services/userSettings.js must ask api.js whether anyone is signed in.
- *
- * Both of its guards used to be `localStorage.getItem('flockToken')` — a second,
- * silent copy of a contract api.js owns. api.js decides where the token lives,
- * and it CLEARS that key itself on a fatal auth failure, so a duplicate read is
- * a place where the two can disagree about whether there is a session: rename or
- * move the key and settings would go on POSTing for an account api.js had
- * already given up on, or stop syncing for one it had not.
- *
- * These tests pin the direction of the dependency rather than the spelling of a
- * line. `isLoggedIn` is mocked to DISAGREE with localStorage in both directions,
- * so a module that reads the key behind api.js's back fails no matter which way
- * it guesses.
- *
- * Run: cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** services/userSettings.js must ask api.js whether anyone is signed in. */
 
 /* eslint-env jest */
 

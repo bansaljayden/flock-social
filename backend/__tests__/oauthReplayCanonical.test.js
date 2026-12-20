@@ -1,34 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-auth.md, R3-A2 and R3-A1: the OAuth replay cache did
-// not actually stop a replay.
-//
-//   R3-A2 — the cache keyed on SHA-256 of the token STRING, and a JWT's wire
-//   string is not a canonical encoding of the credential. An RS256 signature is
-//   256 bytes; its base64url segment is 342 characters carrying 2,052 bits, of
-//   which 2,048 are used, so the FINAL character has 4 bits nothing decodes:
-//   SIXTEEN characters produce the identical signature. google-auth-library and
-//   jsonwebtoken accept all 16, all 16 satisfy the Google path's shape regex,
-//   and all 16 hash differently — so one captured credential minted 16 accepted
-//   sign-ins on BOTH providers. Each one is a fresh Flock JWT with a fresh
-//   `iat`, and a fresh `iat` is the entire sudo-mode proof for an OAuth account
-//   (hasFreshSession in routes/users.js): account deletion, the phone-number
-//   change and the full data export are all reachable from every one of them.
-//
-//   R3-A1 — the retention was capped at 15 minutes, carried over from when this
-//   cache was Apple-only. A Google ID token is accepted for ~65 minutes (`exp`
-//   at iat+3600, plus google-auth-library's 300 s clock skew), so the same
-//   UNMODIFIED credential became replayable again after a 15-minute wait and
-//   stayed replayable for the remaining ~50.
-//
-// An earlier change's replay test passed the whole time the bug was live, because it
-// replayed the byte-identical string. This file mints REAL RS256 tokens with a
-// keypair generated here and drives the actual encoding attack: the signature
-// is re-spelled, and the variant is verified to still pass signature
-// verification before it is posted, so a green result means the route refused a
-// credential that would otherwise have authenticated.
-//
-// No database. pool.query is a dispatcher over in-memory rows.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'oauth-replay-canonical-secret';
@@ -48,9 +18,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
 // One RSA keypair, standing in for both providers' signing keys.
-// ---------------------------------------------------------------------------
 const { publicKey: PROVIDER_PUB, privateKey: PROVIDER_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -75,11 +43,6 @@ require.cache[appleAuthPath] = {
   },
 };
 
-// Google's verifier. NOT a lookup table keyed on the token string — that is
-// exactly the assumption the finding breaks. It does what google-auth-library
-// does: verify the signature and the audience, and hand back the claims. An earlier change measured that library's `verify` and jsonwebtoken's accepting the same 15
-// alternate encodings, so this stand-in accepts a re-spelled token for the same
-// reason the real one does, rather than because a fake was told to.
 let verifyCalls = 0;
 const googleLibPath = require.resolve('google-auth-library');
 require.cache[googleLibPath] = {
@@ -108,14 +71,9 @@ const {
   canonicalEmail,
 } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// Tokens
-// ---------------------------------------------------------------------------
 const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-// The other 15 spellings of one RS256 signature. The last character of the
-// 342-character segment carries 2 used bits and 4 unused ones, so its 4-bit
-// equivalence class is the 16 alphabet positions that share its top 2 bits.
+// The other 15 spellings of one RS256 signature.
 function reencodeSignature(token) {
   const [header, payload, signature] = token.split('.');
   const index = BASE64URL.indexOf(signature[signature.length - 1]);
@@ -156,9 +114,6 @@ function appleToken(claims = {}) {
   }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '10m', keyid: 'a-kid' });
 }
 
-// ---------------------------------------------------------------------------
-// In-memory users table
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 let statements = [];
@@ -207,9 +162,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const app = express();
 app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
@@ -247,9 +199,6 @@ function reset() {
 
 const DOB = { date_of_birth: '2000-01-01' };
 
-// ===========================================================================
-// The attack itself
-// ===========================================================================
 
 test('R3-A2: the 16 spellings are real — every variant still verifies', () => {
   const token = googleToken();
@@ -312,9 +261,6 @@ test('R3-A2: a re-spelled Apple identity token is refused', async () => {
 
 test('R3-A2: both providers are covered by the same mechanism, keyed apart', async () => {
   reset();
-  // Same `sub`, same `iat`, same signature bytes are impossible across
-  // providers, but the key is namespaced anyway so the two paths can never
-  // collide as they share one map.
   const claims = { sub: 'shared-sub', iat: 1700000000, exp: 1700003600, aud: 'x' };
   const raw = `${'a'.repeat(20)}.${'b'.repeat(20)}.${'c'.repeat(342)}`;
   assert.notStrictEqual(
@@ -334,9 +280,6 @@ test('R3-A2: both providers are covered by the same mechanism, keyed apart', asy
   assert.ok(oauthTokenWasUsed(key), 'one cache, both providers');
 });
 
-// ===========================================================================
-// R3-A1 — the entry has to outlive the credential
-// ===========================================================================
 
 test('R3-A1: an entry outlives the token\'s FULL acceptance window', () => {
   // Google's window: exp = iat + 3600, and google-auth-library accepts until
@@ -389,9 +332,6 @@ test('R3-A1: a Google credential is still refused an hour into its life', async 
   assert.ok(oauthIdentityWasUsed(key, claims.exp * 1000 + OAUTH_VERIFIER_SKEW_MS));
 });
 
-// ===========================================================================
-// The property the string key was chosen for, which must survive the re-key
-// ===========================================================================
 
 test('a genuinely new token for the same user still signs in — both providers', async () => {
   reset();
@@ -402,9 +342,7 @@ test('a genuinely new token for the same user still signs in — both providers'
   assert.strictEqual(first.status, 200);
   const googleId = first.json().user.id;
 
-  // The user comes back and signs in for real. A later issuance carries a
-  // later `iat`, which is the ordinary case, and it must not be mistaken for a
-  // replay — refusing it is what keying on `sub` alone would have done.
+  // The user comes back and signs in for real.
   const later = Math.floor(Date.now() / 1000) + 30;
   const again = await post('/api/auth/google', {
     credential: googleToken({ sub: 'g-again', email: 'again@gmail.com', iat: later }), ...DOB,
@@ -412,11 +350,8 @@ test('a genuinely new token for the same user still signs in — both providers'
   assert.strictEqual(again.status, 200, 'the user\'s NEXT real sign-in must not be refused');
   assert.strictEqual(again.json().user.id, googleId);
 
-  // And an issuance inside the SAME second as the first: Google's tokens carry
-  // an `at_hash` tied to the access token issued with them, so two issuances
-  // sharing `iat` still differ. (Two tokens with byte-identical claims are the
-  // same credential — RS256 is deterministic — and refusing the second is
-  // correct, not a false positive.)
+  // (Two tokens with byte-identical claims are the same credential — RS256 is
+  // deterministic — and refusing the second is correct, not a false positive.)
   const sameSecond = await post('/api/auth/google', {
     credential: googleToken({ sub: 'g-again', email: 'again@gmail.com', at_hash: 'second-issuance' }),
     ...DOB,
@@ -440,9 +375,7 @@ test('a genuinely new token for the same user still signs in — both providers'
 
 test('a refusal still leaves the credential usable, on both providers', async () => {
   reset();
-  // A sign-in with no account and no DOB is refused with needsDob. That is not
-  // the holder's fault and must not burn the credential — the success-only
-  // rule the re-key had to preserve.
+  // A sign-in with no account and no DOB is refused with needsDob.
   const credential = googleToken({ sub: 'g-nodob', email: 'nodob@gmail.com' });
   const refused = await post('/api/auth/google', { credential });
   assert.strictEqual(refused.status, 403);

@@ -1,6 +1,4 @@
 /**
- * THE CROWD FORECAST IS ON THE FIRST TAP (2026-11-06).
- *
  * Tapping a Discover search result opened the venue sheet (photo, rating,
  * hours, contact, reviews) with no forecast on it; the dial, its source line and
  * the hour-by-hour bars were on the map card underneath and showed only after
@@ -13,9 +11,6 @@
  * components/venue/ConsumerVenueCard.js), fed the read openVenueDetail already
  * makes beside Place Details, so there is one forecast with one set of rules
  * and no second request. Rendered here with the real components.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueSheetCrowdForecast
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -185,9 +180,8 @@ describe('the venue sheet shows the forecast on the first tap', () => {
     expect(dialLabel(second.container).textContent).toBe('Not Busy · Flock estimate');
     expect(second.container.textContent).not.toMatch(/\bLIVE\b|ESTIMATED/);
     second.unmount();
-    // The case a recording caught: a fresh reply whose number is the venue's
-    // reading from an hour ago, carried forward. The chip said LIVE beside it.
-    // Now it is Flock's estimate, and nothing calls it live.
+    // The case a recording caught: a fresh reply whose number is the venue's reading from
+    // an hour ago, carried forward.
     const third = render(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(read30({ numberSource: 'live_reading_1h', confidenceBasis: 'model_holdout' })) })} />);
     expect(dialLabel(third.container).textContent).toBe('Not Busy · Flock estimate');
     expect(third.container.textContent).not.toMatch(/\bLIVE\b|ESTIMATED|live reading taken/);
@@ -263,13 +257,8 @@ describe('the venue sheet shows the forecast on the first tap', () => {
 });
 
 describe('no read, no verdict', () => {
-  // Probed on the sheet before the fix, with the Group chips' party set: no
-  // read and a party of 4 drew "No crowd read for this spot right now. Walk
-  // right in (4)"; the loading chip drew "Walk right in (4)" under it; a
-  // closed room with 6 drew "Closed Today ... Expect a wait (6)". The verdict
-  // was the placeholder 0 plus the party's weight. No read also said "No
-  // crowd read" twice, over an empty chart heading, and kept the two tiles in
-  // the tree at opacity 0, where VoiceOver read "Est. Wait Right Now, No wait".
+  // Walk right in (4)"; the loading chip drew "Walk right in (4)" under it; a closed room
+  // with 6 drew "Closed Today ...
   const VERDICT = /Walk right in|Should be fine|Might wait briefly|Expect a wait|Reservation needed|Call ahead recommended|Book ahead|Buy tickets|No issues for groups/;
 
   test('with no read: said once, and no group verdict, chips, chart heading or tiles', () => {
@@ -321,10 +310,8 @@ describe('no read, no verdict', () => {
 });
 
 describe('a venue account gets the forecast without the consumer actions', () => {
-  // A venue account on its dashboard taps a place on the dashboard map, a
-  // competitor for one, and this sheet opens. It drew "There now? Rate the
-  // crowd", which posts /api/feedback (routes/feedback.js checks no role), and
-  // See Pro; the dashboard's map card leaves both out for a venue account.
+  // A venue account on its dashboard taps a place on the dashboard map, a competitor for
+  // one, and this sheet opens.
   test('no reality check and no See Pro, with the reading itself unchanged', () => {
     const { unmount } = render(<VenueDetailSheet {...sheetProps({ venueOwnerView: true })} />);
     expect(screen.getByText('Not Busy')).toBeTruthy();
@@ -406,18 +393,7 @@ describe('one forecast, wired once', () => {
 });
 
 describe('the sheet keeps its own read, and the map card keeps its own', () => {
-  // A sheet opened with panMap (a chat or DM venue card, a plan's venue, a
-  // "Less crowded nearby" row, the return from checkout, an NFC tap) pans the
-  // map, and the card switches to the place. The card's effect used to clear
-  // the read both shared and ask again: the sheet's forecast went read,
-  // skeletons, read, with the dial counting up twice, and when the pan settled
-  // on another pin within 100 m the sheet ended on "No crowd read" for a venue
-  // whose read it had, and where no pin was near, the pan dropped a temporary
-  // one and reopened the sheet. Measured on the local stack before the fix,
-  // through a "Less crowded nearby" row: two crowd GETs and a read, loading,
-  // read sheet onto a pin; "No crowd read" onto a pin 50 m away; three crowd
-  // GETs and two details GETs onto a temporary pin. After: one of each, and
-  // the read stays up.
+  // After: one of each, and the read stays up.
   const effect = APP_SRC.slice(APP_SRC.indexOf('// Fetch crowd data when activeVenue changes (map pin tapped)'), APP_SRC.indexOf('// Sensor: fetch + subscribe when active venue changes'));
   const open = APP_SRC.slice(APP_SRC.indexOf('const openVenueDetail = useCallback'), APP_SRC.indexOf('const handleVenueQueryChange'));
 
@@ -459,9 +435,6 @@ describe('the sheet keeps its own read, and the map card keeps its own', () => {
   });
 
   test('the read the sheet draws is the read the sheet holds, whatever the card holds', () => {
-    // The same sheet, re-rendered as App.js does when the card's own read is
-    // cleared and fetched again underneath it: the sheet is handed nothing of
-    // that, so the forecast stays on its read with no loading shape.
     const { rerender } = render(<VenueDetailSheet {...sheetProps()} />);
     expect(screen.getByText('Not Busy')).toBeTruthy();
     rerender(<VenueDetailSheet {...sheetProps({ crowdData: null, crowdLoading: true })} />);

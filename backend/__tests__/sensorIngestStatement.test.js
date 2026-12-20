@@ -1,23 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE ONE-STATEMENT SENSOR INGEST, AGAINST A REAL POSTGRES.
-// ---------------------------------------------------------------------------
-// routes/sensors.js files a reading in ONE statement (INGEST_SQL): the key
-// lookup, the duplicate check, the flood guard, the liveness touch and the
-// insert, each a CTE, because every statement was a network round trip to a
-// database that is not on the same machine. sensorIngest.test.js and
-// sensorIngestionIntegrity.test.js pin the contract against a modelled store;
-// a model cannot say whether Postgres runs the statement the way the model
-// assumes. The properties below are server behaviour, so they are driven
-// through the real router against a real, migrated schema:
-//
-//   * the reading is committed BEFORE the response is written, and the live
-//     broadcast happens AFTER it, where a failure cannot change the answer;
-//   * one push is one statement;
-//   * the guard still binds when two pushes race, because the WHERE clause,
-//     the touch and the insert are one statement under one row lock;
-//   * every refusal writes nothing and touches nothing, including a body that
-//     failed validation, whose values must never reach a typed parameter.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -77,10 +58,8 @@ test.before(async () => {
     res.json = (body) => { events.push(`responded ${res.statusCode}`); return json(body); };
     next();
   });
-  // The read routes sit behind authenticate(), which is not what this suite
-  // tests; it is stubbed BEFORE the router is required, because the router
-  // destructures it at load. A test that needs a particular caller (the table
-  // routes' owner gate) names it in a header; everything else is user 1.
+  // A test that needs a particular caller (the table routes' owner gate) names it in a
+  // header; everything else is user 1.
   require('../middleware/auth').authenticate = (req, _res, next) => {
     req.user = { id: Number(req.headers['x-test-user']) || 1, name: 'Owner', role: 'user' };
     next();
@@ -240,12 +219,8 @@ async function blockedIngests(n) {
 }
 
 test('two deliveries of one old reading racing each other store it once, and the second is answered as a duplicate', async () => {
-  // THE RACE. A reading stamped an hour ago is backfill, so no flood guard
-  // stands between two deliveries of it, and each statement's duplicate check
-  // reads the snapshot it started with. Two that start before either commits
-  // both see nothing, and both used to insert: the hourly sum counted the
-  // doorway twice. The device row is held here so both statements start, take
-  // their snapshot, and wait on the liveness touch before either may finish.
+  // The device row is held here so both statements start, take their snapshot, and wait
+  // on the liveness touch before either may finish.
   const stamp = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const blocker = await pool.connect();
   let deliveries;
@@ -362,11 +337,7 @@ test('a dry run still names the device, so an installer can tell which unit answ
   assert.deepEqual(res.body, { success: true, dry_run: true, device_id: 'sensor_live' });
 });
 
-// --- The occupancy estimate, through the real schema -------------------------
-//
-// Migration 095 added four nullable columns. The model suites prove the route
-// hands them over; these prove Postgres stores them, /current returns them and
-// /history averages them, and that an older device's row still stores cleanly.
+// Migration 095 added four nullable columns.
 const estimateRows = async () => (await pool.query(
   'SELECT occupancy, occupancy_low, occupancy_high, dwell_minutes FROM venue_sensor_data ORDER BY recorded_at'
 )).rows;
@@ -438,12 +409,7 @@ test('the hourly history averages the estimate and skips the readings that had n
   assert.equal(h.thermal_headcount, 11);
 });
 
-// --- Table monitoring, through the real schema ------------------------------
-//
-// Migration 130 added four nullable table counts to each reading. The model
-// suite (sensorTables.test.js) proves the route hands them over; these prove
-// Postgres stores them through $16-$19, and that a tables value the strict
-// parse ignores still leaves the reading itself stored and answered 201.
+// Migration 130 added four nullable table counts to each reading.
 const EXAMPLE_TABLES = '1:0:f:340;2:3:s:845;3:2:w:410;4:0:c:95';
 const tableCountRows = async () => (await pool.query(
   `SELECT ir_beam_count, tables_total, tables_occupied, tables_waiting, tables_to_clear
@@ -475,9 +441,8 @@ test('a tables value of the wrong shape is a 201 and a stored reading, never a 4
   for (const row of stored) assert.equal(row.tables_total, null);
 });
 
-// The live floor (sensor_table_states), written after the answer by the one
-// statement in services/sensorTables.js. The model in helpers/sensorStoreModel
-// .js has to agree with every assertion here.
+// The live floor (sensor_table_states), written after the answer by the one statement in
+// services/sensorTables.js.
 const settleTables = () => require('../services/sensorTables')._settled();
 const floor = async () => (await pool.query(
   `SELECT sensor_device_id, table_no, venue_place_id, people, state, state_since, updated_at, seats
@@ -573,13 +538,7 @@ async function blockedOnLock(like, n) {
 }
 
 test('on the real schema: a unit\'s table write waits on the unit\'s advisory lock, so two writes for one unit run one after the other', async () => {
-  // THE RACE. The ingest never awaits the floor write and a drain delivers a
-  // reading every two seconds, so two writes for one unit can overlap, and an
-  // older one that read its snapshot before the newer committed would pass
-  // its own gate and undo the newer's rows. The write therefore runs behind a
-  // per-unit advisory lock. Held here under the key the service spells, so a
-  // key spelled differently on either side fails this test rather than
-  // letting two writes through.
+  // The write therefore runs behind a per-unit advisory lock.
   const blocker = await pool.connect();
   let waiting = 0;
   try {
@@ -611,9 +570,8 @@ test('on the real schema: a clock running ahead is capped at the server clock, a
 });
 
 test('on the real schema: a change into waiting or clearing is one push to the verified owner; a repeat, the switch off and an unverified claim are none', async () => {
-  // The push helper is stubbed at the hand-off (services/sensorTables.js holds
-  // it as a module object). Everything before it is real: the prior state the
-  // statement reads, the minutes it works out, the owner lookup, the claim.
+  // The push helper is stubbed at the hand-off (services/sensorTables.js holds it as a
+  // module object).
   const pushHelper = require('../services/pushHelper');
   const real = { configured: pushHelper.isPushConfigured, always: pushHelper.pushAlways };
   const sent = [];
@@ -689,9 +647,8 @@ test('on the real schema: a change into waiting or clearing is one push to the v
   }
 });
 
-// The push helper stubbed at the hand-off for the length of fn, which is
-// given the pushes sent. Every table alert claim is cleared afterwards, so one
-// test's window never closes another's.
+// The push helper stubbed at the hand-off for the length of fn, which is given the pushes
+// sent.
 async function withPushStub(fn) {
   const pushHelper = require('../services/pushHelper');
   const real = { configured: pushHelper.isPushConfigured, always: pushHelper.pushAlways };
@@ -783,10 +740,8 @@ test('on the real schema: seat counts are stored, kept when an entry leaves them
   }
 });
 
-// --- The owner's table routes, through the real schema ---------------------------
-//
-// sensorTables.test.js pins the gate and the response shape against a model;
-// these run routes/sensors.js TABLE_FLOOR_SQL and TABLE_HOURS_SQL for real.
+// sensorTables.test.js pins the gate and the response shape against a model; these run
+// routes/sensors.js TABLE_FLOOR_SQL and TABLE_HOURS_SQL for real.
 const ownerGet = async (p, userId) => {
   const res = await fetch(`${base}${p}`, { headers: { 'x-test-user': String(userId) } });
   return { status: res.status, body: await res.json() };
@@ -845,11 +800,6 @@ test('on the real schema: the owner reads every unit\'s tables as one floor, a s
     const at = new Date(live.body.recorded_at).getTime();
     // likely_free_at is null throughout: no closed seatings yet
     // (sensorTableHistoryStatement.test.js is where the venue gets some).
-    // seats is the unit's count where it sent one; party_max the largest
-    // party seen at the table, the people sitting at 1 and 2 now, and nothing
-    // at 3 (a first reading of needs-clearing has no party) or 9. Each table
-    // carries its own unit's freshness, so one live room cannot make another
-    // room's tables look live.
     const nine = (await floor()).find((r) => r.table_no === 9);
     const fresh = { updated_at: new Date(at).toISOString(), stale: false };
     assert.deepEqual(res.body, {
@@ -977,11 +927,6 @@ test('the table rows refuse what the box can never send', async () => {
   }
 });
 
-// --- The table camera's looks (migration 132), through the real schema ----------
-//
-// sensorCameraLooks.test.js pins the contract against a model; this runs the
-// insert (unnest, the 90-day delete in the same statement) and the day read
-// (the window on a zone, the count before the limit) on Postgres.
 test('on the real schema: camera looks are stored once, the old ones go, and the owner reads the day on its clock', async () => {
   const looks = require('../services/sensorCameraLooks');
   await pool.query('DELETE FROM sensor_camera_looks WHERE true');

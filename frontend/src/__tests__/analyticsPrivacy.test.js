@@ -1,21 +1,5 @@
-// ---------------------------------------------------------------------------
-// Analytics privacy: the youngest permitted user is 13, so the PostHog config
-// is minimize-by-default and every value is locked here. If one of these
-// fails, the commit being tested WIDENED collection on minors: that needs a
-// deliberate decision and a privacy policy re-read, not a test edit.
-//
-// Three layers:
-//   1. The exported config object holds the pinned values, and every option
-//      name really exists in the installed SDK (a typo'd option is silently
-//      ignored by posthog-js, which would fail open).
-//   2. before_send provably strips URL-borne bearer tokens (guest invite
-//      /i/<token>, password reset ?token= and #token=) and asks ingestion to
-//      skip GeoIP, against the real event shapes.
-//   3. The real posthog-js, initialized with the shipped config, writes no
-//      cookie and starts no session recording.
-// Plus a sweep: every capture call site in src/ goes through api.js, and no
-// call site sends a property that could carry PII.
-// ---------------------------------------------------------------------------
+// Analytics privacy: the youngest permitted user is 13, so the PostHog config is
+// minimize-by-default and every value is locked here.
 const fs = require('fs');
 const path = require('path');
 
@@ -86,18 +70,7 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
   });
 
   test('every option name exists in the installed SDK, so none can be a silently ignored typo', () => {
-    // Ask Node where the package is rather than hand-building a path into
-    // node_modules. The hardcoded '../node_modules/@posthog/types/dist/...'
-    // this replaces assumed one hoisting outcome: it is correct here and throws
-    // a bare ENOENT wherever npm hoists the package to the repo root instead,
-    // under pnpm or Yarn PnP, or after any release that moves dist/. That is a
-    // test that fails on the machine rather than on the code, and its message
-    // names a file path instead of the problem.
-    //
-    // The walk up from the resolved entry point is what survives a dist/ move.
-    // A miss throws with what to do about it, and is deliberately NOT a skip:
-    // skipping would mean these option names stop being checked against the SDK
-    // at all, which is the one thing this test is for.
+    // Ask Node where the package is rather than hand-building a path into node_modules.
     const typesFile = (() => {
       let dir = path.dirname(require.resolve('@posthog/types'));
       for (let i = 0; i < 4; i += 1) {
@@ -134,9 +107,6 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
     expect(index.match(/posthog\.init\(/g)).toHaveLength(1);
   });
 
-  // THE APP'S SIGNED-IN DEFAULT. It exists to store nothing on the device, and
-  // that is the only thing it may change: every other value is the pinned one
-  // above, the same before_send function included, so it cannot scrub less.
   test('the signed-in config is the pinned config with memory persistence, and differs in nothing else', () => {
     expect(POSTHOG_SIGNED_IN_CONFIG.persistence).toBe('memory');
     const { persistence: a, ...rest } = POSTHOG_SIGNED_IN_CONFIG;
@@ -148,9 +118,8 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
     }
   });
 
-  // The app never toggles capture with opt_in_capturing or opt_out_capturing,
-  // because both write a record of the choice to local storage. Its start and
-  // stop use opt_out_capturing_by_default, which lives in memory.
+  // The app never toggles capture with opt_in_capturing or opt_out_capturing, because
+  // both write a record of the choice to local storage.
   test('the app\'s start and stop write no consent record', () => {
     const index = readSrc('index.js');
     const start = index.slice(index.indexOf('function startAccountAnalytics() {'));
@@ -217,9 +186,6 @@ describe('the real SDK honors the shipped config', () => {
       'phc_analytics_privacy_test',
       {
         ...POSTHOG_PRIVACY_CONFIG,
-        // Test-only network hygiene. None of these touch the behaviors under
-        // assertion (persistence, recording); the appended before_send drops
-        // every event after the shipped one has run.
         advanced_disable_flags: true,
         disable_external_dependency_loading: true,
         disable_compression: true,
@@ -229,9 +195,6 @@ describe('the real SDK honors the shipped config', () => {
     );
     expect(instance).toBeTruthy();
 
-    // 'localStorage' must be a value THIS SDK version accepts: an invalid
-    // string would fall back to cookie-backed persistence and this cookie
-    // assertion is what catches that.
     expect(instance.config.persistence).toBe('localStorage');
     expect(document.cookie).not.toMatch(/ph_/);
     const phKeys = Object.keys(window.localStorage).filter((k) => k.startsWith('ph_'));
@@ -241,9 +204,6 @@ describe('the real SDK honors the shipped config', () => {
     expect(instance.sessionRecordingStarted()).toBe(false);
   });
 
-  // The app's signed-in default, against the real SDK: identified, capturing,
-  // reset and switched off the way the app's stop does it, and at no point is
-  // anything written to local storage, session storage or a cookie.
   test('the signed-in config stores nothing on the device, through a whole session', () => {
     const token = 'phc_signed_in_memory_test';
     window.localStorage.clear();
@@ -287,12 +247,8 @@ describe('the real SDK honors the shipped config', () => {
     expect(document.cookie).not.toMatch(/ph_/);
   });
 
-  // Older builds switched the SDK off at every sign-out with
-  // opt_out_capturing, which leaves a record in local storage that init obeys.
-  // index.js removes that record before the app's first start rather than
-  // writing an opt-in over it. This pins that the name it removes is the one
-  // this SDK version actually reads, so an SDK upgrade that renames it fails
-  // here instead of leaving upgraded devices silently off.
+  // Older builds switched the SDK off at every sign-out with opt_out_capturing, which
+  // leaves a record in local storage that init obeys.
   test('the opt-out record the app removes before its first start is the one this SDK obeys', () => {
     const posthog = require('posthog-js').default;
     const index = readSrc('index.js');
@@ -345,20 +301,15 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
     expect(api).not.toMatch(/posthog\.identify\([^)]*,\s*\{/);
   });
 
-  // Every capture goes through track(event, props) with a LITERAL props object,
-  // which is not a style preference: it is what makes the sweep below able to
-  // read the keys at all. track(event, someVariable) would not match this
-  // pattern and would leave the file silently.
+  // track(event, someVariable) would not match this pattern and would leave the file
+  // silently.
   const trackCalls = () => {
     const api = readSrc('services', 'api.js');
     return [...api.matchAll(/\btrack\(\s*'([^']+)'\s*(?:,\s*\{([^}]*)\})?\s*\)/g)];
   };
 
-  // Reads a key off each comma-separated segment whether it is written
-  // `key: value` or as an ES6 shorthand `key`. The earlier version required
-  // the colon, so a shorthand property was not checked by anything. A value
-  // containing a top-level comma can contribute a spurious name here, which
-  // makes the check stricter rather than weaker.
+  // Reads a key off each comma-separated segment whether it is written `key: value` or as
+  // an ES6 shorthand `key`.
   const propKeys = (props) => (props
     ? props.split(',').map((seg) => (seg.match(/^\s*([A-Za-z_$][\w$]*)/) || [])[1]).filter(Boolean)
     : []);
@@ -375,11 +326,7 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
     }
   });
 
-  // The vocabulary is pinned, not merely reviewed. A capture that appears
-  // without landing in this list is a widening of what leaves a 13-year-old's
-  // phone, and it should cost a deliberate edit here rather than sliding in
-  // with the feature that wanted it. Removing a name is fine; adding one is
-  // the decision.
+  // The vocabulary is pinned, not merely reviewed.
   test('the event vocabulary is exactly this list', () => {
     const names = [...new Set(trackCalls().map(([, name]) => name))].sort();
     expect(names).toEqual([
@@ -421,22 +368,11 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
       'venue_profile_created',     // does an owner who starts onboarding finish
       'venue_verification_requested',
       'venue_vote_cast',     // does the mechanic the product is named for run
-      // How fast the app is on a REAL device. Added deliberately, per the note
-      // above: reportWebVitals() was called with no argument, so web-vitals
-      // never loaded and nothing in this product had ever measured its own
-      // speed anywhere but a developer's laptop. It carries three properties
-      // and no fourth: the metric name (from a fixed list), its value as a
-      // number, and the route from index.js's own PAGES ids. No URL, so an
-      // invite token cannot ride in on the /i/<token> path.
+      // How fast the app is on a REAL device.
       'web_vital',
     ]);
   });
 
-  // The one diagnostic event. A device with the permission granted kept
-  // printing "Could not get your location just now", and nothing here could
-  // say why. It carries exactly four keys, each bounded in api.js: the mapped
-  // code, the plugin's own identifier (never the free-text message), whether
-  // the coarse retry ran, and which screen asked from a fixed list.
   test('location_error carries four bounded keys and never the message', () => {
     const calls = trackCalls().filter(([, name]) => name === 'location_error');
     expect(calls).toHaveLength(1);
@@ -447,10 +383,7 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
     expect(api).toContain("code: [1, 2, 3].includes(code) ? code : 0,");
   });
 
-  // The age gate is the one refusal that must produce no event. See the long
-  // note above signup() in services/api.js: PostHog merges a device's
-  // anonymous history into whoever eventually signs up on it, so an "underage"
-  // marker would attach permanently to a real minor's profile.
+  // The age gate is the one refusal that must produce no event.
   test('a 403 auth refusal is not recorded, and neither is a needsDob re-prompt', () => {
     const api = readSrc('services', 'api.js');
     expect(api).toMatch(/function authFailureIsRecordable\(err\) \{[\s\S]*?err\.status !== 403/);
@@ -466,16 +399,7 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
   });
 });
 
-// ---------------------------------------------------------------------------
-// A dev server is not a user. frontend/.env carries a live key, so every
-// `npm start` reported into the production project: 1,526 of 1,794 pageviews
-// came from a localhost origin and 244 from www.flockcorp.com.
-//
-// The two cases that matter most here are the ones that LOOK local and are
-// not. iOS serves from capacitor://localhost and Android from
-// https://localhost, and losing either would be a worse bug than the one this
-// closes, because the native app is the launch surface.
-// ---------------------------------------------------------------------------
+// A dev server is not a user.
 describe('isLocalAnalyticsOrigin', () => {
   const at = (protocol, hostname, bridge = false) =>
     isLocalAnalyticsOrigin({ protocol, hostname }, bridge);
@@ -514,12 +438,6 @@ describe('isLocalAnalyticsOrigin', () => {
     const index = readSrc('index.js');
     expect(index).toMatch(/const analyticsEnabled = [\s\S]*?isLocalAnalyticsOrigin\(window\.location, !!window\.Capacitor\)/);
     expect(index).toMatch(/REACT_APP_POSTHOG_ALLOW_LOCAL === 'true'/);
-    /* THE GATE MOVED AND GREW A SECOND HALF. init used to run at module scope
-       inside `if (analyticsEnabled)`, on page load, before render and before
-       any interaction — so every anonymous visitor got a $pageview with their
-       IP and a distinct_id in localStorage, unasked. It now lives in
-       startAnalytics(), which returns early unless the origin check passes AND
-       the person has actually said yes. Unset is not consent. */
     expect(index).toMatch(/export function startAnalytics\(\) \{/);
     expect(index).toMatch(/if \(!analyticsEnabled \|\| !hasAnalyticsConsent\(\)\) return;/);
     expect(index).toMatch(/import\('posthog-js'\)\.then\(\(\{ default: posthog \}\) => \{\s*\n\s*posthog\.init\(/);
@@ -528,23 +446,7 @@ describe('isLocalAnalyticsOrigin', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE CHAT EVENTS MUST STAY ON THE TRANSPORT THAT CARRIES THE MESSAGES.
-//
-// api.js's sendMessage and sendDM are the HTTP FALLBACK. App.js emits over the
-// websocket first and only reaches them in the `else` of that emit's own
-// return value, so a capture that lives only inside those two functions counts
-// socket outages and calls the result message volume. That is what shipped,
-// and it is invisible from api.js alone: the file looks fully instrumented.
-//
-// analyticsEvents.test.js proves the two trackers behave. This proves App.js
-// still CALLS them, on the branch that matters, which is the half that a
-// refactor of the send path would quietly drop.
-//
-// Comments are stripped first. This repository has had five separate source
-// scans pass on the paragraph explaining the code instead of the code, one of
-// them written the same minute as the code it was guarding.
-// ---------------------------------------------------------------------------
+// api.js's sendMessage and sendDM are the HTTP FALLBACK.
 describe('App.js reports a message on the socket path, not only on the fallback', () => {
   const codeOnly = (src) => src
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -558,10 +460,7 @@ describe('App.js reports a message on the socket path, not only on the fallback'
   });
 
   test('the scan is reading the real send paths, so its silence would mean something', () => {
-    // Trap 4: an empty result is indistinguishable from a broken scanner. If
-    // these anchors ever stop matching, the assertions below would pass on
-    // nothing, so the anchors are asserted before anything is concluded from
-    // them. Both are the exact branch that decides the transport.
+    // Trap 4: an empty result is indistinguishable from a broken scanner.
     expect(app.match(/if \(sentOverSocket\) \{/g)).toHaveLength(1);
     expect(app.match(/if \(dmSentOverSocket\) \{/g)).toHaveLength(1);
     // And the comment stripper did not eat the file.
@@ -569,9 +468,6 @@ describe('App.js reports a message on the socket path, not only on the fallback'
   });
 
   test('each socket branch opens with its tracker, exactly once', () => {
-    // Adjacency rather than a slice: a slice between two anchors hands back the
-    // rest of the file the day one anchor moves, and every assertion then
-    // passes on text from somewhere else entirely.
     expect(app).toMatch(/if \(sentOverSocket\) \{\s*trackFlockMessageSent\(/);
     expect(app).toMatch(/if \(dmSentOverSocket\) \{\s*trackDmSent\(/);
 
@@ -583,9 +479,6 @@ describe('App.js reports a message on the socket path, not only on the fallback'
 
   test('the guest page reports its own funnel through api.js and never the SDK', () => {
     const guest = codeOnly(readSrc('website', 'GuestInvite.js'));
-    // The page must not import the REST client at module scope: it is the most
-    // expensive blank screen in the product and api.js may not sit in the queue
-    // ahead of the plan a stranger is waiting for.
     expect(guest).not.toMatch(/^import .*services\/api/m);
     expect(guest).toMatch(/import\('\.\.\/services\/api'\)/);
     for (const call of ['trackGuestRsvp', 'trackGuestVenueVote', 'trackInviteHandoffStarted']) {

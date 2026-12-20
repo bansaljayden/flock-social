@@ -1,21 +1,3 @@
-/**
- * THE SITE'S BAR IS FIXED, SO THE PAGE DOES NOT SHOW ABOVE IT ON AN iPHONE.
- *
- * 2026-11-11. Safari on iOS 26 stopped reading
- * <meta name="theme-color"> and colours the strip behind the clock and
- * battery from an opaque position: fixed element at the top of the page.
- * The bar was position: sticky, which does not count, so the page scrolled up
- * through that strip, above the navy bar.
- *
- * Pinned (as text where jsdom has no layout): the bar is fixed at the top
- * edge, full width, opaque navy; a spacer right after it in the markup holds
- * the same 64px the row is, on the home page and on every page that uses
- * SiteNav; both pad by the status bar's height (--device-top), and the bar by
- * the scrollbar the menu's scroll lock takes away.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test siteHeaderFixed --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');

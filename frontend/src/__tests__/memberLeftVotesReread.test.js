@@ -1,18 +1,6 @@
 /**
- * A MEMBER WHO LEAVES TAKES THEIR VOTE OUT OF THE TALLY ON SCREEN.
- *
- * The server stopped counting a leaver's vote long ago (collectVoteRows in
- * backend/routes/venues.js joins accepted members), but App.js's
- * flock_member_left handler took them off the roster, the previews and the
- * receipts and left the tally it held alone. Their vote stayed counted, and
- * their name stayed among the voters, until the next votes read. The handler
- * now reads the plan's votes again, through loadFlockVotes, when the plan
+ * The handler now reads the plan's votes again, through loadFlockVotes, when the plan
  * holds a tally to correct.
- *
- * The handler is lifted out of App.js by source and run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test memberLeftVotesReread --watchAll=false
  */
 
 const fs = require('fs');

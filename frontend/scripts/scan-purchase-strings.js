@@ -1,16 +1,5 @@
-// Lists every built JS file that still carries purchase wording, with the app
-// sources its sourcemap names and a little context around each hit.
-//
-//   REACT_APP_PURCHASES=off CI=true npm run build
-//   node scripts/scan-purchase-strings.js            (reads build/static/js)
-//   node scripts/scan-purchase-strings.js <dir> [pattern ...]
-//
-// This is how to see what payment wording is left in what a build ships. It
-// reports; it does not fail the build, because some hits are words in
-// unrelated code (a vendor library's own "checkout" identifier, say) and need
-// a person to read. The App Store build is made with REACT_APP_PURCHASES=iap
-// (codemagic.yaml), which carries the Pro sheet's wording on purpose; the
-// pass or fail check for each mode is scripts/check-purchase-bundle.js.
+// Lists every built JS file that still carries purchase wording, with the app sources its
+// sourcemap names and a little context around each hit.
 const fs = require('fs');
 const path = require('path');
 

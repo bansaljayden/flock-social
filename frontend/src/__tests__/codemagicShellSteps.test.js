@@ -1,46 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE SHELL STEPS IN codemagic.yaml, EXECUTED.
-//
-// Four now: the push plist check, the provisioning profile check, the
-// RevenueCat key check (section 3), which stops a build that sells Flock Pro
-// without the Apple key, or with the Pro sheet and no store, and does nothing
-// to one that sells nothing, and the Google iOS client id check (section 4),
-// which stops a build whose Continue with Google would hide itself or close
-// the app. The history below is about the first two.
-//
-// WHY THIS FILE EXISTS. Both guards in that file were written after a build
-// shipped something broken while printing green, and both were then tested by
-// GREPPING codemagic.yaml for the strings they were supposed to contain. That
-// is a tool that shares the blind spot of the thing it is checking. The two
-// defects found in those guards the round after they landed were:
-//
-//   1. a loop that asked one question per entitlement, given an empty list of
-//      entitlements, asking nothing and reporting every profile as good;
-//   2. a conditional check printing the identical green line whether it had
-//      compared the two Firebase projects or skipped the comparison entirely.
-//
-// Neither is visible to a grep. Both are properties of what the shell DOES,
-// and until this file, nothing in this repository had ever run a line of it.
-// A third of the same kind is closed here and was only findable this way:
-// PlistBuddy prints its "Does Not Exist" complaint as well as exiting non-zero,
-// and `VAR=$(PlistBuddy ... || echo "")` captures that complaint as the VALUE
-// if the complaint goes to stdout, so a GoogleService-Info.plist with no
-// API_KEY at all read as having one and shipped as verified.
-//
-// HOW IT RUNS THE REAL THING. The step bodies are parsed out of the YAML block
-// scalars and executed, so what runs here is the text the Codemagic runner
-// runs, with no second copy to drift. `security`, `plutil` and `PlistBuddy`
-// are macOS binaries, so stand-ins for them go on PATH; the first two are
-// resolved by name and the third was an absolute path until codemagic.yaml
-// named it `PLIST_BUDDY`, which is the only change either step needed to be
-// runnable off a Mac. The stubs answer out of Python's plistlib rather than by
-// matching text, so they do not re-import the blind spot they exist to avoid.
-//
-// WHAT IT ASSERTS. The exit code and the operative sentence, for every case.
-// The sentence is not decoration: both defects above were partly failures of
-// the message, and "delete every profile marked STALE above" is only an
-// instruction when the stale one was actually named.
-// ---------------------------------------------------------------------------
+// The shell steps in codemagic.yaml, EXECUTED.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -49,23 +7,13 @@ const { spawn, spawnSync } = require('child_process');
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const FIXTURES = path.join(__dirname, 'fixtures', 'codemagic');
 const STUB_SOURCE = path.join(FIXTURES, 'stubs');
-// NORMALISED TO LF, WHICH IS WHAT THE RUNNER ACTUALLY GETS. The blob in git is
-// LF, and `core.autocrlf=true` on a Windows clone rewrites the working copy to
-// CRLF; the Codemagic Mac checks the same blob out unchanged. Feeding a Windows
-// working copy to a shell verbatim would test a file that exists nowhere, and
-// it would fail in a way that teaches nothing: a stray CR at the end of a
-// heredoc terminator stops the heredoc closing, and one at the end of an
-// assignment ends up INSIDE the value.
+// The blob in git is LF, and `core.autocrlf=true` on a Windows clone rewrites the working
+// copy to CRLF; the Codemagic Mac checks the same blob out unchanged.
 const yaml = fs.readFileSync(path.join(REPO, 'codemagic.yaml'), 'utf8').replace(/\r\n/g, '\n');
 
 const BUNDLE_ID = 'com.flockcorp.flock';
 
-// --- pulling a step body out of the YAML -----------------------------------
-// Deliberately strict. A step that stops being a `script: |` block, or a step
-// whose name stops matching, fails loudly here rather than quietly handing the
-// suite an empty string to run, which would make every case below pass while
-// testing nothing. That is the failure this whole file exists to rule out, so
-// it is not allowed to happen to the file itself.
+// pulling a step body out of the YAML Deliberately strict.
 function stepScript(titleRe) {
   const lines = yaml.split('\n');
   let i = lines.findIndex((l) => {
@@ -95,17 +43,7 @@ const PROFILE_STEP = stepScript(/App\.entitlements/);
 const REVENUECAT_STEP = stepScript(/RevenueCat key/);
 const GOOGLE_STEP = stepScript(/Google iOS client id/);
 
-// --- can this machine run a POSIX shell at all? ----------------------------
-// The same rule the generated-config checks in iosShellConfigMatchesCode.js
-// follow: a check that cannot be performed on this checkout says so by name and
-// does not run, because a skipped check that reads as a passed one is the exact
-// failure both of these steps were written to end.
-//
-// The question asked of each candidate is the one every case below depends on:
-// handed a script by the path this process wrote it to, does it run it. Asking
-// for `-c 'exit 0'` was not enough. On a Windows PATH with no Git Bash on it,
-// `bash` is the WSL launcher: it answers `exit 0`, cannot open a C:/ path at
-// all, and exits 127 on every step, which reads as 38 broken guards.
+// can this machine run a POSIX shell at all?
 const SHELL_RAN_THE_FILE = 'shell-ran-the-file';
 const runsAScriptFile = (cmd, scriptPath) => {
   const r = spawnSync(cmd, [scriptPath.replace(/\\/g, '/')], { encoding: 'utf8' });
@@ -127,12 +65,7 @@ const SH = (() => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 })();
-// The interpreter is resolved to its own sys.executable rather than passed on
-// by name. On Windows "python3" is a launcher shim that re-resolves an install
-// on every call, prints progress to STDOUT while it does, and that output lands
-// in the middle of a stub's answer: the profile step read an entitlement name
-// with a download bar in front of it. An absolute path to the real binary has
-// none of that and starts in about forty milliseconds.
+// The interpreter is resolved to its own sys.executable rather than passed on by name.
 const PY = (() => {
   for (const name of ['python3', 'python']) {
     const r = spawnSync(name, ['-c', 'import plistlib, sys; print(sys.executable)'], { encoding: 'utf8' });
@@ -162,9 +95,6 @@ const fwd = (p) => p.replace(/\\/g, '/');
 const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
 
-// Every case builds its own sandbox, and each one used to stay behind in the
-// system temp directory: tens of thousands of folders over a few months of
-// runs. They are removed when this file's tests are done.
 const SANDBOXES = [];
 afterAll(() => {
   for (const root of SANDBOXES.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -176,10 +106,6 @@ function sandbox() {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
   for (const stub of fs.readdirSync(STUB_SOURCE)) {
-    // Copied through an LF normalise for the same reason the YAML is, and here
-    // it is not cosmetic: a Windows clone checks these out with CRLF, the
-    // shebang line then ends in a carriage return, and the kernel looks for an
-    // interpreter called "/bin/sh\r".
     const text = fs.readFileSync(path.join(STUB_SOURCE, stub), 'utf8').replace(/\r\n/g, '\n');
     const target = path.join(bin, stub);
     fs.writeFileSync(target, text, 'utf8');
@@ -188,11 +114,6 @@ function sandbox() {
   const work = path.join(root, 'work', 'ios', 'App', 'App');
   fs.mkdirSync(work, { recursive: true });
   // BOTH profile directories, because Xcode 16 moved the one that matters.
-  // Through Xcode 15 profiles lived under Library/MobileDevice; from Xcode 16
-  // they live under Library/Developer/Xcode/UserData. codemagic.yaml pins
-  // `xcode: latest`, so the image moved and the check kept reading the old
-  // path, found nothing, and failed a build whose signing was fine
-  // (2026-09-08). The step scans both now and these fixtures prove it.
   const home = path.join(root, 'home', 'Library', 'MobileDevice', 'Provisioning Profiles');
   fs.mkdirSync(home, { recursive: true });
   const homeNew = path.join(root, 'home', 'Library', 'Developer', 'Xcode', 'UserData', 'Provisioning Profiles');
@@ -202,14 +123,7 @@ function sandbox() {
   };
 }
 
-/**
- * Builds a fresh sandbox and the environment one of the step bodies runs in.
- *
- * The environment is BUILT, not inherited: every REACT_APP_* and
- * GOOGLE_SERVICE_INFO_PLIST that happens to be set on the machine running the
- * suite would otherwise decide the answer, and a developer with a real
- * frontend/.env would get different results from CI.
- */
+/** Builds a fresh sandbox and the environment one of the step bodies runs in. */
 function prepare(step, opts = {}) {
   const box = sandbox();
   const scriptPath = path.join(box.root, 'step.sh');
@@ -279,9 +193,7 @@ function runAsync(step, opts = {}) {
   });
 }
 
-// The step bodies really were extracted, and they really are the ones with the
-// guards in them. Cheap, and it is the one thing that cannot be caught by the
-// cases below going green.
+// Cheap, and it is the one thing that cannot be caught by the cases below going green.
 describe('the step bodies come out of codemagic.yaml intact', () => {
   test('all four steps parse as runnable shell, not as an empty string', () => {
     expect(GOOGLE_STEP.body).toMatch(/^set -eu$/m);
@@ -300,9 +212,6 @@ describe('the step bodies come out of codemagic.yaml intact', () => {
   });
 
   test('the Python inside the RevenueCat step survived the dedent', () => {
-    // Python reads its own indentation, so a dedent that is off by one turns
-    // the loop body into a syntax error, the step fails closed, and every
-    // build stops on a message about source maps that is not true.
     expect(REVENUECAT_STEP.body).toMatch(/^for path in maps:$/m);
     expect(REVENUECAT_STEP.body).toMatch(/^ {4}with open\(path, encoding="utf-8"\) as f:$/m);
     expect(REVENUECAT_STEP.body).toMatch(/^ {8}sheet = 1$/m);
@@ -310,19 +219,13 @@ describe('the step bodies come out of codemagic.yaml intact', () => {
   });
 
   test('the heredoc that writes the placeholder plist survived the dedent', () => {
-    // The block scalar is indented ten spaces and the heredoc terminator sits
-    // at that same indent, so a dedent that is off by one leaves PLIST_EOF
-    // indented, the heredoc never closes, and the rest of the step becomes
-    // plist text. The shell would report that as a syntax error at the end of
-    // the file, which is a confusing way to find a broken parser.
+    // The shell would report that as a syntax error at the end of the file, which is a
+    // confusing way to find a broken parser.
     expect(PLIST_STEP.body).toMatch(/^PLIST_EOF$/m);
     expect(PLIST_STEP.body).toMatch(/^ *cat > "\$PLIST" <<'PLIST_EOF'$/m);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 1. The push plist step.
-// ---------------------------------------------------------------------------
 describe(s('the push plist step, run'), () => {
   jest.setTimeout(30000);
 
@@ -392,14 +295,6 @@ describe(s('the push plist step, run'), () => {
   });
 
   shellTest('a plist with NO API_KEY is refused, whatever PlistBuddy prints when it says so', () => {
-    // THE THIRD INSTANCE OF THE CLASS. `PLIST_KEY=$(PlistBuddy ... || echo "")`
-    // captures whatever the failing command printed, and PlistBuddy prints
-    // "Print: Entry, ":API_KEY", Does Not Exist" as well as exiting non-zero.
-    // On the stdout answer that string BECOMES the API key: it is not empty and
-    // it is not the placeholder, so the plist passed and shipped as verified.
-    // Both streams are driven because which one the real binary uses cannot be
-    // established from here, and a guard that is right on only one of them is a
-    // guard nobody has checked.
     for (const buddyErr of ['stdout', 'stderr']) {
       const r = run(PLIST_STEP, {
         buddyErr,
@@ -415,11 +310,6 @@ describe(s('the push plist step, run'), () => {
   });
 
   shellTest('a plist that names no Firebase project is refused rather than reported as unchecked', () => {
-    // The skip sentence below is honest about a comparison that did not run. It
-    // is not a licence to print a verdict about a plist that does not say which
-    // project it belongs to: "Firebase project '', WHICH NOTHING HERE CHECKED"
-    // on exit 0 is a green build carrying a plist Firebase cannot configure
-    // from. Both streams again, for the reason above.
     for (const buddyErr of ['stdout', 'stderr']) {
       const r = run(PLIST_STEP, {
         buddyErr,
@@ -449,9 +339,7 @@ describe(s('the push plist step, run'), () => {
   });
 
   shellTest('a build where nothing compared the projects says so on the same line', () => {
-    // This is defect 2 of the last round, executed. The step used to print the
-    // identical green sentence whether the comparison ran or not, which is the
-    // invisible failure the whole step exists to end, moved into the log.
+    // This is defect 2 of the last round, executed.
     const r = withPlist('google-service-staging.plist');
     expect(r.code).toBe(0);
     expect(r.out).toContain(
@@ -465,18 +353,12 @@ describe(s('the push plist step, run'), () => {
   });
 
   shellTest('a blank web variable is absent, not a project named nothing', () => {
-    // An empty Secure variable in the group is the ordinary way this ends up
-    // blank, and comparing a real project id against "" would stop the build
-    // over a variable the step already says is optional.
     const r = withPlist('google-service-good.plist', { REACT_APP_FIREBASE_PROJECT_ID: '' });
     expect(r.code).toBe(0);
     expect(r.out).toContain('WHICH NOTHING HERE CHECKED');
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. The provisioning profile step.
-// ---------------------------------------------------------------------------
 describe(s('the provisioning profile step, run'), () => {
   jest.setTimeout(30000);
 
@@ -509,10 +391,8 @@ describe(s('the provisioning profile step, run'), () => {
   });
 
   shellTest('two profiles installed at once are both judged, in EITHER sort order', () => {
-    // The case this step exists for is the case that leaves two on disk, and
-    // the loop used to stop at the first. `xcode-project use-profiles` picks by
-    // its own rule, so a check that reads whichever UUID filename sorts first
-    // is right half the time by coincidence.
+    // `xcode-project use-profiles` picks by its own rule, so a check that reads whichever
+    // UUID filename sorts first is right half the time by coincidence.
     const orders = [
       { label: 'good sorts first', profiles: { 'aaaa.mobileprovision': GOOD, 'zzzz.mobileprovision': STALE } },
       { label: 'stale sorts first', profiles: { 'aaaa.mobileprovision': STALE, 'zzzz.mobileprovision': GOOD } },
@@ -543,13 +423,7 @@ describe(s('the provisioning profile step, run'), () => {
     expect(r.out).toContain('Library/Developer/Xcode/UserData/Provisioning Profiles');
   });
 
-  // THE 2026-09-08 REGRESSION, PINNED.
-  //
-  // Xcode 16 moved the profile directory. fetch-signing-files installed into
-  // the new one, this check read only the old one, and a build with perfectly
-  // good signing failed claiming no profile existed. A profile in EITHER
-  // directory alone has to satisfy the step, or that failure returns the next
-  // time Apple moves anything.
+  // Xcode 16 moved the profile directory.
   shellTest('a profile in the Xcode 16 directory alone is found', () => {
     const r = run(PROFILE_STEP, {
       files: { 'App.entitlements': fixture('entitlements-complete.plist') },
@@ -584,9 +458,7 @@ describe(s('the provisioning profile step, run'), () => {
   });
 
   shellTest('an EMPTY App.entitlements stops the build instead of passing every profile', () => {
-    // Defect 1 of the last round, executed. With nothing to ask, the per-profile
-    // loop ran zero times and every profile on disk, stale ones included, was
-    // printed as carrying every entitlement this app declares. Exit 0.
+    // Defect 1 of the last round, executed.
     const r = withProfiles(
       { 'aaaa.mobileprovision': GOOD, 'zzzz.mobileprovision': STALE },
       'entitlements-empty.plist'
@@ -598,10 +470,6 @@ describe(s('the provisioning profile step, run'), () => {
   });
 
   shellTest('an App.entitlements whose keys are blank is empty too', () => {
-    // `[ -z "$WANTED" ]` and `for key in $WANTED` were two different readings of
-    // one string: a key list of nothing but whitespace is not empty, and it
-    // splits into zero words. So the guard passed it and the loop asked nothing,
-    // which is the same defect above reached one character to the side of it.
     const r = withProfiles(
       { 'aaaa.mobileprovision': GOOD, 'zzzz.mobileprovision': STALE },
       'entitlements-blank-key.plist'
@@ -612,9 +480,7 @@ describe(s('the provisioning profile step, run'), () => {
   });
 
   shellTest('the entitlement list is read from the file, so a new capability is covered with no edit', () => {
-    // The point of reading App.entitlements instead of typing the list into the
-    // yaml. A capability declared tomorrow is checked tomorrow, and the profile
-    // that predates it is stale for the right reason with no change here.
+    // The point of reading App.entitlements instead of typing the list into the yaml.
     const declared = fixture('entitlements-complete.plist')
       .replace('</dict>', '\t<key>com.apple.developer.healthkit</key>\n\t<true/>\n</dict>');
     const r = run(PROFILE_STEP, {
@@ -633,14 +499,9 @@ describe(s('the provisioning profile step, run'), () => {
     }
   });
 
-  // THE FLAKE, PINNED (2026-10-18). The step decoded every profile to one fixed
-  // path, /tmp/flock-provisioning-profile.plist, and read it back with
-  // PlistBuddy a moment later. Two runs on one machine (this suite inside a
-  // pre-push hook while a second checkout ran it too) overwrote each other's
-  // decoded profile between those two moments, so a good profile was read as
-  // stale or a stale one as good, and a different case in this block failed
-  // each time. A Codemagic machine runs one build, which is why only this
-  // suite ever saw it. mktemp -d gives every run a directory of its own.
+  // The step decoded every profile to one fixed path,
+  // /tmp/flock-provisioning-profile.plist, and read it back with PlistBuddy a moment
+  // later.
   shellTest('runs on one machine at the same time never read each other\'s profile', async () => {
     const runs = Array.from({ length: 8 }, (_, i) => (i % 2 === 0
       ? { profile: GOOD, want: 0 }
@@ -662,19 +523,8 @@ describe(s('the provisioning profile step, run'), () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. The RevenueCat key step.
-//
-// A build that sells Flock Pro with no RevenueCat Apple key installs, runs
-// and uploads, and its Pro sheet says Pro can't be bought in the app: the
-// same green failure as the other two. The step reads the source maps the
-// build just wrote to see whether the RevenueCat SDK is in the bundle, which
-// is true exactly when Pro is sold, and then asks for the key. The App Store
-// build is made with REACT_APP_PURCHASES=iap, which carries the SDK and the
-// Pro sheet, so it must have the key. A build made with off carries neither
-// and passes whatever the key. One that carries the sheet and not the SDK
-// would sell Pro with no store behind it, and stops.
-// ---------------------------------------------------------------------------
+// The App Store build is made with REACT_APP_PURCHASES=iap, which carries the SDK and the
+// Pro sheet, so it must have the key.
 describe(s('the RevenueCat key step, run'), () => {
   jest.setTimeout(30000);
 
@@ -800,14 +650,7 @@ describe(s('the RevenueCat key step, run'), () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. The Google iOS client id step.
-//
-// Run against the REAL Info.plist, comments and all, because plistlib reading
-// that file is half of what the step does on the runner. The matching id is
-// taken back out of the plist's own scheme rather than typed here, so a new
-// iOS client changes one file, not two.
-// ---------------------------------------------------------------------------
+// The Google iOS client id step.
 describe(s('the Google iOS client id step, run'), () => {
   jest.setTimeout(30000);
 
@@ -827,9 +670,6 @@ describe(s('the Google iOS client id step, run'), () => {
     expect(r.out.trim()).toBe(`Google sign-in: REACT_APP_GOOGLE_IOS_CLIENT_ID matches the URL scheme in Info.plist (${SCHEME}).`);
   });
 
-  // isGoogleSignInAvailable (useGoogleAuth.js) shows the native button only
-  // when BOTH ids were set at build time, so each one missing is a hidden
-  // button, and each is checked with the other one good.
   const BOTH = { REACT_APP_GOOGLE_IOS_CLIENT_ID: IOS_ID, REACT_APP_GOOGLE_CLIENT_ID: WEB_ID };
   const withOne = (name, value) => {
     const env = { ...BOTH };

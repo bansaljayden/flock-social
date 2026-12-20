@@ -1,24 +1,4 @@
-/**
- * THE DISCOVER SEARCH KEEPS ITS ROWS AND STOPS WAITING ON OLD ANSWERS
- * (2026-11-06).
- *
- * A tester typed "tor", then "torre". The "tor" rows stayed for half a second,
- * a three-row skeleton replaced them for three seconds, and Torre appeared
- * about four seconds after the last key. Three changes:
- *
- *   - Rows for an older query stay on screen, dimmed under a 2px progress
- *     line, until the new answer replaces them. The skeleton is only for a
- *     list with no rows yet. No blink.
- *   - The wait before a search follows the typing (lib/searchCadence.js):
- *     three times the person's own gap between keys, 300 ms at the quickest,
- *     the old 800 at the slowest, so the paid Places searches a slow typist's
- *     pauses would fire are not sent. The measurement is pinned below.
- *   - A search a newer one replaced is aborted (AbortController per search),
- *     and a row tapped while a search is still waiting cancels it, so it can
- *     no longer reopen the list under the venue sheet.
- *
- * FRONTEND test (jest via react-scripts).
- */
+/** A tester typed "tor", then "torre". */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
@@ -116,9 +96,8 @@ describe('the wait follows the typing', () => {
     expect(gaps).toEqual([100, 100, 100, 100, 100, 100]);
   });
 
-  // THE MEASUREMENT. Searches sent for typed sequences, the shipped flat
-  // 800 ms against the rhythm wait. A search is sent when the next key comes
-  // later than the wait, and never twice for one query (the client cache).
+  // A search is sent when the next key comes later than the wait, and never twice for one
+  // query (the client cache).
   const searchesFor = (keys, waitFor) => {
     let gaps = [];
     let at = null;

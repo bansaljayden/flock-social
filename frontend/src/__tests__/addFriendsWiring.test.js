@@ -1,29 +1,6 @@
 /**
- * ADD FRIENDS, THE STATE BEHIND THE SCREEN (2026-11-23).
- *
- * The handlers were each careful on their own and told nobody else what they
- * learned, so the same person showed as Add, Friends and an open request at
- * once; a friend's code only worked typed exactly; Check again on a big
- * address book sent the same 600 numbers every time and wiped what it had
- * found once the hour's allowance ran out. The handlers live inside
- * FlockAppInner, so each one is lifted out of App.js and run against
- * stand-ins for React's state and the API, the way tapsAnswerAtOnce.test.js
- * runs the request answers. What runs here is the code that ships.
- *
- *   1. applyRelationship, the one writer of where you stand with somebody,
- *      and the screen's reading of a row it has written about.
- *   2. An Add whose answer is an accept, and one that is neither.
- *   3. The code box: any shape of code, Return's own value, your own code, a
- *      refusal for an unconfirmed email.
- *   4. A friend's link: the sheet that asks, and how each answer lands.
- *   5. Contacts: results merge, a refused run keeps them, a big book carries
- *      on where it stopped (through a relaunch too), a refused first run says
- *      nothing about anybody, and an unconfirmed address is told first.
- *   6. The wiring that is only source: the tab Add Friends opens on, the
- *      re-reads, the sign-in note, Decline's Undo, what the QR carries.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false addFriendsWiring
+ * applyRelationship, the one writer of where you stand with somebody, and the screen's
+ * reading of a row it has written about.
  */
 const fs = require('fs');
 const path = require('path');
@@ -206,9 +183,6 @@ describe('1. one writer for where you stand with somebody', () => {
     expect(state.statuses[7]).toBe('none');
   });
 
-  // The screen's own reading of a row (screens/AddFriends.js relationOf), for
-  // the people whose rows carry the server's word from when a contacts check
-  // or a number lookup ran.
   const rowReading = (statuses, pending) => lift(statementAt(SCREEN, 'const relationOf = (user) =>'), 'relationOf', {
     friendStatuses: statuses,
     incomingIds: new Set(pending.map((r) => r.id)),
@@ -237,9 +211,6 @@ describe('1. one writer for where you stand with somebody', () => {
     // An Accept here would have made them friends: /accept takes a request
     // the caller declined.
     expect(rowReading(state.statuses, state.pending)(ava)).toBe('none');
-    // A request that left the Requests list any other way (withdrawn, or the
-    // decline's own tap) leaves the same word behind, unless its Accept is
-    // still out, whose answer says where they land.
     expect(APP).toMatch(/if \(prev\[id\] === 'incoming' && !asked\.has\(id\) && !answering\(id\)\) edit\(\)\[id\] = 'none';/);
     expect(APP).toMatch(/const answering = \(id\) => friendRequestBusyRef\.current\.has\(id\) \|\| friendRequestBusyRef\.current\.has\(Number\(id\)\);/);
     // And a fresh request from them, or a fresh one of yours, is read as one.
@@ -834,9 +805,8 @@ describe('5. contacts', () => {
       users: [person(1, 'Ana'), person(2, 'Bo'), person(3, 'Cy')],
       runs: [result({ users: [], book: 'b1', startBatch: 3, nextBatch: 6, notReached: 40 })],
     });
-    // Bo blocked here: off the list on screen (handleUserBlocked) and out of
-    // the pass's cursor. Cy blocked from another device: known from the
-    // blocked list only.
+    // Bo blocked here: off the list on screen (handleUserBlocked) and out of the pass's
+    // cursor.
     state.users = state.users.filter((u) => u.id !== 2);
     forget(42, 2);
     expect(saved().users.map((u) => u.name)).toEqual(['Ana', 'Cy']);
@@ -933,9 +903,6 @@ describe('5. contacts', () => {
     expect(saved()).toEqual({ total: 7, book: 'b1', users: [person(2, 'Bo')] });
     localStorage.clear();
 
-    // A book checked over two runs: Ana stays while the pass is part way
-    // through (nobody can say yet whether her number has been checked), and
-    // goes when it has been through the whole book.
     const big = sync({
       cursor: { total: 1240, book: 'b1', users: [person(1, 'Ana'), person(2, 'Bo')] },
       runs: [
@@ -1165,9 +1132,7 @@ describe('6. the wiring that is only source', () => {
 });
 
 describe('7. the request lists, read again', () => {
-  // The real reads, the real Add and the real writer, lifted together. The
-  // Sent list, the status reads and the Add are held until the test lets
-  // each go, so the order things land in is the test's to choose.
+  // The real reads, the real Add and the real writer, lifted together.
   function lists(over = {}) {
     const r = relationshipScope(over);
     const held = { outgoing: [], status: [], send: [] };

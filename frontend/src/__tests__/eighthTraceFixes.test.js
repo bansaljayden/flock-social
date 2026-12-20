@@ -1,26 +1,6 @@
 /**
- * What the eighth flow trace found: password rules, Discover's filter, the
- * Pro page and row, the reset link, the bill's payer, and two labels.
- *
- *   1. Settings' change-password said one rule and the server has three, so a
- *      new password was refused one rule at a time.
- *   2. Discover's category filter hid pins while the count chip and the list
- *      went on showing every venue.
- *   3. The two "nothing here" lines on the map told people to move the map,
- *      and moving the map loads nothing.
- *   4. A failed typed search left its sentence over the map after the box was
- *      emptied.
- *   5. The older of two reset links said only that it does not work.
- *   6. The bill form offered every member as the payer to somebody the server
- *      only lets name themselves.
- *   7. The Pro page with an ended session offered a Try again that could not
- *      work; a subscriber whose billing could not be read saw no Cancel and
- *      no word; the paywall said "already Pro" and left the app as it was;
- *      Back from checkout could leave the sheet locked.
- *   8. A browser that cannot do push was labelled as blocked.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=eighthTraceFixes
+ * What the eighth flow trace found: password rules, Discover's filter, the Pro page and
+ * row, the reset link, the bill's payer, and two labels.
  */
 import { venueMatchesCategory } from '../lib/venueCategory';
 

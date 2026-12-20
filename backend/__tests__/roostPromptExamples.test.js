@@ -1,30 +1,4 @@
-// Run: node --test __tests__/roostPromptExamples.test.js  (from backend/)
-//
-// ===========================================================================
-// EVERY ID A ROOST PROMPT WRITES IS ONE A REAL PAYLOAD CARRIES (2026-11-03).
-//
-// The model copies the contracts' worked examples, ids and all. In the third
-// round of the 2026-11-03 live eval a restaurant's "how do I fill Tuesdays"
-// draft wrote {{fact:spend}}, the advice example's spelling, beside two ids
-// it had read correctly off its own block. The block carried the spend per
-// head as intake_typical_spend_per_person, the unknown id voided the draft,
-// and the playbook answered instead. Round one had found the same thing with
-// {{fact:peak_score}}. So every id in the prompts is the one the real
-// builders hand the model, and this file proves it against payloads the real
-// routes build for made-up venues, with only the database, the forecast
-// model, the weather and the table sensor stubbed:
-//
-//   1. Every placeholder in the prompts is well formed, and every id in one is
-//      listed by the PLACEHOLDER IDS line of a real payload. The one exception
-//      is the grammar's own {{fact:id}}, which no payload carries.
-//   2. Every worked example is drawn from one real payload, named in
-//      EXAMPLE_PAYLOADS below: its ids are all on that payload's line, the
-//      facts they name are the ones its setup line says, and sent back as the
-//      model's reply to that payload it passes the real answer check with
-//      nothing dropped. An example added without an entry fails here.
-//   3. The router's worked examples route only to intents and reasons its own
-//      closed lists hold, and those lists hold only what the code accepts.
-// ===========================================================================
+// Run: node --test __tests__/roostPromptExamples.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -42,9 +16,8 @@ delete process.env.ROOST_PLAYBOOK_FIRST;
 const TZ = 'America/New_York';
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-// `days` is each weekday's strength, Sunday first (Date#getDay), and the
-// forecast stub below peaks it at `peakHour`. The bar's Tuesday is its
-// quietest day and the restaurant is the one with a table sensor.
+// `days` is each weekday's strength, Sunday first (Date#getDay), and the forecast stub
+// below peaks it at `peakHour`.
 const VENUES = {
   cafe: {
     profile: { capacity: 28, service_style: 'counter_order', typical_spend_per_person: 11, kitchen_last_order: '14:30', owner_busy_nights: ['saturday', 'sunday'] },
@@ -230,12 +203,8 @@ function examplesOf(prompt) {
   return out;
 }
 
-// ── The payload each worked example is drawn from ───────────────────────────
-//
-// `chip` asks POST /ask; `route` is the router's reply to the example's own
-// question on POST /question, the way the router prompt routes it. `holds`
-// checks that the ids name the facts the setup line says they do. null is an
-// example no payload is built for, and it may write no id.
+// `chip` asks POST /ask; `route` is the router's reply to the example's own question on
+// POST /question, the way the router prompt routes it.
 const EXAMPLE_PAYLOADS = {
   SYSTEM_PROMPT: {
     'When do we peak this week?': {

@@ -1,23 +1,4 @@
-/**
- * AN INVITE LINK THAT CANNOT BE REDEEMED SAYS SO, ONCE.
- *
- * A stranger opens a texted invite, taps Join, makes an account, and the
- * join is refused for good: the link was turned off, the plan is over or
- * full, or one of its members has a block with them. The stash was cleared
- * and redeemPendingInvite answered the same bare null it answers when there
- * was nothing to redeem, so the person who had just made an account to get
- * into that plan landed on an empty home screen with nothing said, which
- * reads as the app having lost their join.
- *
- * Now the refusal comes back with the server's own sentence for it ("This
- * plan is over. Ask them to start a new one.", "This invite link is no
- * longer active", and so on) and the app shows it once. The stash is still
- * cleared, so it is never said twice. A dropped connection still says
- * nothing and keeps the stash for the next boot.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false inviteRefusalIsSaid
- */
+/** The stash is still cleared, so it is never said twice. */
 
 jest.mock('../services/api', () => ({ joinFlockByInviteToken: jest.fn() }));
 jest.mock('../services/pushNavigation', () => ({ emitPushNavigation: jest.fn() }));

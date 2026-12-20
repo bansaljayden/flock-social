@@ -1,30 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// ADMIN ACCESS KEYS ON A REAL DATABASE, THROUGH EVERY REAL ROUTER.
-//
-// Migration 135 and middleware/adminKeys.js, end to end: a key minted from a
-// fresh session, used, logged, expired, revoked and ended, against an embedded
-// Postgres with the whole migration chain applied. The route rules are proved
-// against every router server.js mounts, in server.js's own order, read from
-// server.js rather than copied, because the order is part of the rule: the
-// two bare /api catch-alls see every request after them, and a key bound for
-// /api/admin has to pass them without either one running.
-//
-// What this holds, in order:
-//   1. the migration: both tables, their checks, the cascade, a replay;
-//   2. minting: a session signed in within the window, never a key; the key in
-//      that one answer and stored only as its hash; days and the ceiling;
-//   3. a key at work: who it acts as, the use log written before the route
-//      runs and its status after, last used, and refusal when the log cannot
-//      be written;
-//   4. what ends a key: expiry, revocation, sign out everywhere, the admin
-//      role going, a ban, the account going;
-//   5. the route list: every admin route has a decision, every authenticated
-//      route outside /api/admin answers a live key with 403, every refused
-//      admin route answers 403, every listed one lets it through;
-//   6. listing and revoking: metadata only, a session to list, a key revoking
-//      itself and no other.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -81,10 +56,7 @@ for (const level of ['log', 'warn', 'error', 'info']) {
   };
 }
 
-// Every email the code asked to send, in order, and what the stand-in sender
-// answers. services/emailService.js is replaced on its module object, which is
-// what routes/admin.js, routes/keyApproval.js and services/adminKeyMail.js
-// call through, so nothing here reaches Resend.
+// Every email the code asked to send, in order, and what the stand-in sender answers.
 let mails = [];
 let mailAnswer = () => ({ sent: true, id: 'test-mail' });
 
@@ -97,9 +69,8 @@ const fakeIo = {
   sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
 };
 
-// Every `app.use('/api…', …, <router>)` in server.js, in order, with the module
-// each one mounts. A mount whose last argument is a limiter alone is skipped:
-// it adds no router.
+// Every `app.use('/api…', …, <router>)` in server.js, in order, with the module each one
+// mounts.
 function serverMounts() {
   const named = new Map();
   for (const m of SERVER_SRC.matchAll(/^const (\w+) = require\('\.\/routes\/([\w-]+)'\);/gm)) named.set(m[1], { file: m[2], prop: null });
@@ -151,9 +122,8 @@ async function mint(user, body = { name: 'Test tools' }) {
   return res.body;
 }
 
-// A mint from a session that signed in two hours ago: a pending key, and the
-// approval email it sent. The token is read out of the email's Approve link,
-// the only place it exists.
+// A mint from a session that signed in two hours ago: a pending key, and the approval
+// email it sent.
 async function mintPending(user, body = { name: 'Phone approved' }) {
   const before = mails.length;
   const res = await call('POST', '/api/admin/keys', { bearer: session(user, 2 * 3600), body });
@@ -226,9 +196,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'adminAccessKeys');
 });
 
-// ---------------------------------------------------------------------------
-// 1. THE MIGRATION
-// ---------------------------------------------------------------------------
 
 test('135 is the one file with its number, and ASCII only for the replay suite', () => {
   const dir = path.join(BACKEND, 'migrations');
@@ -291,9 +258,6 @@ test('135 refuses a row the code would never write', async () => {
     // A revoke that does not say how, and a name too long.
     [`INSERT INTO admin_access_keys (name, key_hash, created_by, revoked_at) VALUES ('x', $1, $2, NOW())`, [hash, owner.id]],
     [`INSERT INTO admin_access_keys (name, key_hash, created_by) VALUES ($3, $1, $2)`, [hash, owner.id, 'x'.repeat(61)]],
-    // An approval that does not say how, a way nobody approves by, an approval
-    // token that is not a hash, a token with no deadline, and an emailed
-    // approval with no token behind it.
     [`INSERT INTO admin_access_keys (name, key_hash, created_by, approved_at) VALUES ('x', $1, $2, NOW())`, [hash, owner.id]],
     [`INSERT INTO admin_access_keys (name, key_hash, created_by, approved_at, approved_via) VALUES ('x', $1, $2, NOW(), 'phone')`, [hash, owner.id]],
     [`INSERT INTO admin_access_keys (name, key_hash, created_by, approval_hash, approval_expires_at) VALUES ('x', $1, $2, 'token', NOW())`, [hash, owner.id]],
@@ -357,9 +321,6 @@ test('135 replays over a populated database and moves nothing', async () => {
   assert.deepStrictEqual((await pool.query('SELECT * FROM admin_key_uses ORDER BY id')).rows, usesBefore);
 });
 
-// ---------------------------------------------------------------------------
-// 2. MINTING
-// ---------------------------------------------------------------------------
 
 test('a fresh session mints a key: shown once, stored as its hash, 90 days by default', async () => {
   const owner = await insertUser({ role: 'admin' });
@@ -502,10 +463,7 @@ test('one account holds at most the ceiling of live keys at once', async () => {
 });
 
 test('a key ended by a password change no longer counts against the ceiling', async () => {
-  // An ended key is listed as Ended with no Revoke (the dashboard pins that on
-  // purpose), so a count that kept it would answer "Revoke one on the dashboard
-  // first" with nothing on the dashboard to revoke. Ten password changes in
-  // ninety days closed minting for the rest of the window.
+  // Ten password changes in ninety days closed minting for the rest of the window.
   const owner = await insertUser({ role: 'admin' });
   for (let i = 0; i < keys.ADMIN_KEY_ACTIVE_MAX; i += 1) await mint(owner, { name: `before ${i}` });
   await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id = $1', [owner.id]);
@@ -522,10 +480,8 @@ test('a key ended by a password change no longer counts against the ceiling', as
 });
 
 test('the key list puts every live key before every ended one, keys their account ended included', async () => {
-  // keyState reads a key whose account ended it (a password change, a lost
-  // admin role) as Ended, and the list sorted it among the live keys, newest
-  // first, so it sat above keys that still work (2026-11-19). The live key is
-  // minted first, so only the live-first rule can put it above the other two.
+  // The live key is minted first, so only the live-first rule can put it above the other
+  // two.
   const live = await insertUser({ role: 'admin' });
   const changed = await insertUser({ role: 'admin' });
   const demoted = await insertUser({ role: 'admin' });
@@ -552,9 +508,6 @@ test('the key list puts every live key before every ended one, keys their accoun
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. A KEY AT WORK
-// ---------------------------------------------------------------------------
 
 test('a key acts as the admin who minted it, and every use is logged with its status', async () => {
   const owner = await insertUser({ role: 'admin', name: 'Owner Admin' });
@@ -628,9 +581,6 @@ test('a key nobody minted is refused and writes no row; a well-formed key with o
   assert.strictEqual(Number((await pool.query('SELECT COUNT(*) AS n FROM admin_key_uses')).rows[0].n), before);
 });
 
-// ---------------------------------------------------------------------------
-// 4. WHAT ENDS A KEY
-// ---------------------------------------------------------------------------
 
 async function endedBy(change, expectError) {
   const owner = await insertUser({ role: 'admin' });
@@ -735,9 +685,6 @@ test('a key minted after sign out everywhere works: only keys from before it end
   assert.strictEqual((await call('GET', '/api/admin/whoami', { bearer: now.key })).status, 200);
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE ROUTE LIST, AGAINST EVERY ROUTER
-// ---------------------------------------------------------------------------
 
 const AUTH_FNS = () => new Set([auth.authenticate, auth.authenticateAllowBanned, auth.authenticateAllowExpired]);
 
@@ -800,9 +747,8 @@ test('a live key reaches nothing outside the admin routes: every authenticated r
         assert.strictEqual(withKey.body.error, keys.KEY_WORDS.offAdmin, `${r.method} ${url}`);
         continue;
       }
-      // Answered before any authenticate ran (an earlier public route on the
-      // same path, or a check in front of the middleware). Then a key must do
-      // exactly what no credential at all does.
+      // Answered before any authenticate ran (an earlier public route on the same path,
+      // or a check in front of the middleware).
       const bare = await call(r.method, url, { body: r.method === 'GET' ? undefined : {} });
       assert.notStrictEqual(bare.status, 401, `${r.method} ${url}: no credential is refused there, so the key (${withKey.status}) got past an authenticate`);
       assert.strictEqual(withKey.status, bare.status, `${r.method} ${url}: a key answered ${withKey.status} where no credential answers ${bare.status}`);
@@ -894,9 +840,7 @@ function rawCall(method, rawPath, bearer) {
 test('an odd spelling of an admin path is judged as Express routes it, or refused', async () => {
   const owner = await insertUser({ role: 'admin' });
   const k = await mint(owner);
-  // Express routes without regard to case or one trailing slash, and so does
-  // the list. A doubled slash straight after the mount is folded by Express's
-  // own mount match, so the router sees /whoami and so does the list.
+  // Express routes without regard to case or one trailing slash, and so does the list.
   assert.strictEqual((await call('GET', '/api/admin/WHOAMI', { bearer: k.key })).status, 200);
   assert.strictEqual((await call('GET', '/api/admin/whoami/', { bearer: k.key })).status, 200);
   assert.strictEqual((await rawCall('GET', '/api/admin//whoami', k.key)).status, 200);
@@ -909,9 +853,6 @@ test('an odd spelling of an admin path is judged as Express routes it, or refuse
   assert.ok(isKeyRefusal(await call('GET', '/api/admin/nothing-here', { bearer: k.key })), 'an unknown admin path let a key through');
 });
 
-// ---------------------------------------------------------------------------
-// 5b. PENDING KEYS AND THE APPROVAL LINK
-// ---------------------------------------------------------------------------
 
 const isPendingRefusal = (res) => res.status === 403 && res.body && res.body.adminKeyPending === true
   && /awaiting approval/.test(res.body.error);
@@ -1066,9 +1007,6 @@ test('a link that is not one Flock sent is refused without touching any key', as
 });
 
 test('the page\'s button gets past server.js\'s own cors: the self-posting exemption covers the approval page', async () => {
-  // server.js's allowlist and cors mount, lifted from the source as
-  // emailSuppressionAndUnsubscribe.test.js does for the unsubscribe page, in
-  // front of the real approval router.
   const src = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
   const start = src.indexOf('const allowedOrigins = [');
   const mountAt = src.indexOf('app.use(cors(', start);
@@ -1104,9 +1042,6 @@ test('the page\'s button gets past server.js\'s own cors: the self-posting exemp
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5c. THE EMAILS, WORD FOR WORD WHERE IT MATTERS
-// ---------------------------------------------------------------------------
 
 test('the approval email names the key, its expiry, where and when it was asked for, and carries both links', async () => {
   const owner = await insertUser({ role: 'admin', name: 'Owner Admin' });
@@ -1185,9 +1120,6 @@ test('every key event is emailed: a fresh mint, an approval, and each way of rev
   assert.deepStrictEqual(mails, []);
 });
 
-// ---------------------------------------------------------------------------
-// 6. LISTING AND REVOKING
-// ---------------------------------------------------------------------------
 
 test('the list is metadata and recent uses, for a session only, and never the key or its hash', async () => {
   const owner = await insertUser({ role: 'admin' });
@@ -1252,9 +1184,6 @@ test('a session revokes any key, a second revoke says so, and an unknown id is 4
   assert.strictEqual((await call('DELETE', '/api/admin/keys/99999999999', { bearer: s })).status, 404);
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE ADMIN TOOL AGAINST THE REAL ROUTES
-// ---------------------------------------------------------------------------
 
 test('tools/flock-admin/admin.mjs does its work through the real routes with a real key', async () => {
   const { pathToFileURL } = require('node:url');

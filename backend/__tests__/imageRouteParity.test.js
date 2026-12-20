@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Image handling on the two message routes and the story route, checked against
-// the transports and the gate they are supposed to agree with.
-//
-// What this file pins:
-//
-//   1. SIZE PARITY. sockets/handlers.js enforces CHAT_IMAGE_MAX_BYTES on the
-//      data: URL itself. The REST twins put no cap on image_url at all: the only
-//      ceiling in front of them was the JSON body limit, which is
-//      CHAT_IMAGE_MAX_BYTES + a 64KB envelope and caps the WHOLE BODY. So a
-//      request carrying nothing but an image was accepted up to ~1.09MB over
-//      REST and refused past 1,048,576 over the socket — the fallback transport
-//      admitting a photo the primary would not, into a column they share. Both
-//      routes now enforce the imported constant, at the same inclusive boundary,
-//      with the same sentence.
-//
-//   2. FREE REFUSALS COME FIRST. moderateImage() is a BILLED Cloud Vision call.
-//      A refusal we can make from a byte count must never be made after paying
-//      for one, on either route, on either transport.
-//
-//   3. THE REJECTION MESSAGE MATCHES THE REASON. An animated image is refused by
-//      POLICY (SafeSearch only ever sees frame 1), not because it looked unsafe.
-//      routes/stories.js reached past imageRejectionMessage() for the generic
-//      constant, so an animated PNG story was refused with "We couldn't verify
-//      that image is safe to share" — wrong, and unactionable: there is nothing
-//      you can do to a sunset GIF to make it verify.
-//
-//   4. THE ANIMATION GATE IS REAL, AND STORIES GOES THROUGH IT. The format regex
-//      in routes/stories.js is a format allowlist and closes nothing about
-//      frames: an APNG is `image/png` and an animated WebP is `image/webp`.
-//      These tests post REAL animated bytes through the REAL moderateImage and
-//      require a refusal, so the claim rests on utils/moderation.js's byte-level
-//      inspection rather than on a MIME string.
-//
-//   5. THE NUMBER THE USER IS TOLD IS THE NUMBER ENFORCED. The story size
-//      refusal said "under about 500 KB" while enforcing 700 KB.
-//
-// No database and no network: pool.query is a scripted dispatcher that REJECTS
-// an unmodelled statement (a fixture that answers everything with zero rows is
-// how an authorization test passes for the wrong reason), and no image
-// moderation provider is configured, so the one external call this path can make
-// cannot be made.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -49,9 +7,7 @@ const path = require('node:path');
 const express = require('express');
 
 process.env.JWT_SECRET = 'image-route-parity-test-secret';
-// Before anything reads them at module load. No provider means moderateImage
-// cannot reach Google — but the animation gate runs BEFORE the provider check,
-// which is exactly the property tests 4 below depend on.
+// Before anything reads them at module load.
 process.env.VISION_API_KEY = '';
 process.env.GOOGLE_VISION_API_KEY = '';
 process.env.IMAGE_MODERATION_REQUIRED = 'false';
@@ -80,10 +36,7 @@ let CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
 
 // Same timing problem, same fix: routes/messages.js destructures moderateImage,
-// routes/stories.js calls it through the module object. One wrapper installed
-// before both requires is visible to both, and delegates to the REAL
-// implementation unless a test says otherwise — so "did this cost a billed
-// call?" and "does the real byte-level gate fire?" are both answerable here.
+// routes/stories.js calls it through the module object.
 const moderationMod = require('../utils/moderation');
 const realModerateImage = moderationMod.moderateImage;
 let moderateImageCalls = [];
@@ -109,10 +62,6 @@ const storiesRouter = require('../routes/stories');
 const S = storiesRouter.__test;
 
 const app = express();
-// Mirrors server.js's imageJsonParser exactly. The point of these tests is what
-// the ROUTE does, so the parser must never be the thing that refuses: a payload
-// at CHAT_IMAGE_MAX_BYTES + 1 has to reach the handler and come back as our
-// sentence, not as a bare 413.
 app.use(express.json({ limit: CHAT_IMAGE_MAX_BYTES + 64 * 1024 }));
 app.use('/api', messagesRouter);
 app.use('/api/stories', storiesRouter);
@@ -180,18 +129,13 @@ const SEND_PATHS = [
   ['direct message', 'POST', '/api/dm/2', scriptDmSend, 'direct_messages'],
 ];
 
-// ---------------------------------------------------------------------------
-// 1. Size parity with the socket
-// ---------------------------------------------------------------------------
 for (const [name, method, url, script, table] of SEND_PATHS) {
   test(`${name}: an image one byte over the socket's ceiling is refused over REST too`, async () => {
     script();
     allowImages();
     const image_url = dataUrl(CHAT_IMAGE_MAX_BYTES + 1);
 
-    // The socket refuses this exact string. Stated here so the two assertions
-    // sit next to each other and a future change to one is visibly a change to
-    // both.
+    // The socket refuses this exact string.
     assert.deepStrictEqual(checkInboundImage(image_url), { ok: false, message: IMAGE_TOO_LARGE_MESSAGE });
 
     const res = await call(method, url, { message_type: 'image', image_url });
@@ -224,11 +168,6 @@ for (const [name, method, url, script, table] of SEND_PATHS) {
     assert.strictEqual(log.length, 0, 'and it must not cost a query either');
   });
 
-  // Character count and byte count diverge the moment the payload is not ASCII,
-  // and they CAN diverge here: the format guard is prefix-anchored, so anything
-  // at all may follow the base64. A `.length` check would have measured this
-  // string as comfortably under the ceiling while the body limit, the socket and
-  // the stored column all counted ~1MB more than that.
   test(`${name}: a multi-byte payload is measured in bytes, not code units`, async () => {
     script();
     allowImages();
@@ -264,14 +203,6 @@ for (const [name, method, url, script, table] of SEND_PATHS) {
   });
 }
 
-// Found while re-auditing the size fix, one field over: the socket's
-// checkInboundImage returns null for '' — "no image", not "a broken image" —
-// while the REST validator ran '' through the format regex and refused it. So
-// `{ message_text: 'hi', image_url: '' }` was a delivered message on the
-// primary transport and a 400 on the fallback. Unreachable from the shipping
-// client only because services/socket.js and services/api.js both normalise
-// `opts.image_url || null` on the way out, which is a client-side accident, not
-// a server-side rule.
 for (const [name, method, url, script, table] of SEND_PATHS) {
   test(`${name}: an empty image_url means "no image" on both transports`, async () => {
     script();
@@ -323,13 +254,6 @@ test('the REST routes import the ceiling rather than keeping their own copy of i
   );
 });
 
-// ---------------------------------------------------------------------------
-// 2. Real animated bytes, through the real gate
-// ---------------------------------------------------------------------------
-// Built by hand rather than pulled from a fixture file so it is obvious that
-// nothing here declares itself animated: an APNG is a PNG with an `acTL` chunk
-// before the first IDAT, and its MIME type, extension and magic number are all
-// exactly those of a still PNG.
 function pngChunk(type, data) {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
@@ -427,9 +351,6 @@ for (const [what, image_url] of STILL) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// 3. Story rejection messages that fit their reason
-// ---------------------------------------------------------------------------
 test('a story refused as unsafe still gets the safety sentence', async () => {
   scriptStoryPost();
   moderateImageImpl = async () => ({ allowed: false, reason: 'unsafe_adult' });
@@ -458,9 +379,6 @@ test('a screen that THROWS is still fail-closed, and still says something true',
   assert.strictEqual(wrote('stories').length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The story size limit, and the number the user is told
-// ---------------------------------------------------------------------------
 test('the story size refusal quotes the limit it actually enforces', async () => {
   scriptStoryPost();
   moderateImageImpl = async () => ({ allowed: true, reason: null });
@@ -478,13 +396,8 @@ test('the story size refusal quotes the limit it actually enforces', async () =>
   assert.strictEqual(log.length, 0, 'and before the flood-check query');
 });
 
-// The property the advertised number has to have, which is NOT "equals the
-// enforced number". The ceiling is on the base64 DATA URL and base64 inflates
-// by 4/3; the user picks a PHOTO. Quoting 700 KB — the enforced figure — would
-// refuse a 700 KB photo a second time with the same sentence, which is worse
-// than saying nothing. So: encode a photo of exactly the size we advertise and
-// require that it fits. Reverting the derivation to the enforced number, or
-// dropping the ceiling without touching the sentence, both turn this red.
+// The property the advertised number has to have, which is NOT "equals the enforced
+// number".
 test('a photo of exactly the advertised size actually posts', async () => {
   scriptStoryPost();
   moderateImageImpl = async () => ({ allowed: true, reason: null });
@@ -527,15 +440,7 @@ test('the story ceiling is inclusive, like every other image ceiling in the app'
   assert.strictEqual(wrote('stories').length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 5. An image-only message carries no push text, and that is handled downstream
-// ---------------------------------------------------------------------------
-// The client stopped sending the literal word "Photo" as the body of an image
-// message, so the preview both send routes build — `(message_text || '')` — is
-// now genuinely empty. It is not fixed here, and this test is why: the socket
-// send paths build the same empty preview from the same expression, and
-// services/firebaseService.js already turns an empty body into a sentence. A
-// REST-only "Sent a photo" would put two different notifications on one message
+// A REST-only "Sent a photo" would put two different notifications on one message
 // depending on which transport happened to be up.
 test('an empty push body becomes a real sentence, per notification type', () => {
   const { normalizeBody } = require('../services/firebaseService');

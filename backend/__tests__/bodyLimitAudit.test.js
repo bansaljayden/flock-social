@@ -1,38 +1,7 @@
 'use strict';
 
-// ---------------------------------------------------------------------------
-// The JSON body limits, and the audit that set them
-// ---------------------------------------------------------------------------
-//
-// server.js used to hand every request a 1MB buffer, because 1mb is
-// body-parser's own default and nobody had ever chosen it. The parser is the
-// first middleware after cors and helmet, so that buffer was available with no
-// credential at all — POST /api/auth/login offered a megabyte to a caller who
-// had proved nothing. The default is now 64KB, with three scoped parsers for
-// the routes that genuinely need more.
-//
-// WHAT THIS FILE IS FOR. A limit is only as good as the audit behind it, and an
-// audit written in a comment rots the moment somebody raises a validator's
-// `max:` two files away. Every number this audit depended on is read back out
-// of the route file that owns it, the worst honest body is RECOMPUTED from
-// those numbers, and the result is asserted against the parser that actually
-// serves that route. Raise `max: 4000` in routes/ai.js, or the 8192 in
-// routes/users.js, or MAX_DESCRIPTION in routes/venueProfile.js, and the test
-// that fails is this one — which is the whole point, because the alternative is
-// a legitimate request coming back 413 in production.
-//
-// HOW IT TESTS server.js. Requiring server.js calls boot(), which migrates and
-// listens, so nothing here requires it. The parser block and the global error
-// handler are LIFTED OUT OF THE SOURCE and evaluated, exactly the way
-// __tests__/imageSpendLimits.test.js lifts the billed-image limiter: the code
-// under test is server.js's own code, not a restatement of it that can quietly
-// disagree.
-//
-// A NOTE ON WHAT THIS DOES NOT CLAIM. A smaller default does not stop the
-// buffering — express.json() still runs ahead of every rate limiter, so a
-// refusal here saves 15/16ths of the heap an abusive request used to get and
-// nothing else. The limiters are still behind the parser. See the "Billed image
-// screening" block in server.js, which says the same thing about its own reach.
+// The default is now 64KB, with three scoped parsers for the routes that genuinely need
+// more.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -48,13 +17,6 @@ const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8');
 const serverSrc = read('server.js');
 
-// ---------------------------------------------------------------------------
-// 0. The photo ceiling, read rather than required
-// ---------------------------------------------------------------------------
-// sockets/handlers.js pulls in the database pool, and this file has no business
-// opening a connection to decide what a number is. The declaration is read and
-// evaluated instead; if it ever stops being an arithmetic literal this throws,
-// which is the correct failure — the image parser is derived from it.
 function chatImageMaxBytes() {
   const decl = /const CHAT_IMAGE_MAX_BYTES = ([^;]+);/.exec(read('sockets/handlers.js'));
   assert.ok(decl, 'sockets/handlers.js must declare CHAT_IMAGE_MAX_BYTES');
@@ -65,13 +27,8 @@ function chatImageMaxBytes() {
 }
 const CHAT_IMAGE_MAX_BYTES = chatImageMaxBytes();
 
-// ---------------------------------------------------------------------------
-// 1. server.js's parser block, lifted out and run
-// ---------------------------------------------------------------------------
-// Everything from the first constant of the block down to and including the
-// urlencoded mount. If that block is deleted or renamed this throws, which is
-// the point: there is no version of "the limits were removed" that leaves this
-// file green.
+// server.js's parser block, lifted out and run Everything from the first constant of the
+// block down to and including the urlencoded mount.
 const PARSER_BLOCK_START = 'const JSON_BODY_ENVELOPE_BYTES';
 const PARSER_BLOCK_END = 'app.use(express.urlencoded(';
 
@@ -100,12 +57,8 @@ const S = loadParserBlock(NOOP_APP);
 
 const IMAGE_JSON_BODY_BYTES = CHAT_IMAGE_MAX_BYTES + S.JSON_BODY_ENVELOPE_BYTES;
 
-// ---------------------------------------------------------------------------
-// 2. server.js's global error handler, also lifted out and run
-// ---------------------------------------------------------------------------
-// The requirement is a clean 413 with a sentence a person can act on, not a
-// 500. An earlier change mapped body-parser's error types correctly; this holds
-// that fix to the NEW limits rather than assuming it survived them.
+// server.js's global error handler, also lifted out and run The requirement is a clean
+// 413 with a sentence a person can act on, not a 500.
 function loadErrorHandler() {
   const start = serverSrc.indexOf('const BODY_PARSER_CLIENT_ERRORS');
   assert.ok(start > 0, 'server.js must classify body-parser failures');
@@ -115,9 +68,8 @@ function loadErrorHandler() {
   // From PAST the tail line, not from it: the tail itself ends in `});`.
   const end = serverSrc.indexOf('\n});', at + tail.length) + '\n});'.length;
   assert.ok(end > at, 'the global error handler must be closed');
-  // CORS_REFUSED is declared above the cors mount, outside the lifted region,
-  // and the handler branches on it. Read out of server.js rather than restated,
-  // for the same reason the region itself is lifted rather than copied.
+  // CORS_REFUSED is declared above the cors mount, outside the lifted region, and the
+  // handler branches on it.
   const marker = /const CORS_REFUSED = '([^']+)';/.exec(serverSrc);
   assert.ok(marker, 'server.js no longer declares CORS_REFUSED, which the lifted handler references');
   let captured = null;
@@ -131,11 +83,7 @@ function loadErrorHandler() {
 }
 const errorHandler = loadErrorHandler();
 
-// ---------------------------------------------------------------------------
-// 3. The numbers the audit is built on, read back out of the route files
-// ---------------------------------------------------------------------------
-// Each of these is a bound the audit in server.js quotes by value. Reading them
-// rather than retyping them is what stops the comment and the code drifting.
+// Reading them rather than retyping them is what stops the comment and the code drifting.
 
 function num(rel, re, what) {
   const m = re.exec(read(rel));
@@ -195,14 +143,10 @@ const ROUTE_BOUNDS = {
     /const MAX_CAPTION_LENGTH = (\d+);/, 'MAX_CAPTION_LENGTH'),
 };
 
-// ---------------------------------------------------------------------------
-// 4. The restated constants are the real ones
-// ---------------------------------------------------------------------------
 
 test('the AI caps server.js sizes its parser from are routes/ai.js\'s own caps', () => {
-  // server.js cannot import routes/ai.js — the parser runs before the router
-  // exists — so it restates these two numbers. A restated constant is a
-  // constant that drifts unless something checks it. This is that something.
+  // server.js cannot import routes/ai.js — the parser runs before the router exists — so
+  // it restates these two numbers.
   assert.equal(S.AI_CHAT_MAX_MESSAGES, ROUTE_BOUNDS.aiMaxMessages,
     'server.js sizes the Birdie parser from a message cap routes/ai.js no longer enforces');
   assert.equal(S.AI_CHAT_MAX_MESSAGE_CHARS, ROUTE_BOUNDS.aiMaxMessageChars,
@@ -210,11 +154,7 @@ test('the AI caps server.js sizes its parser from are routes/ai.js\'s own caps',
 });
 
 test('the image parser is still DERIVED from the socket photo ceiling, not duplicated', () => {
-  // The pre-existing arrangement, re-checked because this change edits the
-  // block it lives in: the number that decides how big a chat photo may be
-  // lives in exactly one place, and the REST parser is that number plus an
-  // envelope. A literal here would let the two transports disagree about the
-  // same image.
+  // A literal here would let the two transports disagree about the same image.
   assert.match(serverSrc, /const imageJsonParser = express\.json\(\{ limit: CHAT_IMAGE_MAX_BYTES \+ JSON_BODY_ENVELOPE_BYTES \}\);/,
     'the image body limit must stay derived from CHAT_IMAGE_MAX_BYTES');
   assert.equal(
@@ -243,22 +183,14 @@ test('the default is lower than the one it replaced, and low enough to matter', 
     'the form parser hands out an unauthenticated buffer too');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE DRIFT TEST: every route's real maximum fits the parser serving it
-// ---------------------------------------------------------------------------
-// Worst honest body per route, recomputed from the bounds extracted above. If
-// a validator's ceiling grows past what its parser can carry, this fails —
-// before a real user's request does.
+// Every route's real maximum fits the parser serving it Worst honest body per route,
+// recomputed from the bounds extracted above.
 
 const PER_CHAR = 4; // worst-case UTF-8 bytes per code point; see server.js
 const jsonBytes = (v) => Buffer.byteLength(JSON.stringify(v), 'utf8');
 
-// ---------------------------------------------------------------------------
-// 4b. The harness: server.js's parser block and error handler, over real HTTP
-// ---------------------------------------------------------------------------
-// Both are the lifted originals. The stub behind them answers 200 with the
-// parsed byte count, so a request either reaches it (the parser accepted the
-// body) or is answered by server.js's own error handler (it did not).
+// The harness: server.js's parser block and error handler, over real HTTP Both are the
+// lifted originals.
 function buildParsingApp() {
   const app = express();
   loadParserBlock(app);
@@ -301,10 +233,6 @@ function bodyOfBytes(n) {
 
 test('the largest honest /api/ai/chat body fits the Birdie parser', () => {
   const b = ROUTE_BOUNDS;
-  // 24 turns, every one of them 4000 code points of the widest characters that
-  // exist, plus the currentContext fields routes/ai.js interpolates into the
-  // system prompt, each as wide as the route lets it arrive (three names,
-  // screen, tab and status at 40, a place id at 200, the zone at 64), plus keys.
   const context = (3 * b.aiContextNameChars + 3 * 40 + 200 + 64) * PER_CHAR;
   const worst = b.aiMaxMessages * (b.aiMaxMessageChars * PER_CHAR + 40) + context + 4096;
   assert.ok(S.AI_CHAT_JSON_BODY_BYTES >= worst,
@@ -313,10 +241,8 @@ test('the largest honest /api/ai/chat body fits the Birdie parser', () => {
 
 test('the largest honest /api/crowd/batch body fits the default', () => {
   const b = ROUTE_BOUNDS;
-  // The named suspect. `venues` is capped at 20 items; the handler then
-  // truncates each item itself, so nothing past these widths is ever used.
-  // Only `name` is UGC — a Google place id and a Google type string are ASCII
-  // by definition — so `name` is the only field costed at 4 bytes a character.
+  // `venues` is capped at 20 items; the handler then truncates each item itself, so
+  // nothing past these widths is ever used.
   const perVenue = b.crowdPlaceIdChars + b.crowdNameChars * PER_CHAR + b.crowdMaxTypes * 64 + 256;
   const worst = b.crowdMaxVenues * perVenue + 256;
   assert.ok(S.DEFAULT_JSON_BODY_BYTES >= worst,
@@ -342,9 +268,8 @@ test('the largest honest PATCH /api/users/settings body fits the default', () =>
   assert.ok(S.DEFAULT_JSON_BODY_BYTES >= worst,
     `the settings batch (${worst} bytes at its ceiling) no longer fits the default`);
   // And the one route where an ESCAPING serializer (Python's json.dumps and its
-  // ensure_ascii default) gets within reach: 6 wire bytes can collapse to one
-  // counted unit. No client of this API does that, but the margin is recorded
-  // so a future raise of that 8192 is caught here rather than in production.
+  // ensure_ascii default) gets within reach: 6 wire bytes can collapse to one counted
+  // unit.
   const escapedWorst = ROUTE_BOUNDS.settingsChars * 6 + 512;
   assert.ok(S.DEFAULT_JSON_BODY_BYTES >= escapedWorst,
     `an escaping client could send ${escapedWorst} bytes and still be inside the handler's own cap`);
@@ -370,46 +295,28 @@ test('the id, contact and settings batches all fit the default', () => {
 
 test('the largest honest chat photo still fits the image parser', () => {
   // Unchanged behaviour, re-derived: a photo at the socket's ceiling plus the
-  // 5000-character message text beside it plus a sanitized venue card. Costed
-  // at 6 bytes per character rather than 4, because this is the one field the
-  // pre-existing comment already costed that way and the envelope was sized
-  // for it.
+  // 5000-character message text beside it plus a sanitized venue card.
   const worst = CHAT_IMAGE_MAX_BYTES + ROUTE_BOUNDS.chatTextChars * 6 + 4096 + 256;
   assert.ok(IMAGE_JSON_BODY_BYTES > worst,
     `the image parser (${IMAGE_JSON_BODY_BYTES}) must exceed the largest legal chat body (${worst})`);
 
-  // The third image route is a story, whose ceilings are its own: routes/
-  // stories.js caps the data URL at 700KB and the caption separately. It shares
-  // this parser, so its numbers have to be costed against it too — the envelope
-  // was sized for chat text and nothing checked that a caption fits beside it.
+  // The third image route is a story, whose ceilings are its own: routes/ stories.js caps
+  // the data URL at 700KB and the caption separately.
   const worstStory = ROUTE_BOUNDS.storyImageBytes * 1024 + ROUTE_BOUNDS.storyCaptionChars * 6 + 256;
   assert.ok(IMAGE_JSON_BODY_BYTES > worstStory,
     `the image parser (${IMAGE_JSON_BODY_BYTES}) must exceed the largest legal story body (${worstStory})`);
 });
 
-// ---------------------------------------------------------------------------
-// 6. The net: a NEW oversized field anywhere trips this
-// ---------------------------------------------------------------------------
-// The tests above cost the routes the audit found. This one catches the route
-// the audit could not have found, because it does not exist yet.
 
 const ROUTE_FILES = fs.readdirSync(path.join(BACKEND, 'routes'))
   .filter((f) => f.endsWith('.js'))
   .map((f) => `routes/${f}`);
 
-// EVERY route file, with no exclusions. An earlier pass caught the first
-// draft skipping messages.js, stories.js and ai.js on the grounds that they
-// hold the scoped routes — but those files ALSO hold default-served ones
-// (/api/messages/:id/react, /api/dm/:userId/venue-votes, /api/stories GET,
-// /api/dm/:messageId/read), and a huge new field on one of them would have gone
-// straight through the net. The ceilings below sit above every bound that
-// legitimately exists today, so no file needs an exemption.
+// EVERY route file, with no exclusions.
 
 test('no route has grown a free-text field the default cannot carry', () => {
-  // One field at a time, not a whole body: a single string this long is already
-  // enough to say "somebody added a big field and did not come back here". The
-  // threshold is deliberately generous — the largest free text anywhere in the
-  // API is 5000 characters (a chat message, which rides on the image parser).
+  // The threshold is deliberately generous — the largest free text anywhere in the API is
+  // 5000 characters (a chat message, which rides on the image parser).
   const CEILING = 8000;
   for (const rel of ROUTE_FILES) {
     const src = read(rel);
@@ -422,9 +329,8 @@ test('no route has grown a free-text field the default cannot carry', () => {
 });
 
 test('no route has grown an array cap the default cannot carry', () => {
-  // 200 (MAX_SYNC_PHONES, checked in the handler rather than the chain) is the
-  // largest array any route accepts. An isArray cap past this is a new batch
-  // endpoint, and a new batch endpoint needs costing.
+  // An isArray cap past this is a new batch endpoint, and a new batch endpoint needs
+  // costing.
   const CEILING = 200;
   for (const rel of ROUTE_FILES) {
     const src = read(rel);
@@ -436,12 +342,7 @@ test('no route has grown an array cap the default cannot carry', () => {
 });
 
 test('no router sets a body limit of its own', () => {
-  // routes/revenuecat.js mounts a bare `express.json()` on its handler. That is
-  // a no-op — body-parser sets req._body and skips a body the middleware in
-  // server.js has already read — and it is harmless only for as long as it
-  // stays bare. The moment one of these carries a `limit`, there are two
-  // ceilings for one route, the second one never applies, and the next person
-  // reading that file believes a number that does nothing.
+  // routes/revenuecat.js mounts a bare `express.json()` on its handler.
   for (const rel of ROUTE_FILES) {
     for (const m of read(rel).matchAll(/express\.(json|urlencoded|raw|text)\(\{[^}]*limit/g)) {
       assert.fail(`${rel} sets its own body limit (${m[0]}). It cannot take effect — the parser in `
@@ -451,58 +352,29 @@ test('no router sets a body limit of its own', () => {
 });
 
 test('every route file that takes a body was actually looked at', () => {
-  // The enumeration in server.js claims to cover the whole API. This fails if
-  // a NEW route file appears, because a file nobody has read is a body limit
-  // nobody has costed.
+  // The enumeration in server.js claims to cover the whole API.
   const KNOWN = new Set([
-    // routes/advisor.js enrolled 2026-08-19: its only body is POST /ask's
-    // single intentId string (closed registry, unknown keys 400), <1KB —
-    // enumerated in server.js next to the other sub-2KB routes.
     'admin', 'advisor', 'ai', 'auth', 'availability', 'badge', 'billing', 'budget', 'calendar',
     'checkin', 'crowd', 'entitlements', 'events', 'feedback', 'flocks', 'friends',
     'guest', 'messages', 'moderation', 'notifications', 'publicCrowd', 'revenuecat',
     'safety', 'sensors', 'stories', 'users', 'venueDashboard',
-    // routes/venueDigest.js enrolled 2026-08-20: the digest email's unsubscribe
-    // link, a GET that renders and a POST that writes. The router reads no
-    // body on either verb — the token rides the query string with a 2048-char
-    // validator cap — and the one body that reaches it, RFC 8058's fixed
-    // `List-Unsubscribe=One-Click` form post, takes the default ceiling.
     'venueDigest', 'venueProfile',
     'venueSearch', 'venues', 'waitlist', 'weather',
-    // routes/unsubscribe.js enrolled 2026-08-20: the waitlist mail's
-    // unsubscribe link. Identical shape to venueDigest's above — GET renders,
-    // POST writes, the token rides the query string under the same 2048-char
-    // validator cap, and the router reads no body on either verb. The RFC 8058
-    // one-click POST's fixed form body takes the default ceiling.
+    // The RFC 8058 one-click POST's fixed form body takes the default ceiling.
     'unsubscribe',
-    // routes/emailWebhook.js enrolled 2026-08-20: Resend's delivery webhook,
-    // and the second third-party POST in the app. Enumerated in server.js as
-    // its own scoped parser row (EMAIL_EVENTS_BODY_ROUTE) rather than left on
-    // the default, for two reasons: the sender is not us, so the payload shape
-    // is theirs and cannot be re-derived from a validator; and the Svix
-    // signature covers the RAW BYTES, so the parser has to keep them. It reads
-    // no field longer than an address and runs no express-validator chain.
     'emailWebhook',
-    // routes/pro.js enrolled 2026-09-23: Flock Pro on the web. `plan` is one of
-    // two fixed strings, `sessionId` is capped at 200 chars by its validator,
-    // and the portal POST reads no body. The default ceiling, by a wide margin.
+    // `plan` is one of two fixed strings, `sessionId` is capped at 200 chars by its
+    // validator, and the portal POST reads no body.
     'pro',
     // routes/proOffer.js: one public GET, no body.
     'proOffer',
     // routes/stripeWebhook.js: Stripe's signed POST, on the raw-bytes parser
     // under the webhook ceiling (STRIPE_WEBHOOK_BODY_ROUTE in server.js).
     'stripeWebhook',
-    // routes/venueBilling.js enrolled 2026-09-24: Roost on the web. Same shape
-    // as routes/pro.js: `plan` is one of two fixed strings, `sessionId` is
-    // capped at 200 chars, the portal POST reads no body. The default ceiling.
     'venueBilling',
     // routes/avatars.js enrolled 2026-10-05: the drawn avatars, one public
     // GET (style in the path, seed in the query string); no body is read.
     'avatars',
-    // routes/clientCrash.js enrolled 2026-09-27: the crash screen's report
-    // button. Short identifiers, a message clamped to 200 characters and at
-    // most eight component names, under 1KB; the router refuses past 4KB with
-    // its own 413 before a validator runs.
     'clientCrash',
     // routes/ogCard.js enrolled 2026-10-07: the invite share card, one public
     // GET whose four short fields ride the query string; no body is read.
@@ -510,10 +382,6 @@ test('every route file that takes a body was actually looked at', () => {
     // routes/tableInsights.js enrolled 2026-10-23: the owner's table reads
     // (last night at the tables, the free forecast), GETs only; no body is read.
     'tableInsights',
-    // routes/keyApproval.js enrolled 2026-11-05: the admin key approval link.
-    // GET draws the page and the button's POST acts, both reading the token and
-    // the action from the query string; the POST's empty form body is never
-    // read, so it takes the default ceiling.
     'keyApproval',
   ]);
   const actual = ROUTE_FILES.map((f) => path.basename(f, '.js'));
@@ -524,18 +392,9 @@ test('every route file that takes a body was actually looked at', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 7. Which parser a request gets, decided by server.js's own dispatch
-// ---------------------------------------------------------------------------
 
-// MEASURED, NOT RESTATED. An earlier pass caught this file predicting
-// which parser a path would get by re-implementing server.js's dispatch — which
-// is exactly the two-readings-of-one-thing bug the billed-image limiter's own
-// comment warns about, committed inside the test that is supposed to catch it.
-// The tier a path actually gets is now determined by asking the running
-// middleware: send a body one byte past each ceiling in ascending order, and
-// the first refusal names the parser. No branch of the dispatch is duplicated
-// here, so no branch of it can be wrong here in the same way it is wrong there.
+// No branch of the dispatch is duplicated here, so no branch of it can be wrong here in
+// the same way it is wrong there.
 const TIERS = [
   ['default', S.DEFAULT_JSON_BODY_BYTES],
   ['webhook', S.WEBHOOK_JSON_BODY_BYTES],
@@ -558,9 +417,8 @@ async function measuredTier(p, method = 'POST') {
 }
 
 test('the scoped patterns are disjoint — no path can match two parsers', () => {
-  // First match wins in the dispatch, so an overlap would mean the ceiling a
-  // route gets depends on the order of a list. Checked against the paths that
-  // exist rather than asserted in prose.
+  // First match wins in the dispatch, so an overlap would mean the ceiling a route gets
+  // depends on the order of a list.
   for (const p of [
     '/api/flocks/12/messages', '/api/dm/7', '/api/stories',
     '/api/ai/chat', '/api/revenuecat/webhook',
@@ -586,10 +444,6 @@ test('only the routes the audit scoped get more than the default', async () => {
     '/api/revenuecat', '/api/revenuecat/webhooks', '/api/revenuecat/webhook/replay',
     '/api/sensors/data', '/api/reports', '/api/billing/3/create',
     '/api/aai/chat', '/xapi/ai/chat', '/api/ai/chatx',
-    // An earlier pass: dropping the `^` from a scoped pattern is
-    // invisible to every test above, because a path that merely ENDS in
-    // /api/ai/chat reaches no handler and so was skipped. It still hands out
-    // the bigger buffer, which is the whole thing the finding was about.
     '/x/api/ai/chat', '/api/users/api/ai/chat', '/x/api/revenuecat/webhook',
     '/x/api/stories', '/x/api/dm/7',
   ]) {
@@ -606,10 +460,8 @@ test('the method decides too — no non-POST route gets a scoped buffer', async 
 });
 
 test('the parser a request gets does not depend on any header', async () => {
-  // The class of bug that beat the billed-image limiter twice: a space in the
-  // Authorization header moved a caller from one bucket to another, because two
-  // places read the same header two ways. Nothing in this dispatch reads a
-  // header at all, and that is worth pinning rather than assuming.
+  // Nothing in this dispatch reads a header at all, and that is worth pinning rather than
+  // assuming.
   for (const extra of [
     {}, { authorization: 'Bearer abc' }, { authorization: 'Bearer  abc' },
     { authorization: 'Bearer abc junk' }, { authorization: 'bearer abc' },
@@ -640,15 +492,7 @@ test('the parser a request gets does not depend on any header', async () => {
     'a body ceiling chosen from a header is a ceiling the caller chooses');
 });
 
-// ---------------------------------------------------------------------------
-// 8. The URL spellings, checked against a REAL Express router
-// ---------------------------------------------------------------------------
-// Express normalises nothing. A doubled slash reached a handler and did not
-// match the anchored pattern beside it — that is how the billed-image meter was
-// beaten, twice. The invariant here is the same one, pointed the other way: if
-// a spelling REACHES the handler, it must have been served that handler's
-// parser, or a perfectly legal long Birdie conversation comes back 413 because
-// somebody typed an extra slash.
+// The URL spellings, checked against a REAL Express router Express normalises nothing.
 
 const SPELLINGS = [
   '/api/ai/chat', '/api/ai/chat/', '/api/ai/chat//', '/API/AI/CHAT', '/Api/Ai/Chat',
@@ -724,9 +568,8 @@ test('every spelling that reaches a handler was served that handler\'s parser', 
 });
 
 test('the doubled-slash spellings this depends on really do reach a handler', async () => {
-  // Not a restatement of the test above — this is the MEASUREMENT the comment
-  // in server.js cites. If a future Express drops the tolerance, the claim in
-  // that comment stops being true and somebody should know.
+  // Not a restatement of the test above — this is the MEASUREMENT the comment in
+  // server.js cites.
   const app = buildRealRouter();
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -748,9 +591,6 @@ test('the doubled-slash spellings this depends on really do reach a handler', as
   }
 });
 
-// ---------------------------------------------------------------------------
-// 9. End to end: the largest honest body goes through, one byte more is a 413
-// ---------------------------------------------------------------------------
 
 test('a body at the exact default limit is accepted, and one byte more is a 413', async () => {
   const at = await send('/api/auth/login', bodyOfBytes(S.DEFAULT_JSON_BODY_BYTES));
@@ -806,10 +646,8 @@ test('the largest conversation routes/ai.js accepts is not refused by the parser
 });
 
 test('the largest honest /api/crowd/batch body goes through on the default', async () => {
-  // The named suspect, sent at the widest shape its handler will read: 20
-  // venues, a 256-character place id, a 256-CODE-POINT emoji name, ten type
-  // strings. Anything past these widths is truncated by the handler, so this is
-  // the largest body it can actually consume.
+  // The named suspect, sent at the widest shape its handler will read: 20 venues, a
+  // 256-character place id, a 256-CODE-POINT emoji name, ten type strings.
   const b = ROUTE_BOUNDS;
   const venues = Array.from({ length: b.crowdMaxVenues }, () => ({
     place_id: 'C'.repeat(b.crowdPlaceIdChars),
@@ -899,11 +737,8 @@ test('an oversized form body is a 413 too, not a 500', async () => {
 });
 
 test('a body with no Content-Length is held to the same ceiling', async () => {
-  // An earlier pass. body-parser has a fast path — it compares
-  // Content-Length to the limit and refuses before reading a byte — and a slow
-  // path, where raw-body counts the stream as it arrives. A chunked request
-  // skips the fast path entirely, so the fast path being right proves nothing
-  // about the ceiling actually holding. This drives the slow one.
+  // A chunked request skips the fast path entirely, so the fast path being right proves
+  // nothing about the ceiling actually holding.
   const payload = bodyOfBytes(S.DEFAULT_JSON_BODY_BYTES + 1);
   const { status, body: text } = await new Promise((resolve, reject) => {
     const req = http.request(`${base}/api/auth/login`, {
@@ -924,9 +759,8 @@ test('a body with no Content-Length is held to the same ceiling', async () => {
 });
 
 test('a compressed body is measured after it inflates, not before', async () => {
-  // The ceiling exists to bound MEMORY, so it has to be a ceiling on the bytes
-  // that end up in memory. gzip would otherwise turn a 64KB limit into a 64KB
-  // ceiling on the compressed form and no ceiling at all on the parsed one.
+  // The ceiling exists to bound MEMORY, so it has to be a ceiling on the bytes that end
+  // up in memory.
   const zlib = require('zlib');
   const inflated = bodyOfBytes(S.DEFAULT_JSON_BODY_BYTES * 4); // a very compressible one
   const gz = zlib.gzipSync(Buffer.from(inflated, 'utf8'));
@@ -954,9 +788,6 @@ test('a compressed body is measured after it inflates, not before', async () => 
 });
 
 test('a malformed body is still a 4xx with its own sentence', async () => {
-  // The other half of the error handler, re-checked under the new limits: a
-  // parse failure and a size failure must not collapse into one answer, and
-  // neither may be reported as a server fault.
   const res = await send('/api/auth/login', '{"broken":');
   assert.ok(res.status >= 400 && res.status < 500, `parse failures are client errors, got ${res.status}`);
   assert.equal(res.status, 400);
@@ -969,9 +800,6 @@ test('an ordinary body is untouched by any of this', async () => {
   assert.ok(res.json.ok);
 });
 
-// ---------------------------------------------------------------------------
-// 10. The audit has to stay next to the number
-// ---------------------------------------------------------------------------
 
 test('the enumeration lives in server.js, where the next person will look', () => {
   const start = serverSrc.indexOf('EVERY ROUTE THAT TAKES A JSON BODY');

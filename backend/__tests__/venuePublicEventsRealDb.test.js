@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A VENUE'S EVENTS ON ITS CARD, ON A REAL DATABASE (2026-10-20).
-//
-// GET /api/venue-dashboard/public-events/:placeId fills the "Happening here"
-// list on the venue card. Until it existed a venue event reached its owner and
-// nobody else, and the dashboard said so. Every rule the read applies is SQL,
-// so it is walked here through the real venue, report and admin routers on an
-// embedded Postgres with every migration applied:
-//
-//   - only the events of a VERIFIED owner, written on that owner's own claim
-//     on this place, and never those of a banned owner;
-//   - a moderator's takedown and the owner's delete both take an event off;
-//   - only a real calendar date that has not gone by, soonest first;
-//   - an event about drinks only for an account we know is 21;
-//   - a report takes the event off the reporter's card at once, and a
-//     moderator's hide takes it off everyone's;
-//   - the owner's own list says which of its events people can see, by the
-//     same rules, and the editor's dates are checked without turning away the
-//     free text an older app still sends.
-//
-// No migration: 019 gave venue_events its is_hidden column and made
-// 'venue_event' a reportable content type, and 001 already has every column
-// this read touches.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -187,9 +164,6 @@ test('an unverified claim shows nothing, and only the verified claimant speaks f
   await event(realOwner, place, 'Owner night', dayAhead(4));
   assert.deepStrictEqual(titles(await card(viewer, place)), ['Owner night']);
 
-  // Take the owner's verification away and the place speaks for nobody: the
-  // join is on each event's own author, so the claimant's unverified claim
-  // does not inherit the badge that just left.
   await pool.query('UPDATE venue_profiles SET verified = false WHERE user_id = $1', [realOwner.id]);
   assert.deepStrictEqual(await card(viewer, place), []);
 });

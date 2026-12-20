@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// helpers/sweepOrphans.js runs as npm's pretest and kills the postgres.exe
-// processes earlier runs left behind. It may kill one only when all three
-// hold: it runs out of this repository's embedded-postgres binary, its parent
-// is gone, and it is older than MIN_AGE_MS. The age is what protects a live
-// suite when the parent check misreads it, because a live suite's server is
-// seconds old.
-//
-// THE AGE WAS OFF BY THE MACHINE'S UTC OFFSET. The probe printed
-// CreationDate.Ticks, which CIM gives in local wall-clock time, and the sweep
-// subtracted that from a "now" built out of Date.now(), which counts UTC. On a
-// machine in EDT every process was four hours old the moment it started, so
-// the guard never held. The last test below probes a process this file starts,
-// through the same PowerShell line the sweep runs, and fails under that code
-// on any machine whose time zone is not UTC.
-//
-// Nothing in this file kills anything: it calls the probe, the parser and the
-// decision, never the sweep.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -72,9 +54,8 @@ test('the probe output is read as pids and epoch milliseconds, and a row with no
 test('a process started a moment ago is a moment old by the probe the sweep runs', {
   skip: process.platform !== 'win32' && 'the process probe is Windows-only, as the sweep is',
 }, async () => {
-  // A stand-in for a live suite's server: its command line carries the mark,
-  // and its parent is counted as gone below, so its age is all that can keep
-  // it alive. The sweep itself looks only at postgres.exe and never sees it.
+  // A stand-in for a live suite's server: its command line carries the mark, and its
+  // parent is counted as gone below, so its age is all that can keep it alive.
   const before = Date.now();
   const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)', `${BINARY_MARK}-age-guard-probe`],
     { stdio: 'ignore', windowsHide: true });

@@ -1,24 +1,4 @@
-// Run: node --test __tests__/roostOwnerWords.test.js  (from backend/)
-//
-// ===========================================================================
-// HOW OWNERS ACTUALLY TYPE, PINNED (2026-10-28).
-//
-// A stress test of phone-typed questions and long rants, run through the
-// offline route and the playbook with no model, found three kinds of wrong
-// answer. Each is pinned here:
-//
-//   1. MISSPELLINGS. "how to upsel desert", "is doordash worht it" and "how
-//      do i get more cusotmers" found nothing. services/ownerWords.js puts
-//      them back into the spelling the cues use, and changes nothing else.
-//   2. TWO SENSES OF ONE WORD. "Reviews say the service is slow" got a
-//      slow-day move; "empty until 3" got one too. Speed and a dead stretch
-//      inside the day are their own questions (roostPlaybook.trafficView).
-//   3. WHAT THE OWNER RULED OUT. "We tried a happy hour and it didn't work"
-//      was answered with a happy hour (roostPlaybook.ruledOut).
-//
-// Plus the plain growth question, "how do I get more customers", which the
-// playbook had nothing for at all.
-// ===========================================================================
+// Run: node --test __tests__/roostOwnerWords.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -448,9 +428,6 @@ test('a crowd that goes home early is advice on the leaving hour, and "is everyo
 });
 
 test('a word that is also an object property is just a word: "constructor" answers like any other', () => {
-  // 2026-11-03: the follow-up's subject table was a plain object, so the word
-  // "constructor" read back a function, the loop over it threw, and the
-  // playbook's answer (and the advice path's follow-up) failed with it.
   const said = 'the constructor next door blocks our patio, how do I get people in';
   const answer = pb.answer({ question: said, intentId: null, ctx: RESTAURANT, groundedFacts: [] });
   assert.ok(answer && answer.text, said);

@@ -1,42 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { appleLogin, getAppleNonce, userMessage } from '../../services/api';
 
-// Sign in with Apple button, wired to backend POST /api/auth/apple
-// (JWKS-verified). It draws in two places, and nowhere else:
-//
-// - The iPhone app, through the native sheet, under the app's bundle id.
-//   Apple guideline 4.8: an iOS app that offers any third-party login (we show
-//   Google) MUST offer Apple's too.
-// - flockcorp.com, through Apple's own JS in a popup, under the website's
-//   Services ID. See THE WEBSITE below.
-//
-// Styling follows Apple's HIG white button style, which is the one Apple
-// asks for on a dark background. It shares the `.auth-provider` class with
-// the Google button beside it, so the two are identical in height, radius,
-// type and weight — which is also what guideline 4.8 means by offering
-// Sign in with Apple at equal prominence. The screens put it first.
+// Sign in with Apple button, wired to backend POST /api/auth/apple (JWKS-verified).
 
 const isNativeIos = () =>
   typeof window !== 'undefined' &&
   window.Capacitor?.isNativePlatform?.() &&
   window.Capacitor?.getPlatform?.() === 'ios';
 
-// THE WEBSITE.
-//
-// Apple's JS (appleid.auth.js, from Apple's CDN) opens Apple's sign-in page in
-// a popup and hands back what the native sheet does: an identity token, a
-// one-use authorization code, and the person's name on the first authorization
-// only. The Services ID is grouped with the app's bundle id in the Apple
-// Developer portal, so an Apple ID has one user identifier on both and signs in
-// to the same Flock account wherever it is used.
-//
-// Apple opens the popup only for a return URL registered on that Services ID,
-// and exactly two are: /auth/apple/callback on the apex and on www. The popup
-// posts its answer back to this page rather than visiting that URL, but the URL
-// still has to name the page's own host, so the button is drawn on those two
-// hosts only. On a preview deploy or a laptop Apple would refuse the popup,
-// which is a dead button, so there it draws nothing and the screens lay out as
-// they do without Apple.
+// Apple opens the popup only for a return URL registered on that Services ID, and exactly
+// two are: /auth/apple/callback on the apex and on www.
 export const APPLE_WEB_CLIENT_ID = 'com.flockcorp.flock.web';
 export const APPLE_JS_SRC = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
 export const APPLE_WEB_HOSTS = ['flockcorp.com', 'www.flockcorp.com'];
@@ -48,9 +21,7 @@ const appleWebHost = () => {
   return APPLE_WEB_HOSTS.includes(host) ? host : null;
 };
 
-// Whether this button draws anything. Exported so a screen can lay itself out
-// around it (the auth screens put the providers first when Apple is one of
-// them) from the same test the button makes, rather than a second copy of it.
+// Whether this button draws anything.
 export const isAppleSignInAvailable = () => Boolean(isNativeIos() || appleWebHost());
 
 // What a failure on the website says. Each one names the fix.
@@ -62,21 +33,11 @@ const APPLE_WEB_NOT_FINISHED = "Apple sign-in didn't finish. Tap Continue with A
 // userMessage (services/api.js) lets them through to the screen.
 const webError = (message) => Object.assign(new Error(message), { userFacing: true });
 
-// What any other failure says. The native sheet rejects with Apple's own text,
-// "The operation couldn't be completed. (com.apple.AuthenticationServices.
-// AuthorizationError error 1000.)" and the like, which is written for a log and
-// was shown word for word under the button. A failure that is neither the
-// server's own sentence nor one of the lines above gets this one, and its
-// detail goes to the console. The delete and export dialogs (reconfirm) have no
-// email form to point at, so theirs stops at "Try again."
+// What any other failure says.
 const APPLE_DID_NOT_FINISH = "Apple sign-in didn't finish. Try again, or use email.";
 const APPLE_RECONFIRM_DID_NOT_FINISH = "Apple sign-in didn't finish. Try again.";
 
-// Error 1000 is AuthorizationError.unknown, and on a phone the usual reason
-// for it is a phone with no Apple ID signed in to iCloud: the sheet cannot
-// open for an account the phone does not have, so it fails at once, every
-// time, and "Try again" sends the person round the same loop. This line names
-// the fix instead. 1001 is a dismissal and stays silent (isCancelled below).
+// This line names the fix instead.
 const APPLE_NO_ICLOUD = "Apple sign-in didn't finish. Make sure you're signed in to iCloud in Settings, or use email.";
 const APPLE_RECONFIRM_NO_ICLOUD = "Apple sign-in didn't finish. Make sure you're signed in to iCloud in Settings, then try again.";
 const isAppleError1000 = (err) => /error 1000\b/.test(String(err?.message || ''));
@@ -86,55 +47,12 @@ const didNotFinishLine = (err, reconfirm) => {
   return reconfirm ? APPLE_RECONFIRM_DID_NOT_FINISH : APPLE_DID_NOT_FINISH;
 };
 
-// Apple delivers the person's name exactly once per Apple ID, on the first
-// sheet that completes, and never again unless they revoke the app in
-// Settings. The sheet completes on the device before the server has said
-// anything, so a first tap that the server then refuses (the 403 needsDob a
-// brand-new account gets when the date of birth is still blank) has already
-// spent that one delivery. The second tap arrived with no name, and the server
-// built the account from the email's local part, which for a private relay
-// address is a random string like "xk7f9q2s".
-//
-// So the last name the plugin handed over is kept here, at module scope rather
-// than in state, so it outlives the re-render between the two taps, and it is
-// sent again whenever the plugin returns none. It is keyed on Apple's user
-// identifier, and reused only when the plugin hands back the SAME identifier:
-// a delivery with no identifier is not remembered and a later sheet with no
-// identifier matches nothing, because the plugin's contract allows a null
-// `user` and "missing matches anything" could hand one person's name to the
-// next account created on a shared device (audit,
-// 2026-09-05). It is forgotten the moment the server accepts a sign-in, it is
-// never written to storage, and it dies with the page. The website's popup
-// names no user identifier beside the token, so there it is read off the
-// token itself (appleSubOf below).
+// Apple delivers the person's name exactly once per Apple ID, on the first sheet that
+// completes, and never again unless they revoke the app in Settings.
 let lastDelivered = null;
 
-// FINISHING A NEW ACCOUNT WITHOUT A SECOND SHEET.
-//
-// A brand-new Apple account is answered 403 {needsDob, dobGranularity:'year'}
-// wherever the server asks for a year: Apple never sends one, and the website
-// asks every new account for it. That answer used to end the sheet's
-// usefulness, so the person typed a year and then had to tap Continue with
-// Apple and go through Apple's sheet a second time. App Review's first action
-// on build 38 was exactly that path, as a new user.
-//
-// The second sheet was never needed. The server refuses at the date check,
-// BEFORE the one-use authorization code is exchanged (backend/routes/auth.js,
-// the exchange sits under "The code exchange is a gate"), and its identity
-// token replay guard releases the claim on every refusal (the `finally` on
-// the /apple route, R4-A1), precisely so the same credential can come back
-// with a birthday. The website's nonce is spent only by a sign-in that
-// completes, so it comes back with them. So on that 403 the credentials from
-// this sheet are held in a closure, handed to the screen as `resume`, and sent
-// again with the year.
-//
-// Memory only. They are never written to storage, never put in React state
-// that devtools or a crash report could serialise, and the closure is dropped
-// by the screen the moment it is used or fails.
-//
-// Apple's authorization code is single-use and lasts about five minutes, and
-// the server has to exchange it, so a hold older than that is never sent.
-// What happens instead is below, under PAST THE CODE'S FEW MINUTES.
+// The website's nonce is spent only by a sign-in that completes, so it comes back with
+// them.
 export const APPLE_CODE_LIFETIME_MS = 5 * 60 * 1000;
 
 export class AppleResumeExpiredError extends Error {
@@ -145,19 +63,11 @@ export class AppleResumeExpiredError extends Error {
   }
 }
 
-// A dismissed sheet. The button stays quiet about it and the step tells it
-// apart from a failure, so every way of saying it is matched in one place: the
-// plugin's two, and the codes Apple's JS rejects with when the popup is closed,
-// cancelled, or replaced by a newer one.
 const APPLE_WEB_DISMISSALS = ['popup_closed_by_user', 'user_cancelled_authorize', 'user_trigger_new_signin_flow'];
 const isCancelled = (err) => APPLE_WEB_DISMISSALS.includes(err?.error)
   || /cancel|1001/i.test(String(err?.message || err));
 
-// Apple's JS rejects with { error: '<code>' } and no message. A code that is
-// not a dismissal means the window did not do its job. Anything else is shown
-// only when it was written for people (the server's sentence, an under-13
-// refusal among them, or one of the website's lines above); userMessage
-// decides that and logs what it keeps off the screen.
+// Apple's JS rejects with { error: '<code>' } and no message.
 const failureMessage = (err, fallback) => {
   if (err && !err.message && err.error) return APPLE_WEB_DID_NOT_OPEN;
   return userMessage(err, fallback);
@@ -168,11 +78,7 @@ const openNativeSheet = async () => {
   const { SignInWithApple } = await import('@capacitor-community/apple-sign-in');
   const result = await SignInWithApple.authorize({
     clientId: 'com.flockcorp.flock',
-    // api.flockcorp.com, not the Railway-generated host. Inert today (the
-    // native ASAuthorization path ignores redirectURI), but the Railway name
-    // is an implementation detail that changes if the service is ever
-    // recreated, which is the reasoning services/emailService.js already pins
-    // for every other URL we mint.
+    // api.flockcorp.com, not the Railway-generated host.
     redirectURI: 'https://api.flockcorp.com/api/auth/apple',
     scopes: 'email name',
   });
@@ -189,9 +95,8 @@ const openNativeSheet = async () => {
   return { identityToken: r.identityToken, fullName: delivered || remembered, authorizationCode: r.authorizationCode };
 };
 
-// Apple's script, fetched once per page and only on the two hosts above, so
-// nothing of Apple's loads where the button is not drawn. A failed load is
-// forgotten, so the next tap tries again.
+// Apple's script, fetched once per page and only on the two hosts above, so nothing of
+// Apple's loads where the button is not drawn.
 let appleJsLoading = null;
 const loadAppleJs = () => {
   if (window.AppleID?.auth) return Promise.resolve(window.AppleID);
@@ -237,9 +142,7 @@ const fetchNonce = () => {
   return nonceFetching;
 };
 
-// The warm-up: everything the popup needs, so that at the tap it can open at
-// once. Browsers allow a popup only while they still count the tap as its
-// reason, and a tap that first has to wait on the network can outlast that.
+// The warm-up: everything the popup needs, so that at the tap it can open at once.
 export const warmAppleWeb = () => {
   if (!appleWebHost()) return;
   loadAppleJs().catch(() => {});
@@ -253,9 +156,8 @@ const randomState = () => {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-// The Apple user identifier, read off the identity token so the website keeps
-// the app's one-delivery name rule (lastDelivered above). Not verified here and
-// used for nothing else; the server verifies the token.
+// The Apple user identifier, read off the identity token so the website keeps the app's
+// one-delivery name rule (lastDelivered above).
 const appleSubOf = (idToken) => {
   try {
     const part = String(idToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -269,10 +171,6 @@ const appleSubOf = (idToken) => {
 const openWebAppleSheet = async () => {
   const host = appleWebHost();
   if (!host) throw new Error('Sign in with Apple is not available on this page.');
-  // Ready before the tap when the warm-up got there first, so the popup opens
-  // inside the tap itself. Otherwise this waits for what is missing; most
-  // browsers still allow the popup then, and one that does not lands on
-  // APPLE_WEB_DID_NOT_OPEN with everything ready for the next tap.
   let AppleID = window.AppleID?.auth ? window.AppleID : null;
   let nonce = freshNonce();
   if (!AppleID || !nonce) {
@@ -318,14 +216,11 @@ const openWebAppleSheet = async () => {
   };
 };
 
-// Apple's sheet, and what it handed over. Shared by the button's tap and by a
-// hold that has outlived the code, so the name rule above (lastDelivered) is
-// applied the same way to both.
+// Apple's sheet, and what it handed over.
 const openAppleSheet = () => (isNativeIos() ? openNativeSheet() : openWebAppleSheet());
 
-// What goes with the credentials as appleLogin's options, and only when there
-// is something to send, so a plain native sign-in calls it exactly as it
-// always has.
+// What goes with the credentials as appleLogin's options, and only when there is
+// something to send, so a plain native sign-in calls it exactly as it always has.
 const loginOpts = (held, extra) => {
   const opts = { ...extra, ...(held?.nonce ? { nonce: held.nonce } : {}) };
   return Object.keys(opts).length ? [opts] : [];
@@ -333,19 +228,8 @@ const loginOpts = (held, extra) => {
 
 const isYearAsk = (err) => Boolean(err?.data?.needsDob && err.data.dobGranularity === 'year');
 
-// THE SAME HOLD, FOR "CREATE ACCOUNT". The sign-in screen sends intent
-// 'signin' (opts.intent in services/api.js), and an Apple ID with no Flock
-// account behind it is then answered 409 {noAccount, canCreate}. That answer
-// comes before the code exchange and writes nothing, the same as the year ask
-// above, so the same credentials are held for it and the screen's Create
-// account sends them again with intent 'create' (LoginScreen.js, NO FLOCK
-// ACCOUNT YET). The rules are the ones above, unchanged: one use, memory
-// only, and past the code's few minutes this opens Apple's sheet itself.
-//
-// A handle carries its intent to the post it makes, and a create answered
-// with the year ask (the website asks every new account for one) puts a new
-// handle on the error as `err.resume`, bound to 'create' too and counting
-// from the same sheet, because the code's five minutes started there.
+// The rules are the ones above, unchanged: one use, memory only, and past the code's few
+// minutes this opens Apple's sheet itself.
 const makeResume = (first, intent, since = Date.now()) => {
   let held = first;
   let heldAt = since;
@@ -354,14 +238,7 @@ const makeResume = (first, intent, since = Date.now()) => {
     // One use. A second call, whatever happened to the first, is a stale
     // handle, and the server would refuse a spent credential anyway.
     if (used) throw new AppleResumeExpiredError();
-    // PAST THE CODE'S FEW MINUTES the held code is worth nothing. This used
-    // to refuse without posting, and the step then put the Apple button back
-    // under a sentence saying so: a Continue that did nothing, then a second
-    // tap and a sheet. Now this tap opens Apple's sheet itself and the year
-    // already typed goes with what the new sheet hands over, so the Continue
-    // the person pressed still finishes the account. A dismissed sheet has
-    // sent nothing, so the handle stays good and the next Continue opens it
-    // again.
+    // Past the code's few minutes the held code is worth nothing.
     if (Date.now() - heldAt > APPLE_CODE_LIFETIME_MS) {
       try {
         held = await openAppleSheet();
@@ -381,10 +258,8 @@ const makeResume = (first, intent, since = Date.now()) => {
           ...(intent ? { intent } : {}),
         }));
     } catch (err) {
-      // Kept only when the request provably never reached Flock: offline, which
-      // api.js refuses before sending, or a captive portal answering in Flock's
-      // place. Any other connection failure may have landed after the server
-      // accepted them (a lost 200), and a retry would only spend a 401.
+      // Kept only when the request provably never reached Flock: offline, which api.js
+      // refuses before sending, or a captive portal answering in Flock's place.
       if (err?.isOffline || err?.isCaptivePortal) used = false;
       else if (isYearAsk(err)) err.resume = makeResume(held, intent, heldAt);
       throw err;
@@ -395,30 +270,8 @@ const makeResume = (first, intent, since = Date.now()) => {
   };
 };
 
-// `dob` (optional): passed through on account CREATION — the server requires a
-// date of birth for new accounts on every auth path (age gate). Existing
-// accounts sign in fine without it.
-//
-// `beforeAuthorize` (optional): called on the tap, before Apple's sheet opens.
-// Return false and nothing happens. It exists because this button is the one
-// sign-in path a screen cannot re-enter on the user's behalf, since the native
-// sheet and the website's popup both need this button's own tap. A screen with
-// something to settle with the user first (the sign-in screen's date-of-birth
-// read-back) therefore has to be able to stop the tap rather than undo what it
-// did.
-// `dobGranularity` (optional): 'year' when `dob` was derived from a typed
-// birth year, so the server can refuse to write it onto an existing account.
-// `className` / `style` (optional): the auth screens' .auth-provider look is
-// the default; that stylesheet only exists while AuthShell is mounted, so a
-// caller inside the app (OAuthReconfirm, in the delete and export dialogs)
-// passes the same look inline. The title stays Apple's own either way.
-// `reconfirm` (optional): the signed-in person proving it again (the delete and
-// export dialogs), not a sign-in, so appleLogin skips the login analytics; see
-// opts.reconfirm in services/api.js.
-// `intent` (optional): 'signin' from the sign-in screen, 'create' from the
-// sign-up screen, sent with the credentials (opts.intent in services/api.js).
-// A 'signin' answered noAccount hands the screen a `resume` that creates the
-// account (THE SAME HOLD, FOR "CREATE ACCOUNT" above).
+// `dob` (optional): passed through on account CREATION — the server requires a date of
+// birth for new accounts on every auth path (age gate).
 const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuthorize, className = 'auth-provider', style, reconfirm, intent }) => {
   const [busy, setBusy] = useState(false);
   const onWebsite = !isNativeIos() && Boolean(appleWebHost());
@@ -453,22 +306,10 @@ const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuth
       onSuccess?.(data.user);
     } catch (err) {
       // User-cancelled flows should stay quiet; real failures surface.
-      // The raw error goes out as a second argument so a screen can read
-      // `err.data.needsDob` — the server answers 403 {needsDob:true} when a
-      // brand-new Apple account arrives with no date of birth, and a screen
-      // that only sees the message string cannot offer the retry field.
-      //
-      // The third argument is `resume`, and only on the creation 403 that asks
-      // for a year, or on the sign-in screen's noAccount where the server
-      // says an account may be made: see makeResume above. Every other
-      // refusal gets none.
       let resume;
       if (held && isYearAsk(err)) resume = makeResume(held, intent);
       else if (held && intent === 'signin' && err?.data?.noAccount && err.data.canCreate) resume = makeResume(held, 'create');
       held = null;
-      // On the website a held sign-in may have to reopen the popup once its
-      // code has run out (PAST THE CODE'S FEW MINUTES), and that tap should
-      // find a nonce ready, so one is fetched while the year is typed.
       if (resume && onWebsite) fetchNonce().catch(() => {});
       if (isCancelled(err)) return;
       // The message is worked out only for a real failure, so a dismissed

@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SOCKET ROOMS SURVIVE A RECONNECT, AND THE CLIENT STOPS SWALLOWING REFUSALS.
-//
-// Room membership lives on the SERVER's socket object. When a connection drops
-// and socket.io reconnects, the server hands out a brand new socket with none
-// of the old one's `socket.join()` calls — so every room-scoped event
-// (typing indicators, live votes, presence, budget and bill updates, the live
-// venue sensor feed) is addressed to a room this client is no longer in.
-// App.js emits `join_flock` once, from an effect keyed on the selected flock,
-// and `join_venue` once per open venue sheet. Neither re-runs on a reconnect.
-// The symptom was a socket that looked perfectly healthy and delivered nothing:
-// the only cure was leaving the chat and coming back.
-//
-// The other half of the same story is listeners. App.js used to bind
-// `sock.on('error', ...)`, `sock.on('availability_updated', ...)` and
-// `sock.on('blocked_by', ...)` directly to whatever object getSocket() returned
-// at mount, inside effects with empty dependency arrays — so they were lost on
-// any socket rebuild (account switch, fatal-auth teardown, session expiry) and
-// never attached at all when the effect ran before connectSocket() had made an
-// instance. services/socket.js's subscription registry exists precisely so a
-// caller cannot make that mistake.
-//
-// These tests EXECUTE the real frontend/src/services/socket.js rather than
-// pattern-matching it: the file is read, its imports are replaced with injected
-// stand-ins (`io` and `getToken` are this suite's fakes; the rest are listed in
-// helpers/clientSocketImports.js), and the module body is run. Everything
-// asserted below is the shipping code's actual behaviour.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -34,32 +7,14 @@ const { clientSocketImports } = require('./helpers/clientSocketImports');
 
 const CLIENT_DIR = path.join(__dirname, '..', '..', 'frontend', 'src');
 const SOCKET_SRC = fs.readFileSync(path.join(CLIENT_DIR, 'services', 'socket.js'), 'utf8');
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
-// The venue detail sheet left App.js on 2026-09-13, the same way the owner
-// dashboard did: it is its own lazily loaded module now, and the public
-// promotion list with its report control went with it. A suite that reads
-// App.js alone would slice an empty region here and pass on nothing, so the
-// sheet is concatenated too. Same repair, same reason, third file to need it.
-// The Plans tab left App.js on 2026-09-13, the same way those two did: it is
-// its own lazily loaded chunk now (screens/CalendarScreen.js), and the whole
-// month grid went with it. The "no hardcoded This Week calendar" check below is
-// a negative, and a negative against a file that no longer holds the subject
-// passes on nothing, so the screen is concatenated too.
+// A suite that reads App.js alone would slice an empty region here and pass on nothing,
+// so the sheet is concatenated too.
 const APP_SRC = fs.readFileSync(path.join(CLIENT_DIR, 'App.js'), 'utf8')
   + fs.readFileSync(path.join(CLIENT_DIR, 'screens', 'VenueDashboard.js'), 'utf8')
   + fs.readFileSync(path.join(CLIENT_DIR, 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8')
   + fs.readFileSync(path.join(CLIENT_DIR, 'screens', 'CalendarScreen.js'), 'utf8');
 
-// --- load the real module --------------------------------------------------
-//
-// socket.js is ESM with named imports only and only `export function`
-// declarations. Strip the imports (their bindings are injected as parameters,
-// and clientSocketImports refuses to run if one is not provided) and drop the
-// `export` keyword, then evaluate. If either of those assumptions ever stops
-// holding, this throws loudly instead of silently testing nothing.
+// socket.js is ESM with named imports only and only `export function` declarations.
 function loadSocketModule({ token = 'tok-a' } = {}) {
   const exported = [...SOCKET_SRC.matchAll(/^export function (\w+)/gm)].map((m) => m[1]);
   assert.ok(exported.includes('connectSocket') && exported.includes('joinFlock'),
@@ -117,18 +72,14 @@ function goOnline(sock) {
   sock.fire('connect');
 }
 
-// ===========================================================================
-// PART 1 — a reconnect re-enters every room the client believes it is in
-// ===========================================================================
 
 test('a flock room joined before the handshake finishes is still joined', () => {
   const { api, built } = loadSocketModule();
   api.connectSocket();
   const sock = built[0];
 
-  // The socket exists but has not connected yet — the exact order on a cold
-  // start, where the chat effect can run first. The OLD joinFlock no-oped here
-  // and the room was never entered at all.
+  // The socket exists but has not connected yet — the exact order on a cold start, where
+  // the chat effect can run first.
   assert.strictEqual(sock.connected, false);
   api.joinFlock(42);
   assert.deepStrictEqual(sock.sent('join_flock'), [], 'nothing may go out on a socket that is down');
@@ -165,10 +116,8 @@ test('a reconnect re-emits every room the client believes it is in', () => {
     'a card left open across an outage must be re-entered, or it goes back to showing content a moderator has taken down');
 });
 
-// The room set is derived from replayRooms itself rather than listed here, so a
-// FOURTH room added to the registry without a replay fails the day it lands.
-// Same class as a route widening a set of values that the thing behind it does
-// not follow, which this repo has shipped three times.
+// The room set is derived from replayRooms itself rather than listed here, so a FOURTH
+// room added to the registry without a replay fails the day it lands.
 test('every room the registry records is replayed, and dropped on sign-out', () => {
   const replay = SOCKET_SRC.slice(
     SOCKET_SRC.indexOf('function replayRooms('),
@@ -291,9 +240,6 @@ test('a public promotion can be reported from the one screen that shows it', () 
     'the only public surface showing a promotion has no way to report one');
   assert.match(list, /aria-label="Report promotion"/);
 
-  // The three things that make that control able to succeed, checked rather
-  // than assumed: the type is reportable, the row id is actually served, and
-  // the sheet has a noun for it (without which it says "this content").
   const moderation = fs.readFileSync(path.join(__dirname, '..', 'routes', 'moderation.js'), 'utf8');
   assert.ok(/VALID_CONTENT_TYPES = \[[^\]]*'venue_promotion'/.test(moderation),
     'the report route refuses the type this button sends');
@@ -310,9 +256,6 @@ test('a public promotion can be reported from the one screen that shows it', () 
 });
 
 test('the stale "author only" claims are gone from both files', () => {
-  // The audience was widened by the backend; a comment that still says the
-  // server tells the author alone is a wrong map of the contract, and this file
-  // is the one that reads both halves.
   const dropNote = APP_SRC.slice(
     APP_SRC.lastIndexOf('//', APP_SRC.indexOf('const dropContentById = ')) - 600,
     APP_SRC.indexOf('const dropContentById = ')
@@ -354,9 +297,7 @@ test('leaving a room stops it being replayed, even while offline', () => {
   api.joinFlock(7);
   api.joinVenueRoom('ChIJplace');
 
-  // Close the chat during an outage. The emit cannot go out, but the intent
-  // must still be forgotten — otherwise the reconnect silently re-subscribes
-  // the user to a conversation they closed.
+  // Close the chat during an outage.
   sock.disconnect();
   api.leaveFlock(7);
   api.leaveVenueRoom('ChIJplace');
@@ -418,9 +359,6 @@ test('an account switch rebuilds the socket and drops the old rooms', () => {
   assert.deepStrictEqual(built[1].sent('join_flock'), []);
 });
 
-// ===========================================================================
-// PART 2 — the registry, not the instance, owns listeners
-// ===========================================================================
 
 test('onSocketError survives a socket rebuild and an early subscribe', () => {
   const { api, built, setToken } = loadSocketModule({ token: 'tok-a' });
@@ -475,9 +413,6 @@ test('App.js binds nothing directly to a raw socket instance', () => {
     'a listener on the object getSocket() returned is lost the moment that object is replaced');
 });
 
-// ===========================================================================
-// PART 3 — one message, one emit: text, caption and venue card alike
-// ===========================================================================
 
 test('sendMessage carries text and image together, and reports whether it sent', () => {
   const { api, built } = loadSocketModule();
@@ -516,19 +451,14 @@ test('sendImageMessage is the same code path and keeps a caption', () => {
   }]);
 });
 
-// Comment lines are dropped before anything below counts a call site or scans
-// for a field that should be gone. Every one of these fixes explains itself in
-// a comment that NAMES the thing it no longer does, so prose that mentions
-// `apiSendMessage()` or a removed column would otherwise fail the test that the
-// fix was written to pass. Same exclusion, and same reason, as the raw-socket
-// listener test above.
+// Comment lines are dropped before anything below counts a call site or scans for a field
+// that should be gone.
 function codeOnly(src) {
   return src.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');
 }
 
-// Slice one top-level `const NAME = useCallback(` out of App.js, up to the
-// declaration that follows it. Assertions below are scoped to a single function
-// so they cannot be satisfied by some unrelated corner of a 16,000-line file.
+// Assertions below are scoped to a single function so they cannot be satisfied by some
+// unrelated corner of a 16,000-line file.
 function appFn(name, endsBefore) {
   const start = APP_SRC.indexOf(`const ${name} = useCallback(`);
   assert.ok(start > 0, `${name} not found in App.js`);
@@ -555,9 +485,7 @@ function callArgs(src, name) {
   return out;
 }
 
-// The leading positional arguments of a call, as written. Splitting on commas
-// is safe only down to the first object/array/call argument, so it stops there —
-// which is all these tests read.
+// The leading positional arguments of a call, as written.
 function positional(args) {
   const out = [];
   let depth = 0;
@@ -578,23 +506,8 @@ function objField(args, key) {
   return m ? m[1].trim() : null;
 }
 
-// The payload fields transmitFlockMessage accepts, read off the function itself
-// rather than listed here. A message is a body plus attachments; `message_type`
-// is the label, checked separately. Deriving the list is the point: a FOURTH
-// kind of attachment is covered by these tests the day it is added, instead of
-// shipping wired to one transport and not the other — which is exactly how both
-// bugs below happened.
-// Two exclusions, and both are named rather than pattern-matched, so adding a
-// third is a deliberate act somebody has to justify here.
-//
-//   message_type   the LABEL, not an attachment; checked on its own above.
-//   reply_to       the quoted row's DISPLAY SHAPE, which exists only to draw
-//                  the optimistic bubble before any echo comes back. It is
-//                  local and must reach neither transport: the wire field is
-//                  reply_to_id, and the server builds the quote itself from
-//                  that id after scoping it to the flock. Sending this object
-//                  instead would let a client dictate the text shown as
-//                  somebody else's quoted message.
+// The payload fields transmitFlockMessage accepts, read off the function itself rather
+// than listed here.
 const NOT_ATTACHMENTS = new Set(['message_type', 'reply_to']);
 
 function attachmentFields(fnSrc) {
@@ -602,17 +515,6 @@ function attachmentFields(fnSrc) {
     .filter((f) => !NOT_ATTACHMENTS.has(f));
 }
 
-// This test used to pin the literal source text of the two send calls, which
-// made it fail on any edit to them — including the correct one that added venue
-// cards to this path. What it is actually guarding is a PROPERTY, and the
-// property is what is asserted now: one message is one send on each transport,
-// carrying everything the message has, described identically on both.
-//
-// The property is real. A photo/text branch here once meant a captioned photo
-// could not be sent at all: the socket emitter had no text field and the REST
-// one did, so the same photo arrived with different content depending on which
-// transport the network chose. A venue card kept its own private copy of this
-// whole function for the same reason, and inherited none of its fixes.
 test('App.js sends a flock message with one send per transport, whatever it carries', () => {
   assert.ok(!/sendImageMessage as socketSendImage/.test(APP_SRC),
     'the second emitter is gone; a caption must not depend on which helper the caller picks');
@@ -626,10 +528,6 @@ test('App.js sends a flock message with one send per transport, whatever it carr
   assert.strictEqual(restSends.length, 1,
     `transmitFlockMessage makes ${restSends.length} REST sends; the fallback must describe the same message, once`);
 
-  // Same room, same body, same label — compared to EACH OTHER rather than to a
-  // spelling written down here, so renaming a local variable does not fail a
-  // test about transports. A caption was lost precisely because one of the two
-  // was handed a hardcoded '' while the other was handed the text.
   const [socketRoom, socketBody] = positional(socketSends[0]);
   const [restRoom, restBody] = positional(restSends[0]);
   assert.strictEqual(socketRoom, restRoom, 'the two transports must address the same flock');
@@ -640,10 +538,8 @@ test('App.js sends a flock message with one send per transport, whatever it carr
     'the two transports must label the message identically');
   assert.ok(objField(socketSends[0], 'message_type'), 'neither send may go out untyped');
 
-  // Every attachment the function accepts must reach BOTH transports, carrying
-  // the same value. The REST helper omits absent keys rather than nulling them,
-  // so its expression is allowed to extend the socket's with a nullish fallback
-  // (`image` / `image || undefined`) and nothing else.
+  // Every attachment the function accepts must reach BOTH transports, carrying the same
+  // value.
   const attachments = attachmentFields(fn);
   assert.ok(attachments.includes('image_url') && attachments.includes('venue_data'),
     'a photo and a venue card are both attachments on the one send path, not separate send paths');
@@ -663,11 +559,6 @@ test('a shared venue card goes out on the reconciled path, not a copy of it', ()
   assert.ok(/transmitFlockMessage\(/.test(fn) && /venue_data:/.test(fn),
     'the card must be handed to transmitFlockMessage with its venue_data');
 
-  // Every one of these is a piece of the send path this function used to own a
-  // private copy of. The copy registered nothing in pendingEchoRef, so the
-  // bubble kept its Date.now() id forever and a reaction or a report on the card
-  // you had just shared addressed a row the server never issued; and a socket
-  // send the server dropped left the card on screen looking sent.
   for (const owned of ['socketSendMessage(', 'apiSendMessage(', 'addMessageToFlock(', 'pendingEchoRef']) {
     assert.ok(!fn.includes(owned),
       `shareVenueToChat hand-rolls ${owned} again — a second send path is how the card lost id reconciliation and tap-to-retry`);
@@ -692,9 +583,6 @@ test('the photo composer sends whatever caption is typed', () => {
   assert.ok(/transmitFlockMessage\(flockId, caption,/.test(share.slice(0, 1200)));
 });
 
-// ===========================================================================
-// PART 4 — the venue's own clock reaches the batch scorer
-// ===========================================================================
 
 test('the batch crowd payload forwards each venue\'s own utcOffsetMinutes', () => {
   const start = APP_SRC.indexOf('const batchPayload');
@@ -704,18 +592,8 @@ test('the batch crowd payload forwards each venue\'s own utcOffsetMinutes', () =
     'without the venue offset every row in the list is scored on the viewer\'s clock');
   assert.ok(!/utcOffsetMinutes: undefined/.test(payload),
     'the field must be forwarded or null, never undefined');
-  // The server whitelists it, so null is the safe absent value and the
-  // fallback behaviour is unchanged.
-  //
-  // the check used to be `Number.isFinite`, and this assertion
-  // pinned that spelling. Finiteness is a property of the double, not of an
-  // offset: `1e15` is finite, and shifting `now` by 1e15 minutes lands past
-  // the ECMAScript date range, so crowdEngine.venueLocalNow returned
-  // `{ hour: NaN }` and the whole feature vector went NaN behind it (measured:
-  // one venue moved from `predictionMethod: "ml"` score 62 to
-  // `rule_engine_no_baseline` score 27, published at 42% confidence). The
-  // whitelist now bounds the field to the offsets that exist, against
-  // crowdEngine's own constants rather than two numbers retyped here.
+  // The server whitelists it, so null is the safe absent value and the fallback behaviour
+  // is unchanged.
   const route = fs.readFileSync(path.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
   assert.match(route,
     /utcOffsetMinutes: intInRange\(\s*v\?\.utcOffsetMinutes,\s*crowdEngine\.MIN_UTC_OFFSET_MINUTES,\s*crowdEngine\.MAX_UTC_OFFSET_MINUTES\s*\)/,
@@ -725,23 +603,9 @@ test('the batch crowd payload forwards each venue\'s own utcOffsetMinutes', () =
     'venueLocalNow must refuse a shift that lands outside the date range rather than reporting NaN as an hour');
 });
 
-// ===========================================================================
-// PART 5 — the venue dashboard says what the server said, and invents nothing
-// ===========================================================================
 
-// The whole VenueDashboard body, so these assertions cannot be satisfied by
-// some unrelated part of App.js.
-//
-// This used to slice App.js between `const VenueDashboard = ` and a
-// `// Hours Modal` comment, because the screen was an arrow function declared
-// inside FlockAppInner. It moved to its own file in 6a20048 and is now
-// `export default function VenueDashboard({`, so both the start marker and the
-// end marker stopped existing and the slice threw "VenueDashboard not found".
-//
-// Reading the dedicated file is what the original slice was approximating, and
-// it is a stronger guarantee than the slice ever was: the boundary is the file
-// rather than a comment that any edit could move or delete. If the screen is
-// ever split again, this is the line to follow it.
+// The whole VenueDashboard body, so these assertions cannot be satisfied by some
+// unrelated part of App.js.
 const dashboard = fs.readFileSync(
   path.join(CLIENT_DIR, 'screens', 'VenueDashboard.js'),
   'utf8'
@@ -751,10 +615,7 @@ test('deleting a promotion or an event reports the server refusal', () => {
   for (const [name, api] of [['deletePromo', 'deleteVenuePromotion'], ['deleteEvent', 'deleteVenueEvent']]) {
     const start = dashboard.indexOf(`const ${name} = `);
     assert.ok(start > 0, `${name} not found`);
-    // Bounded on the handler's own closing line rather than a byte count. Both
-    // of these gained a window.confirm naming the row, which pushed the toast
-    // past a fixed 500 and failed this test for a reason that had nothing to
-    // do with whether the refusal is reported.
+    // Bounded on the handler's own closing line rather than a byte count.
     const after = dashboard.slice(start);
     const close = after.indexOf(['', '    };'].join('\n'));
     const fn = close === -1 ? after.slice(0, 1200) : after.slice(0, close);
@@ -772,10 +633,6 @@ test('a refused promotion or event save keeps the form open instead of faking su
   for (const modal of ['PromoModal', 'EventModal']) {
     const start = dashboard.indexOf(`<${modal}`);
     assert.ok(start > 0, `${modal} not found`);
-    // Bounded on the element's own closing `/>` rather than a byte count, for
-    // the reason the delete test above gives: the event form gained two props
-    // and a comment (2026-10-20), which pushed the toast past a fixed 1600 for
-    // a reason that had nothing to do with whether a refusal is reported.
     const end = dashboard.indexOf('/>', dashboard.indexOf('onSave=', start));
     assert.ok(end > start, `${modal} has no closing tag after its onSave`);
     const block = dashboard.slice(start, end);
@@ -806,12 +663,6 @@ test('the dashboard renders no counter that nothing in the repo ever increments'
 
 test('no flock field is read from a column that does not exist', () => {
   // App.js mapped `venuePriceLevel: f.venue_price_level` off GET /api/flocks.
-  // `flocks` has no such column — the route selects f.*, so the field was
-  // absent and the read was null on every flock, every time. The nearest thing
-  // in the schema is research_analytics.venue_price_level_selected, which
-  // routes/flocks.js inserts as a literal null. Price level is real Google
-  // Places data and it is still shown where this session actually looked it
-  // up; it is just no longer sourced from a column nobody ever created.
   assert.ok(!/f\.venue_price_level\b/.test(codeOnly(APP_SRC)),
     'flocks.venue_price_level does not exist; reading it back is a value the user can never actually keep');
 
@@ -828,9 +679,6 @@ test('the hardcoded "This Week" calendar is gone', () => {
     'a seven-cell calendar of literal dates with fixed event dots is a mockup, not data');
 });
 
-// ===========================================================================
-// PART 6 — the flock typing indicator recovers after a send
-// ===========================================================================
 
 test('sending a flock message releases the typing throttle', () => {
   const start = APP_SRC.indexOf('const sendChatMessage');

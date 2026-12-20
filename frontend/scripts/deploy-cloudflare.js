@@ -1,32 +1,5 @@
-// `npm run deploy:cloudflare`: publish this checkout's site to Cloudflare
-// Pages, project "flockcorp" (wrangler.toml), the host for flockcorp.com.
-//
-// Pages builds nothing itself for this project. The keys the site is built
-// with (REACT_APP_* in frontend/.env) live only on the machine that deploys,
-// and no one types them into a dashboard, so the build runs here and wrangler
-// uploads build/ together with functions/. wrangler reads the commit, message
-// and dirty state from git on its own; --branch main makes the upload the
-// production deployment from a detached checkout too.
-//
-// It refuses a tree with tracked changes under frontend/, so what goes live is
-// a commit someone can find, and refuses to build without frontend/.env,
-// which would publish a site with no Google sign-in, maps or analytics.
-//
-// The hashed files of the builds published before go up again beside the new
-// ones, so a tab that was open across the deploy can still load the screens
-// it had not opened yet. scripts/asset-history.js says why, for how long, and
-// how to take a file off the site at once; --drop-old publishes this build
-// alone.
-//
-// A run with nothing to publish stops before the build. scripts/publish-skip.js
-// says when that is, and what it cannot see: a secret or variable changed in
-// the Pages dashboard reaches the functions only with a new deployment, so
-// publish with --force after changing one (HOW_TO_FORCE below; npm keeps a
-// --force that comes before the "--" for itself).
-//
-// Needs `wrangler login` once on the machine (Pages access is enough).
-// Nothing runs this on its own. It is run after a push to main, from a
-// checkout of the commit that is to go live.
+// `npm run deploy:cloudflare`: publish this checkout's site to Cloudflare Pages, project
+// "flockcorp" (wrangler.toml), the host for flockcorp.com.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -132,11 +105,7 @@ async function deploy({ flags = {}, teamId, out = OUT, historyDir = HISTORY, now
   return true;
 }
 
-/**
- * Build, upload, and keep the earlier builds' hashed files on the site through
- * it. `start` runs a command; a test passes its own in place of the build and
- * the upload, with folders of its own and a clock.
- */
+/** Build, upload, and keep the earlier builds' hashed files on the site through it. */
 function publish({ teamId, skipBuild = false, dropOld = false, out = OUT, historyDir = HISTORY, now = new Date(), start = run, log = console.log }) {
   // Before the build, which empties the folder the live build is still in.
   if (dropOld) history.forget(historyDir);

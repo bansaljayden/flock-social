@@ -1,45 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Reliability pass over the two hot routes (2026-08-14): routes/budget.js
-// (anonymous budget matching) and routes/friends.js (requests, accept,
-// find-by-phone).
-//
-// What is pinned here, and why it needs a STATEFUL fixture rather than the
-// scripted answer-sheets the other suites use: every defect in this file is a
-// race, and a race only exists when two requests read and write the SAME
-// state. So the fixture below is a tiny in-memory database — friendships with
-// the real UNIQUE(requester_id, addressee_id) behaviour (23505 on a bare
-// duplicate insert, rowCount 0 under ON CONFLICT DO NOTHING), budget
-// submissions with the real upsert, and a FOR UPDATE row lock that actually
-// serializes transactions the way Postgres does. Interleavings are made
-// deterministic with barriers (both racers must arrive at the read before
-// either may write) instead of sleeps and hope.
-//
-// The four races proven and pinned:
-//   1. Double-submit: the same user's two concurrent budget submissions must
-//      not double-count toward the 3-submission reveal, and the "Budget set!"
-//      crossing must fire exactly once.
-//   2. Crossed friend requests (A asks B while B asks A) must converge to ONE
-//      row, accepted — not two pending rows and never a 23505-driven 500.
-//   3. Both sides accepting a crossed pair at once must converge to ONE
-//      accepted friendship — not two rows the friends list shows twice, and
-//      not zero rows.
-//   4. Request-then-block and accept-then-block interleavings must not leave a
-//      relationship standing across the block.
-//
-// Plus the privacy re-pin: the budget wire format is { ceiling,
-// submissionCount, totalMembers, isReady, skipCount } + the caller's own row,
-// EXACTLY — the key lists below fail the moment a projection widens — the
-// ceiling is withheld below 3 non-skips on every surface (response, socket
-// payload, GET), and GET's count-before-ceiling statement order is asserted
-// because the reveal decision must never be paired with an older ceiling.
-//
-// And, since the money security audit of 2026-08-16 (finding M1), the banding
-// pins in section 1b: what the ceiling publishes above the threshold is a BAND,
-// not the raw MIN, because three submissions are not three independent people.
-// Those tests execute the actual exploit — two colluding accounts pinned high,
-// a victim's real amount as the MIN — and assert the number that leaves is the
-// band on every surface the ceiling can leave by.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -121,9 +80,8 @@ function blockedBetween(a, b) {
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Rendezvous barrier: gate('name', 2) makes the next two arrivals at that
-// point wait for each other, so both racers have READ before either WRITES.
-// Later arrivals (re-reads after the race window) pass through untouched.
+// Rendezvous barrier: gate('name', 2) makes the next two arrivals at that point wait for
+// each other, so both racers have READ before either WRITES.
 function gate(name, n) { gates[name] = { remaining: n, waiters: [] }; }
 function arrive(name) {
   const g = gates[name];
@@ -196,10 +154,6 @@ async function dispatch(text, params = [], ctx = null) {
     return { rows: [{ url: null }], rowCount: 1 };
   }
 
-  // users directory. `is_banned` joined this statement when the ban gap was
-  // closed: POST /request and POST /add-by-code fold a banned row into the same
-  // single miss a missing row gets, so the column has to come back from the one
-  // query rather than a second one.
   if (has('SELECT id, name, is_banned FROM users WHERE id = $1')) {
     const u = AUTHED[params[0]] || (Number(params[0]) >= 1 && Number(params[0]) <= 100
       ? { id: Number(params[0]), name: `User${params[0]}` } : null);
@@ -208,13 +162,6 @@ async function dispatch(text, params = [], ctx = null) {
   }
 
   // find-by-phone: the digest lookup, then the ONE batched friendship read.
-  //
-  // Migration 051 turned this from a suffix scan over users.phone into an
-  // equality lookup on users.phone_hash gated by users.phone_discoverable, so
-  // the fixture hashes its own directory exactly the way the route hashes the
-  // uploaded list. Numbers are therefore matched as WHOLE canonical numbers: a
-  // fixture entry that does not canonicalise matches nothing now, which is the
-  // behaviour under test rather than a fixture quirk.
   if (has('WHERE phone_hash = ANY($2::text[])')) {
     const me = Number(params[0]);
     const wanted = new Set(params[1]);
@@ -280,9 +227,8 @@ async function dispatch(text, params = [], ctx = null) {
   }
 
   if (has("UPDATE friendships SET status = 'pending'")) {
-    // reRequestDeclined: honours the UNIQUE ordered-pair constraint the way
-    // Postgres does — flipping the direction onto an id pair that already
-    // exists raises 23505.
+    // reRequestDeclined: honours the UNIQUE ordered-pair constraint the way Postgres does
+    // — flipping the direction onto an id pair that already exists raises 23505.
     const row = friendships.find((r) => r.id === Number(params[2]) && r.status === 'declined');
     if (!row) return { rows: [], rowCount: 0 };
     const [a, b] = [Number(params[0]), Number(params[1])];
@@ -460,9 +406,6 @@ const assertQueriesUnderstood = () =>
 
 const pairRows = (a, b) => friendships.filter(pairMatch(a, b));
 
-// ===========================================================================
-// 1. Budget privacy re-pin: the wire format, exactly
-// ===========================================================================
 
 test('budget: submit response carries the aggregate keys and nothing else, ceiling withheld below 3', async () => {
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false }); // the victim's MIN
@@ -471,11 +414,6 @@ test('budget: submit response carries the aggregate keys and nothing else, ceili
   const res = await call('POST', `/api/budget/${FLOCK_ID}/submit`, 1, { amount: 90 });
 
   assert.strictEqual(res.status, 200, res.text);
-  // A new key in this list is a privacy review, not a merge. memberCount was
-  // one: it is the accepted-member part of totalMembers, a roster count every
-  // member already reads off the flock, and no answer moves it. It is here
-  // because a guest's answer never counts toward three, so "a flock this
-  // size" has to be judged on members and the app had no way to.
   assert.deepStrictEqual(Object.keys(res.body).sort(), [
     'budgetLocked', 'ceiling', 'isReady', 'memberCount', 'skipCount', 'submissionCount', 'submitted', 'totalMembers', 'userSubmitted',
   ]);
@@ -508,10 +446,6 @@ test('budget: GET exposes exactly the documented keys plus the caller own row, a
   budgets.set(3, { amount: 60, skipped: false });
   budgets.set(1, { amount: 90, skipped: false });
   budgets.set(4, { amount: null, skipped: true });
-  // Settled: every member has answered, so the number was published once and
-  // the cached column is what published it. Before that moment this route
-  // answers null however many amounts exist, because a ceiling that can still
-  // move is a ceiling somebody can watch move.
   flock.budget_locked = true;
   flock.budget_ceiling = String(VICTIM_AMOUNT);
 
@@ -523,14 +457,8 @@ test('budget: GET exposes exactly the documented keys plus the caller own row, a
     'budgetContext', 'budgetEnabled', 'budgetLocked', 'ceiling', 'isReady', 'memberCount',
     'skipCount', 'submissionCount', 'totalMembers', 'userAmount', 'userSkipped', 'userSubmitted',
   ]);
-  // At 3 non-skips an aggregate is allowed out — the control that this suite
-  // has not silently pushed the feature into never-reveal.
-  //
-  // This used to assert VICTIM_AMOUNT exactly, and that was the bug: the MIN a
-  // three-person flock publishes IS one person's number, and two of those three
-  // can be the attacker and a sockpuppet (audit finding M1). The reveal is now
-  // banded, so 47.13 publishes as 45 and the value the wire carries is not
-  // anybody's figure.
+  // At 3 non-skips an aggregate is allowed out — the control that this suite has not
+  // silently pushed the feature into never-reveal.
   assert.strictEqual(res.body.isReady, true);
   assert.strictEqual(res.body.ceiling, 45);
   assert.ok(!res.text.includes('47.13'), `banded GET still leaked the exact MIN: ${res.text}`);
@@ -554,11 +482,7 @@ test('budget: GET below the threshold reveals no number even though the cached c
 });
 
 test('budget: GET counts BEFORE it reads the cached ceiling (statement order is the race fix)', async () => {
-  // Two autocommit statements, two snapshots. If the ceiling were read first
-  // and the count second, a third submission committing in between pairs a
-  // ">= 3, reveal" verdict with a ceiling cached over TWO amounts — a MIN of
-  // two people, which is one person's number to the other. Counting first
-  // makes a crossing mid-GET err to "withhold".
+  // Two autocommit statements, two snapshots.
   await call('GET', `/api/budget/${FLOCK_ID}`, 1);
 
   const countIdx = queries.findIndex((q) => q.sql.includes('total_submissions'));
@@ -580,20 +504,8 @@ test('budget: lock refuses below 3 non-skips and leaks no amount doing it', asyn
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 1b. Banding: the published ceiling is never one person's exact number
-// ===========================================================================
-//
-// Money security audit 2026-08-16, finding M1 (HIGH). The >= 3 threshold counts
-// SUBMISSIONS, not independent people, and the flock creator chooses who is in
-// the flock. Two accounts under one attacker submitting $9,999 each make the
-// third person's amount the MIN, and the MIN used to be published verbatim: the
-// victim's exact budget, handed to the person who arranged it.
-//
-// Collusion cannot be designed away, because colluders know their own numbers
-// and can subtract them out. What CAN be removed is the exactness, so these
-// pin that the number leaving the server is a band, that the band is never
-// above the true MIN, and that every surface publishes the SAME band.
+// The >= 3 threshold counts SUBMISSIONS, not independent people, and the flock creator
+// chooses who is in the flock.
 
 // raw MIN -> what the group is allowed to see.
 const RAW_TO_BAND = [
@@ -609,10 +521,7 @@ test('budget: the banding rule rounds to the band, never upward, and is idempote
     assert.strictEqual(budgetRouter.bandCeiling(raw), want, `bandCeiling(${raw})`);
   }
 
-  // The correctness invariant, swept rather than sampled. A banded ceiling must
-  // never exceed the true MIN: the group picks venues under this number, so
-  // rounding UP would put a venue somebody cannot afford inside the cap. And it
-  // must never be 0, which the app reads as "no ceiling yet".
+  // The correctness invariant, swept rather than sampled.
   for (let cents = 1; cents <= 1000000; cents += 137) {
     const raw = cents / 100;
     const banded = budgetRouter.bandCeiling(raw);
@@ -620,9 +529,8 @@ test('budget: the banding rule rounds to the band, never upward, and is idempote
     assert.ok(banded > 0, `bandCeiling(${raw}) published 0, which reads as "no ceiling"`);
   }
 
-  // Idempotent, which is what lets flocks.budget_ceiling cache the BANDED value
-  // and still be re-banded on every read. Without this, a value would shrink a
-  // band each time it round-tripped.
+  // Idempotent, which is what lets flocks.budget_ceiling cache the BANDED value and still
+  // be re-banded on every read.
   for (const [raw] of RAW_TO_BAND) {
     const once = budgetRouter.bandCeiling(raw);
     assert.strictEqual(budgetRouter.bandCeiling(once), once,
@@ -639,10 +547,8 @@ test('budget: two colluding submissions cannot read the third person exact amoun
   // sockpuppet; both pin $9,999 so the MIN can only be user 2's real number.
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
   budgets.set(3, { amount: 9999, skipped: false });
-  // User 4 has already skipped, so the attacker's own submission is the flock's
-  // last answer and therefore the one publication. That is the only moment a
-  // number leaves at all now; the exploit is run at it deliberately,
-  // because the band has to hold at the moment the reveal happens.
+  // User 4 has already skipped, so the attacker's own submission is the flock's last
+  // answer and therefore the one publication.
   budgets.set(4, { amount: null, skipped: true });
 
   const res = await call('POST', `/api/budget/${FLOCK_ID}/submit`, 1, { amount: 9999 });
@@ -656,9 +562,8 @@ test('budget: two colluding submissions cannot read the third person exact amoun
 });
 
 test('budget: the socket fan-out publishes the same banded ceiling the response does', async () => {
-  // A raw MIN slipping out through the socket while REST published a band would
-  // hand the whole fix back, so the two are compared to each other, not just to
-  // a literal.
+  // A raw MIN slipping out through the socket while REST published a band would hand the
+  // whole fix back, so the two are compared to each other, not just to a literal.
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
   budgets.set(3, { amount: 9999, skipped: false });
   budgets.set(4, { amount: null, skipped: true }); // so this submit settles it
@@ -695,9 +600,7 @@ test('budget: the lock response, its socket event and the cached column all carr
     assert.ok(!JSON.stringify(l.payload).includes('47.13'), 'the raw MIN reached the socket wire');
   }
 
-  // What gets CACHED is the band. This is the part that covers the two readers
-  // outside this route — the flock list in routes/flocks.js and the ghost commit
-  // in routes/billing.js both read flocks.budget_ceiling and never recompute it.
+  // What gets CACHED is the band.
   assert.strictEqual(Number(flock.budget_ceiling), 45);
   assertQueriesUnderstood();
 });
@@ -717,9 +620,7 @@ test('budget: a submit caches the band, not the MIN, so downstream readers canno
 });
 
 test('budget: GET re-bands a ceiling that was cached raw before this fix', async () => {
-  // Rows written by the pre-M1 code hold the exact MIN. Banding is idempotent,
-  // so re-banding on read costs nothing and keeps those rows from publishing an
-  // exact amount before someone happens to resubmit.
+  // Rows written by the pre-M1 code hold the exact MIN.
   budgets.set(1, { amount: 9999, skipped: false });
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
   budgets.set(3, { amount: 9999, skipped: false });
@@ -737,9 +638,7 @@ test('budget: GET re-bands a ceiling that was cached raw before this fix', async
 });
 
 test('budget: banding did not move the threshold or change what a skip means', async () => {
-  // Two people shared an amount, two skipped. Still withheld, on the response
-  // and on the socket, and submissionCount still counts skips while the
-  // threshold does not.
+  // Two people shared an amount, two skipped.
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
   budgets.set(3, { amount: null, skipped: true });
   budgets.set(4, { amount: null, skipped: true });
@@ -750,9 +649,6 @@ test('budget: banding did not move the threshold or change what a skip means', a
   assert.strictEqual(res.body.isReady, false, 'skips must not count toward the three');
   assert.strictEqual(res.body.ceiling, null, 'a band is still a reveal, and it is still gated');
   assert.strictEqual(res.body.submissionCount, 4, 'submissionCount still counts skips');
-  // withheld, because this submission did not settle the budget and
-  // the split is published exactly once. Two of these responses around one
-  // answer used to name what that person chose.
   assert.strictEqual(res.body.skipCount, null);
   for (const u of emitted.filter((e) => e.event === 'budget_updated')) {
     assert.strictEqual(u.payload.ceiling, null, 'the socket revealed below the threshold');
@@ -770,31 +666,19 @@ test('budget: banding did not move the threshold or change what a skip means', a
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 2. Budget races and query count
-// ===========================================================================
 
 test('budget: concurrent double-submit from one user counts once and crosses the threshold once', async () => {
   budgets.set(1, { amount: 40, skipped: false });
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
   budgets.set(4, { amount: null, skipped: true });
 
-  // User 3's client fires twice (retry over a flaky connection), and user 3 is
-  // the last member yet to answer, so this submission is the one that settles
-  // the budget. The upsert plus the FOR UPDATE flock lock must make this ONE
-  // submission: without the serialization both transactions read "no prior
-  // row, 3 answers" and BOTH believe they settled it: the "Budget set!" push
-  // fires twice and two ceilings go out where one is allowed to. The fixture's
-  // in-insert delay guarantees the overlap this needs.
+  // User 3's client fires twice (retry over a flaky connection), and user 3 is the last
+  // member yet to answer, so this submission is the one that settles the budget.
   const [a, b] = await Promise.all([
     call('POST', `/api/budget/${FLOCK_ID}/submit`, 3, { amount: 50 }),
     call('POST', `/api/budget/${FLOCK_ID}/submit`, 3, { amount: 50 }),
   ]);
 
-  // Exactly one wins. The loser meets the settled budget at the top of its own
-  // transaction and is refused, which is the same answer any late submission
-  // gets: the number is set and it does not move for anybody, including a
-  // retry of the request that set it.
   const winners = [a, b].filter((r) => r.status === 200);
   const losers = [a, b].filter((r) => r.status !== 200);
   assert.strictEqual(winners.length, 1, `both requests were accepted: ${a.text} / ${b.text}`);
@@ -821,18 +705,6 @@ test('budget: a plain submit runs 10 statements, with the redundant others-count
   const res = await call('POST', `/api/budget/${FLOCK_ID}/submit`, 1, { amount: 90 });
 
   assert.strictEqual(res.status, 200, res.text);
-  // Before this pass the submit transaction issued a second COUNT restricted
-  // to `user_id != $2` — information the main count already contains, since a
-  // submit only ever changes the caller's own row. 12 statements then, 9 now:
-  // member check, BEGIN, flock FOR UPDATE, upsert, MIN, counts, total members,
-  // COMMIT, fan-out roster. An earlier change removed two more: the prior-row read (the
-  // announcement fires on the settle, which can only happen once, so there is
-  // nothing to compare against) and the cache write (flocks.budget_ceiling is
-  // written only when the budget settles, and this submit does not settle it).
-  // 10 since migration 071: the population the settle compares against is
-  // members plus 'in' guests, and the guest half is one more count (see
-  // answeringPopulation in routes/budget.js for why it is not folded into the
-  // member count).
   assert.strictEqual(queries.length, 10,
     `submit issued ${queries.length} statements:\n${queries.map((q) => q.sql).join('\n')}`);
   assert.ok(!queries.some((q) => q.sql.includes('user_id != $2') && q.sql.includes('budget_submissions')),
@@ -840,15 +712,9 @@ test('budget: a plain submit runs 10 statements, with the redundant others-count
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 3. Friend request races
-// ===========================================================================
 
 test('friends: crossed simultaneous requests converge to ONE accepted row, no 500', async () => {
-  // Alice asks Bob while Bob asks Alice. Both pair lookups are held at the
-  // barrier so both read "no relationship" — the worst-case interleaving that
-  // used to leave two pending rows (and, after both accepted, two friendships
-  // on every list).
+  // Alice asks Bob while Bob asks Alice.
   gate('pairLookup', 2);
   const [a, b] = await Promise.all([
     call('POST', '/api/friends/request', 1, { user_id: 2 }),
@@ -872,10 +738,6 @@ test('friends: both sides accepting a crossed pair at once converge to ONE frien
   friendships.push({ id: 5, requester_id: 1, addressee_id: 2, status: 'pending' });
   friendships.push({ id: 6, requester_id: 2, addressee_id: 1, status: 'pending' });
 
-  // Hold both accepts at their block pre-check so each UPDATE targets its own
-  // row before either cleanup runs — the interleaving that used to mint TWO
-  // accepted rows (duplicate friends-list entries), and that a naive "delete
-  // the other row" fix turns into ZERO rows.
   gate('blockCheck', 2);
   const [a, b] = await Promise.all([
     call('POST', '/api/friends/accept', 1, { user_id: 2 }),
@@ -914,14 +776,10 @@ test('friends: two identical requests racing produce one row, one notification, 
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 4. Block interleavings
-// ===========================================================================
 
 test('friends: a block landing between the request check and the insert leaves no row behind', async () => {
-  // The pre-insert isBlockedBetween answers "not blocked"; the block commits
-  // immediately after. The post-write verify must see it, undo the row, and
-  // answer the same 403 the pre-check would have.
+  // The pre-insert isBlockedBetween answers "not blocked"; the block commits immediately
+  // after.
   onBlockCheck = (nth) => { if (nth === 1) blocks.push([2, 1]); };
 
   const res = await call('POST', '/api/friends/request', 1, { user_id: 2 });
@@ -948,16 +806,8 @@ test('friends: a block landing between the accept check and the write leaves no 
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 5. Error semantics: expected conflicts never 500
-// ===========================================================================
 
 test('friends: re-requesting over a legacy crossed-declined pair reports state instead of 500ing', async () => {
-  // Two declined rows, one per direction — only legacy data can hold this
-  // shape (decline deletes today), and the ordered lookup picks the lower id:
-  // the OPPOSITE direction. Re-requesting flips that row's direction onto a
-  // key the second row already occupies: 23505, which used to reach the outer
-  // catch as a 500 for a tap on an ordinary button.
   friendships.push({ id: 5, requester_id: 2, addressee_id: 1, status: 'declined' });
   friendships.push({ id: 6, requester_id: 1, addressee_id: 2, status: 'declined' });
 
@@ -982,18 +832,12 @@ test('friends: duplicate and already-friends taps get clear answers, never const
   assert.strictEqual(res.status, 404, res.text);
   assert.match(res.body.error, /no pending request/i);
 
-  // Accepting a second time after the friendship exists: the accept already
-  // happened, and "no pending request from this user" about a current friend
-  // is the race leaking into the UI — it reports the accepted state instead.
   res = await call('POST', '/api/friends/accept', 1, { user_id: 2 });
   assert.strictEqual(res.status, 200, res.text);
   assert.match(res.body.message, /accepted/i);
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 6. find-by-phone: the batched friendship read stays batched
-// ===========================================================================
 
 test('friends: contact sync asks for N friendship statuses with ONE query, not N', async () => {
   phones.set(2, '2025550101');

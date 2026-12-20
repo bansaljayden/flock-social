@@ -1,238 +1,8 @@
-// ---------------------------------------------------------------------------
-// HARVEST WEEKLY CURVES FROM BESTTIME'S VENUE FILTER, ADMITTING NO VENUE
-// ---------------------------------------------------------------------------
-// Run (from backend/):
-//   node scripts/ml/harvestVenueFilter.js --city=philly            dry run
-//   node scripts/ml/harvestVenueFilter.js --city=philly --commit   writes, once the dry run's axis proof passes
-//   node scripts/ml/harvestVenueFilter.js --city=all --new-only    every training city, new venues only (dry run)
-// --city takes CITIES keys, comma separated, or all (EVERY TRAINING CITY
-// below); --radius-km (default 20) sets how far each reaches; --result-budget
-// (default 60000) caps the results one run may be billed for; --cache-dir=<dir>
-// keeps every answer the filter gives there and answers a repeated question
-// from it, unbilled (THE CACHE, above requestPage); --offline (with
-// --cache-dir) answers every question from that directory and never reaches
-// BestTime at all, --expect-misses=<n> saying how many questions the directory
-// may lack (OFFLINE, beside THE CACHE); --day-share-over-voters
-// (with --new-only only) takes the gate's day share over the venues that could
-// vote, an option chosen for named cities (see AXIS_NEW_ONLY_MIN_VENUE_SHARE).
-//
-// WHY THIS EXISTS. The plan (Pro Package 100) meters 100 NEW venue admissions
-// a calendar month, and 100,000 Venue Filter results a calendar month (THE
-// RESULT BUDGET below). Forecasts by id and live calls are unlimited. The
-// Venue Filter (GET /api/v1/venues/filter) answers with every venue BestTime
-// holds a forecast for inside a box, WITH that venue's 24-slot curve for the
-// day asked, and it bills query credits (one per ten venues returned), not
-// admissions.
-// Measured 2026-09-28: 50 central-Philadelphia venues with full-day curves for
-// "credits_charged: 5". So seven filter passes over a market, one per weekday,
-// are a full typical week for every venue BestTime knows there, and none of
-// them spends one of the hundred.
-//
-// WHAT IT NEVER CALLS. No forecast by name or address (POST /forecasts), no
-// venue search (/venues/search), no live call and no live refresh. Those are
-// the endpoints that admit a venue, or might: whether a live call by id on a
-// venue some OTHER account first forecast counts as a new venue for this
-// account is not documented. This is enforced, not promised: every request this
-// process makes during a run goes through assertAllowedRequest, which admits
-// exactly two requests (GET /venues/filter without live parameters, GET
-// /keys/<key>) and throws on anything else before a byte leaves.
-// __tests__/harvestVenueFilter.test.js pins it.
-//
-// WHAT IT WRITES.
-//   ml_training_data  weekly rows, one per (venue, venue-local day, hour),
-//                     through collectWeekly's bestTimeSlotToLocal and its axis
-//                     declaration, upserted on migration 024's weekly key. A
-//                     re-run refreshes the same rows in place.
-//   ml_venues         a NEW row only for a venue that is in neither
-//                     besttime_venue_id nor google_place_id already AND carries
-//                     a real Google place id. See "IDENTITY" below.
-//
-// PROVENANCE: the rows are labelled exactly as collectWeekly labels its rows,
-// because they are the same thing. The filter returns BestTime's stored
-// typical-week forecast, the object a POST /forecasts by id creates, so these
-// are vendor FORECASTS and never observations. The corpus names that by
-// collection_mode = 'weekly' and hour_axis = 'venue_local', and leaves
-// label_source NULL: migration 025's CHECK admits only 'live' and 'forecast'
-// there and its column comment reserves both for realtime rows, while the
-// export (train/export_training_data.js labelProvenance) calls every
-// non-realtime row 'weekly' whatever the column says. A distinct label for
-// "weekly, via the filter" would need a new column or a widened CHECK, and it
-// would carry no information the weight ladder uses: prepare_features.py
-// weights every weekly row alike. What does differ is recorded honestly where
-// it can be: a NEW row's besttime_epoch is NULL, because the filter does not
-// say which analysis produced the curve (discoverBestTime.js writes NULL for
-// the same reason), and a known row keeps the epoch it already stores rather
-// than having it blanked (see WEEKLY_UPSERT_CONFLICT); events_observed is false
-// with 'no_observation_date', migration 045's vocabulary for a typical week.
-//
-// THE AXIS IS PROVED BEFORE ANYTHING IS WRITTEN. The slot transform assumes
-// slot 0 of the filter's curve is 6 AM, as it is in a forecast's day_raw. If it
-// were midnight, every row this writes would sit six hours off the venue
-// clock, which is migration 023's defect over again. So every run compares the
-// curves it would write for the venues this corpus already holds by BestTime
-// id against the weekly rows stored for them (collectWeekly wrote those, from
-// forecasts, through the same transform), at every rotation of the 168-hour
-// week, and prints which rotation agrees best. A --commit refuses unless the
-// best rotation is 0 and the agreement at 0 clears AXIS_* below (under
-// --new-only, the hour-origin rule at AXIS_NEW_ONLY_*, which drift in old
-// stored curves cannot fail); a dry run that would be refused exits nonzero,
-// and the gate's line names the rule that judged it. Each run also prints each category's peak
-// hour on the venue clock, the plain-language form of the same check (bars
-// peak late in the evening, never at dawn). See readFilterVenue for which
-// field the curve is read from and why.
-//
-// IDENTITY, in the order it is decided:
-//   1. besttime_venue_id already held by a row: that row, refreshed.
-//   2. else a real Google place id already held by a row with no BestTime id:
-//      that row, refreshed. The BestTime id is NOT stamped onto it. Stamping
-//      puts an active row into the hourly live sweep, and whether a live call
-//      on a venue first forecast by another account spends an admission is
-//      exactly the undocumented question above. The rerun maps it by place id
-//      again, so nothing is lost by waiting.
-//   3. else a real Google place id held by a row under a DIFFERENT BestTime id:
-//      skipped. Two BestTime venues for one Google place is the pair the repair
-//      script exists for; filing one venue's curve under the other's row is the
-//      defect discoverBestTime.js's header describes.
-//   4. else an existing row within NEAR_DUP_METERS with a similar name (the
-//      same building under a place id Google has since reissued, or one the
-//      corpus took from another listing): that row, refreshed exactly as in 2,
-//      or skipped as in 3 when it holds another BestTime id. A second identity
-//      for one venue splits its curves and counts it as its own neighbour.
-//   5. else, with a real Google place id, within --radius-km of its market's
-//      centroid: a NEW row. Never with a `bt_` pseudo id; that minted identity
-//      is the first defect in discoverBestTime.js's header. With no place id
-//      the venue is skipped, and the summary says how many were. Two new
-//      venues within NEAR_DUP_METERS of each other with similar names are one
-//      venue: the lower BestTime id is kept.
-// Every venue is also placed (WHERE A VENUE BELONGS, below), and one placed in
-// no market, or in a city this run did not ask for, is skipped.
-//
-// EVERY TRAINING CITY. --city takes any key of config.js CITIES, and --city=all
-// means all of them but four, which are refused by name (REFUSED_CITIES):
-//   miami, tokyo, barcelona  train/export_training_data.js HOLDOUT_CITIES, the
-//                            whole-city test set a retrain is scored on. The
-//                            harvest leaves what it measures alone.
-//   beijing                  Google has no usable data in mainland China, so no
-//                            venue there has a place id the app could serve.
-// Each city is tiled around its own centroid (CITIES; philly and lehigh from
-// PA_CITIES, the market rule's table, which agrees to the last digit today), so
-// a PA re-run asks exactly the questions it asked before. Cities within MAX_KM
-// of each other share one grid, as philly and lehigh (77 km apart) always have;
-// no other two CITIES are closer than 124 km, and one grid across an ocean
-// would walk the planet and take its longitude step at the wrong latitude. A
-// shared grid's boxes are counted against the nearest of its cities.
-//
-// WHERE A VENUE BELONGS (placeVenue). The PA market rule first, unchanged:
-// addDemandVenues.nearestPaCity puts a venue within MAX_KM of philly or lehigh
-// in the nearer of the two, in every run, so the two ways a venue enters the
-// corpus still agree about where philly ends. Anywhere else, the nearest
-// centroid within MAX_KM among the cities the run asked for and the refused
-// four (nearestMarket, the same loop): a venue nearer a holdout city than any
-// city asked for is that city's, and skipped, whatever --radius-km reaches. A
-// new row takes the city it was placed in and that city's timezone.
-//
-// --new-only WRITES NOTHING FOR A VENUE THE CORPUS ALREADY HOLDS: no weekly
-// upsert and no ml_venues update for one matched by BestTime id, by Google
-// place id or as a near-duplicate (identity rules 1 to 4). Only a venue new to
-// ml_venues gets its row and its weekly rows. Why: the November retrain exports
-// the weekly rows of the venues it knows around 2026-11-27..29 and its research
-// plan is final, so those curves must not move before the export; a new venue
-// adds breadth without touching anything the plan measured (and is
-// 'harvested', which the export leaves out unless asked; NEW ROWS ARE INACTIVE
-// below). The axis proof still reads every venue it can compare, because it
-// writes nothing, and a --commit still refuses when it fails. The summary
-// counts the known venues skipped.
-//
-// THE RESULT BUDGET. The plan allows 100,000 Venue Filter results a calendar
-// month (UTC), billed at one query credit per ten venues returned; a full week
-// of philly alone was about 32,000 (3,193 credits, 2026-09-28). The month's
-// other runs count against the same 100,000, so --result-budget (default
-// 60,000) is per run: give a second run in a month what is left. A page holds
-// at most --page-size venues, so the run stops before any request that could
-// take its results past the budget, and says how many it used, in all and by
-// city. A request that may have been billed without its answer being read (our
-// deadline passed, the connection dropped mid-answer, the answer was not JSON,
-// or a 5xx) holds a whole page against the budget, and a successful retry is
-// counted beside the hold, never instead of it, so retries cannot carry the
-// run past the budget; a request that never left (a refused connection, a
-// name that did not resolve), a 429 and a cached answer hold nothing. The
-// summary gives the results counted from answers and those reserved apart.
-// Stopping must not leave a venue with part of a week, so the harvest
-// goes leaf first: a box's first day finds its leaves (splitting as below),
-// and each leaf asks its other days before the next leaf starts. A leaf's
-// answers join the run only once its last day is in, and a split box's own
-// first-day answer only once every leaf under it is; when the budget stops the
-// run, the leaf in progress and its box are dropped whole, and the summary
-// names the cities left unfinished and the --city= that continues them. These
-// are the questions the day-by-day order asked, in a different order. A budget
-// stop is never a way past the day check: a record naming a day other than
-// the one asked is counted as its page arrives, and any such record refuses
-// the run, stopped by the budget or not.
-//
-// NEW ROWS ARE INACTIVE, ON PURPOSE. collectRealtime.js sweeps every active PA
-// row with a BestTime id, hourly, and REFUSES (throws, every hour) once that
-// scope passes its 2,500 credit ceiling; the scope is about 1,400 today. A
-// harvest can find thousands of venues, so a new row is written is_active =
-// false with besttime_status = 'harvested', which keeps it out of both the
-// hourly sweep and collectWeekly's refresh. A harvested venue gets a served
-// baseline, and scores for its own hours, only from `buildBaselines.js
-// --targeted` by hand: since 2026-11-21 the hourly run's rebuilds leave
-// harvested venues out until the ship step (buildBaselines.js, HARVESTED
-// VENUES' CURVES WAIT FOR THE SHIP STEP), which restores the set-aside curves
-// and runs that rebuild before the status change. It
-// does NOT move anybody else's score: services/mlPredictor.js leaves harvested
-// rows out of the neighbour box (log_neighbor_count and
-// neighbor_baseline_same_hour are inputs of the shipped model), and
-// train/export_training_data.js leaves them out of the CSV unless
-// --include-harvested is passed, so training and serving agree until a
-// retrain measures them. addDemandVenues.js lists the harvested rows real
-// users asked about as promotion candidates; promoting one into the live
-// sweep is a separate, deliberate UPDATE, made with that ceiling in view.
-//
-// google_types is NULL on a new row, not BestTime's type: the column feeds the
-// gtype_* model features and means "what Google said", and nobody asked Google.
-// price_level is NULL because BestTime's scale (1 to 5) is not the corpus's
-// (Google's 0 to 4). rating and review_count are BestTime's copy of Google's
-// numbers, written when present and NULL when BestTime reports 0, which it uses
-// for "not available" (migration 060 explains why a stored 0 is a lie).
-//
-// TYPES. The request asks only for BestTime types that map onto the model's
-// thirteen categories (TYPE_TO_CATEGORY). discoverBestTime.mapCategory files
-// anything it does not recognise as 'restaurant', which is how a supermarket or
-// a dentist would join the restaurant curves; here an unmapped type is not
-// requested at all. --all-types drops the filter so every known venue of any
-// type is refreshed, and a NEW venue of an unmapped type is still skipped.
-//
-// TILING. The account caps one query at 500 results. Each market (a
-// --radius-km circle around its centroid, 20 km by default: the circle
-// discoverVenues.js searches, so the corpus's own footprint; 80, MAX_KM, asks
-// for everything the market rule would accept) is covered with boxes, each box is paged
-// (--page-size, default 100) until a short page, and a box that reaches the cap
-// is split in four and its quarters asked instead, down to 0.002 degrees. The
-// leaves found on the first day are reused for the rest of the week. Venues are
-// de-duplicated by BestTime id, so a venue on a shared edge is counted once. A
-// box's corner reaches past the circle: a venue found there that the corpus
-// already holds is refreshed, and a new one is skipped (outsideRadius).
-//
-// PACING. The Venue Filter is documented at 30 requests a minute; this starts
-// one every four seconds, half that, for the reason collectWeekly's pacing
-// comment gives. 429 and 5xx wait and retry; 401/402/403 end the run at once.
-//
-// EXIT CODE. Nonzero on any abort, on a --commit that wrote no row or failed a
-// write, and on a dry run that found nothing to write. An empty run is a
-// failure to report, never a success (collectRealtime's lesson). A run the
-// result budget stopped is not an abort: it is judged by what it wrote.
-//
-// BESTTIME DELETES A STORED FORECAST AFTER 31 DAYS, and the filter only returns
-// venues whose forecast still exists. Run this at least monthly; see RETRAIN.md,
-// "Venue Filter harvest".
-// ---------------------------------------------------------------------------
+// The plan (Pro Package 100) meters 100 NEW venue admissions a calendar month, and
+// 100,000 Venue Filter results a calendar month (THE RESULT BUDGET below).
 
-// backend/.env only when this file is the command run, and never for
-// --offline, which needs no key and loads none (OFFLINE, beside THE CACHE): a
-// module that requires this one brings its own environment. collectWeekly.js,
-// addDemandVenues.js and discoverBestTime.js, required below, load it only as
-// their own commands too, and read no key when loaded.
+// collectWeekly.js, addDemandVenues.js and discoverBestTime.js, required below, load it
+// only as their own commands too, and read no key when loaded.
 if (require.main === module && !process.argv.includes('--offline')) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 }
@@ -242,9 +12,6 @@ const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 const { CITIES, bestTimeDayToJsDay, sleep: realSleep, withCorpusWriteLock } = require('./config');
-// IMPORTED, NEVER REIMPLEMENTED: the slot -> (venue-local day, hour) transform
-// and the axis literal live in collectWeekly.js, pinned against migration 023's
-// SQL by __tests__/mlClockAxisBackfill.test.js.
 const {
   bestTimeSlotToLocal, venueCalendar, requireSlotIndex,
   HOUR_AXIS_VENUE_LOCAL, WEEKLY_SLOT_INDEX,
@@ -273,9 +40,6 @@ const FILTER_URL = 'https://besttime.app/api/v1/venues/filter';
 const FILTER_PATH = '/api/v1/venues/filter';
 const KEY_PATH_PREFIX = '/api/v1/keys/';
 
-// Parameters that would turn a filter call into something that refreshes live
-// data (live refresh calls the live API on every matching venue, other
-// accounts' venues included) or that belong to the admitting forecast call.
 const FORBIDDEN_FILTER_PARAMS = ['live', 'live_refresh', 'live_limit', 'now', 'venue_name', 'venue_address'];
 
 const BT_DAYS = [0, 1, 2, 3, 4, 5, 6]; // BestTime's Monday = 0 .. Sunday = 6
@@ -285,9 +49,7 @@ const DEFAULT_RESULT_CAP = 500;
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_TILE_KM = 20;
 const DEFAULT_MAX_REQUESTS = 4000;
-// OFFLINE: the key that stands in for BESTTIME_API_KEY. It only ever reaches a
-// URL whose key is stripped before the cache lookup (cacheKeyUrl), so any value
-// finds the same file; this one names itself in case it is ever seen.
+// The key that stands in for BESTTIME_API_KEY.
 const OFFLINE_KEY = 'offline-no-key';
 // Coordinates are sent with three decimals, the most the filter accepts, so
 // tiles live on a grid of thousandths of a degree and their edges are exact.
@@ -296,15 +58,11 @@ const START_INTERVAL_MS = 4000;
 const REQUEST_TIMEOUT_MS = 60000;
 const RETRY_WAITS_MS = [5000, 30000, 60000, 120000];
 const THROTTLE_WAIT_MS = 60000;
-// services/mlPredictor.js HARVESTED_STATUS and export_training_data.js
-// HARVESTED_STATUS name the same value; __tests__/harvestedIsolation.test.js
-// pins the three together.
 const HARVEST_STATUS = 'harvested';
 const KM_PER_DEG_LAT = 111.32;
 
-// The circle discoverVenues.js searches (locationBias radius 20,000 m), so the
-// corpus's own footprint. MAX_KM, the market rule's 80, stays available on
-// purpose with --radius-km=80.
+// The circle discoverVenues.js searches (locationBias radius 20,000 m), so the corpus's
+// own footprint.
 const DEFAULT_RADIUS_KM = 20;
 
 // THE RESULT BUDGET (see the header): the month's allowance, and the share of
@@ -327,93 +85,17 @@ const CENTROIDS = Object.freeze({ ...CITIES, ...PA_CITIES });
 // --city=all: every CITIES key but the refused ones, in config.js order.
 const ALL_CITIES = Object.freeze(Object.keys(CITIES).filter((c) => !REFUSED_CITIES[c]));
 
-// Two listings of one venue: closer than this, with names that normalise to
-// nearly the same string. 40 m is inside one building's frontage on a city
-// block; two different venues that close with the same name are not a case
-// the corpus can tell apart anyway.
+// Two listings of one venue: closer than this, with names that normalise to nearly the
+// same string.
 const NEAR_DUP_METERS = 40;
 
-// The axis proof (see the header). A venue counts toward it when it has at
-// least AXIS_MIN_OVERLAP cells both here and in its stored weekly rows and its
-// stored curve is not flat (a flat curve agrees with every rotation). A
-// --commit needs AXIS_MIN_VENUES such venues, the best pooled rotation at 0,
-// and at rotation 0: pooled cells within five points at least AXIS_MIN_WITHIN5,
-// and venues whose own best rotation is 0 at least AXIS_MIN_VENUE_SHARE.
-// Measured on the first dry run (philly, Monday, 216 venues): 99.7% within
-// five and 87.5% of venues at rotation 0, the rest tied between 0 and a whole
-// day (a venue whose Monday is its Tuesday matches both, and a tie counts for
-// neither). A six-hour error measured 42% within five; a whole-day one 75%, which
-// the best-rotation rule refuses on its own. So the floors sit well under an
-// honest run and well over any wrong one.
+// The axis proof (see the header).
 const AXIS_MIN_OVERLAP = 24;
 const AXIS_MIN_VENUES = 20;
 const AXIS_MIN_WITHIN5 = 0.9;
 const AXIS_MIN_VENUE_SHARE = 0.75;
-// A --new-only commit writes nothing known, so the one question its gate asks
-// is the hour origin of the NEW venues' curves. The within-five share above
-// measures that AND how far the stored curves have drifted since they were
-// collected: Denver (2026-11-18) had rotation 0 best by every measure, 528 of
-// 540 venues best there, r 0.972 against 0.884 an hour off, and 88.1% within
-// five only because its stored curves were months older than PA's (PA passed
-// at 99.9% on fresh curves, 2026-11-02). Drift lowers every rotation's
-// agreement alike; an origin error moves the best rotation. So under
-// --new-only: the best pooled rotation at 0, at least
-// AXIS_NEW_ONLY_MIN_VENUE_SHARE of compared venues individually best at 0, and
-// rotation 0's r above every other rotation's by AXIS_NEW_ONLY_MIN_R_MARGIN,
-// with AXIS_MIN_VENUES as before. A commit that refreshes known rows keeps the
-// within-five rule: it overwrites stored curves, and how far they move is its
-// question too.
-// That venue share is two questions since 2026-11-18, each asked of the venues
-// that can answer it, each with the same floor:
-//   THE HOUR. Every compared venue whose best rotation (or every rotation tied
-//   for its best) is a whole number of days, 0 included, lines up by hour.
-//   THE DAY. A venue votes on it only with all 168 cells held on both sides
-//   and a stored week at least AXIS_DAY_CONTRAST_MIN points (MAE) from itself
-//   a whole number of days on: one whose days look alike cannot tell them
-//   apart, as a flat curve cannot tell rotations apart. A voter lines up by
-//   day when its best is a whole number of days and rotation 0 fits it within
-//   AXIS_DAY_TIE_MAE of that best. The day share is those over EVERY compared
-//   venue, so one that cannot vote counts against it: a day error cannot hide
-//   among venues that cannot speak to it, and non-voters and voters a day off
-//   share one allowance. At least AXIS_MIN_VENUES must vote. A voter really a day off,
-//   read with no drift, misses that by its own day contrast (its best fits
-//   exactly, rotation 0 by the contrast at that shift), so only drift can
-//   admit one: drift that brings rotation 0 within a point of the true
-//   rotation hides that venue's error, and no tolerance can tell the two
-//   apart. How often that happens is measured below on NYC, not bounded.
-// Why: counting rotation 0 alone (as first written) refused NYC's commit
-// (2026-11-18: 404 of 454 venues, 89.0%) and would have refused PA's reference
-// run (189 of 216 at 0, the rest tied with a whole day). A dry rerun from
-// NYC's cache compared 462: 411 best at 0, 41 best or tied a whole day off, 10
-// an hour off, r 0.939 against 0.854 at +1. A venue whose days look alike fits
-// a day off nearly as well, and on months-old stored curves some tip over: the
-// 38 best a whole day off fitted rotation 0 worse by a median of 0.36 points
-// (90th percentile 1.49), though their days differ by a median of 8.4. NYC's
-// venues all differ from themselves a day on by at least 2 points (10th
-// percentile 5.2), and 461 of 462 hold whole weeks on both sides; 459 vote on
-// the day, and 441 of the 462 (95.5%) line up by day while 452 (97.8%) do by
-// hour. With a one-day error planted on the same harvested weeks (+24 or -24,
-// ten spreads each), 11.7% of the venues still line up by day, and the gate
-// refused every trial with 8% or more of the venues a day off, 15 of 20 at 7%,
-// 3 of 20 at 6% and none at 5% or less. Review (2026-11-18)
-// dropped four looser versions: a whole-day best with no tolerance counts every
-// planted venue; a tolerance with no contrast floor counts venues whose days
-// differ by one spike; a floor whose share is taken over the voters alone, or
-// measured over a partial week, lets the venues that can speak decide for the
-// rest, and with two 90% floors (voters, then voters lined up) 19% of venues
-// exactly a day off passed. A city whose curves are all a day off is refused by the
-// pooled tests as before: the best pooled rotation must be 0, and r at 0 must
-// beat +-24 by the margin.
-// --day-share-over-voters (2026-11-20): Bangkok and Delhi were refused by day
-// at 87.3% (514 of 589) and 89.98% (395 of 439) with the pooled tests and the
-// hour test passed, and 93.8% and 96.6% of the venues that could vote lining
-// up. Taking the day share over the voters alone is the looser version the
-// review above dropped: it no longer holds venues that cannot vote, which may
-// sit a day off unseen, to the floor. It was chosen for those two cities after
-// seeing them refused, so it is an option a run must name, never the default,
-// and the runbook records it beside the cities it was used for. Everything
-// else in the rule stands: the pooled rotation, the hour share over every
-// venue, AXIS_MIN_VENUES voters and the r margin.
+// A --new-only commit writes nothing known, so the one question its gate asks is the hour
+// origin of the NEW venues' curves.
 const AXIS_NEW_ONLY_MIN_VENUE_SHARE = 0.9;
 const AXIS_DAY_TIE_MAE = 1;
 const AXIS_DAY_CONTRAST_MIN = 3;
@@ -423,10 +105,7 @@ const AXIS_NEW_ONLY_MIN_R_MARGIN = 0.05;
 const AXIS_SHOWN_SHIFTS = [0, 1, -1, 2, -2, 3, -3, 6, -6, 12, -12, 24, -24];
 const WEEK_HOURS = 168;
 
-// BestTime broad venue types -> the model's thirteen categories. Only these
-// are requested (see TYPES above). A burger place is fast food because
-// addDemandVenues maps Google's hamburger_restaurant that way; a type with no
-// honest category (supermarket, stadium, winery, a beer shop) is absent.
+// BestTime broad venue types -> the model's thirteen categories.
 const RESTAURANT_TYPES = [
   'RESTAURANT', 'FOOD_AND_DRINK', 'AMERICAN_RESTAURANT', 'ASIAN_RESTAURANT', 'BBQ_RESTAURANT',
   'BREAKFAST_RESTAURANT', 'CHICKEN_RESTAURANT', 'CHINESE_RESTAURANT', 'FRENCH_RESTAURANT',
@@ -457,9 +136,6 @@ const TYPE_TO_CATEGORY = Object.freeze({
   CASINO: 'entertainment',
 });
 
-// ---------------------------------------------------------------------------
-// The request guard.
-// ---------------------------------------------------------------------------
 function refusal(message) {
   const err = new Error(message);
   err.admissionRefused = true;
@@ -513,9 +189,6 @@ async function withAdmissionGuard(fn) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Arguments.
-// ---------------------------------------------------------------------------
 function intArg(argv, name, fallback, { min = 1, max = Infinity } = {}) {
   const arg = argv.find((a) => a.startsWith(`--${name}=`));
   if (!arg) return { value: fallback };
@@ -622,14 +295,7 @@ function parseArgs(argv) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Tiles. A tile is { s, w, n, e } in integer thousandths of a degree.
-//
-// `centroids` (every function below that reads a centroid takes it, last, and
-// defaults to CENTROIDS) is a per-run override: train/importFilterCache.js
-// replays cities config.js does not list, each around its own plan centroid,
-// without CENTROIDS ever being edited. A harvest run never passes it.
-// ---------------------------------------------------------------------------
+// A tile is { s, w, n, e } in integer thousandths of a degree.
 const kmPerDegLng = (lat) => KM_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
 
 // The distance from a city's centroid to the nearest point of the box.
@@ -660,12 +326,8 @@ function gridGroups(cities, centroids = CENTROIDS) {
     .sort((a, b) => cities.indexOf(a[0]) - cities.indexOf(b[0]));
 }
 
-// The run's first-pass boxes, city by city in the order asked, each box on
-// its grid's own order: [{ city, area, tile }], where `area` is the grid's
-// cities (a split keeps the quarters that touch any of them, as it always
-// has) and `city` the nearest of them, which the box's requests and results
-// are counted against. Pure, so a run's size can be read off it without a
-// request; the run prints that sizing before its first one.
+// Pure, so a run's size can be read off it without a request; the run prints that sizing
+// before its first one.
 function planTiles(cities, tileKm, radiusKm = DEFAULT_RADIUS_KM, centroids = CENTROIDS) {
   const out = [];
   for (const area of gridGroups(cities, centroids)) {
@@ -720,27 +382,15 @@ function splitTile(tile) {
 const fmt = (t) => (t / 1000).toFixed(3);
 const tileLabel = (t) => `${fmt(t.s)},${fmt(t.w)} to ${fmt(t.n)},${fmt(t.e)}`;
 
-// ---------------------------------------------------------------------------
 // One venue from a filter answer, read defensively.
-// ---------------------------------------------------------------------------
 
 // A Google place id, as opposed to nothing, a pseudo id this corpus once minted
 // (`bt_...`), a BestTime venue id, or any other token of a plausible length.
-// Google calls the id opaque, but the ids it publishes have a fixed head: the
-// place ids on its Place IDs page all begin "ChIJ", and the id its geocoding
-// documentation shows for a bare point begins "GhIJ". The "Ei..."/"Eh..." ids
-// it shows for a street address are refused: an address is not a venue, and
-// the app looks venues up by the establishment's own id, so a row filed under
-// one could never be served. The first dry run prints the heads of every id
-// refused here (unusablePlaceId), so a shape this misses shows up as a count.
 const GOOGLE_PLACE_ID_RE = /^(?:ChIJ|GhIJ)[A-Za-z0-9_-]{16,251}$/;
 function isRealGooglePlaceId(id) {
   return typeof id === 'string' && GOOGLE_PLACE_ID_RE.test(id);
 }
 
-// The filter's place-id field is not in BestTime's published response schema,
-// so the likely spellings are all read, and whatever came is kept raw so the
-// summary can report a present-but-unusable value separately from none at all.
 const PLACE_ID_FIELDS = ['venue_place_id', 'place_id', 'google_place_id', 'venue_google_place_id'];
 
 function readHours(raw) {
@@ -765,18 +415,7 @@ function readFilterVenue(raw) {
     lng: Number(raw.venue_lng ?? raw.venue_lon),
     type: typeof raw.venue_type === 'string' ? raw.venue_type.toUpperCase() : null,
     dayInt,
-    // THE CURVE IS day_raw_whole, AND ITS INDEX 0 IS 6 AM. Settled by the axis
-    // proof on the first dry run (philly, Monday, 2026-09-28): the filter
-    // answered day_raw_whole on all 3,933 venue-days and day_raw on none, and
-    // for the 216 venues this corpus holds by BestTime id, day_raw_whole
-    // through collectWeekly's 6 AM transform matched the weekly rows stored
-    // from their forecasts exactly on 99.6% of 5,184 cells at rotation 0 (MAE
-    // 0.06, r 0.999), against 42% within five points at +/-6 and r 0.19. It is
-    // the forecast's own day_raw, starting at 6 AM. day_raw is NOT read as a
-    // fallback: no answer has carried it, so its origin was never proved, and
-    // a curve the proof has not covered is not written. A venue-day without
-    // day_raw_whole counts as malformed. day_raw is kept only to report how it
-    // compares, should BestTime start sending it.
+    // The curve is day_raw_whole, AND ITS INDEX 0 IS 6 AM.
     hours: readHours(raw.day_raw_whole),
     curveField: readHours(raw.day_raw_whole) ? 'day_raw_whole' : null,
     hoursAlt: readHours(raw.day_raw_whole) ? readHours(raw.day_raw) : null,
@@ -807,9 +446,7 @@ function weekCells(days) {
   return cells;
 }
 
-// ---------------------------------------------------------------------------
 // The axis proof and the peak-hour histogram (see the header).
-// ---------------------------------------------------------------------------
 
 // Cells -> a 168-slot week indexed day_of_week * 24 + hour, -1 where absent.
 function weekCurve(cells) {
@@ -824,10 +461,8 @@ const signedShift = (k) => (k > WEEK_HOURS / 2 ? k - WEEK_HOURS : k);
 // Every one of the week's 168 cells held.
 const wholeWeek = (week) => week.length === WEEK_HOURS && week.every((v) => v >= 0);
 
-// How far a stored week sits from itself a whole number of days on, at the
-// closest such rotation (MAE over the cells both hold): how well the venue can
-// tell its days apart. null when no such rotation shares a cell (a week held
-// on one day only cannot tell days apart either).
+// null when no such rotation shares a cell (a week held on one day only cannot tell days
+// apart either).
 function dayContrast(stored) {
   let least = Infinity;
   for (let d = 24; d < WEEK_HOURS; d += 24) {
@@ -845,11 +480,7 @@ function dayContrast(stored) {
   return least === Infinity ? null : least;
 }
 
-// pairs: [{ planned, stored }], both weekCurve()s. At rotation k the stored
-// cell at slot i is compared with the planned cell at slot i + k, so a best
-// rotation of +6 means the harvested curve sits six hours LATER on the venue
-// clock than the stored one: the reading a midnight origin mapped as 6 AM
-// would give.
+// pairs: [{ planned, stored }], both weekCurve()s.
 function axisProof(pairs) {
   const pooled = Array.from({ length: WEEK_HOURS }, () => ({
     pairs: 0, abs: 0, exact: 0, within5: 0, sx: 0, sy: 0, sxx: 0, syy: 0, sxy: 0,
@@ -938,9 +569,6 @@ const AXIS_RULE_NEW_ONLY = 'the --new-only hour-origin rule, because nothing kno
 
 const AXIS_RULE_DAY_OVER_VOTERS = ', with the day share taken over the venues that could vote (--day-share-over-voters)';
 
-// The --commit gate. Returns { pass, reason, rule }; `newOnly` picks the rule
-// (see AXIS_NEW_ONLY_MIN_VENUE_SHARE), and `dayOverVoters` takes its day share
-// over the voters alone (--day-share-over-voters, above it).
 function axisVerdict(proof, { newOnly = false, dayOverVoters = false } = {}) {
   if (dayOverVoters && !newOnly) {
     return { pass: false, reason: '--day-share-over-voters applies to the --new-only rule only', rule: AXIS_RULE_WITHIN5 };
@@ -969,9 +597,8 @@ function axisVerdict(proof, { newOnly = false, dayOverVoters = false } = {}) {
       return refuse(`only ${proof.dayInformative} compared venues hold ${daysApart} `
         + `(at least ${AXIS_MIN_VENUES} are needed to prove the day)`);
     }
-    // Over every compared venue: one that cannot vote counts against the day,
-    // so non-voters and voters a day off share one allowance. Over the voters
-    // alone only when the run names --day-share-over-voters.
+    // Over every compared venue: one that cannot vote counts against the day, so
+    // non-voters and voters a day off share one allowance.
     const dayOver = dayOverVoters ? proof.dayInformative : proof.venues;
     const byDay = proof.dayAligned / dayOver;
     const dayFit = dayOverVoters
@@ -1068,19 +695,11 @@ function formatPeakHistogram(byCategory) {
   return lines;
 }
 
-// ---------------------------------------------------------------------------
 // Near-duplicate names (identity rule 4).
-// ---------------------------------------------------------------------------
-// Words that tell two listings of one venue apart without telling two venues
-// apart: articles, the company suffix, the city a listing appends.
 const NAME_STOPWORDS = new Set(['the', 'and', 'of', 'at', 'a', 'an', 'llc', 'inc', 'co', 'philadelphia', 'philly', 'pa']);
 
-// The city a listing appends, outside PA ("The Ivy London", "Joe Bar Buenos
-// Aires"): the venue's own city only, as config.js names it, its CITIES key,
-// and the few other forms below. Removed as whole words, a multi-word name
-// only as the whole phrase ("Buenos Aires", never a lone "Aires"). The key
-// "la" is not one of them: it is the article in "La Colombe", a word of the
-// name, and "Los Angeles" is.
+// Removed as whole words, a multi-word name only as the whole phrase ("Buenos Aires",
+// never a lone "Aires").
 const CITY_NAME_FORMS = Object.freeze({
   nyc: ['New York', 'NY'],
   mexico: ['CDMX'],
@@ -1091,10 +710,8 @@ const CITY_NAME_FORMS = Object.freeze({
 const CITY_KEYS_THAT_ARE_WORDS = new Set(['la']);
 const cityPhraseCache = new Map();
 
-// Unicode words: NFKD with the Latin accents dropped ("Café" is "cafe"), then
-// NFKC so Hangul syllables come back whole, lower case, and split on anything
-// that is not a letter, a mark or a digit. Marks stay because they are letters'
-// parts outside Latin: a Thai vowel or tone mark, a Devanagari vowel sign.
+// Marks stay because they are letters' parts outside Latin: a Thai vowel or tone mark, a
+// Devanagari vowel sign.
 function nameTokens(name) {
   return String(name || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').normalize('NFKC').toLowerCase()
     .replace(/&/g, ' and ')
@@ -1147,12 +764,7 @@ function bigrams(s) {
   return out;
 }
 
-// The same name, one name inside the other with at least half its length and
-// five letters ("Olde Bar" and "The Olde Bar Philadelphia", "Starbucks" and
-// "Starbucks Coffee"), or a character-bigram Dice score of 0.75 or more (a
-// typo, a dropped word). "Cafe" and "Cafe Lift" are not similar: four letters
-// is a word, not a name. Names in any script are compared (nameTokens): the
-// same Hangul, Thai or Arabic name is the same name. `cityKey`: see nameKey.
+// "Cafe" and "Cafe Lift" are not similar: four letters is a word, not a name.
 function namesSimilar(a, b, cityKey = null) {
   const x = nameKey(a, cityKey);
   const y = nameKey(b, cityKey);
@@ -1173,19 +785,8 @@ function namesSimilar(a, b, cityKey = null) {
   return total > 0 && (2 * shared) / total >= 0.75;
 }
 
-// GRID SEARCHES (the twin rule and identity rule 4 here, the 2 km rule in
-// train/importFilterCache.js). Points go into square cells of `cellDeg`
-// degrees, and a search for everything within `km` reads the cells
-// cellsWithin names on each side. On kmBetween's own sphere (EARTH_KM), two
-// points that close differ by at most km/R in latitude, and in longitude by at
-// most 2 asin(sin(km/2R) / cos(the poleward latitude either can have)); the
-// count is floor + 1 of that span in cells, never short at a cell edge. For
-// NEAR_DUP_METERS in 0.001-degree cells that is one cell either way wherever
-// a cell is wider than 40 m, which is everywhere below about 68.9 degrees
-// (every training city, every cache city); at 70 degrees two listings 38.8 m
-// apart can sit two cells apart. Longitude cells wrap at the antimeridian
-// (wrapCell), so 179.9999 and -179.9999, 22 m apart at the equator, are
-// neighbours; near a pole the reach is the whole circle, each cell read once.
+// Grid searches (the twin rule and identity rule 4 here, the 2 km rule in
+// train/importFilterCache.js).
 const EARTH_KM = 6371;
 function cellsWithin(lat, km, cellDeg) {
   const latDeg = ((km / EARTH_KM) * 180) / Math.PI;
@@ -1236,12 +837,6 @@ function nearIndex(rows) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The HTTP side.
-// ---------------------------------------------------------------------------
-// `extra` marks what kind of abort it is: { dayCheck: true } on the three
-// refusals of a record for another day or a day that named none, so a reader
-// of the error (train/importFilterCache.js) can tell them from the rest.
 function abortError(message, extra = null) {
   const err = new Error(message);
   err.abort = true;
@@ -1284,50 +879,8 @@ function buildFilterUrl(key, q, opts) {
   return `${FILTER_URL}?${params}`;
 }
 
-// ---------------------------------------------------------------------------
-// THE CACHE (--cache-dir). Every answer the filter gives, so a run that is
-// refused or aborted after it fetched does not have to buy those results
-// again. One file per question: <sha256 of the URL without the key>.json,
-// holding { url (without the key), fetchedAt, data (the parsed answer) }, with
-// any copy of either key in the answer replaced by [withheld] before it is
-// written. A question already in the directory is answered from it: no request,
-// no pacing, nothing counted against --result-budget or --max-requests, and the
-// summary counts it apart. Asked after the admission guard has approved the
-// URL, so the guard sees every question either way. Entries never expire, and
-// BestTime's stored forecasts change and are deleted after 31 days: a cache is
-// for re-running the same scope soon after, so give each new month's run a
-// fresh directory. Without --cache-dir nothing is read or written.
-//
-// OFFLINE (--offline, 2026-11-25). BestTime's subscription ended on
-// 2026-11-25, and a --cache-dir run still asked the key status endpoint first
-// (a dead key refuses every run there) and fetched whatever the directory
-// lacked. --offline needs --cache-dir and never reaches BestTime: no key is
-// required or read (OFFLINE_KEY stands in; the cache is keyed on the URL
-// without it; no module it loads reads a key variable or backend/.env, so an
-// --offline --commit takes its database from DATABASE_URL or PG* in the
-// environment; what it prints is screened with no key, logSafe.js's []),
-// neither key status read is made, and every fetch made while the run lasts
-// is refused before it can leave (withNoNetwork), the admission guard's
-// allowed calls included. A question the directory has no answer for is an
-// empty box, as a 404 is, and is counted apart (cacheMisses): a cache never
-// holds a 404 (requestPage returns
-// before writeCache, and the cacher did the same), so that count must equal
-// the 404s the run that filled it recorded, which --expect-misses=<n> states
-// and the run checks before planning; an --offline --commit refuses to start
-// without it. Also counted: the answer files in the directory that no
-// question read. A run over part of a directory's scope leaves some unread; a
-// city replayed whole must read every one (train/importFilterCache.js refuses
-// a city that does not). And five kinds of damage a live answer could carry
-// but a cache cannot be asked again about, each refusing the run before
-// planning: a record without a 24-slot curve and a slot that is no number
-// from 0 to 100, in any record of an answer, duplicates and other days'
-// included (checkOfflineCurves), a record that names no day (set aside in
-// harvestDay; checkMarketDays passes it while another venue names the day),
-// a malformed record (no venue id, set aside in harvestDay, or no curve to
-// merge: a venue whose every record lost its id is gone without a trace),
-// and a box whose paging ended below the venues_n any of its pages declared
-// (fetchTile).
-// ---------------------------------------------------------------------------
+// Every answer the filter gives, so a run that is refused or aborted after it fetched
+// does not have to buy those results again.
 function cacheKeyUrl(url) {
   const u = new URL(url);
   u.searchParams.delete('api_key_private');
@@ -1399,15 +952,6 @@ function readFilterAnswer(data) {
 // page held for every request that may have been billed without one.
 const budgetUsed = (s) => s.venuesReturned + s.resultsReserved;
 
-// A failure that shows the request never left this machine (a refused
-// connection, a name that did not resolve, a connection never made in time):
-// BestTime cannot have billed it. Any other failure once the request was made
-// (our deadline passing, a connection dropped mid-answer, an answer that was
-// not JSON) may have been served and billed.
-// A refused connection, a name that did not resolve and a connect timeout can
-// only happen before the request is sent. A network or host that is
-// unreachable or down can also cut an answer already being read, so it counts
-// as never sent only when the failing call was the connect itself.
 const NEVER_SENT_RE = /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT/;
 const CONNECT_ONLY_RE = /ENETUNREACH|EHOSTUNREACH|ENETDOWN|EHOSTDOWN/;
 function neverSent(err, code) {
@@ -1417,18 +961,12 @@ function neverSent(err, code) {
   return CONNECT_ONLY_RE.test(`${said} ${cause.code || ''}`) && cause.syscall === 'connect';
 }
 
-// A request that may have been billed without an answer being read holds a
-// whole page against the budget, and the hold is never released: the retry
-// that succeeds is counted beside it (THE RESULT BUDGET).
 function reservePage(ctx) {
   ctx.stats.resultsReserved += ctx.opts.pageSize;
   return `${ctx.opts.pageSize} results reserved against the budget (${ctx.stats.resultsReserved} in all)`;
 }
 
-// One page. Retries what BestTime asks to be retried, throws an abort for
-// everything else. Never prints the URL or a fetch error's message: the URL
-// carries the private key. With --cache-dir, a question already answered is
-// answered from the cache (THE CACHE), after the guard and before the network.
+// Retries what BestTime asks to be retried, throws an abort for everything else.
 async function requestPage(ctx, q) {
   const url = buildFilterUrl(ctx.key, q, ctx.opts);
   assertAllowedRequest(url, 'GET');
@@ -1452,10 +990,8 @@ async function requestPage(ctx, q) {
     return { venues: [], total: 0, credits: null, cached: true, miss: true };
   }
   for (let attempt = 0; ; attempt++) {
-    // A page holds at most --page-size venues, so this is the last moment the
-    // budget can be kept rather than passed (THE RESULT BUDGET). Asked again
-    // before every retry, with the pages earlier attempts may have been billed
-    // for already held.
+    // Asked again before every retry, with the pages earlier attempts may have been
+    // billed for already held.
     const used = budgetUsed(ctx.stats);
     if (used + ctx.opts.pageSize > ctx.opts.resultBudget) {
       throw budgetStop(`the next page could take the run past --result-budget=${ctx.opts.resultBudget} `
@@ -1471,9 +1007,6 @@ async function requestPage(ctx, q) {
     let response;
     let data;
     try {
-      // redirect: 'manual', because assertAllowedRequest approved THIS address;
-      // a followed redirect is a request the guard never saw, and could be one
-      // that spends an admission.
       ({ response, data } = await fetchJsonWithTimeout(url, { method: 'GET', redirect: 'manual' }, REQUEST_TIMEOUT_MS));
     } catch (err) {
       if (err && err.admissionRefused) throw err;
@@ -1495,9 +1028,7 @@ async function requestPage(ctx, q) {
         throw abortError(`HTTP ${status} from the venue filter: a redirect, which is not followed. The admission guard approved only the address asked for.`);
       }
       if (status === 404) {
-        // Documented as "resource not found". Counted, and treated as an empty
-        // box; a run in which every request 404s finds nothing and exits
-        // nonzero, which is how a wrong route would show.
+        // Documented as "resource not found".
         ctx.stats.notFound++;
         return { venues: [], total: 0, credits: null };
       }
@@ -1525,17 +1056,6 @@ async function requestPage(ctx, q) {
   }
 }
 
-// OFFLINE (beside THE CACHE): every record of every answer the replay reads,
-// as it stands in the file, before a record for another day is set aside or
-// a second record of a venue is dropped as a duplicate (harvestDay keeps the
-// first), must carry a 24-slot curve, each slot a finite number from 0 to
-// 100. readHours keeps any 24-long list and turns a slot that is not a number
-// into a hole, which writes one row fewer with nothing counted; a curve of
-// another length is noticed only in mergeDay, after the duplicates are gone.
-// Online that is a live answer's to give, but a cache is all there is, so
-// each is counted (invalidCurveShapes, invalidCurveValues) and handed to
-// ctx.onInvalidCurve with the answer, the record's place in it, its day, and
-// the slot (null for a shape).
 function checkOfflineCurves(ctx, keyless, records) {
   records.forEach((raw, record) => {
     const dayInt = raw && typeof raw === 'object' ? raw.day_int : undefined;
@@ -1553,12 +1073,6 @@ function checkOfflineCurves(ctx, keyless, records) {
   });
 }
 
-// Every record naming a day other than the one asked, counted for the run as
-// its page arrives, before the next request can be stopped by the budget. The
-// refusal in harvestDay comes only once its call has asked every box, and a
-// budget stop in between (a later page, a split box's quarter, or the other
-// days a leaf asks) skips it; checkMarketDays, which every run passes through
-// on its way to the commit, budget stop or not, refuses on this count.
 function noteOtherDays(ctx, day, records) {
   let n = 0;
   for (const raw of records) {
@@ -1572,10 +1086,6 @@ function noteOtherDays(ctx, day, records) {
 
 // Pages one box for one day, up to the cap.
 async function fetchTile(ctx, tile, day) {
-  // A box that cannot be split any further is paged to the cap even when page
-  // one already reports a total past it: stopping early to split is only worth
-  // it when there is a split to make, and otherwise throws away pages that
-  // could still be read.
   const splittable = splitTile(tile) !== null;
   const venues = [];
   let saturated = false;
@@ -1608,9 +1118,7 @@ async function fetchTile(ctx, tile, day) {
     }
     venues.push(...res.venues);
     // venues_n is documented as "the total number of found venues", and the
-    // documentation's own example has it equal to the page. It is read as the
-    // box total only when it is larger than the page it came with; otherwise
-    // it says nothing the page length does not, and the short page decides.
+    // documentation's own example has it equal to the page.
     const total = res.total !== null && res.total > n ? res.total : null;
     if (venues.length >= ctx.opts.resultCap || (splittable && total !== null && total >= ctx.opts.resultCap)) {
       saturated = true;
@@ -1619,12 +1127,8 @@ async function fetchTile(ctx, tile, day) {
     if (n < ctx.opts.pageSize) break;
     if (total !== null && venues.length >= total) break;
   }
-  // OFFLINE: paging ended under the cap, on a short page, a question with no
-  // answer, or a page that reached its own total. If any page of the box
-  // declared more venues than its pages listed (venues_n on page 0 says 150,
-  // and page 1 lists 49), the answers are damaged, not the box finished:
-  // counted (shortOfTotal) and handed to ctx.onShortOfTotal. Every answer of
-  // the November caches carried venues_n equal to its own page.
+  // Paging ended under the cap, on a short page, a question with no answer, or a page
+  // that reached its own total.
   if (ctx.opts.offline && !saturated && declared !== null && declared > venues.length) {
     ctx.stats.shortOfTotal++;
     if (ctx.onShortOfTotal) {
@@ -1634,15 +1138,7 @@ async function fetchTile(ctx, tile, day) {
   return { venues, saturated, pages };
 }
 
-// One weekday across the tiles. Returns the leaves (boxes that answered under
-// the cap, or could not be split further) so later days start from them. With
-// onLeaf, each leaf is handed over with its own answers the moment it is
-// found, and the queue waits while onLeaf asks the leaf's other days: the
-// leaf-first order of THE RESULT BUDGET. The mismatch check below judges each
-// call, since one record for another day is enough to refuse. A venue with no
-// day_int is skipped and counted here, and whether a day said nothing it could
-// verify is judged over the whole market-day (checkMarketDays), never per call:
-// a sparse leaf whose only venue carries no day_int is not a reason to stop.
+// One weekday across the tiles.
 async function harvestDay(ctx, tiles, day, onLeaf = null) {
   const queue = tiles.slice();
   const leaves = [];
@@ -1703,12 +1199,8 @@ function tallyDay(ctx, day, verified, unverifiable) {
   ctx.dayTally.set(day, t);
 }
 
-// The day_int check as it stood before the harvest went leaf first: a weekday
-// on which the whole market answered venues and not one said which day it was
-// for refuses the run, since nothing shows the day was honoured. Judged when
-// a city's boxes are all asked (or the budget stops it), then cleared for the
-// next city. First, any record this run has seen naming another day than the
-// one asked refuses it (noteOtherDays), whatever stopped the harvest.
+// Judged when a city's boxes are all asked (or the budget stops it), then cleared for the
+// next city.
 function checkMarketDays(ctx, city) {
   if (ctx.stats.otherDay > 0) {
     const asked = [...ctx.otherDays.entries()].sort((a, b) => a[0] - b[0])
@@ -1752,12 +1244,7 @@ function mergeDay(ctx, venues, day, answers) {
   }
 }
 
-// One first-pass box, leaf first (THE RESULT BUDGET). The first day asked
-// finds the box's leaves; each leaf asks the other days before the next leaf
-// is looked for, and its answers reach `venues` only once its last day is in.
-// The box's own first-day answers (a split box's, which its leaves repeat, and
-// a corner no kept quarter covers) follow once every leaf is in. A budget stop
-// thrown anywhere in here leaves `venues` holding whole leaves only.
+// One first-pass box, leaf first (THE RESULT BUDGET).
 async function harvestBox(ctx, tile, venues) {
   const [first, ...rest] = ctx.opts.days;
   const { byVenue } = await harvestDay(ctx, [tile], first, async (leaf, own) => {
@@ -1774,9 +1261,6 @@ async function harvestBox(ctx, tile, venues) {
   mergeDay(ctx, venues, first, byVenue);
 }
 
-// ---------------------------------------------------------------------------
-// Identity.
-// ---------------------------------------------------------------------------
 async function loadIdentities(pool, venueIds, placeIds) {
   const { rows } = await pool.query(
     `SELECT id, google_place_id, besttime_venue_id, city, is_active, venue_category,
@@ -1855,9 +1339,6 @@ function placeIdAgreement(plan) {
   return out;
 }
 
-// The centroids a venue outside PA is placed among: the cities asked for and
-// the refused ones. Philly and lehigh are left to nearestPaCity, which
-// placeVenue asks first.
 function otherMarkets(cities) {
   const keys = new Set([...cities, ...Object.keys(REFUSED_CITIES)].filter((k) => !PA_CITIES[k] && CENTROIDS[k]));
   return Object.fromEntries([...keys].map((k) => [k, CENTROIDS[k]]));
@@ -1872,24 +1353,8 @@ function placeVenue(lat, lng, markets) {
   return other.cityKey ? other : { cityKey: null, km: Math.min(pa.km, other.km) };
 }
 
-// Decides, for every harvested venue, which row its week belongs to, or why it
-// is skipped. Pure: the tests drive it without a database. `identities.nearby`
-// is every ml_venues row around the harvest (loadNearbyRows); without it rule 4
-// finds nothing. `placed` counts the venues placed in each city asked for.
-// `categoryOf` names a new venue's category, undefined to skip it as
-// unmappedType; by default its BestTime type through TYPE_TO_CATEGORY, the
-// only rule this script uses.
-// Three options a harvest run never passes, for train/importFilterCache.js,
-// which plans hundreds of cities config.js does not list in one pass:
-// `markets` replaces otherMarkets(cities) as the centroids placeVenue reads
-// (PA still first), `insideRadius(venue, where)` replaces the radius rule
-// (where.km within `radiusKm` of the city it is placed in) with the caller's
-// own, at the same step, and `onSkip(venue, reason)` hears every skip as it
-// is counted, under the same name `skipped` counts it by. The import's
-// cities each have their own radius, and a venue inside a large circle can
-// sit nearer a small neighbour's centroid than its own: placed in the
-// neighbour, it is still inside a circle that was asked, which one radius
-// for every city can never produce (|PB| < |PA| <= r gives |PB| < r).
+// Decides, for every harvested venue, which row its week belongs to, or why it is
+// skipped.
 function planVenues(venues, identities, cities, {
   radiusKm = DEFAULT_RADIUS_KM,
   categoryOf = (v) => (v.type ? TYPE_TO_CATEGORY[v.type] : undefined),
@@ -1913,9 +1378,7 @@ function planVenues(venues, identities, cities, {
   const placeAmong = markets || otherMarkets(cities);
   const placed = new Map();
   const rest = [];
-  // Pass one: placement, and every venue this corpus already holds by its
-  // BestTime id. Done first so the answer does not depend on the order
-  // BestTime listed the venues in.
+  // Pass one: placement, and every venue this corpus already holds by its BestTime id.
   for (const v of venues) {
     if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) { skip(v, 'noCoordinates'); continue; }
     const where = placeVenue(v.lat, v.lng, placeAmong);
@@ -1926,21 +1389,13 @@ function planVenues(venues, identities, cities, {
     if (!byBt) { rest.push({ v, where }); continue; }
     plan.push({ kind: 'known_bt', venue: v, row: byBt, city: where.cityKey });
     claimedRows.add(byBt.id);
-    // Its place id is spoken for even when the stored row sits under a pseudo
-    // id, or a second BestTime venue carrying the same place would be admitted
-    // as a new row for the same building.
     if (v.placeId) claimedPlaces.set(v.placeId, v.venueId);
   }
-  // Pass two: everything else, by Google place id, then by a nearby row with a
-  // similar name. In BestTime id order, so which of two claimants wins does not
-  // depend on the order the filter listed them in.
+  // Pass two: everything else, by Google place id, then by a nearby row with a similar
+  // name.
   rest.sort((a, b) => (a.v.venueId < b.v.venueId ? -1 : a.v.venueId > b.v.venueId ? 1 : 0));
-  // Every exact Google place id match claims its row BEFORE any near-duplicate
-  // is considered. In one pass, a similar name 40 m away with a lower BestTime
-  // id ("Cafe Lift Annex") took the row first, the venue whose place id WAS
-  // that row ("Cafe Lift") was skipped as placeClaimedTwice, and the Annex's
-  // curves were filed under Cafe Lift. The first philly commit (2026-09-28)
-  // reported one placeClaimedTwice beside one near-duplicate filing.
+  // Every exact Google place id match claims its row BEFORE any near-duplicate is
+  // considered.
   const unresolved = [];
   for (const { v, where } of rest) {
     if (!v.placeId) {
@@ -2005,9 +1460,7 @@ function planVenues(venues, identities, cities, {
   return { plan, skipped, placed };
 }
 
-// ---------------------------------------------------------------------------
 // Writes, one venue per transaction under the corpus write lock.
-// ---------------------------------------------------------------------------
 const WEEKLY_UPSERT_COLUMNS = `(venue_id, collection_mode, hour_axis, day_of_week, hour, month, season,
    venue_category, price_level, rating, review_count,
    temperature, humidity, wind_speed, weather_condition, weather_condition_code,
@@ -2016,14 +1469,8 @@ const WEEKLY_UPSERT_COLUMNS = `(venue_id, collection_mode, hour_axis, day_of_wee
    event_nearby, has_nearby_event, total_nearby_events, total_nearby_attendance,
    nearest_event_attendance, nearest_event_distance_km, nearest_event_type)`;
 
-// Same arbiter and the same DO UPDATE list as collectWeekly.js: every non-key
-// column of the INSERT appears below, so a refresh can leave nothing stale.
-// One exception, besttime_epoch: this script never knows an epoch, so it keeps
-// the one a row already carries instead of blanking it. For a venue this
-// corpus forecast, the curve the filter returns is that stored forecast, the
-// analysis the epoch names (the axis proof's "exact" column says how often the
-// values are unchanged); migration 024 and the repair script break ties on
-// the column, and NULL sorts last there.
+// Same arbiter and the same DO UPDATE list as collectWeekly.js: every non-key column of
+// the INSERT appears below, so a refresh can leave nothing stale.
 const WEEKLY_UPSERT_CONFLICT = `ON CONFLICT (venue_id, day_of_week, hour)
   WHERE collection_mode = 'weekly' AND hour_axis = 'venue_local'
 DO UPDATE SET
@@ -2121,11 +1568,7 @@ async function writeOne(pool, item, cells) {
         'SELECT 1 FROM ml_venues WHERE besttime_venue_id = $1 OR google_place_id = $2', [v.venueId, v.placeId]
       );
       if (taken[0]) return { status: 'claimed' };
-      // And the near-duplicate rule, asked again too: a row another writer
-      // added since the plan under a different Google listing of the same
-      // place (same name, a few metres off) holds no id this one could match.
-      // A box of about 45 m either way, then the planner's own distance and
-      // name test.
+      // A box of about 45 m either way, then the planner's own distance and name test.
       const dLat = 0.0004;
       const dLng = 0.0004 / Math.max(0.2, Math.cos((v.lat * Math.PI) / 180));
       const { rows: around } = await client.query(
@@ -2163,9 +1606,7 @@ async function writeOne(pool, item, cells) {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Account status, before and after.
-// ---------------------------------------------------------------------------
 async function readAccount(key, label) {
   const answer = await besttime.fetchKeyStatus(key, { timeoutMs: 20000 });
   if (!answer.ok) {
@@ -2183,9 +1624,6 @@ async function readAccount(key, label) {
   return { ok: true, status };
 }
 
-// ---------------------------------------------------------------------------
-// The run.
-// ---------------------------------------------------------------------------
 function emptyStats() {
   return {
     requests: 0, venuesReturned: 0, creditsReported: 0, creditsEstimated: 0, notFound: 0,
@@ -2198,9 +1636,6 @@ function emptyStats() {
     otherDay: 0,
     // THE CACHE: pages answered from it and their results, and pages written.
     cachedPages: 0, cachedResults: 0, cacheWrites: 0, cacheWriteFailures: 0,
-    // OFFLINE: questions the cache had no answer for, each an empty box;
-    // records whose curve was not 24 slots, and slots that were no number
-    // from 0 to 100 (checkOfflineCurves); boxes that ended below a venues_n.
     cacheMisses: 0, invalidCurveShapes: 0, invalidCurveValues: 0, shortOfTotal: 0,
     // Which field each venue-day's curve came from, and how the other compared.
     fromWhole: 0, fieldsIdentical: 0, fieldsDiffer: 0, fieldAltAbsent: 0,
@@ -2349,9 +1784,6 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
   }
 
   try {
-    // Both refusals before the first BestTime call, the way discoverBestTime
-    // orders them: a run that cannot upsert must not spend credits first, and a
-    // dry run against such a database would promise writes it cannot make.
     await requireVenueIdIndex(pool);
     await requireSlotIndex(pool, WEEKLY_SLOT_INDEX);
 
@@ -2414,9 +1846,6 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
           + 'whole, so no venue is written with part of the week this run asked for. '
           + `Unfinished: ${summary.budget.unfinished.join(', ')}. To continue, with what the month has left: `
           + `--city=${summary.budget.unfinished.join(',')} (${current} starts again from its first box).`);
-        // The cut city's market-days, over what it answered before the stop,
-        // and every record of the run that named another day: the stop can
-        // come before the call that saw one could refuse it.
         checkMarketDays(ctx, current);
       }
       summary.budget.used = budgetUsed(s);
@@ -2441,11 +1870,6 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
             + `${opts.expectMisses} says ${opts.expectMisses} were 404s. A miss that was not a 404 is a box whose venues `
             + 'would be left out, or written with part of their week. Nothing is written.');
         }
-        // A record that names no day is set aside online too, and checkMarketDays
-        // passes it while another venue names the day; offline, its venue
-        // would lose that day unseen. So would one with no venue id (malformed,
-        // set aside by harvestDay), and a venue whose every record lost its id
-        // would vanish while the curves, days and misses all check out.
         if (s.malformed > 0 || s.invalidCurveShapes > 0 || s.invalidCurveValues > 0 || s.shortOfTotal > 0 || s.unverifiable > 0) {
           throw abortError(`REFUSED: ${s.malformed} records in --cache-dir were malformed (no venue id, or no curve), `
             + `${s.invalidCurveShapes} had no 24-slot curve, `

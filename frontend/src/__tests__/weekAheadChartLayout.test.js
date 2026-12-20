@@ -1,37 +1,8 @@
-/**
- * WEEK AHEAD — the chart that painted over its own heading, locked shut.
- *
- * WHY THIS FILE EXISTS. The venue dashboard's "Week Ahead (projected evening
- * peak)" card drew six day columns of bar + weekday + score inside a flex row
- * that declared `height: 60px` and `alignItems: flex-end`. At 390px a column
- * measures 81px, so every column hung 21px out of the top of its own row, and
- * a bar is painted after the heading that precedes it: six red blocks landed
- * across the lower half of the title and cut the words in two. It was reported
- * from a screenshot.
- *
- * The fix is structural rather than a nudge — the bar now lives in its own
- * fixed-height well and the two labels sit under that well in flow, so no box
- * in the card has a height its contents can exceed. That is exactly the kind of
- * thing a later edit undoes by "simplifying" one div away, which is why it is
- * pinned here.
- *
- * Source-scanning, because the defect is a CHOICE at a call site. jsdom has no
- * layout engine: it reports every one of these boxes as 0x0 and would call the
- * broken version and the fixed version identical. The geometry was verified in
- * a real browser at 390px and 320px; these assertions stand in for it.
- *
- * LF-normalized at the read. This repo is cloned with core.autocrlf=true and
- * has no .gitattributes, so every tracked file is CRLF on disk and a pattern
- * anchored on a bare `\n` would match nothing.
- */
+/** Week ahead — the chart that painted over its own heading, locked shut. */
 
 const fs = require('fs');
 const path = require('path');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
 const readApp = (...p) => fs
   .readFileSync(path.join(__dirname, '..', ...p), 'utf8')
   .replace(/\r\n/g, '\n');
@@ -56,10 +27,7 @@ function numericConst(name) {
 
 describe('nothing in the card has a height its contents can overflow', () => {
   test('the day-column row does not declare a fixed height', () => {
-    // The whole defect in one assertion. `alignItems: flex-end` on a row whose
-    // children are taller than the row does not clip and does not push the row
-    // open: it overflows UPWARD, into the heading. A row with no height is as
-    // tall as the tallest column and cannot do that to anything.
+    // The whole defect in one assertion.
     const row = chartBlock().match(
       /<div style=\{\{ display: 'flex', gap: '4px', alignItems: 'flex-end'[^}]*\}\}>/
     );
@@ -75,10 +43,8 @@ describe('nothing in the card has a height its contents can overflow', () => {
     // one baseline now that the row is free to grow.
     expect(block).toMatch(/height: `\$\{WEEK_BAR_WELL_PX\}px`/);
 
-    // Heights are `score * <scale>`, and the score scale tops out at 100, so
-    // the well has to clear 100 * scale. Read the scale out of the source
-    // rather than restating it, so tuning the chart cannot silently make the
-    // well too short.
+    // Read the scale out of the source rather than restating it, so tuning the chart
+    // cannot silently make the well too short.
     const scale = block.match(/\(d\.peakScore \|\| 0\) \* ([0-9.]+)/);
     expect(scale).not.toBeNull();
     expect(well).toBeGreaterThanOrEqual(100 * Number(scale[1]));
@@ -97,10 +63,8 @@ describe('the week is drawn in the deep weight of the shared crowd bands', () =>
   });
 
   test('deep and standard read the same thresholds from one place', () => {
-    // 1d0538b put this chart on the app-wide crowd scale so that 78 means the
-    // same thing here as on a map pin. Going darker must not reintroduce a
-    // second set of thresholds — both colour functions route through
-    // crowdBandFor, and only crowdBandFor names the numbers.
+    // Going darker must not reintroduce a second set of thresholds — both colour
+    // functions route through crowdBandFor, and only crowdBandFor names the numbers.
     const band = APP.match(/const crowdBandFor = \(score\) => \{[\s\S]*?\n\};/);
     expect(band).not.toBeNull();
     expect(band[0]).toMatch(/score > 84/);
@@ -115,10 +79,7 @@ describe('the week is drawn in the deep weight of the shared crowd bands', () =>
   });
 
   test('the deep end is theme tokens, not hardcoded hex', () => {
-    // The point of using --accent-*-text is that both themes are already
-    // resolved: the dark palette lightens these deliberately, because on a dark
-    // card the deep end of a hue is the unreadable one. A literal hex here
-    // would be a light-mode-only decision.
+    // A literal hex here would be a light-mode-only decision.
     const fn = APP.match(/const crowdColorDeepFor = \(score\) => \{[\s\S]*?\n\};/);
     expect(fn).not.toBeNull();
     expect(fn[0]).not.toMatch(/#[0-9a-fA-F]{3,8}/);
@@ -131,15 +92,13 @@ describe('the week is drawn in the deep weight of the shared crowd bands', () =>
     const block = chartBlock();
     const floor = numericConst('WEEK_BAR_WEIGHT_MIN');
 
-    // Every bar is drawn in the deep colour now, so the faint end of the ramp
-    // has to stay heavy or the quiet nights wash out to pink. It also has to
-    // stay below 1, or the week loses the differentiation 1d0538b added.
+    // Every bar is drawn in the deep colour now, so the faint end of the ramp has to stay
+    // heavy or the quiet nights wash out to pink.
     expect(floor).toBeGreaterThanOrEqual(0.6);
     expect(floor).toBeLessThan(1);
 
-    // A week whose evenings are all within rounding of each other has no
-    // quietest night to draw faint, and dividing by that zero range would give
-    // every bar NaN opacity. It draws at full strength instead.
+    // A week whose evenings are all within rounding of each other has no quietest night
+    // to draw faint, and dividing by that zero range would give every bar NaN opacity.
     expect(block).toMatch(/if \(hi === lo\) return 1;/);
     expect(block).toMatch(
       /return WEEK_BAR_WEIGHT_MIN \+ \(1 - WEEK_BAR_WEIGHT_MIN\) \* \(\(s - lo\) \/ \(hi - lo\)\);/

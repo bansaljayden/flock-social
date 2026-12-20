@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE FORECAST GATE HAD THREE DOORS AND ONE LOCK.
-//
-// `PAYWALL_ENABLED` is unset, so none of this is live yet. That is exactly why
-// it matters: PAYWALL-DECISION.md is a pending decision about whether the wall
-// is worth turning on, and its own test for that is whether anybody ever hits
-// the meter ("if nobody hits the 30 forecasts/month or 10 Birdie/day cap, the
-// wall is invisible and pointless"). A meter with an open door beside it can
-// never be hit, so the decision would have been made on a number that was not
-// measuring anything.
-//
-// routes/crowd.js metered the forecast. Three other surfaces served the same
-// best time, peak window and hourly curve and did not:
-//   * routes/publicCrowd.js — the marketing demo. No auth, no account, no
-//     meter, a URL anyone can curl. Strictly cheaper than the paid door.
-//   * routes/ai.js — Birdie. Gated `hourly_forecast` on tier and let
-//     `best_time` and `peak_hours` through unconditionally, so a user who had
-//     just been shown the wall on the venue card could ask Birdie the same
-//     question and be told, by us, for free.
-//   * routes/badge.js — audited and DELIBERATELY LEFT OPEN. It serves one live
-//     label on a pill and computes no forecast at all. Section 4 pins that it
-//     stays that way, which is the only version of "ungated" that is safe: a
-//     decision with a tripwire, not an omission.
-//
-// The shape of the previous leak in this same gate is the thing these tests are
-// really written against. It blanked `bestTime` and left `bestHour`,
-// `bestIndex` and `bestIsNow` sitting beside it, i.e. the gate was correct
-// about the CONCEPT and wrong about the FIELD LIST. So nothing below asserts a
-// named field is null. Every lock test takes the UNLOCKED response, reads the
-// premium answers out of it, and then asserts that none of those values appear
-// anywhere in the locked one, at any depth, under any key. A future field that
-// carries the same answer under a new name fails these tests without anyone
-// remembering to add it.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -48,10 +15,8 @@ process.env.GEMINI_API_KEY = 'test-gemini-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.VENUE_BILLING_ENABLED;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the routes load. The demo's venue reveals and the free message cap
-// count per UTC day, so from the real clock a test that spent a day and asked
-// again across 00:00 UTC was handed a new one.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// routes load.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -108,13 +73,8 @@ genaiMod.GoogleGenAI = function FakeGenAI() {
   return { chats: { create: () => fakeChat } };
 };
 
-// --- Google Places, faked ---------------------------------------------------
-// utcOffsetMinutes null so the venue clock falls back to the localHour/localDay
-// each request passes in, which keeps every cache key predictable. Birdie's
-// turns send no user clock, and since 2026-11-03 Birdie gives the model no
-// number, best time or curve for a venue whose local time nothing knows
-// (routes/ai.js serverClockResult), so the venues Birdie is asked about here
-// carry Denver's offset: the gate is checked where a forecast is served.
+// Google Places, faked utcOffsetMinutes null so the venue clock falls back to the
+// localHour/localDay each request passes in, which keeps every cache key predictable.
 const birdieVenue = (id) => /^(BIRDIE_|RACE_NEW_|VENUE_\d|MANY_\d|EDGE_[A-Z]$|SEEN_BEFORE$|NEVER_SEEN$|SAME_ONE$)/.test(String(id));
 function place(id, over = {}) {
   return {
@@ -172,9 +132,6 @@ mlPredictor.predictBusyness = async (venue) => {
     },
   };
 };
-// A rising evening curve so the best-time sentence names a real later hour
-// rather than "now": otherwise the locked/unlocked comparison would be
-// comparing two nulls and would pass on a gate that did nothing.
 mlPredictor.predictHourlyForecast = async (venue, _w, startHour, count) => {
   scored.push(venue);
   return Array.from({ length: count || 12 }, (_, i) => {
@@ -240,18 +197,6 @@ const notPremium = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users
 const isPremiumUser = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({ rows: [{ is_premium: true }] })]);
 const spendAllowance = (uid) => { for (let i = 0; i < FREE_MONTHLY_FORECASTS; i++) recordView(uid); };
 
-// ---------------------------------------------------------------------------
-// The reconstruction sweep.
-//
-// Not "is field X null". The last leak in this gate blanked the sentence and
-// left the same answer in three other fields, so the only question worth asking
-// is whether the ANSWER is anywhere in the payload, whatever it is called.
-//
-// `as_of` / `age_ms` are excluded from the numeric half and nothing else is:
-// they are clock readings in the millisecond range that can land on any small
-// integer by chance, so including them would make this flaky without making it
-// stronger. They cannot carry a forecast; they are produced by Date.now().
-// ---------------------------------------------------------------------------
 const CLOCK_KEYS = new Set(['as_of', 'age_ms', 'lastUpdated', 'timestamp', 'generatedAt']);
 
 function walk(node, key, visit) {
@@ -275,11 +220,8 @@ function valuesIn(payload) {
   return { strings, numbers };
 }
 
-// The premium answers, read out of a card that was NOT locked. Booleans and
-// tiny indexes are excluded on purpose: `true` and `3` appear all over any
-// payload, so asserting their absence would be asserting nothing. The strings
-// (the best-time sentence, the named hour, the peak window, every hour label)
-// and the future-hour scores are the answer, and they are unmistakable.
+// Booleans and tiny indexes are excluded on purpose: `true` and `3` appear all over any
+// payload, so asserting their absence would be asserting nothing.
 function premiumAnswers(openCard, { best, peak, hourly }) {
   const strings = new Set();
   const numbers = new Set();
@@ -297,18 +239,8 @@ function premiumAnswers(openCard, { best, peak, hourly }) {
   return { strings, numbers };
 }
 
-// The value sweep alone has one blind spot, found by sabotage in an earlier change of
-// this work: `best_hour` is chosen over 24 hours while the chart only draws 12,
-// so when the recommendation lands past the last bar its label appears in NO
-// other field, and deleting it from the locked set left no trace for the value
-// comparison to find. That is the ORIGINAL LEAK EXACTLY — a field carrying the
-// answer that nothing else happened to carry — so the sweep gets a second half
-// that works on NAMES rather than values: any key that announces itself as
-// best-time, peak or forecast data must be empty in a locked payload, whatever
-// it holds and wherever it sits.
-//
-// These three are the lock's own vocabulary and are allowed to be truthy: they
-// say the forecast is ABSENT, which is the opposite of leaking it.
+// These three are the lock's own vocabulary and are allowed to be truthy: they say the
+// forecast is ABSENT, which is the opposite of leaking it.
 const LOCK_MARKERS = new Set(['forecast_locked', 'forecast_note', 'hourly_forecast_note']);
 const PREMIUM_KEY = /^(best|peak|hourly)|forecast/i;
 
@@ -334,29 +266,16 @@ function assertNoLeak(lockedPayload, answers, what) {
   }
 }
 
-// ===========================================================================
-// SECTION 0 — no fourth door
-//
-// A source sweep, because the failure this file exists for is not a wrong
-// value, it is a WHOLE ROUTE nobody remembered. Any file that produces the
-// forecast must name a gate. This is the test that catches the next
-// routes/publicCrowd.js before it ships, and it cannot be satisfied by adding
-// a field to a list.
-// ===========================================================================
+// A source sweep, because the failure this file exists for is not a wrong value, it is a
+// WHOLE ROUTE nobody remembered.
 
 // The three calls that MAKE the paid product. Everything the meter sells comes
 // out of one of them.
 const FORECAST_PRODUCERS = /predictHourlyForecast|recommendBestTime|findBestTime|findPeakTime/;
-// Any of these in the same file means somebody made a decision about who may
-// see it. `requirePro` is the venue-side (B2B) plan check, Roost, which is a
-// different wall in front of the same numbers, and is the right one for
-// routes/venueDashboard.js: an owner is buying data about their own venue.
+// Any of these in the same file means somebody made a decision about who may see it.
 const GATES = /gateForecast|forecastAccess|gateDemoCard|requirePro\b/;
 
-// Comments do not count, in either direction. routes/badge.js explains at
-// length why it must never call the three producers, and naming them in prose
-// would otherwise register as calling them; and a gate mentioned in a comment
-// is not a gate.
+// Comments do not count, in either direction.
 const codeOf = (src) => src
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
@@ -386,14 +305,8 @@ test('the paywall policy is defined once and imported, not copied', () => {
     'routes/crowd.js stopped exporting the shared policy');
 });
 
-// ===========================================================================
-// SECTION 1 — routes/crowd.js, the door that always had a lock
-//
-// The gate's field behaviour is pinned in __tests__/presenceParity.test.js and
-// is not re-litigated here. What is here is the part that changed: the policy
-// is now a separate exported function, and the event alert stopped publishing
-// a number that was never a headcount.
-// ===========================================================================
+// The gate's field behaviour is pinned in __tests__/presenceParity.test.js and is not
+// re-litigated here.
 
 test('the shared policy is inert while the paywall is off', async () => {
   const uid = freshUser();
@@ -428,20 +341,13 @@ test('the shared policy meters, locks, and never charges a subscriber', async ()
   assert.deepStrictEqual(pro, { locked: false, remaining: null, limit: null },
     'a paying subscriber was metered');
 
-  // THE KEY CONTRACT, and it is what makes the gate's field rebuild safe.
-  // gateForecast copies `locked`/`remaining`/`limit` out one at a time rather
-  // than spreading the policy object, so that a field added here for internal
-  // use cannot ride out to every client. Pinning the key set is the other half:
-  // as long as the policy carries only these three, both spellings are correct,
-  // and the day somebody adds a fourth this fails and they have to choose.
+  // The key contract, and it is what makes the gate's field rebuild safe.
   for (const [label, obj] of [['unlocked', first], ['locked', locked], ['pro', pro]]) {
     assert.deepStrictEqual(Object.keys(obj).sort(), ['limit', 'locked', 'remaining'],
       `the ${label} policy object grew a field; it is spread into a client response in routes/crowd.js`);
   }
-  // The unmetered answer is one shared object handed out by reference to every
-  // caller in the process, routes/ai.js included. Unfrozen, any one of them
-  // could set `locked = false` on it once and turn the paywall off for
-  // everybody until the next deploy.
+  // The unmetered answer is one shared object handed out by reference to every caller in
+  // the process, routes/ai.js included.
   assert.ok(Object.isFrozen(pro), 'the shared unmetered policy object is mutable');
 });
 
@@ -467,22 +373,16 @@ test('the venue card does not publish an attendance figure nobody counted', asyn
   assert.strictEqual(res.body.eventAlert.hasEvent, true);
   assert.strictEqual(res.body.eventAlert.eventName, 'Test Show');
   assert.strictEqual(res.body.eventAlert.distance, '1.2 km away');
-  // The predictor produced 20000 for this event. It is a model feature derived
-  // from a venue-name substring test ("arena" / "garden" / "theatre"), not a
-  // headcount, so it must not reach a screen under any key.
+  // The predictor produced 20000 for this event.
   const seen = valuesIn(res.body);
   assert.ok(!seen.numbers.has(20000),
     'estimatedAttendance reached the client; that number is a guess from the venue NAME and this project does not show people figures that are not real');
   assert.ok(!('estimatedAttendance' in res.body.eventAlert));
 });
 
-// ===========================================================================
-// SECTION 2 — routes/publicCrowd.js, the unauthenticated door
-// ===========================================================================
 
-// Every request in this file arrives from one address, and with the paywall on
-// the demo remembers three venues a day per address. A test about something
-// else starts as a fresh visitor so it is not reading the last test's three.
+// Every request in this file arrives from one address, and with the paywall on the demo
+// remembers three venues a day per address.
 const { resetDemoRevealsForTest, resetDemoLimitsForTest, demoReveals, mayShowCrowd, REVEAL_MAX_ENTRIES } = publicCrowdRouter.__testables;
 
 async function demoCard(id, { locked }) {
@@ -507,8 +407,6 @@ test('with the paywall on, the demo serves the free tier and not a penny more', 
   const answers = premiumAnswers(open, { best: 'best_time', peak: 'peak_hours', hourly: 'hourly' });
 
   // Same venue, same hour: a cache HIT, which is the path that matters most.
-  // The card in the cache is the full one, shared by every visitor, so a gate
-  // applied at build time would have been baked into a 10 minute entry.
   const locked = await demoCard('DEMO_GATE', { locked: true });
   assert.strictEqual(locked.forecast_locked, true);
   assertNoLeak(locked, answers, 'public demo venue card');
@@ -567,10 +465,7 @@ test('the card embedded in the area search is gated on both the fresh and the ca
 
 test('the shared cache is never poisoned with a gated card', async () => {
   resetDemoRevealsForTest();
-  // Locked first, unlocked second, same key. If the gate were applied before
-  // setCache, the visitor who arrived while the paywall was on would have
-  // written a blanked card into the 10-minute entry and everybody after them,
-  // including a Pro user on another surface, would read it.
+  // Locked first, unlocked second, same key.
   process.env.PAYWALL_ENABLED = 'true';
   const locked = await call('GET', '/api/public/demo/venue/DEMO_POISON?localHour=20&localDay=5');
   assert.strictEqual(locked.body.forecast_locked, true);
@@ -582,14 +477,7 @@ test('the shared cache is never poisoned with a gated card', async () => {
   assert.ok(!('forecast_locked' in after.body));
 });
 
-// ---------------------------------------------------------------------------
-// SECTION 2b: the live level on the demo, three venues a visitor a day
-//
-// The app covers the live level once a free account has spent its thirty
-// venues. Without a rule here the demo was the way around that: sign out and
-// read the map on the homepage instead. With the paywall on, a visitor gets the
-// crowd level for three distinct venues a UTC day, pins and cards together.
-// ---------------------------------------------------------------------------
+// The app covers the live level once a free account has spent its thirty venues.
 
 const CROWD_READINGS = ['score', 'label', 'confidence', 'confidence_measurement', 'confidence_basis'];
 
@@ -706,15 +594,6 @@ test('the per-visitor memory is bounded, and a spent visitor is the last to be f
 });
 
 
-// ===========================================================================
-// SECTION 3 — routes/ai.js, the door with a user behind it
-//
-// Birdie is not the demo. This is a logged-in, identified account spending one
-// of its own metered turns on a venue it named, so the answer is not "never" —
-// it is "out of the same ten a month the card draws on". These tests pin both
-// halves of that: the forecast is served while there is allowance, and it is
-// gone when there is not.
-// ===========================================================================
 
 const crowdToolTurn = (calls) => (_p, n) => (n === 1
   ? {
@@ -796,13 +675,8 @@ test('a spent allowance closes Birdie too, and leaves nothing to rebuild the cur
 });
 
 test('what Birdie is told about the free tier matches what the gate does', async () => {
-  // The system prompt is the only description of the paywall the user ever
-  // reads, since Birdie relays it in its own words. It used to say hour-by-hour
-  // was Pro outright, which stopped being true the moment Birdie started
-  // drawing on the same ten-a-month allowance as the card: the model would have
-  // refused, in prose, something the user was entitled to and had already been
-  // given. A wrong sentence here is a worse bug than a wrong field, because
-  // nothing downstream can correct it.
+  // The system prompt is the only description of the paywall the user ever reads, since
+  // Birdie relays it in its own words.
   process.env.PAYWALL_ENABLED = 'true';
   notPremium();
   await birdieCrowd(['BIRDIE_PROMPT']);
@@ -812,14 +686,8 @@ test('what Birdie is told about the free tier matches what the gate does', async
     'Birdie is told the forecast is Pro outright, while the gate in fact gives the first FREE_MONTHLY_FORECASTS away');
   assert.ok(!/hour-by-hour crowd forecasts are a Flock Pro feature/.test(prompt),
     'the prompt still carries the pre-gate claim');
-  // Scoped to the tier sentence, not the whole prompt, because that is the one
-  // Birdie paraphrases straight back to the user. This used to be scoped out of
-  // necessity: the app-description block above it used em dashes as structure,
-  // contradicting the prompt's own instruction never to emit one. The
-  // 2026-08-18 voice rewrite removed them, and __tests__/birdieVoice.test.js
-  // now sweeps the WHOLE prompt for em dashes in every bracket and tier. This
-  // assertion stays anyway: it is the paywall lane's own guard, and it is the
-  // one that fires on the sentence that matters most.
+  // Scoped to the tier sentence, not the whole prompt, because that is the one Birdie
+  // paraphrases straight back to the user.
   const tierLine = prompt.split('\n').find((l) => l.includes('free tier'));
   assert.ok(!tierLine.includes('—'), `em dash in the paywall line: ${tierLine}`);
 
@@ -832,11 +700,7 @@ test('what Birdie is told about the free tier matches what the gate does', async
     'a paying subscriber was pitched the free tier');
 });
 
-// THE APP STORE BUILD SELLS NOTHING (frontend/src/lib/purchasesBuild.js). It
-// sends purchases: 'off' with every Birdie turn, and the server then leaves
-// every plan name and offer out of what the model is told, in the prompt and
-// in the locked tool result. The flag only changes wording: the same spent
-// allowance still locks the same venue.
+// The app store build sells nothing (frontend/src/lib/purchasesBuild.js).
 const PRO_WORDING = /\bPro\b|Flock Pro|upgrade to|150 Birdie messages/;
 
 async function birdieCrowdSalesOff(placeIds) {
@@ -909,11 +773,6 @@ test('a Pro subscriber is never locked out of Birdie', async () => {
   assert.ok(out.hourly_forecast.length > 0);
 });
 
-// PER VENUE, THE SAME AS THE CARD (2026-09-24). Birdie used to charge once per
-// TURN, and a review showed what that bought: one turn returned the
-// full forecast for thirty venues while the meter moved by one, and five turns
-// racing at 29 of 30 all got through. The allowance is venues, however they are
-// asked for.
 test('one turn spends one view per new venue the model looks at, the same as the card', async () => {
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
@@ -985,10 +844,8 @@ test('a turn that starts on the last free venue answers the first new venue and 
 });
 
 test('turns racing at 29 of 30 open exactly one new venue between them', async () => {
-  // The race the per-turn memo lost: every turn peeked at 29, every turn
-  // forecast its venues, and the charge at 30 was a silent no-op. Places is
-  // slowed so every turn is past its peek before any of them charges, which
-  // is the window the check-and-record after delivery has to close.
+  // Places is slowed so every turn is past its peek before any of them charges, which is
+  // the window the check-and-record after delivery has to close.
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
   for (let i = 0; i < FREE_MONTHLY_FORECASTS - 1; i++) recordView(uid, `RACE_SPENT_${i}`);
@@ -1028,10 +885,8 @@ test('turns racing at 29 of 30 open exactly one new venue between them', async (
 });
 
 test('a lookup that failed is not charged to the allowance', async () => {
-  // An earlier change of this work charged the view up front, the moment the model asked
-  // for a crowd prediction. Google answering "not found" then cost the user one
-  // of ten a month for an error message. The card route never had this problem
-  // because it 502s before it reaches its gate.
+  // Google answering "not found" then cost the user one of ten a month for an error
+  // message.
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
   notPremium();
@@ -1078,16 +933,7 @@ test('a locked Birdie lookup does not pay to compute a forecast it throws away',
     'the locked path still ran the hourly forecast and then discarded it');
 });
 
-// ===========================================================================
-// SECTION 4 — routes/badge.js stays ungated, ON PURPOSE
-//
-// The badge computes no forecast. It is one live label on a pill, on the
-// venue's own website, for a venue that claimed and verified its listing. That
-// is the free tier and a distribution surface, not a hole. What is pinned here
-// is the tripwire: the day somebody adds "best time to go" to the badge, this
-// fails, because at that moment it becomes an unauthenticated unmetered copy of
-// the paid product.
-// ===========================================================================
+// The badge computes no forecast.
 
 test('the badge computes no part of the paid forecast', () => {
   const code = codeOf(fs.readFileSync(path.join(BACKEND, 'routes', 'badge.js'), 'utf8'));
@@ -1112,10 +958,6 @@ test('the badge serves a live label and no time of day', async () => {
 
 test('the badge scores the venue on THIS week, not next', () => {
   const { venueLocalTime } = badgeRouter.__testables;
-  // A UTC Sunday. A venue far enough west is still on Saturday, and the old
-  // `localDay - getDay()` arithmetic read that as "+6 days" and scored the
-  // badge against a date six days out, taking the holiday, school-break,
-  // special-night and Ticketmaster-window features with it.
   const utcSunday = new Date(Date.UTC(2026, 7, 16, 6, 0, 0)); // 2026-08-16
   const { scoreTime, localDay } = venueLocalTime(39.7, -150, utcSunday);
   assert.strictEqual(scoreTime.getDay(), localDay, 'the scoring date is not even on the right weekday');
@@ -1124,17 +966,6 @@ test('the badge scores the venue on THIS week, not next', () => {
     `the badge scored a venue ${daysApart.toFixed(1)} days away from now; a weekday DIFFERENCE is not a number of days`);
 });
 
-// ===========================================================================
-// SECTION 5 — what the model is actually handed
-//
-// Not a paywall bug, the same class as one: a field read at inference that no
-// live caller populated the way training did. The strip view scores the
-// neighbours an owner is compared against, and it built them without
-// user_ratings_total or price_level, so services/mlPredictor.js buildFeatureMap
-// fell through to `review_count = 0` and `price_level = median`. Every
-// competitor on the strip was a venue nobody had ever reviewed, at the same
-// price as every other. The number that came back looked fine.
-// ===========================================================================
 
 const VERIFIED_CTX = { id: 9, google_place_id: 'STRIP_ME', verified: true };
 
@@ -1147,9 +978,7 @@ test('the strip hands the model every feature it paid Google for', async () => {
   ];
   NEARBY = [
     place('STRIP_RIVAL', { userRatingCount: 812, priceLevel: 'PRICE_LEVEL_VERY_EXPENSIVE' }),
-    // Google omits priceLevel for plenty of places. "Unknown" must reach the
-    // model as null so buildFeatureMap falls back to the corpus median, NOT as
-    // 0, which is a real price tier meaning free.
+    // Google omits priceLevel for plenty of places.
     place('STRIP_NOPRICE', { userRatingCount: 5, priceLevel: undefined }),
   ];
   scored = [];
@@ -1180,12 +1009,6 @@ test('the strip hands the model every feature it paid Google for', async () => {
     "the owner's own venue is still scored at the corpus median price level");
 });
 
-// ===========================================================================
-// SECTION 6 — the two Birdie request-shape defects
-//
-// Not paywall work; same file, same class of "the server answered, and the
-// answer was not true". Both were found by the body-limit audit.
-// ===========================================================================
 
 const AI_SRC = fs.readFileSync(path.join(BACKEND, 'routes', 'ai.js'), 'utf8');
 
@@ -1215,10 +1038,8 @@ test('a conversation that outgrew the cap is told so, not told the array is miss
 });
 
 test('the location the shipping client actually sends is accepted', async () => {
-  // `location: null` is what App.js sends whenever the user has not granted
-  // location, and every nested currentContext field it builds with `|| null`.
-  // In express-validator 7 a bare .optional() REFUSES a JSON null, so these are
-  // the shapes that would have started 400ing the moment a validator was added.
+  // `location: null` is what App.js sends whenever the user has not granted location, and
+  // every nested currentContext field it builds with `|| null`.
   const res = await call('POST', '/api/ai/chat', {
     messages: [{ role: 'user', text: 'hey' }],
     location: null,

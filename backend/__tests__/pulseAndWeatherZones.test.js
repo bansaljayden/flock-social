@@ -7,9 +7,6 @@ const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a live pulse carries the face the client reads', () => {
-  // Read through utils/ownAvatar: req.user never carries the photo (the auth
-  // lookup does not select it), so `req.user.profile_image_url || null`, which
-  // this line used to pin, was null on every pulse (backend audit 2026-10-03).
   assert.match(read('routes/availability.js'), /profile_image_url: await ownAvatar\(req\.user\.id\),/);
 });
 

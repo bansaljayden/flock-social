@@ -1,36 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// ONE QUERY FOR A WEEK, AND IT HAS TO GIVE THE SAME ANSWER AS SEVENTY.
-// ---------------------------------------------------------------------------
-//
-// THE DEFECT. services/advisorFacts.js fetchBaselineCurve reads a venue's
-// entire weekly baseline curve in one query. buildWeekAhead then threw it away
-// and walked every open hour of all seven days calling
-// mlPredictor.predictBusyness, and every one of those called getBaseline,
-// which ran its own three-row query against the table the curve came from.
-// A venue open ten hours a day cost seventy sequential round trips; one that
-// never closes, a hundred and sixty-eight. GET /api/advisor/cards paid it
-// twice (buildWeekAhead and buildListingReadBack), POST /api/advisor/ask pays
-// it on every chip tap that reaches a week-shaped intent, and the Monday
-// digest sweep pays it once per venue in a loop with no LIMIT on it.
-//
-// THE FIX is primeBaselineCache: hand the curve to the predictor and every one
-// of those lookups is a cache hit.
-//
-// THE RISK, WHICH IS WHAT THIS FILE IS ACTUALLY FOR. A second way to compute a
-// baseline is a second answer waiting to disagree with the first. The blend is
-// not a plain average — the current hour is 60%, each neighbour 20%, a missing
-// neighbour stands in as the current hour, and the neighbours cross weekday
-// boundaries at 23:00 and 00:00 — and the cached entry also carries the
-// PROVENANCE of the anchoring row, which is what the advisor publishes as the
-// data's age. If the prime and the query ever disagreed on any of that, a
-// venue's forecast would depend on which code path happened to warm the cache,
-// and nothing in the product would say so.
-//
-// So this file pins them equal slot by slot, over a whole synthetic week
-// including both wrap-around boundaries, a closed hour, and a venue whose rows
-// carry different sources and ages.
-// ---------------------------------------------------------------------------
+// services/advisorFacts.js fetchBaselineCurve reads a venue's entire weekly baseline
+// curve in one query.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -41,9 +11,6 @@ const {
 
 const PLACE = 'ChIJprimebaselinetest01';
 
-// A week with a shape rather than a constant: a morning ramp, an evening peak,
-// a dead hour in the middle of the run, and rows that stop before midnight on
-// some days and run through it on others.
 function syntheticCurve() {
   const rows = [];
   for (let day = 0; day <= 6; day += 1) {
@@ -151,9 +118,8 @@ test('the prime refuses inputs that would poison the cache', () => {
 });
 
 test('advisorFacts reads the provenance columns the prime needs', () => {
-  // fetchBaselineCurve used to select only (day_of_week, hour, baseline).
-  // Priming from that curve would cache a null provenance for every slot and
-  // the advisor would report every venue's data as of unknown age.
+  // Priming from that curve would cache a null provenance for every slot and the advisor
+  // would report every venue's data as of unknown age.
   const fs = require('node:fs');
   const path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'advisorFacts.js'), 'utf8');

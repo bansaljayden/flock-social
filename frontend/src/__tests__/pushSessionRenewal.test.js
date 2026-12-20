@@ -1,24 +1,3 @@
-/**
- * A RENEWED ACCESS TOKEN IS THE SAME PUSH SESSION.
- *
- * The push session watcher in services/firebase.js registers this device once
- * per session, and it used to tell sessions apart by the access token string.
- * The token is renewed about once a day for the same person now (services/
- * api.js, RENEWING THE SESSION), so every renewal read as a new session and the
- * next focus or return to the app sent POST /api/notifications/register again
- * for a phone already registered to that sign-in. The server's claim made the
- * repeat harmless, but it was a round trip per renewal for nothing. The watcher
- * now keys on the sign-in (lib/sessionIdentity.js signInKey): the account and
- * the moment it signed in, which a renewal keeps and an account switch does not.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false pushSessionRenewal
- */
-
-// The same three mocks as pushSignOutAndStandDowns.test.js, for the same
-// reason: each of these loads @capacitor/core, which rewrites
-// window.Capacitor.isNativePlatform to answer false in jsdom and would turn the
-// native path below into the web one.
 jest.mock('@capacitor/app', () => ({
   App: {
     addListener: () => Promise.resolve({ remove: () => {} }),
@@ -90,11 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => { delete window.Capacitor; });
 
-// ONE test on purpose. Every require of the push module starts a watcher that
-// keeps its window listeners, so a second test's focus event would reach this
-// one's instance as well and the counts below would stop meaning anything.
-// The long timeout is for the first require, which transforms the push module,
-// the API client and the socket client inside the test on a cold cache.
+// The long timeout is for the first require, which transforms the push module, the API
+// client and the socket client inside the test on a cold cache.
 test('a renewal is not a new session, and a different sign-in is', async () => {
   const signedIn = nowS() - 3 * 86400;
   const first = tokenFor(7, signedIn, nowS() - 20 * 3600);
@@ -104,10 +80,7 @@ test('a renewal is not a new session, and a different sign-in is', async () => {
   await waitForRegistrations(1);
   expect(registrations()).toEqual([`Bearer ${first}`]);
 
-  // The same sign-in, renewed: a new token string, the same account and
-  // auth_time. Coming back to the app must not register the phone again. A
-  // registration it did start would be under way within these turns: nothing
-  // on that path waits on a timer.
+  // The same sign-in, renewed: a new token string, the same account and auth_time.
   const renewed = tokenFor(7, signedIn);
   expect(renewed).not.toBe(first);
   localStorage.setItem('flockToken', renewed);

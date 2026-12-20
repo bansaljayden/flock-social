@@ -1,32 +1,4 @@
-/**
- * SEVEN READ-ONLY AUDIT FINDINGS, 2026-09-10, PINNED.
- *
- *   1. The map card could show another venue's crowd read. `crowdData` is one
- *      state shared by the detail modal and the card; open pin B, search, tap
- *      result A, close the modal: B's card drew A's score and chart. Every
- *      write now carries `forPlaceId` and the card reads only its own. A read
- *      whose score is not a finite number draws the no-estimate state, not
- *      "NaN%".
- *   2. A bill settle or undo answering after the chat was left threw inside
- *      the updater (billSheetOwedFigures renders that one).
- *   3. resolveVenuePhoto called .startsWith on a photo_url that was an object.
- *   4. flock_pinned and flock_order were trusted to be arrays; a stored object
- *      made .includes and .indexOf throw on every boot until storage cleared.
- *   5. loadMoneyState wrote whichever flock answered last on a chat-to-chat
- *      jump. It now carries the sequence guard openVenueDetail uses.
- *   6. EditProfileForm read data.user.name off a 200 with no user row and
- *      printed the raw TypeError.
- *   7. Bare localStorage on the boot path throws in Safari with all cookies
- *      blocked and on a full quota, before the error boundary exists. The
- *      listed sites read through lib/storage.js.
- *
- * Rendered where it is cheap (the storage helper, the sign-in check, the edit
- * profile form). Source-scanned where the site lives inside App.js, the same
- * way the other App.js suites in this folder work.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test staleStateAndStorageGuards --watchAll=false
- */
+/** The map card could show another venue's crowd read. */
 
 const fs = require('fs');
 const path = require('path');
@@ -68,16 +40,8 @@ function region(src, startMarker, endMarker) {
 }
 
 const APP = codeOnly(read('App.js'));
-// The card a map pin opens left App.js on 2026-09-13 for
-// components/venue/ConsumerVenueCard.js. The two checks below are about the
-// card, so they read that file, and every negative among them reads both: a
-// write that forgets its place tag must not become sayable by moving one file
-// across.
 const CARD = codeOnly(read('components', 'venue', 'ConsumerVenueCard.js'));
 const APP_AND_CARD = `${APP}\n${CARD}`;
-// The Discover map left on the same day for components/map/MapLibreMapView.js,
-// and the saved basemap choice went with it. It is read here so the boot-path
-// list below still covers every site it covered, in the file that now holds it.
 const MAP = codeOnly(read('components', 'map', 'MapLibreMapView.js'));
 const CHAT = codeOnly(read('screens', 'ChatDetail.js'));
 const FLOCK_DETAIL = codeOnly(read('screens', 'FlockDetail.js'));
@@ -99,9 +63,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// ---------------------------------------------------------------------------
-// 7. The storage helper, and the boot-path sites routed through it
-// ---------------------------------------------------------------------------
 
 describe('lib/storage answers a blocked storage with a value, never a throw', () => {
   it('passes through when storage works', () => {
@@ -163,15 +124,9 @@ describe('lib/storage answers a blocked storage with a value, never a throw', ()
   });
 });
 
-// ---------------------------------------------------------------------------
-// 1. Crowd data is read by the card only when it is the card's venue
-// ---------------------------------------------------------------------------
 
 describe('the map card reads only its own crowd data', () => {
   it('every crowdData write is null, a restored snapshot, or tagged with its place id', () => {
-    // Six since the venue sheet keeps its own read (venueDetailCrowd): the
-    // sheet's open and its five-minute refresh no longer write this one, and
-    // the card borrows the sheet's read under its own tag.
     const writes = APP_AND_CARD.match(/setCrowdData\(([^;]*)\);/g) || [];
     expect(writes.length).toBeGreaterThanOrEqual(6);
     writes.forEach((w) => {
@@ -199,16 +154,8 @@ describe('the map card reads only its own crowd data', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Bill updaters after the chat was left (rendered in billSheetOwedFigures)
-// ---------------------------------------------------------------------------
 
 test('every bill updater in ChatDetail hands a cleared bill straight back', () => {
-  // Mark as Paid and the undo used to carry one updater each. Both flip the
-  // caller's row on the tap now, take the server's tally when it answers and
-  // put the row back on a refusal, and all of that goes through the one row
-  // writer, setMyShare, which is the only functional updater left. So: one
-  // updater, guarded, and both paths writing through it.
   const updaters = CHAT.match(/setBillSplit\(prev =>/g) || [];
   const guarded = CHAT.match(/setBillSplit\(prev => \{\s*if \(!prev\) return prev;/g) || [];
   expect(guarded).toHaveLength(1);
@@ -222,26 +169,17 @@ test('every bill updater in ChatDetail hands a cleared bill straight back', () =
   expect(CHAT).not.toMatch(/setBillSplit\(prev => \(\{\s*\.\.\.prev,/);
 });
 
-// ---------------------------------------------------------------------------
-// 3. A venue photo that is not a string
-// ---------------------------------------------------------------------------
 
 test('resolveVenuePhoto checks the type before calling a string method', () => {
   expect(APP).toContain("const resolveVenuePhoto = (u) => (typeof u === 'string' && u.startsWith('/api/') ? `${BASE_URL}${u}` : u || null);");
 });
 
-// ---------------------------------------------------------------------------
-// 4. Stored ordering that is not an array
-// ---------------------------------------------------------------------------
 
 test('flock_pinned and flock_order fall back to [] on any non-array shape', () => {
   expect(APP).toContain("try { const v = JSON.parse(localStorage.getItem('flock_pinned') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }");
   expect(APP).toContain("try { const v = JSON.parse(localStorage.getItem('flock_order') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }");
 });
 
-// ---------------------------------------------------------------------------
-// 5. The money state of the chat you are in, not the one you left
-// ---------------------------------------------------------------------------
 
 test('loadMoneyState drops a response that belongs to an earlier call', () => {
   expect(APP).toContain('const moneyStateSeqRef = useRef(0);');
@@ -250,10 +188,8 @@ test('loadMoneyState drops a response that belongs to an earlier call', () => {
   expect(fn).toContain('const current = () => seq === moneyStateSeqRef.current;');
   expect(fn).toContain('.then(data => { if (!current()) return; if (data.budgetEnabled) setBudgetStatus(data); else setBudgetStatus(null); })');
   expect(fn).toContain('.then(data => { if (current()) setBillSplit(data.bill); })');
-  // Both catches now tell a 404 (there is genuinely no bill or budget) apart
-  // from a refused read, so they are several lines rather than one. What this
-  // test is about is the staleness guard, and it has to be the FIRST thing
-  // either of them does or a late failure still clears the chat you are in.
+  // Both catches now tell a 404 (there is genuinely no bill or budget) apart from a
+  // refused read, so they are several lines rather than one.
   for (const m of ['setBudgetStatus(null);', 'setBillSplit(null);']) {
     const i = fn.indexOf(m);
     expect(i).toBeGreaterThan(-1);
@@ -265,9 +201,6 @@ test('loadMoneyState drops a response that belongs to an earlier call', () => {
   expect(exit).toContain('moneyStateSeqRef.current += 1;');
 });
 
-// ---------------------------------------------------------------------------
-// 6. A 200 with no user row
-// ---------------------------------------------------------------------------
 
 describe('edit profile on a 200 that carries no user', () => {
   const open = () => {
@@ -305,9 +238,6 @@ describe('edit profile on a 200 that carries no user', () => {
   });
 
   it('keeps any other error\'s own text off the line, and the server\'s sentence on it', async () => {
-    // A TypeError thrown anywhere in the save's try used to be printed as it
-    // was. The error line takes the server's sentence only when it was written
-    // for people (services/api.js userMessage), and plain copy otherwise.
     api.updateProfile.mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'name')"));
     const first = open();
     fireEvent.click(first.getByText('Save changes'));

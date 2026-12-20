@@ -1,29 +1,4 @@
-// Run: node --test __tests__/iosAppNoDateOfBirth.test.js  (from backend/)
-//
-// THE IPHONE APP ASKS NOBODY FOR A DATE OF BIRTH.
-//
-// App Review rejected version 1.0 (build 47) on 2026-10-18 under guideline
-// 5.1.1(v): "Update the app to not require users to provide the following
-// personal information: Date of Birth". The iPhone app now asks for none and
-// relies on the App Store's 13+ age rating; the website keeps its neutral age
-// screen. utils/clientShell.js recognises the app by the Origin its WebView
-// sends (capacitor://localhost), and routes/auth.js reads it on every path that
-// used to answer needsDob. What is pinned here:
-//
-//   - from the app, all three creation doors (password, Google, Apple) and
-//     every sign-in go through with no date at all, and the row stores none;
-//   - from the website, every one of them still refuses without a date;
-//   - a date the app does send is still judged: under 13 is refused with the
-//     same neutral sentence, and the retry lockout still holds;
-//   - an account we know to be under 13 stays frozen when it signs in from the
-//     app, and a full under-13 date the app sends to a legacy account still
-//     freezes it;
-//   - a year-derived date from the app is never written onto an existing row;
-//   - the delete and export dialogs' "confirm it's you" sheet (reconfirm) never
-//     creates an account, now that a missing date no longer refuses one.
-//
-// No database is touched: pool.query is a dispatcher over in-memory tables, the
-// technique minorsCompliance.test.js uses.
+// Run: node --test __tests__/iosAppNoDateOfBirth.test.js (from backend/)
 
 process.env.JWT_SECRET = 'test-secret-for-ios-no-dob-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-test.apps.googleusercontent.com';
@@ -45,9 +20,7 @@ const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 18, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed before routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -79,9 +52,6 @@ const authRouter = require('../routes/auth');
 const { UNDERAGE_MSG, clearUnderageAttempts } = authRouter.__testing;
 const { IOS_APP_ORIGINS, isIOSAppRequest } = require('../utils/clientShell');
 
-// ---------------------------------------------------------------------------
-// In-memory tables
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 const canonical = authRouter.__testing.canonicalEmail;
@@ -166,16 +136,9 @@ pool.query = async (text, params = []) => {
   if (sql.startsWith('SELECT COUNT(*)') && sql.includes('FROM email_verifications')) {
     return { rows: [{ account_hour: 0, account_day: 0, account_last: null, ip_hour: 0 }] };
   }
-  // Everything else on these paths (verification mail rows, the waitlist link,
-  // the first-week record, refresh credentials, sign-in bookkeeping) is not
-  // what is under test, and every one of those writers tolerates an empty
-  // answer.
   return { rows: [], rowCount: 0 };
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const fakeIo = { in: () => ({ disconnectSockets: () => {} }) };
 const app = express();
 app.use(express.json());
@@ -253,9 +216,6 @@ const ADULT_DOB = '2000-01-01';
 const CHILD_DOB = '2016-05-05'; // ten on the pinned date
 const signupBody = (over = {}) => ({ email: 'sam@example.com', password: 'Password1', name: 'Sam Lee', ...over });
 
-// ===========================================================================
-// How the app is recognised
-// ===========================================================================
 test('the iPhone app is exactly the WebView origins Capacitor serves iOS from', () => {
   assert.deepStrictEqual([...IOS_APP_ORIGINS], ['capacitor://localhost', 'ionic://localhost']);
   const req = (origin) => ({ get: (h) => (h.toLowerCase() === 'origin' ? origin : undefined) });
@@ -278,10 +238,7 @@ test('server.js lets the app origin through CORS, and the app is still served fr
   const path = require('node:path');
   const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(serverSrc, /'capacitor:\/\/localhost',/);
-  // The app's origin moves if the WebView is given a scheme, a hostname or a
-  // remote URL. capacitor.config.ts parks exactly that change; if it ever
-  // lands, this rule and frontend lib/nativeShell.js isIOSAppShell() must move
-  // with it, or the server starts asking the app for a date of birth again.
+  // The app's origin moves if the WebView is given a scheme, a hostname or a remote URL.
   const cap = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'capacitor.config.ts'), 'utf8');
   const code = cap.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n');
   assert.doesNotMatch(code, /\biosScheme\s*:/);
@@ -289,9 +246,6 @@ test('server.js lets the app origin through CORS, and the app is still served fr
   assert.doesNotMatch(code, /\bserver\s*:/);
 });
 
-// ===========================================================================
-// Password sign-up
-// ===========================================================================
 test('password sign-up from the app needs no date of birth, and the row stores none', async () => {
   reset();
   const res = await fromApp('/api/auth/signup', signupBody());
@@ -347,9 +301,6 @@ test('an adult date from the app is stored as the website would store it', async
   assert.strictEqual(users[0].date_of_birth, '2000-12-31');
 });
 
-// ===========================================================================
-// Google and Apple account creation
-// ===========================================================================
 test('a new Google account from the app is created with no date and no year question', async () => {
   reset();
   const profile = { sub: 'g-new', email: 'new@gmail.com', email_verified: true, name: 'New Person' };
@@ -401,9 +352,6 @@ test('an under-13 date the app sends with Apple or Google is still refused neutr
   assert.deepStrictEqual(users, []);
 });
 
-// ===========================================================================
-// Sign-in to an account that has no date on file
-// ===========================================================================
 test('an account with no date on file signs in from the app without being asked for one', async () => {
   reset();
   const row = mkPasswordUser('legacy@example.com');
@@ -456,15 +404,6 @@ test('an account we know to be under 13 cannot sign in from the app', async () =
   assert.ok(!('token' in res.json));
 });
 
-// ===========================================================================
-// A provider sign-in on the website to an account made in the app
-// ===========================================================================
-// The app asks for no date, so its password accounts have none on file, and
-// the website asks for one before it signs anybody in. The claim that hands a
-// password row to the provider that proved its address clears the password and
-// ends every session, so it must not be written for a sign-in the date question
-// then refuses: in production that left a person signed out with a password
-// that no longer worked (2026-11-19).
 test('a website Google sign-in that is asked for a date leaves the app-made password account as it was', async () => {
   reset();
   const row = mkPasswordUser('owner@gmail.com');
@@ -547,9 +486,6 @@ test('an account known to be under 13 is refused without being converted', async
   }
 });
 
-// ===========================================================================
-// The delete and export dialogs never create an account
-// ===========================================================================
 test('"confirm it\'s you" with an Apple ID that has no account creates nothing', async () => {
   reset();
   const res = await fromApp('/api/auth/apple', {

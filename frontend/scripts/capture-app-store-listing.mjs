@@ -1,46 +1,7 @@
 #!/usr/bin/env node
 /**
- * capture-app-store-listing.mjs: the picture of Flock's App Store listing on
- * the home page (src/website/AppStoreListing.js), taken from Apple's public
- * page.
- *
- * It opens https://apps.apple.com/us/app/flock-social-app/id6781442127 the
- * way any visitor can: signed out, read-only, nothing clicked. Twice, at 2x:
- * at 1440 wide, where Apple lays the page out for a desktop, and at 390 wide
- * in a phone browser, where it lays it out for a phone. (An iPhone's own
- * browser never gets the page: Apple answers it with a redirect into the App
- * Store app.)
- *
- * WHAT THE PICTURE HOLDS, AND WHAT IT MAY NOT. The crop is the listing's
- * header band and nothing else: Flock's icon, the name, the subtitle and
- * Apple's two lines under them ("Only for iPhone" and the price line).
- * Left out, by where the crop stops rather than by covering anything up:
- *   - the row of chips under the band (age rating, category, developer,
- *     language, size). The developer chip names the account holder, not the
- *     company, until Apple finishes moving the account to Flock Social LLC;
- *   - the screenshot carousel, whose screens show Google Maps photos of real
- *     venues, which the site keeps where they are;
- *   - Apple's own navigation and its App Store mark.
- * So the script reads every piece of text the browser actually paints inside
- * each crop and refuses to write anything unless it is exactly EXPECTED below.
- * A listing that changes (a new name, ratings in the band, the developer
- * moved up into it) stops the run instead of reaching the site.
- *
- * The band is measured, not guessed: Apple's first `section.shelf`. On the
- * desktop layout it runs on to the window's right edge as an empty blur, so
- * the crop ends where the words end plus the band's own left padding. Two
- * slivers come off: the shadow Apple's fixed top bar casts on the phone
- * band's first 3px, and the band's last 1-2px, which blend into the page
- * under it. Then the edges are checked against the page's light grey.
- *
- * Writes into public/marks/ (or --out=<dir>): for each layout a 1x and a 2x
- * WebP, and a 2x palette PNG for browsers without WebP.
- *
- * Run:  node scripts/capture-app-store-listing.mjs          (from frontend/)
- *       node scripts/capture-app-store-listing.mjs --out=/tmp/listing
- *
- * Needs the network (Apple's page) and the dev dependencies (playwright,
- * sharp). Look at the pictures before committing them.
+ * capture-app-store-listing.mjs: the picture of Flock's App Store listing on the home
+ * page (src/website/AppStoreListing.js), taken from Apple's public page.
  */
 
 import { fileURLToPath } from 'node:url';
@@ -91,9 +52,7 @@ async function measure(page, layout) {
   }, layout);
 }
 
-// Every text node and image the browser paints inside `clip`. A box counts only
-// where it survives each ancestor that clips: the phone layout keeps its closed
-// menu's links in a 0px-tall drawer laid over the band, unpainted.
+// Every text node and image the browser paints inside `clip`.
 async function paintedInside(page, clip) {
   return page.evaluate((c) => {
     const cut = (a, r) => ({ left: Math.max(a.left, r.left), top: Math.max(a.top, r.top), right: Math.min(a.right, r.right), bottom: Math.min(a.bottom, r.bottom) });

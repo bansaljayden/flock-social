@@ -1,23 +1,6 @@
 /**
- * ONE DM THREAD'S PINNED VENUE AND TALLY NEVER SHOW IN ANOTHER.
- *
- * Alex opens the DM with Alice, who has Joe's Bar pinned, backs out, and opens
- * the DM with Bob. The pin and the vote tally are single slots in App.js with
- * no conversation on them, and nothing emptied them when a different thread
- * opened. So Bob's header showed Joe's Bar until his own read answered, and
- * for the whole visit when that read failed; a slow answer for Alice landing
- * after Bob's thread opened wrote her pin over his. The DM vote panel puts
- * the pinned place at the top of its list, so one tap sent a vote for Alice's
- * venue into the chat with Bob, and told him its name.
- *
- * The screen's reads go through readDmVenueSlots now, which empties both
- * slots when the thread opening is not the one they hold, and drops a pin
- * answer a later read has overtaken; loadDmVenueVotes drops an overtaken
- * tally the same way, and a failed pin or unpin puts the old pin back only
- * into the thread it came from. Lifted out of App.js by source and run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern dmVenueSlotsThreadSwitch
+ * Alex opens the DM with Alice, who has Joe's Bar pinned, backs out, and opens the DM
+ * with Bob.
  */
 
 const fs = require('fs');
@@ -65,10 +48,7 @@ const JOES = { venue_name: "Joe's Bar", venue_address: '1 Main St', venue_id: 'p
 const OWL = { venue_name: 'The Owl', venue_address: '9 Elm St', venue_id: 'p-owl', venue_rating: 4.1, venue_photo_url: null };
 const tally = (name) => ({ votes: [{ venue_name: name, vote_count: 1, voters: ['Alex'] }] });
 
-/**
- * The two slots and the screen's reads over them. Every request waits for
- * the test: pins[dmId][n] and votes[dmId][n] are { resolve, reject }.
- */
+/** The two slots and the screen's reads over them. */
 function dmSlots() {
   const state = { pin: null, votes: [], votesError: '', toasts: [] };
   const pins = {};

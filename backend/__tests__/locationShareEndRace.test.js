@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A POSITION THAT WAS ALREADY ON ITS WAY WHEN THE SHARE ENDED.
-//
-// update_location awaits the membership check and then the roster and block
-// reads before it posts a position. Every way a share ends announces a stop
-// (member_stopped_sharing) to the people holding the pin: the sharer's own
-// stop, their leaving the plan, the plan being deleted, a dropped connection.
-// A tick whose reads were still in flight when that stop went out used to
-// resume afterwards, post the position to maps that had just cleared it, and
-// record its audience as holding the pin again, and the sharer's app, having
-// stopped, sent nothing that would end it a second time.
-//
-// Each stop now marks the share before its first await (markShareEnded in
-// sockets/handlers.js), and a tick whose mark moved while it read is dropped.
-// The leave route marks the share once its membership DELETE has run and
-// before it commits, and announces the stop after the COMMIT, which marks it
-// again and takes back whatever a tick posted in between.
-//
-// A DM share had the same race: a position still waiting on its block and
-// relationship reads resumed after a later stop had finished, registered the
-// share again and put the pin back. The DM stop marks the pair
-// (markDmShareEnded) and the position is dropped when its mark moved.
-//
-// No database and no real Socket.io. The tick's roster read is held open on a
-// promise the test releases, which is the race made deterministic.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -106,9 +81,8 @@ const FLOCK = 5;
 const MEMBERS = [{ user_id: 2 }, { user_id: 3 }];
 
 /**
- * The roster read a tick makes is the same statement the stop's roster half
- * makes, so the FIRST one (the tick's) is held on `gate` and every later one
- * answers at once.
+ * The roster read a tick makes is the same statement the stop's roster half makes, so the
+ * FIRST one (the tick's) is held on `gate` and every later one answers at once.
  */
 function scriptShare(gate) {
   let rosterReads = 0;
@@ -203,13 +177,6 @@ test("another sharer's stop does not drop this sharer's position", async () => {
 });
 
 test('the leave route marks the share before its DELETE commits and announces the stop after it', () => {
-  // The mark, set once the membership DELETE has run and before it commits,
-  // drops a tick that saw the membership and is still reading. The stop after
-  // the COMMIT marks the share again and takes back whatever a tick posted
-  // between the two (it passed the membership check and recorded its
-  // audience), and every tick after the COMMIT is refused at that check.
-  // Nothing goes out inside the transaction: a leave that then failed had
-  // already told the plan the person was gone and ended their share.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'flocks.js'), 'utf8').replace(/\r\n/g, '\n');
   const start = src.indexOf("router.post('/:id/leave'");
   const leave = src.slice(start, src.indexOf('\nrouter.', start + 1));
@@ -228,9 +195,8 @@ test('the leave route marks the share before its DELETE commits and announces th
 
 // ── The DM share ────────────────────────────────────────────────────────────
 
-// The DM handlers answer through socket.to, so this socket's broadcasts land
-// in io.emitted beside the server's. The block and relationship checks are
-// cached per pair in utils/, so each test uses peers no other test uses.
+// The DM handlers answer through socket.to, so this socket's broadcasts land in
+// io.emitted beside the server's.
 function dmConnect() {
   const { io, socket } = connect();
   socket.to = (room) => {
@@ -243,9 +209,8 @@ const dmPositions = (io) => io.emitted.filter((e) => e.event === 'dm_location_up
 const dmStops = (io) => io.emitted.filter((e) => e.event === 'dm_member_stopped_sharing');
 const RELATED = [{ related: 1 }];
 
-// The first relationship read (the position's) is held on `gate`; every later
-// one (the stop's) answers at once, which is a cache miss finishing out of
-// order.
+// The first relationship read (the position's) is held on `gate`; every later one (the
+// stop's) answers at once, which is a cache miss finishing out of order.
 function scriptDm(gate) {
   let reads = 0;
   routes = [

@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Stories are user-generated photos on an app used by minors, which makes them
-// a moderation surface first and a feature second. These tests pin, from the
-// outside:
-//
-//   * the feed applies takedowns, bans, blocks and expiry in SQL BEFORE the
-//     LIMIT, so nothing hidden can surface by paging past it;
-//   * a story cannot be posted without passing the text and image screens, and
-//     every way the image screen can fail ends with no row written;
-//   * one account cannot flood the feed, and cannot edit a story after the
-//     moderation that approved it;
-//   * expired stories are actually deleted, in bounded idempotent batches that
-//     can never touch a story that is still live or one a moderator is still
-//     looking at.
-//
-// No database is involved: pool.query is replaced with a fixture-backed
-// dispatcher, and an unrecognised query is recorded rather than silently
-// answered with zero rows — which is how an authorization test passes for the
-// wrong reason.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -53,10 +34,7 @@ function reset() {
   state = {
     lastHour: 0,        // stories this user posted in the last hour
     active: 0,          // stories this user has live
-    // When each of the two ceilings frees a slot. They are DIFFERENT CLOCKS and
-    // that is the whole point: the hourly one is an hour after the post that
-    // filled it, the active one is whenever the earliest live story expires,
-    // which with a 24-hour format is most of a day away.
+    // When each of the two ceilings frees a slot.
     hourFreesAt: new Date(Date.now() + 55 * 60 * 1000).toISOString(),
     activeFreesAt: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString(),
     insertReturns: [STORY],
@@ -227,10 +205,7 @@ test('the default page size is bounded', async () => {
 });
 
 test('the feed keeps the newest poster first instead of sorting by account id', async () => {
-  // The query returns rows created_at DESC. User 9 (a newer account) posted
-  // minutes ago; user 2 posted yesterday. Grouping into a plain object keyed by
-  // user_id used to re-sort this into ascending id order, because that is how
-  // JS enumerates integer-like keys — burying fresh stories under stale ones.
+  // The query returns rows created_at DESC.
   state.feedRows = [
     { id: 3, user_id: 9, image_url: 'a', caption: null, created_at: '2026-08-14T10:00:00.000Z', expires_at: 'x', user_name: 'Nine', profile_image_url: null },
     { id: 2, user_id: 2, image_url: 'b', caption: null, created_at: '2026-08-13T10:00:00.000Z', expires_at: 'x', user_name: 'Two', profile_image_url: null },
@@ -264,20 +239,8 @@ test('a data URL with trailing junk after the payload is refused', async () => {
   noQuery('INSERT INTO stories');
 });
 
-// This test used to be called "an animated GIF is refused: SafeSearch only ever
-// sees the first frame", and every clause of that was wrong. The payload below
-// is a one-frame GIF, nothing here inspects frames, and the refusal comes from
-// the FORMAT ALLOWLIST in routes/stories.js, which cannot see frames at all.
-// Naming it after the animation gate made the format rule look like a safety
-// control, which is the reading that talks the next person into widening it.
-//
-// The rule it actually pins, and the reason the omission survived a review that
-// asked whether it should: refusing GIF by format costs ZERO billed Cloud
-// Vision calls. Animation is not what is being bought — an animated GIF that
-// reached moderateImage would be refused by the byte-level frame gate before
-// the provider is contacted, i.e. for free as well. What is bought is the STILL
-// GIF, which is a real image and would otherwise cost a paid call to reach an
-// answer nobody needs, for a format no camera roll produces.
+// Naming it after the animation gate made the format rule look like a safety control,
+// which is the reading that talks the next person into widening it.
 test('a GIF story is refused by the format allowlist, for free', async () => {
   const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
   const res = await call('POST', '/api/stories', 'alice', {
@@ -289,12 +252,8 @@ test('a GIF story is refused by the format allowlist, for free', async () => {
 });
 
 test('the GIF rule is about the format, not about frames', async () => {
-  // A GIF87a header: the version that predates animation entirely, so there is
-  // no reading of "we refuse animation" that reaches it. It is refused all the
-  // same, which is what makes this a product rule rather than a safety one, and
-  // it is refused before the billed screen, which is what makes it worth
-  // keeping. If someone widens the allowlist to admit GIF, this goes red and
-  // they get to decide the money question deliberately.
+  // A GIF87a header: the version that predates animation entirely, so there is no reading
+  // of "we refuse animation" that reaches it.
   const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
   const res = await call('POST', '/api/stories', 'alice', {
     image_url: 'data:image/gif;base64,R0lGODdhAQABAAAAACw=',
@@ -403,9 +362,7 @@ test('one account cannot flood the feed: the hourly cap answers 429, not 500', a
   const res = await call('POST', '/api/stories', 'alice', { image_url: TINY_IMAGE });
   assert.strictEqual(res.status, 429);
   const said = await res.json();
-  // The hourly ceiling is a RATE, so it says the hour it runs on. Both ceilings
-  // used to answer "You've posted a lot of stories recently. Try again in a
-  // little while", which described neither of them.
+  // The hourly ceiling is a RATE, so it says the hour it runs on.
   assert.match(said.error, /in the last hour/);
   assert.match(said.error, /in about an hour/);
   assert.ok(!/delete one/.test(said.error),
@@ -422,9 +379,7 @@ test('the live-story cap is enforced too', async () => {
   const res = await call('POST', '/api/stories', 'alice', { image_url: TINY_IMAGE });
   assert.strictEqual(res.status, 429);
   const said = await res.json();
-  // A CAPACITY, not a rate, and on a different clock: nine hours away in this
-  // fixture. It also has an instant fix the hourly one does not, and saying so
-  // is the difference between waiting all evening and posting now.
+  // A CAPACITY, not a rate, and on a different clock: nine hours away in this fixture.
   assert.match(said.error, /in about 9 hours/);
   assert.match(said.error, /delete one to post now/);
   assert.ok(!/in the last hour, which is the most per hour/.test(said.error),

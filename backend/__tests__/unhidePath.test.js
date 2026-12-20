@@ -1,30 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — "the takedown you cannot undo, that nobody is told about, and that
-// one dashboard never heard of". Three findings, all on the moderation path,
-// pinned here because every one of them fails silently:
-//
-//   1. THERE WAS NO UN-HIDE. routes/admin.js could set is_hidden = true on six
-//      tables and nothing in the backend could set it back, so a mistaken
-//      takedown was reversible only from a psql prompt against production. The
-//      route change is inseparable from migration 017: moderation_actions.action
-//      carries a CHECK constraint with no value meaning "restored", and the
-//      audit INSERT is inside the same transaction as the mutation, so an
-//      un-hide would have died as a 23514 and surfaced as `500 Failed to apply
-//      action` — the moderator told the system broke rather than that it
-//      refused. This is the third near-miss of that exact drift (003, 016), so
-//      the guard here is a test that reads the migration and the route and
-//      fails when they disagree, not another comment.
-//   2. A TAKEDOWN REACHED NOBODY until the victim happened to refetch. The ban
-//      path force-disconnects sockets so a ban bites immediately; hiding a
-//      message changed only what a future fetch returned, so the harassing DM
-//      stayed on the victim's screen indefinitely.
-//   3. THE VENUE OWNER'S REVIEW TAB IGNORED TAKEDOWNS. The public route filters
-//      hidden reviews in both its stats and its list; the owner route did
-//      neither, so a review taken down for harassing that owner was still served
-//      to them in full and still moved the average they see. The reply route was
-//      worse: no predicate at all, so it returned the whole row of a hidden
-//      review and let business speech attach to it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -37,10 +11,8 @@ delete process.env.VENUE_BILLING_ENABLED;
 
 const pool = require('../config/database');
 
-// ---------------------------------------------------------------------------
-// Harness: scripted pg fake + a fake io, on ONE timeline so ordering is
-// assertable (the emit must land after COMMIT, never before).
-// ---------------------------------------------------------------------------
+// Harness: scripted pg fake + a fake io, on ONE timeline so ordering is assertable (the
+// emit must land after COMMIT, never before).
 let handlers = [];
 let log = [];
 let emitted = [];
@@ -174,9 +146,6 @@ function moderationHandlers(contentType, table, audienceRow, over = {}) {
   ];
 }
 
-// ===========================================================================
-// A. Migration 017 — the constraint the route change cannot ship without
-// ===========================================================================
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 const MIGRATION_017 = path.join(MIGRATIONS_DIR, '017_moderation_action_content_restored.sql');
@@ -225,10 +194,6 @@ test('017 drops the old constraint before re-adding it', () => {
 });
 
 test('017 does not swallow its own failure', () => {
-  // 003 and 016 use `EXCEPTION WHEN others THEN NULL`. db/migrate.js records the
-  // filename in schema_migrations either way and never retries, so a swallowed
-  // failure would mark this fix applied while the old constraint stood — the
-  // exact silent drift the migration exists to end.
   const sql = fs.readFileSync(MIGRATION_017, 'utf8').replace(/^\s*--.*$/gm, '');
   assert.ok(!/EXCEPTION\s+WHEN/i.test(sql),
     'a swallowed ALTER is indistinguishable from a working one');
@@ -247,9 +212,7 @@ test('DRIFT GUARD: every action routes/admin.js writes is legal under 017', () =
 });
 
 test('DRIFT GUARD: routes/admin.js and the Roost Stripe writer are the only writers of moderation_actions.action', () => {
-  // The guard above scrapes ONE file. That is only sufficient while one file
-  // writes the column: a second INSERT anywhere else could carry a value the
-  // constraint forbids and would 23514 in production without this failing.
+  // The guard above scrapes ONE file.
   const roots = ['routes', 'services', 'sockets', 'utils', 'middleware'];
   const offenders = [];
   const walk = (dir) => {
@@ -265,9 +228,7 @@ test('DRIFT GUARD: routes/admin.js and the Roost Stripe writer are the only writ
   assert.deepStrictEqual(offenders.sort(), ['admin.js', 'venueBilling.js'],
     'a new writer of moderation_actions.action must be added to the scrape above, ' +
     'or its value checked against the CHECK constraint in migration 017');
-  // services/venueBilling.js (Roost bought through Stripe) is the second
-  // writer. It writes one literal action, checked here against the
-  // migration that made it legal.
+  // services/venueBilling.js (Roost bought through Stripe) is the second writer.
   const billingSrc = fs.readFileSync(path.join(__dirname, '..', 'services', 'venueBilling.js'), 'utf8');
   const billingActions = [...billingSrc.matchAll(/SELECT NULL, \$1::int, '([a-z_]+)', 'venue_profile'/g)].map((m) => m[1]);
   assert.deepStrictEqual(billingActions, ['tier_changed'], 'the Stripe writer records exactly one action');
@@ -286,9 +247,6 @@ test('the baseline constraint really lacked a restored value (017 is not a no-op
   assert.ok(!line.includes('content_restored'));
 });
 
-// ===========================================================================
-// B. The un-hide itself
-// ===========================================================================
 
 test('unhide is accepted, and an unknown action is still 400', async () => {
   handlers = moderationHandlers('flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null });
@@ -336,20 +294,11 @@ test('unhide audits content_restored', async () => {
 test('JUDGEMENT: an un-hide resolves the report as dismissed, not resolved', async () => {
   handlers = moderationHandlers('story', 'stories', { flock_id: null, notify_a: 3, notify_b: null });
   const res = await call('PUT', '/api/admin/reports/7', { action: 'unhide' });
-  // `resolved` is this queue's word for "the complaint was upheld". Putting the
-  // content back is the opposite finding, and recording it as resolved would
-  // count a reversed takedown in the same header tally as the ones we stand
-  // behind — the very number you would check to find out how often we get this
-  // wrong.
   assert.strictEqual(res.body.status, 'dismissed');
   assert.strictEqual(ran(/UPDATE content_reports SET status/)[0].params[0], 'dismissed');
 });
 
 test('hide, ban, unban and dismiss keep the status they had', async () => {
-  // unban moved to 'dismissed' on 2026-09-04, for the reason unhide already
-  // had: recording a reversal as resolved told the original reporter by email
-  // that what they reported had been handled, at the moment it was undone, and
-  // counted it in the Resolved badge beside decisions that were upheld.
   const expected = { hide: 'resolved', ban: 'resolved', unban: 'dismissed', dismiss: 'dismissed' };
   for (const [action, status] of Object.entries(expected)) {
     handlers = [
@@ -376,10 +325,9 @@ test('unhide on a profile report refuses and names the alternative', async () =>
   assert.ok(timeline().includes('ROLLBACK'));
 });
 
-test('COPY: every refusal this route can send passes the design rules', async () => {
-  // Rule 1 (no em dashes in user-visible text) and rule 5 (never name a feature
-  // that is not in the shipping build). Nothing in backend/services/ emails a
-  // content author about a takedown, so no refusal may point at one.
+test('COPY: every refusal this route can send passes the house rules', async () => {
+  // Rule 1 (no em dashes in user-visible text) and rule 5 (never name a feature that is
+  // not in the shipping build).
   const seen = [];
   const scenarios = [
     ['profile', null, 'hide'], ['profile', null, 'unhide'],
@@ -412,10 +360,6 @@ test('unhide of content that no longer exists is a 404 and audits nothing', asyn
   assert.strictEqual(emitted.length, 0, 'a rolled-back action must tell nobody');
 });
 
-// A second Hide on content already hidden (a stale card, a second tab), or a
-// Restore on content already back, used to resolve the report again, write a
-// second audit row and mail the reporter again. Ban has always refused that;
-// Hide and Restore now do too, and leave the moderator Dismiss (2026-10-03).
 test('hiding what is already hidden, or restoring what is already back, is refused and changes nothing', async () => {
   for (const [action, words] of [['hide', /already hidden/], ['unhide', /not hidden/]]) {
     handlers = moderationHandlers('venue_review', 'venue_reviews', null, { alreadyThere: true });
@@ -475,17 +419,13 @@ test('the hoisted map still covers every hideable type, both directions', async 
   }
 });
 
-// ===========================================================================
-// C. A takedown reaches the people looking at it
-// ===========================================================================
 
 test('a hidden flock message is announced to the flock members', async () => {
   handlers = moderationHandlers('flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null });
   const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
   assert.strictEqual(res.status, 200);
-  // Per-member fan-out through emitToFlockMembers, whose membership read is the
-  // thing that makes it safe. Never the `flock:{id}` room, which is not a
-  // membership list.
+  // Per-member fan-out through emitToFlockMembers, whose membership read is the thing
+  // that makes it safe.
   assert.deepStrictEqual(emitted.map((e) => e.room).sort(), ['user:11', 'user:12']);
   assert.ok(emitted.every((e) => e.event === 'content_removed'));
   assert.strictEqual(ran(/SELECT user_id FROM flock_members/).length, 1);
@@ -500,10 +440,8 @@ test('a hidden guest RSVP is announced to the flock, and to no personal room', a
 });
 
 test('hiding or restoring a guest RSVP clears its retired stamp, and no other table is asked to', async () => {
-  // A guest row retired because its person joined the plan is already hidden,
-  // and the name guard only reads a hidden row as a takedown when it was not
-  // retired (migration 098). A moderator's hide has to make it a takedown,
-  // and a restore makes it a live answer again rather than a retired one.
+  // A moderator's hide has to make it a takedown, and a restore makes it a live answer
+  // again rather than a retired one.
   for (const action of ['hide', 'unhide']) {
     handlers = moderationHandlers('guest_rsvp', 'guest_rsvps', { flock_id: 8, notify_a: null, notify_b: null });
     log = [];
@@ -518,10 +456,6 @@ test('hiding or restoring a guest RSVP clears its retired stamp, and no other ta
   assert.match(ran(/UPDATE messages SET is_hidden/)[0].sql, /^UPDATE messages SET is_hidden = \$1 WHERE id = \$2 /);
 });
 
-// A guest answer still retired was put away by its person joining the plan,
-// not by a moderator (a moderator's hide clears the stamp), and restoring it
-// counts that person twice. The console stopped offering Restore on it; a
-// direct un-hide still did it until 2026-11-19.
 test('an un-hide never brings back a retired guest answer; a hide still takes one down', async () => {
   const notRestorable = /^SELECT \(retired_at IS NOT NULL\) AS not_restorable FROM guest_rsvps WHERE id = \$1$/;
   for (const [retired, words] of [[true, /count them twice/], [false, /not hidden/]]) {
@@ -649,22 +583,11 @@ test('a ban still force-disconnects and announces nothing about content', async 
   assert.strictEqual(emitted.length, 0);
 });
 
-// ===========================================================================
-// D. The venue owner's review tab
-// ===========================================================================
 
 const OWNER = { id: 1, name: 'Ava', role: 'venue_owner' };
 const venueCtx = [/SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles/, () => ({
   rows: [{ id: 7, google_place_id: 'place-1', verified: true }], rowCount: 1,
 })];
-// The owner's review list asks for named columns now. `vr.*` was shipping an
-// uncapped base64 avatar column that no review card renders, and the takedown
-// predicate these tests are about lives in the WHERE clause either way.
-// One regex, shared by the handler and the assertions, so the two cannot drift
-// apart and quietly stop describing the same statement. It matches on the owner
-// read's own projection: the PUBLIC reviews list opens with the same first three
-// columns and then computes its reply through a CASE, so a matcher on
-// `SELECT vr.id, vr.rating, vr.text` would not say which read it answered.
 const OWNER_REVIEW_LIST = /SELECT vr\.id, vr\.rating, vr\.text, vr\.venue_reply, vr\.venue_replied_at/;
 
 test('the owner review stats exclude hidden reviews', async () => {
@@ -725,9 +648,6 @@ test('replying to a visible review still works', async () => {
   assert.strictEqual(res.body.venue_reply, 'thanks');
 });
 
-// ===========================================================================
-// E. Promotions: visible to their author, marked, and not editable
-// ===========================================================================
 
 test('a hidden promotion stays in the owner list and is marked', async () => {
   CURRENT_USER = OWNER;
@@ -768,7 +688,7 @@ test('editing a hidden promotion is refused and the takedown is named', async ()
   assert.strictEqual(res.status, 409);
   assert.strictEqual(res.body.code, 'CONTENT_HIDDEN');
   assert.match(res.body.error, /taken down by moderation/);
-  // DESIGN-STANDARD.md rule 1: no em dashes in user-visible copy.
+  // house rule 1: no em dashes in user-visible copy.
   assert.ok(!res.body.error.includes('—'));
 });
 

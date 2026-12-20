@@ -1,46 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// Migration 024 — ml_training_data gets the unique key its INSERTs have been
-// naming since 006, its duplicate rows are collapsed, and the calendar columns
-// collectWeekly never wrote are stamped. Against a REAL Postgres.
-//
-// None of this can be checked against a scripted pg fake. The survivor rule is
-// a window function over rows that differ in every column; "the migration did
-// not rewrite this row" is an xmin claim; `ON CONFLICT ... WHERE` inference
-// against a PARTIAL unique index either works in the server or it does not; and
-// the invalid-index cleanup can only be exercised by actually failing a
-// CREATE INDEX CONCURRENTLY. So this file boots the repo's embedded-postgres
-// dev dependency, applies the real migration chain with db/migrate.js, and runs
-// 024 the way the runner does — statement by statement, on one session.
-//
-// What is pinned, and why each fixture row exists:
-//   * a weekly group of three rows differing in EVERY column that can differ —
-//     busyness, collected_at, baseline, epoch, weather, month. Newest wins.
-//   * a group spanning a LEGACY ('besttime_index') row and a CORRECTED
-//     ('venue_local') row where the legacy row is the NEWER one. The corrected
-//     row must win anyway: its `hour` means the venue's wall clock, the legacy
-//     row's means a BestTime array index six hours away, and recency must never
-//     promote a wrong number.
-//   * a group tied on collected_at (one batched INSERT gives 168 rows the same
-//     timestamp) — besttime_epoch breaks it.
-//   * a group tied on everything — id breaks it, so the rule is a TOTAL order
-//     and the test can name the survivor.
-//   * a row with NULL collected_at against a dated one — NULLS LAST, no
-//     evidence loses.
-//   * THREE UNDATED realtime rows at one (venue, dow, hour). These must ALL
-//     survive. The index the audit specified keys realtime rows on
-//     COALESCE(observed_date,'1970-01-01'), which would collapse them into one
-//     and destroy paid, weight-1.0 observations whose dates are unrecoverable.
-//     This is the deviation from that spec and this row is why.
-//   * dated realtime rows on two different dates — both survive; two rows on
-//     the same date — collapsed.
-//   * the whole file run twice — the second run must write NOTHING (xmin).
-//   * a CREATE INDEX CONCURRENTLY that FAILS partway, leaving an invalid index,
-//     followed by a re-run that must clean it up and rebuild.
-//   * both collectors re-run against the finished schema: no stacking, weekly
-//     REFRESHES in place, realtime DOES NOTHING, and both now write
-//     weather_condition_code, month and season.
-// ---------------------------------------------------------------------------
+// None of this can be checked against a scripted pg fake.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -62,37 +21,19 @@ const WEEKLY_INDEX = 'ml_training_data_weekly_slot_uniq';
 const REALTIME_INDEX = 'ml_training_data_realtime_slot_uniq';
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59647, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlCorpusDedupe');
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_dedupe_test`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database. dotenv never overwrites an already-set variable, so pinning
-// these before the requires below guarantees the collectors can only ever see
-// this embedded instance. PGSSLMODE matters even with a connection string.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
-// collectWeekly refuses to start without a BestTime key. The service is
-// stubbed below, so this one is never sent, and pinning it keeps the real one
-// out of the suite.
+// collectWeekly refuses to start without a BestTime key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
-// ---------------------------------------------------------------------------
-// Stubs. ZERO paid API calls: BestTime and OpenWeatherMap are both replaced in
-// the module cache before the collectors are required.
-// ---------------------------------------------------------------------------
+// ZERO paid API calls: BestTime and OpenWeatherMap are both replaced in the module cache
+// before the collectors are required.
 function stubModule(request, exports) {
   const filename = require.resolve(request);
   require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
@@ -152,14 +93,7 @@ let dataDir;
 const venueIds = {};
 const ids = {}; // tag -> ml_training_data.id
 
-// ---------------------------------------------------------------------------
-// The fixture. Every weekly row declares an axis because migration 023's CHECK
-// constraint requires it; the two unique indexes are dropped first because
-// migrate() created them against an empty table and production's corpus
-// predates them.
-//
 // `keep: true` marks the row the survivor rule must choose.
-// ---------------------------------------------------------------------------
 const T = (s) => new Date(s); // collected_at literals, UTC
 
 const WEEKLY_SEED = [
@@ -195,9 +129,6 @@ const WEEKLY_SEED = [
   { tag: 'lonely', venue: 'dup', dow: 0, hour: 15, busyness: 33, collected: T('2026-04-04T10:00:00Z'), axis: 'venue_local', epoch: 700, month: 4, season: 'spring', keep: true },
 ];
 
-// Twelve calendar rows, one per month, on a venue whose timezone is garbage —
-// the migration must never consult ml_venues.timezone (023 refused to for the
-// same reason) and must reproduce config.getSeason() exactly.
 for (let m = 1; m <= 12; m++) {
   WEEKLY_SEED.push({
     tag: `cal${m}`, venue: 'cal', dow: 0, hour: m - 1, busyness: m,
@@ -212,9 +143,7 @@ const REALTIME_SEED = [
   { tag: 'rtDupNew', venue: 'dup', dow: 6, hour: 21, busyness: 85, collected: T('2026-05-10T02:40:00Z'), date: '2026-05-10', keep: true },
   // Same venue-hour, a DIFFERENT date: a separate observation, must survive.
   { tag: 'rtOtherDate', venue: 'dup', dow: 6, hour: 21, busyness: 90, collected: T('2026-05-17T02:10:00Z'), date: '2026-05-17', keep: true },
-  // THE ROWS THE SPEC'D INDEX WOULD HAVE DELETED. Three undated legacy
-  // observations at one (venue, dow, hour). Nothing can prove they are the same
-  // observation, so all three stay.
+  // Three undated legacy observations at one (venue, dow, hour).
   { tag: 'rtUndated1', venue: 'dup', dow: 6, hour: 22, busyness: 11, collected: T('2026-04-05T02:00:00Z'), date: null, keep: true },
   { tag: 'rtUndated2', venue: 'dup', dow: 6, hour: 22, busyness: 22, collected: T('2026-04-12T02:00:00Z'), date: null, keep: true },
   { tag: 'rtUndated3', venue: 'dup', dow: 6, hour: 22, busyness: 33, collected: T('2026-04-19T02:00:00Z'), date: null, keep: true },
@@ -236,10 +165,8 @@ const byTag = (rows) => Object.fromEntries(
   Object.entries(ids).map(([tag, id]) => [tag, rows.find((r) => r.id === id)])
 );
 
-// Apply the migration exactly as db/migrate.js does in @noTransaction mode:
-// each statement separately, autocommitting, on ONE session. CREATE INDEX
-// CONCURRENTLY refuses to run inside a transaction block and the DO block may
-// only COMMIT because it is not inside one.
+// Apply the migration exactly as db/migrate.js does in @noTransaction mode: each
+// statement separately, autocommitting, on ONE session.
 async function applyMigration() {
   const client = await pool.connect();
   try {
@@ -337,15 +264,11 @@ test('024 exists at its number, is the only file there, and declares @noTransact
     files.filter((f) => f.startsWith('024')), [MIGRATION_FILE],
     'two files at number 024 would race in name order'
   );
-  // It must sort AFTER 023, whose rotation it depends on having run. It need
-  // not be last forever — a later migration is fine, and pinning "last" here
-  // would turn someone else's 025 into a failure in this file.
+  // It must sort AFTER 023, whose rotation it depends on having run.
   const prev = files[files.indexOf(MIGRATION_FILE) - 1];
   assert.ok(prev && prev.startsWith('023'), `024 must follow 023 in name order, not ${prev}`);
 
-  // The heavy statements must be batched with a per-batch COMMIT. Migration 023
-  // took the API down for nine minutes; an unbatched rewrite here would do it
-  // again and, worse, would restart from zero on every killed deploy.
+  // The heavy statements must be batched with a per-batch COMMIT.
   assert.ok(/COMMIT;/.test(src), 'the loop does not commit per batch');
   assert.ok(/CREATE UNIQUE INDEX CONCURRENTLY/.test(src), 'the index is not built CONCURRENTLY');
   assert.ok(/NOT i\.indisvalid/.test(src), 'missing the 008/013/014/018 invalid-index cleanup');
@@ -406,10 +329,6 @@ test('the survivor rule keeps exactly one row per weekly slot, and the right one
 
 test('undated realtime rows are preserved — the deviation from the specified index', async () => {
   const rows = byTag(await snapshotTraining());
-  // The audit specified a key of COALESCE(observed_date,'1970-01-01'), which
-  // maps all three of these onto ONE key. They are legacy observations from
-  // three different weeks whose dates cannot be reconstructed from a busyness
-  // number, and they carry sample weight 1.0 in training.
   assert.deepStrictEqual(
     [rows.rtUndated1.busyness_pct, rows.rtUndated2.busyness_pct, rows.rtUndated3.busyness_pct],
     [11, 22, 33],
@@ -470,13 +389,8 @@ test('both unique indexes exist, are unique, are valid, and are partial in the r
 });
 
 test('migration 023 stays re-runnable: its rotation is not rejected by the new unique index', async () => {
-  // 023 shifts every weekly row by six hours, so rows chase each other around
-  // the 168-cell week — slot 0 lands where slot 18 sits. Postgres checks a
-  // unique index per ROW, not at statement end, so an axis-blind key would
-  // reject the intermediate state and 023 would stop being the permanent
-  // repair tool its header claims to be. Re-run the whole of 023 here; it is
-  // the migration mlClockAxisBackfill.test.js owns, and this is the interaction
-  // between the two files.
+  // Re-run the whole of 023 here; it is the migration mlClockAxisBackfill.test.js owns,
+  // and this is the interaction between the two files.
   const seeded = [];
   for (let slot = 0; slot < 24; slot++) {
     const { rows } = await pool.query(
@@ -559,9 +473,6 @@ test('running the whole migration twice writes NOTHING the second time (fixed po
 });
 
 test('a CREATE INDEX CONCURRENTLY that dies partway leaves an invalid index, and a re-run repairs it', async () => {
-  // The failure mode 008/013/014/018 all carry cleanup for, reproduced for real
-  // rather than asserted from the source: drop the index, reintroduce the
-  // duplicate the index forbids, and let the build fail on it.
   await pool.query(`DROP INDEX ${WEEKLY_INDEX}`);
   // Deliberately OLDER than `lonely`, the legitimate occupant of that slot, so
   // the assertion below names one specific survivor.
@@ -586,9 +497,7 @@ test('a CREATE INDEX CONCURRENTLY that dies partway leaves an invalid index, and
   assert.ok(broken, 'the failed build left nothing behind — adjust the fixture, not the cleanup');
   assert.strictEqual(broken.indisvalid, false, 'the leftover index is valid, so there is nothing to clean up');
 
-  // Now the whole point: `IF NOT EXISTS` alone would see that name and skip it
-  // forever. Re-running the migration must drop it, collapse the duplicate it
-  // choked on, and rebuild a VALID index.
+  // Now the whole point: `IF NOT EXISTS` alone would see that name and skip it forever.
   await applyMigration();
 
   const repaired = await indexState(WEEKLY_INDEX);
@@ -633,20 +542,8 @@ test('collectWeekly re-runs against the finished schema: refreshed in place, nev
   for (const r of first) {
     assert.strictEqual(r.hour_axis, 'venue_local');
     assert.strictEqual(r.busyness_pct, r.hour * 2, 'the collector wrote the array index as the hour');
-    // INVERTED 2026-09-04, and the reason is the whole point of the row.
-    //
-    // This asserted that the collector stamps weather, because at the time the
-    // complaint was that the weather features were dead. What it was actually
-    // pinning is a single current-conditions reading, taken at one instant,
-    // copied onto all 168 hours of a TYPICAL WEEK. Within a venue the column is
-    // constant, so it cannot encode the hour or the season - it encodes which
-    // batch wrote the venue, a straight line from a venue's identity to its
-    // collection time, on 88.3% of the corpus.
-    //
-    // A row that says "Tuesdays at 8pm, in general" has no moment for weather
-    // to describe. NULL is the honest value, and it leaves the realtime rows -
-    // real readings at a real time - as the only place these features carry
-    // signal. scripts/ml/repairWeeklyWeather.js clears the rows already written.
+    // A row that says "Tuesdays at 8pm, in general" has no moment for weather to
+    // describe.
     assert.strictEqual(r.weather_condition_code, null,
       'a typical-week row carries a weather reading from one instant of one day');
     assert.strictEqual(r.temperature, null);
@@ -680,9 +577,6 @@ test('collectWeekly re-runs against the finished schema: refreshed in place, nev
 });
 
 test('collectRealtime re-runs against the finished schema: the second pull of an hour is dropped, not stacked', async () => {
-  // PA-scoped by default since 2026-08-28 (besttimeRefreshPrep.test.js); this
-  // suite's fixture city is its own, and what is under test is dedupe, not
-  // scope, so the global sweep is opted into for this test.
   process.argv.push('--all-cities');
 
   const before = await pool.query(
@@ -718,12 +612,8 @@ test('collectRealtime re-runs against the finished schema: the second pull of an
 });
 
 test('a collector refuses to run against a database that has not applied 024', async () => {
-  // These scripts are also pointed at databases that have not booted the current
-  // server (that is why they self-create their columns). A column can be added
-  // from here; a unique index cannot, because building one means first deciding
-  // what to do with the duplicates already stored. Without this check Postgres
-  // raises 42P10 once per venue, the per-venue catch logs it as "Batch insert
-  // error", and thousands of venues report 0 rows with no stated cause.
+  // These scripts are also pointed at databases that have not booted the current server
+  // (that is why they self-create their columns).
   const { requireSlotIndex, WEEKLY_SLOT_INDEX } = require('../scripts/ml/collectWeekly');
   assert.strictEqual(WEEKLY_SLOT_INDEX, WEEKLY_INDEX);
   await requireSlotIndex(pool, WEEKLY_INDEX); // present and valid: no throw
@@ -756,24 +646,7 @@ test('venueCalendar falls back to UTC rather than losing a venue to a bad timezo
   );
 });
 
-// ---------------------------------------------------------------------------
 // Migration 060 — the SECOND identity, one table up.
-//
-// 024 gave ml_training_data a unique key and this suite proves it bites. The
-// key it could not give was on ml_venues: scripts/ml/discoverBestTime.js minted
-// a pseudo google_place_id (`bt_<besttime_venue_id>`) and upserted on it, and
-// since ml_venues is UNIQUE on google_place_id and on nothing else, a venue we
-// already held under its REAL place id conflicted with nothing and got a SECOND
-// row. 933 BestTime venue ids are held by two or more ml_venues rows in the
-// 2026-09-03 dump; 111 of those groups are active philly/lehigh venues, which
-// is the hourly realtime cron's whole scope, so each sweep pays two credits and
-// writes two rows for one building. 024's indexes are keyed on venue_id, so two
-// venue ids are simply two venues to them and none of this was visible from
-// there.
-//
-// Against a real server because inference against a PARTIAL unique index either
-// works or it does not, and the whole fix rests on that clause.
-// ---------------------------------------------------------------------------
 const MIGRATION_060 = '060_ml_venues_besttime_identity.sql';
 const VENUE_ID_INDEX = 'ml_venues_besttime_venue_id_uniq';
 
@@ -819,11 +692,6 @@ test("the discovery collector's upsert finds the venue we already have, Willow G
      RETURNING id`
   );
 
-  // What discoverBestTime.js now sends: BestTime's own view of the same place,
-  // a pseudo place id, no rating, no review count, category 'park'. The clause
-  // is written out here rather than imported because what is under test is
-  // whether POSTGRES infers a partial index from it; the collector is pinned
-  // against this same text in collectRealtimeBudget.test.js.
   const { rows: [upserted] } = await pool.query(
     `INSERT INTO ml_venues (google_place_id, besttime_venue_id, name, city, latitude, longitude,
                             venue_category, price_level, rating, review_count, timezone)
@@ -870,17 +738,7 @@ test('an unknown review count is stored as unknown, not as a measured zero', asy
   await pool.query('DELETE FROM ml_venues WHERE id = $1', [v.id]);
 });
 
-// ---------------------------------------------------------------------------
 // The repair against the live cron, and both collectors against the repair.
-//
-// 2026-09-04 audit of repairBestTimeDiscoveredVenues.js, findings
-// F1 to F4. Every one of these is a question about what two connections see,
-// so every one of them runs here, against the server. The repair itself is
-// run the way an operator runs it: as a child process, `--commit`, pointed at
-// this embedded database through the same DATABASE_URL and PGSSLMODE the
-// collectors read, so what is judged is the script's real exit code and its
-// real output.
-// ---------------------------------------------------------------------------
 const REPAIR_SCRIPT = path.join(__dirname, '..', 'scripts', 'ml', 'repairBestTimeDiscoveredVenues.js');
 
 function runRepair(...args) {
@@ -902,9 +760,8 @@ async function pollUntil(fn, timeoutMs, everyMs = 100) {
   }
 }
 
-// A backend blocked on pg_advisory_xact_lock shows in pg_locks as an advisory
-// lock that is not granted. That is the observable, timing-free sign that a
-// collector is waiting its turn rather than writing.
+// A backend blocked on pg_advisory_xact_lock shows in pg_locks as an advisory lock that
+// is not granted.
 async function advisoryWaiters() {
   const { rows: [r] } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`
@@ -951,9 +808,7 @@ const restoreIndex = () => pool.query(
 );
 
 test('F2: collectWeekly refuses to file a forecast under a second parent even when 060 built no index', async () => {
-  // Production's state until the repair runs: 060 saw the duplicate groups and
-  // skipped its index build. A stamp guarded only by a 23505 is guarded by an
-  // error that cannot fire here.
+  // A stamp guarded only by a 23505 is guarded by an error that cannot fire here.
   await pool.query(`DROP INDEX IF EXISTS ${VENUE_ID_INDEX}`);
   const { rows: [holder] } = await pool.query('SELECT besttime_venue_id FROM ml_venues WHERE id = $1', [venueIds.collect]);
   assert.strictEqual(holder.besttime_venue_id, 'bt_dedupe_venue',
@@ -1054,9 +909,7 @@ test('F3 and F4: the repair, run for real, merges twins, strips rivals of the ke
     `INSERT INTO ml_venue_baselines (google_place_id, day_of_week, hour, baseline, source) VALUES ('bt_bt_grp_orphan', 1, 1, 10, 'collected')`
   );
 
-  // Group 2: two real Google places behind one BestTime id. The richer record
-  // keeps the mapping; the rival keeps its row and loses the data bought with
-  // the shared id, but not the Google-sourced baseline that is its own.
+  // Group 2: two real Google places behind one BestTime id.
   const keep2 = await mkVenue('ChIJdedupeRivalKeep1', 'bt_grp_rival', { name: 'Mall of the Emirates', category: 'mall', rating: 4.6, reviews: 144231 });
   const rival = await mkVenue('ChIJdedupeRivalLose1', 'bt_grp_rival', { name: 'Mall', category: 'mall', rating: 4.0, reviews: 16 });
   await seedWeek(keep2, 40, '2026-09-02T00:00:00Z', 144231, 'mall', 168);
@@ -1078,9 +931,8 @@ test('F3 and F4: the repair, run for real, merges twins, strips rivals of the ke
   // The rival's stamp says its week landed; the repair deletes that week.
   await pool.query(`UPDATE ml_venues SET last_collected_at = '2026-09-02T00:00:00Z' WHERE id = $1`, [rival]);
 
-  // Group 3: the twin's week is NEWER than everything the keeper holds, and
-  // the keeper's stamp is as old as its own week. discoverBestTime.js wrote
-  // such weeks onto the bt_ twin and stamped neither row.
+  // Group 3: the twin's week is NEWER than everything the keeper holds, and the keeper's
+  // stamp is as old as its own week.
   const keep3 = await mkVenue('ChIJdedupeStampKeep1', 'bt_grp_stamp', { name: 'Stamp Keeper', category: 'bar', rating: 4.2, reviews: 300 });
   const twin3 = await mkVenue('bt_bt_grp_stamp', 'bt_grp_stamp', { name: 'Stamp Keeper', category: 'bar' });
   await seedWeek(keep3, 30, '2026-08-01T00:00:00Z', 300, 'bar', 168);

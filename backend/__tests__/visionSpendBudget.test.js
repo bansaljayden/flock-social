@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// MONEY. Google Cloud Vision SafeSearch was the one paid upstream in this repo
-// with neither a per-account daily ceiling nor a global one
-// (SECURITY-AUDIT-money.md, M3-2). Its only control was the 10-billed-
-// images-per-60-seconds limiter in server.js, which sustained is ~14,400 calls
-// per account per day — about $21.60/day/account — multiplied by however many
-// accounts an attacker cared to create, with nothing capping the total and
-// nothing reporting it. The cheapest door was an avatar change on the
-// attacker's own account.
-//
-// This file pins the two ceilings that close it, the order they bite in, the
-// arithmetic the dollar figures come from, and — the part that matters most —
-// that running out of MONEY refuses the upload rather than letting an
-// unscreened image through.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const { mock } = require('node:test');
@@ -22,10 +8,8 @@ const { mock } = require('node:test');
 process.env.VISION_API_KEY = 'vision-budget-test-key';
 process.env.IMAGE_MODERATION_REQUIRED = 'true';
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the budget loads. utils/visionBudget.js keys its count on the UTC
-// date, so from the real clock a test that spent the day and read it back
-// across 00:00 UTC found it empty.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// budget loads.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -81,12 +65,6 @@ test.afterEach(() => {
   mock.timers.reset();
 });
 
-// ---------------------------------------------------------------------------
-// 1. The arithmetic in the comment is the arithmetic in the code
-// ---------------------------------------------------------------------------
-// The ceilings only mean anything as dollar figures, and a comment that drifts
-// from its constants is worse than no comment. These assertions are the sums
-// utils/visionBudget.js states, executed.
 
 test('the unit price and both ceilings produce the dollar figures the file claims', () => {
   assert.strictEqual(VISION_UNIT_PRICE_USD, 0.0015, 'SafeSearch bills $1.50 per 1,000 images');
@@ -121,12 +99,6 @@ test('the two invariants hold: per-account below global, hour below day', () => 
     `it should take dozens of accounts to exhaust the day, not ${accountsNeeded}`);
 });
 
-// ---------------------------------------------------------------------------
-// 2. The per-account ceiling bites BEFORE the global one
-// ---------------------------------------------------------------------------
-// This is the dimension the audit says Places lacks. If the global ceiling were
-// the first to bite, one account could still take the whole day away from
-// everybody else — which is the round-2 Ticketmaster attack, in a new upstream.
 
 test('one account is stopped by its OWN ceiling long before the global one moves', () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-18T09:00:00Z') });
@@ -175,9 +147,8 @@ test('the per-account DAY ceiling holds once the rolling hour has drained', () =
 });
 
 test('a malformed account id is refused rather than handed a free lane', () => {
-  // Same rule as placesBudget.keyOf and createUserBudget.keyOf: an id that is
-  // supplied but is not a positive integer fails CLOSED. Omitting it entirely
-  // is a different thing (background callers) and is tested below.
+  // Same rule as placesBudget.keyOf and createUserBudget.keyOf: an id that is supplied
+  // but is not a positive integer fails CLOSED.
   captureErrors();
   for (const bad of [0, -1, 1.5, '', 'abc', true, [9], {}, NaN]) {
     const res = allowVisionCall(bad);
@@ -191,16 +162,11 @@ test('a malformed account id is refused rather than handed a free lane', () => {
 });
 
 test('a caller with no account at all charges the global leg only', () => {
-  // services/mlPredictor.js's allowEventFetch treats background producers the
-  // same way. It is what keeps not-yet-wired call sites working while still
-  // capping the process-wide bill.
+  // services/mlPredictor.js's allowEventFetch treats background producers the same way.
   for (let i = 0; i < 100; i++) assert.strictEqual(allowVisionCall().allowed, true);
   assert.strictEqual(visionBudgetStatus().globalUsed, 100);
 });
 
-// ---------------------------------------------------------------------------
-// 3. The global ceiling, and what happens at it
-// ---------------------------------------------------------------------------
 
 test('the global ceiling refuses everyone once the day is spent, including a fresh account', () => {
   captureErrors();
@@ -214,12 +180,8 @@ test('the global ceiling refuses everyone once the day is spent, including a fre
     'the global refusal must not have eaten one of that account\'s units');
 });
 
-// ---------------------------------------------------------------------------
-// 4. A normal user is nowhere near either ceiling
-// ---------------------------------------------------------------------------
-// A ceiling that a real user can reach is an outage, not a control. The app has
-// ~14 users; an avatar change is a once-in-a-while action and chat photos are
-// the volume.
+// A normal user is nowhere near either ceiling A ceiling that a real user can reach is an
+// outage, not a control.
 
 test('a heavy real day for one user leaves most of their allowance unspent', () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-18T20:00:00Z') });
@@ -251,9 +213,6 @@ test('the whole current user base on a heavy day is a small fraction of the glob
     'the ceiling must still clear the user base it was sized for');
 });
 
-// ---------------------------------------------------------------------------
-// 5. The counters reset on the boundary each one documents
-// ---------------------------------------------------------------------------
 
 test('the GLOBAL counter resets at 00:00 UTC and not before', () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-18T23:58:00Z') });
@@ -286,12 +245,6 @@ test('the PER-ACCOUNT day window resets 24h after that account\'s first screen',
   assert.strictEqual(allowVisionCall(555).allowed, true, '24h after the first screen, the window rolls');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Exhaustion is LOUD
-// ---------------------------------------------------------------------------
-// The audit's complaint about every existing ceiling in this repo is that they
-// are silent in-heap counters nothing can inspect, so the first evidence is an
-// invoice.
 
 test('an account exhausting its budget logs an error naming the account', () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-18T09:00:00Z') });
@@ -345,12 +298,7 @@ test('a warning fires once per day BEFORE the global ceiling is reached', () => 
   assert.strictEqual(errorLines.length, 1, 'once per UTC day, not once per call');
 });
 
-// ---------------------------------------------------------------------------
-// 7. Through moderateImage: exhaustion REFUSES the upload
-// ---------------------------------------------------------------------------
-// The whole point. A spend cap that let the image through once the money ran
-// out would be an image-moderation bypass anyone could buy for $3, on an app
-// whose enforced age floor is 13.
+// Through moderateImage: exhaustion REFUSES the upload The whole point.
 
 test('a screened image passes normally and charges exactly one unit', async () => {
   stubCleanVision();
@@ -400,12 +348,8 @@ test('the refusal reads to the user as an ordinary failed screen', () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// 8. Free refusals stay free
-// ---------------------------------------------------------------------------
-// utils/placesBudget.js's rule: charge before the call, and only for a call you
-// are actually going to make. An image we refuse from its own bytes must not
-// spend a unit the user needs for a photo that would have worked.
+// Free refusals stay free utils/placesBudget.js's rule: charge before the call, and only
+// for a call you are actually going to make.
 
 test('an image refused from its own bytes never touches the budget', async () => {
   stubCleanVision();
@@ -437,11 +381,8 @@ test('an animated image is refused by the frame gate, still without a charge', a
   assert.strictEqual(visionBudgetStatus().globalUsed, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 9. The wiring, asserted against the source
-// ---------------------------------------------------------------------------
-// Behavioural tests above prove what happens today. These two make it awkward
-// to quietly undo.
+// The wiring, asserted against the source Behavioural tests above prove what happens
+// today.
 
 test('moderation.js charges the shared ledger rather than a hand-rolled counter', () => {
   const fs = require('node:fs');
@@ -450,9 +391,6 @@ test('moderation.js charges the shared ledger rather than a hand-rolled counter'
   assert.match(src, /require\('\.\/visionBudget'\)/, 'the budget lives in one file');
   assert.match(src, /allowVisionCall\(userId\)/, 'and moderateImage has to charge it');
 
-  // The charge must sit ABOVE the fetch, not below it: Google bills a request
-  // it received even if we abort on timeout, so charge-on-success undercounts
-  // exactly when things are going wrong.
   const chargeAt = src.indexOf('allowVisionCall(userId)');
   const fetchAt = src.indexOf('vision.googleapis.com');
   assert.ok(chargeAt > 0 && fetchAt > chargeAt, 'charge BEFORE the call, never after');
@@ -474,47 +412,21 @@ test('nothing in the repo resets a spend counter outside a test', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 10. THE CALL SITES ACTUALLY PASS AN IDENTITY
-// ---------------------------------------------------------------------------
-// Everything above proves the per-account leg WORKS. None of it proved it was
-// REACHED. moderateImage's `userId` is optional on purpose (a background caller
-// with no account charges the global leg only), which means a call site that
-// omits it does not fail, does not warn, and does not look wrong — it silently
-// drops back to the global-only path. That is the state commit 0f53910 shipped
-// in: all six billed doors screened without an id, so one account could still
-// walk the whole 2000-call day through the 10-per-60s limiter in server.js in
-// about three and a half hours and turn image uploads off for everyone until
-// 00:00 UTC. The bill was capped; the fairness was not.
-//
-// utils/visionBudget.js cannot detect that from the inside — it cannot tell
-// "this caller has no account" from "this caller forgot". So the call sites are
-// read here instead, both as source and, for the avatar door the audit names as
-// the cheapest one, for real over HTTP.
+// The call sites actually pass an identity Everything above proves the per-account leg
+// WORKS.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const BACKEND = path.join(__dirname, '..');
 
 // Which file holds how many billed doors, and what each one charges.
-// REST routes carry req.user, set by middleware/auth's authenticate.
-// sockets/handlers.js closes over `const user = socket.user` (handlers.js:730),
-// which authenticateSocket sets to the users row it re-read from the database.
 const VISION_CALL_SITES = {
   'routes/users.js':     { count: 1, identity: 'req.user.id', what: 'avatar upload' },
-  // Four, not two, since 2026-08-27: each chat-photo door also moderates the
-  // client-derived THUMBNAIL it now accepts (a hostile client could pair an
-  // innocent full image with an unrelated thumb, so the thumb is screened
-  // like the image and silently dropped on any refusal). Two doors times two
-  // screened payloads per door.
   'routes/messages.js':  { count: 4, identity: 'req.user.id', what: 'flock photo and DM photo plus their thumbnails, REST' },
   'routes/stories.js':   { count: 1, identity: 'req.user.id', what: 'story' },
   'sockets/handlers.js': { count: 4, identity: 'user.id',     what: 'flock photo and DM photo plus their thumbnails, socket' },
 };
 
-// Comments in this repo quote call sites verbatim — utils/visionBudget.js has a
-// whole block of them — so a raw grep would happily assert against prose and
-// pass while the code said something else. Only code lines count.
 function moderateImageCallLines(relPath) {
   const src = fs.readFileSync(path.join(BACKEND, relPath), 'utf8');
   return src.split(/\r?\n/).filter((line) => {
@@ -543,9 +455,6 @@ for (const [relPath, spec] of Object.entries(VISION_CALL_SITES)) {
 }
 
 test('no billed Vision call site anywhere in the backend screens without an identity', () => {
-  // The per-file table above pins the six that exist today; this catches a
-  // SEVENTH added later without one, which is the failure mode that put the
-  // fairness leg to sleep the first time.
   const dirs = ['routes', 'services', 'sockets', 'utils', 'middleware'];
   const found = [];
   for (const dir of dirs) {
@@ -563,9 +472,7 @@ test('no billed Vision call site anywhere in the backend screens without an iden
   }
   assert.deepStrictEqual(
     found.sort(),
-    // Four per chat file since 2026-08-27: each photo door also screens the
-    // client-derived thumbnail it accepts, under the same identity. See the
-    // VISION_CALL_SITES note above.
+    // See the VISION_CALL_SITES note above.
     ['routes/messages.js', 'routes/messages.js', 'routes/messages.js', 'routes/messages.js',
       'routes/stories.js', 'routes/users.js',
       'sockets/handlers.js', 'sockets/handlers.js', 'sockets/handlers.js', 'sockets/handlers.js'],
@@ -573,15 +480,8 @@ test('no billed Vision call site anywhere in the backend screens without an iden
   );
 });
 
-// ---------------------------------------------------------------------------
-// 11. The avatar door, end to end, per account
-// ---------------------------------------------------------------------------
-// Source assertions prove the argument is written. This proves it ARRIVES: the
-// avatar route is the one the money audit calls the cheapest door in the app —
-// no flock, no membership, no second party — so it is the one worth driving for
-// real. The test that matters is the second: an exhausted account must not be
-// able to take the door away from anybody else, which is exactly what the
-// global-only path could not promise.
+// The avatar door, end to end, per account Source assertions prove the argument is
+// written.
 const express = require('express');
 const http = require('node:http');
 

@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Per-user budgets on the endpoints that answer questions about OTHER PEOPLE,
-// plus the reaction fan-out regression.
-//
-// Three separate abuse channels are pinned here:
-//   1. POST /api/friends/request and POST /api/friends/add-by-code. One takes
-//      an id and the other a friend code (a stored random code since migration
-//      079, a base36 id before it). Both confirm whether a user is behind what
-//      they were given, hand back their display name, and ring their phone.
-//   2. POST /api/flocks/:id/invite — same directory read, 25 ids at a time,
-//      plus a membership row and a push notification per id.
-//   3. flock_reaction_added / flock_reaction_removed — a shipped feature that
-//      must reach the OTHER members, not just the person who reacted.
-//
-// The budget assertions are written from the attacker's side: it is not enough
-// that the limit exists, the refusal must be unreadable. If "you hit your
-// limit" can be told apart from "no such user" by status, body, or amount of
-// work done, the enumeration channel has been renamed, not closed.
-//
-// No database is involved: pool.query is replaced by a fixture dispatcher, and
-// any query the fixture does not model is recorded and reported rather than
-// answered with an empty result (which would let a test pass for the wrong
-// reason).
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -35,9 +12,7 @@ const { signUserToken } = require('../middleware/auth');
 const { createUserBudget } = require('../utils/probeBudget');
 const places = require('../utils/places');
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
-// Real users are ids 1..100. Anything above that does not exist, which is what
-// a directory walk is trying to find out.
+// Fixtures Real users are ids 1..100.
 const HIGHEST_REAL_USER = 100;
 const AUTHED = {
   1: { id: 1, email: 'alice@example.com', name: 'Alice', role: 'user', is_banned: false, token_version: 0 },
@@ -48,9 +23,7 @@ const userRow = (id) => (Number(id) >= 1 && Number(id) <= HIGHEST_REAL_USER
   ? { id: Number(id), name: `User${id}` }
   : null);
 
-// users.friend_code for the real user the code tests aim at. A code is drawn
-// at random and stored (migration 079), so the fixture holds one rather than
-// working it out from the id. DEAD_CODE is well formed and held by nobody.
+// users.friend_code for the real user the code tests aim at.
 const CODE_OF_42 = 'FLOCK-7HNPQ3RW';
 const DEAD_CODE = 'FLOCK-ZZZZZZZZ';
 const FRIEND_CODES = new Map([[CODE_OF_42, 42]]);
@@ -107,9 +80,7 @@ function friendshipBetween(a, b) {
 // ── Fixture-backed pool.query ───────────────────────────────────────────────
 const realQuery = pool.query;
 pool.query = async (text, params = []) => {
-  // The join and update routes read the plan's status first, and the update and
-  // delete fan-outs reach invitees (lifecycle audit, 2026-09-05). Every plan in
-  // this file is open and nobody holds an invite, so both default quietly.
+  // Every plan in this file is open and nobody holds an invite, so both default quietly.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(String(text).trim())) return ({ rows: [{ status: 'planning' }], rowCount: 1 });
   if (/status = 'invited' AND user_id != \$2/.test(String(text))) return ({ rows: [], rowCount: 0 });
   const sql = String(text).replace(/\s+/g, ' ').trim();
@@ -152,11 +123,6 @@ pool.query = async (text, params = []) => {
     return hit ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
-  // users directory. routes/friends.js selects `is_banned` in the SAME
-  // statement (a banned target folds into the existing single miss, so it must
-  // not cost a second query); routes/flocks.js still selects the two columns.
-  // Both spellings answer from `userRow`, and nothing here is banned, so these
-  // budget tests measure the budget rather than the ban filter.
   if (has('SELECT id, name, is_banned FROM users WHERE id = $1')) {
     const u = userRow(params[0]);
     return { rows: u ? [{ ...u, is_banned: false }] : [], rowCount: u ? 1 : 0 };
@@ -197,9 +163,6 @@ pool.query = async (text, params = []) => {
     return { rows: [], rowCount: f ? 1 : 0 };
   }
 
-  // flocks
-  // The invite helper's best-effort card facts (time, venue, going count),
-  // added 2026-09-04 so a live invite says when and where.
   if (has('SELECT f.event_time, f.venue_name')) {
     return { rows: [{ event_time: null, venue_name: null, going: 1 }], rowCount: 1 };
   }
@@ -208,12 +171,6 @@ pool.query = async (text, params = []) => {
       ? { rows: [{ id: FLOCK_ID, name: 'Rooftop Friday', status: 'planning' }], rowCount: 1 }
       : { rows: [], rowCount: 0 };
   }
-  // Two ceilings, one statement: `n` is the SEATS (invited + accepted only,
-  // because declining gives the seat back) and `total` is EVERY row for the
-  // flock, declined included, because every row is read back on every roster
-  // load. Modelled the way Postgres would answer it — the subquery has no status
-  // predicate, so it counts the whole roster, and the outer COUNT carries the
-  // IN ('invited', 'accepted') filter.
   if (has('COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1')) {
     const n = members.filter((m) => m.status === 'invited' || m.status === 'accepted').length;
     return { rows: [{ n, total: members.length }], rowCount: 1 };
@@ -221,11 +178,7 @@ pool.query = async (text, params = []) => {
 
   // flock creation (runs on a pooled client, same dispatcher)
   if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql)) return { rows: [], rowCount: 0 };
-  // Serialization taken inside those transactions. An earlier change added one to the
-  // DM venue-vote toggle ('dmvote:...'), which read-then-wrote across three
-  // separate pool checkouts and could leave one voter holding two votes; the
-  // flock vote ('flockvote:...') has had one since an earlier change. Neither returns
-  // anything the routes read.
+  // Serialization taken inside those transactions.
   if (has('pg_advisory_xact_lock')) return { rows: [], rowCount: 0 };
   if (has('INSERT INTO flocks')) {
     return { rows: [{ id: FLOCK_ID, name: params[0], creator_id: Number(params[1]) }], rowCount: 1 };
@@ -234,21 +187,12 @@ pool.query = async (text, params = []) => {
     const u = userRow(params[0]);
     return { rows: u ? [{ '?column?': 1 }] : [], rowCount: u ? 1 : 0 };
   }
-  // Reliability round: the create path's existence and block checks used to run
-  // once PER INVITEE inside the create transaction (~75 queries at the 25-id
-  // cap, with the block check borrowing a second pool connection). They are one
-  // set-based query each now. The assertions in this file are unchanged — only
-  // the query shape the fixture has to recognise moved.
+  // The assertions in this file are unchanged — only the query shape the fixture has to
+  // recognise moved.
   if (has('SELECT id FROM users WHERE id = ANY($1::int[])')) {
     const rows = (params[0] || []).map((id) => userRow(id)).filter(Boolean).map((u) => ({ id: u.id }));
     return { rows, rowCount: rows.length };
   }
-  // POST /:id/invite batched the same way (2026-08-14). It needs the NAME as
-  // well, because the response echoes it, so this is the id-array form of the
-  // `SELECT id, name FROM users WHERE id = $1` branch above and answers from the
-  // same `userRow` — an id past HIGHEST_REAL_USER is still absent from the
-  // result, which is what makes the "not an existence oracle" tests mean
-  // anything.
   if (has('SELECT id, name FROM users WHERE id = ANY($1::int[])')) {
     const rows = (params[0] || []).map((id) => userRow(id)).filter(Boolean);
     return { rows, rowCount: rows.length };
@@ -277,9 +221,8 @@ pool.query = async (text, params = []) => {
     const m = Number(params[0]) === FLOCK_ID ? memberOf(params[1]) : null;
     return { rows: m ? [{ status: m.status }] : [], rowCount: m ? 1 : 0 };
   }
-  // The invite path's set-based form of the branch directly above: one row per
-  // id that HAS a row, none for the ids that do not, scoped to this flock. Same
-  // answers, asked once.
+  // The invite path's set-based form of the branch directly above: one row per id that
+  // HAS a row, none for the ids that do not, scoped to this flock.
   if (has('SELECT user_id, status FROM flock_members WHERE flock_id = $1 AND user_id = ANY($2::int[])')) {
     if (Number(params[0]) !== FLOCK_ID) return { rows: [], rowCount: 0 };
     const asked = new Set((params[1] || []).map(Number));
@@ -295,9 +238,8 @@ pool.query = async (text, params = []) => {
     for (const id of ids) members.push({ user_id: id, status: 'invited' });
     return { rows: ids.map((user_id) => ({ user_id })), rowCount: ids.length };
   }
-  // The flock row lock POST /:id/join takes before its UPDATE, the same one
-  // billing reads the accepted roster under. BEGIN and COMMIT are answered
-  // above; the lock returns the row it locked.
+  // The flock row lock POST /:id/join takes before its UPDATE, the same one billing reads
+  // the accepted roster under.
   if (has('SELECT id FROM flocks WHERE id = $1 FOR UPDATE')) return { rows: [{ id: params[0] }], rowCount: 1 };
   if (has("UPDATE flock_members SET status = 'accepted', joined_at = NOW()")) {
     const m = memberOf(params[1]);
@@ -445,9 +387,6 @@ test('a friend request to a real stranger works, inside the budget', async () =>
 });
 
 test('the friend-request budget cuts a directory walk off at 20 an hour', async () => {
-  // 20 probes at ids that do not exist still spend the allowance: if misses
-  // were free, "the answers that keep coming are the misses" would be the
-  // enumeration signal all by itself.
   for (let i = 0; i < 20; i++) {
     const res = await probe('alice', 900000 + i);
     assert.strictEqual(res.status, 404, `probe ${i} should be a miss`);
@@ -519,10 +458,8 @@ test('the friend-code path shares the budget instead of doubling it', async () =
 });
 
 test('guessing codes costs a probe a guess, even a guess that names nobody', async () => {
-  // add-by-code looks the code up before anything else, so a guess that finds
-  // nobody could have been answered for free. It is charged instead: if only
-  // hits cost budget the misses would be unlimited, and in a space of random
-  // codes the misses are the whole search.
+  // add-by-code looks the code up before anything else, so a guess that finds nobody
+  // could have been answered for free.
   for (let i = 0; i < 20; i++) {
     const res = await call('POST', '/api/friends/add-by-code', 'alice', { code: guessCode(i) });
     assert.strictEqual(res.status, 404, `guess ${i} should be a miss`);
@@ -551,9 +488,8 @@ test('an exhausted friend code reads exactly like a code nobody holds', async ()
 });
 
 test('a friend code longer than any issued one is a miss, and never becomes a number', async () => {
-  // Until migration 079 the route parsed the code into a user id, and this
-  // code overflowed INTEGER into a 500. It is looked up as text now, and it
-  // has to stay text: nothing numeric may reach Postgres from a code.
+  // Until migration 079 the route parsed the code into a user id, and this code
+  // overflowed INTEGER into a 500.
   const res = await call('POST', '/api/friends/add-by-code', 'alice', { code: 'FLOCK-ZZZZZZZZZZ' });
   assert.strictEqual(res.status, 404);
   assert.deepStrictEqual(await res.json(), { error: 'No user found with this code' });
@@ -756,9 +692,8 @@ test('a member who blocked the reactor is left out of the fan-out', async () => 
 });
 
 test('an RSVP reaches the host wherever they are, not just the flock screen', async () => {
-  // `flock:{id}` only contains sockets sitting on that flock's screen, which is
-  // exactly where the host is not when an invite comes back. Same failure the
-  // guest RSVP broadcast was fixed for.
+  // `flock:{id}` only contains sockets sitting on that flock's screen, which is exactly
+  // where the host is not when an invite comes back.
   members = [
     { user_id: 1, status: 'accepted' },
     { user_id: 3, status: 'accepted' },

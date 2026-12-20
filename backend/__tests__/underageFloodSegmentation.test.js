@@ -1,40 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// SECURITY-AUDIT-auth.md A5-2 (MEDIUM) — the age gate's memory, re-attacked
-// ---------------------------------------------------------------------------
-// `8d877c5` replaced `underageAttempts.clear()` with a bounded eviction and
-// claimed two properties for the order it chose (expire first, then longest
-// remaining lifetime first, over one undivided map):
-//
-//   1. "every write a flooder makes expires LATER than the block they are
-//      aiming at, so their flood evicts itself before their target"
-//   2. "the IP blocks survive"
-//
-// The round-5 audit executed both. (2) held absolutely — 600,000 successive
-// refusals never touched an IP block. (1) held for a SINGLE source address and
-// FAILED for rotating ones, and the auditor built the counter-example: the
-// victim's 24-hour email block was gone after 18,009 refusals.
-//
-// The mechanism the claim missed is that ONE REFUSAL WRITES TWO ENTRIES. With
-// rotating addresses, half of every write is a 15-minute IP entry, and under
-// longest-remaining-first those sit at the immune end of one shared ordering.
-// So each pass spent its whole 2,000-entry budget on email entries while only
-// ~1,000 email entries had arrived since the last one, and the email population
-// was eaten backwards, newest to oldest, at a net 1,000 per pass — until it
-// reached the oldest entry in the map, which is the victim's.
-//
-// This file does three things, in this order, because the third is only
-// meaningful if the first two are:
-//
-//   §1  reproduces the auditor's flood against a faithful re-implementation of
-//       the PRE-FIX algorithm and pins the number at exactly 18,009, so the
-//       test proves the finding as well as the fix;
-//   §2  runs the SAME flood, at the same scale and past it, against the real
-//       evictUnderageAttempts through routes/auth.js's own __testing exports;
-//   §3  pins the properties the comment and the inventory row now claim, and
-//       the residual they explicitly do not claim.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -65,22 +29,12 @@ const {
 
 const T0 = 1700000000000;
 
-// The auditor's flood, as a generator: one refused under-13 signup per step,
-// each from a distinct address and a distinct mailbox, which is what the
-// attacker is already doing because authLimiter is 10/min per IP.
 function rotatingAddress(i) {
   return `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}#${i}`;
 }
 
-// ===========================================================================
-// §1. THE FINDING, reproduced — the pre-fix algorithm, and the exact number
-// ===========================================================================
 
 test('the round-23 eviction really does lose a victim email block at 18,009 rotating refusals', () => {
-  // A faithful re-implementation of evictUnderageAttempts as `8d877c5` shipped
-  // it: one map, expire-then-longest-remaining-first, low water at 90%, driven
-  // through recordUnderageAttempt's own order (evict-if-over, THEN set) so the
-  // eviction fires exactly where production fired it.
   const MAX = 20000;
   const LOW = Math.floor(MAX * 0.9);
   const map = new Map();
@@ -116,9 +70,6 @@ test('the round-23 eviction really does lose a victim email block at 18,009 rota
     "the audit's other half: the IP block was never the reachable one");
 });
 
-// ===========================================================================
-// §2. THE SAME FLOOD, against the real eviction
-// ===========================================================================
 
 test('18,009 rotating-address refusals do not evict the victim email block', () => {
   clearUnderageAttempts();
@@ -143,9 +94,6 @@ test('18,009 rotating-address refusals do not evict the victim email block', () 
 });
 
 test('the flood does not win by being ten times longer either', () => {
-  // 18,009 is where the old algorithm broke, not where the new one does. The
-  // point of segmenting is that there is no scale at which it breaks, so the
-  // test runs an order of magnitude past the reported number.
   clearUnderageAttempts();
   recordUnderageAttempt('victim@example.com', '203.0.113.1', T0, { addressProved: true });
   const victimEmail = underageKey('email', 'victim@example.com');
@@ -200,16 +148,10 @@ test('an IP flood cannot reach an email block, and an email flood cannot reach a
   clearUnderageAttempts();
 });
 
-// ===========================================================================
-// §3. THE CLAIMS, and the residual
-// ===========================================================================
 
 test('each class is bounded by its own budget and the two sum to the map ceiling', () => {
-  // The equality is load-bearing rather than tidy: it is what guarantees an
-  // eviction pass always finds work. Without it a map sitting at
-  // email-ceiling + ip-ceiling would sort every entry on every refused signup
-  // and delete nothing, which is the CPU lever the low-water rule exists to
-  // prevent.
+  // The equality is load-bearing rather than tidy: it is what guarantees an eviction pass
+  // always finds work.
   assert.strictEqual(UNDERAGE_EMAIL_MAX_KEYS + UNDERAGE_IP_MAX_KEYS, UNDERAGE_MAX_KEYS,
     'the class ceilings must sum to the map ceiling, or an eviction pass can run and do nothing');
   assert.ok(UNDERAGE_EMAIL_LOW_WATER < UNDERAGE_EMAIL_MAX_KEYS);
@@ -225,10 +167,8 @@ test('each class is bounded by its own budget and the two sum to the map ceiling
 
 test('the eviction never spends a deletion on the other class', () => {
   clearUnderageAttempts();
-  // Fill the email class past its ceiling with nothing else in the map, then
-  // add one IP entry and force a pass. The IP entry is the newest thing in the
-  // map, and under the old single ordering it was also the most protected; it
-  // must now be neither, it must simply be in a different budget.
+  // Fill the email class past its ceiling with nothing else in the map, then add one IP
+  // entry and force a pass.
   for (let i = 0; i < UNDERAGE_EMAIL_MAX_KEYS + 2500; i++) {
     seedUnderageAttempt(underageKey('email', `seed-${i}@example.com`), T0 + UNDERAGE_EMAIL_TTL_MS + i);
   }
@@ -259,9 +199,6 @@ test('the TTLs still expire, and expiry still runs before eviction', () => {
 });
 
 test('the comment and the inventory row no longer claim the falsified property', () => {
-  // A5-2's actual instruction: the code was only half the finding. The other
-  // half is that two places in the tree asserted a property the code did not
-  // have, and the next round reads those instead of re-deriving the map.
   const authSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
   const inventory = fs.readFileSync(
     path.join(__dirname, '..', 'utils', 'cacheKeyInventory.js'), 'utf8');

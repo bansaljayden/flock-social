@@ -1,11 +1,3 @@
-/**
- * THE LOCK-IN MOMENT (lib/nestHero.js takeLockMoment, components/nest/
- * NestHero.js): once per plan per device, never on a plan still voting, and
- * once a session even where the browser refuses storage.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestLockMoment --watchAll=false
- */
 import React from 'react';
 import { render } from '@testing-library/react';
 

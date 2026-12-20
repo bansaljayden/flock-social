@@ -1,24 +1,4 @@
-// Run: node --test __tests__/advisorFollowOn.test.js  (from backend/)
-//
-// ===========================================================================
-// FOLLOW-ONS, PINNED (2026-10-28).
-//
-// "What else?" after a move the owner did not like, and "what about
-// Wednesdays?" after a Tuesday answer, used to arrive alone and get "we could
-// not get to that one". The chat now sends the last answer's context back as
-// `previous`, and services/advisorFollowOn.js reads the new question against
-// it. What has to hold:
-//
-//   1. `previous` IS CLIENT INPUT. Every part of it is checked against a
-//      closed list (the router's intents, the playbook's move ids, the same
-//      question sanitiser), and anything malformed is refused.
-//   2. ONLY TWO SHAPES USE IT. A bare request for another idea, and a swap of
-//      the day or the part of the day. A question that stands on its own is
-//      answered as written, context or not.
-//   3. THE QUESTION THAT RESULTS IS STILL A QUESTION THE OWNER ASKED. "What
-//      else" goes to the router with the earlier question beside it, so the
-//      screens see both; the route tests in advisorFreeText.test.js pin that.
-// ===========================================================================
+// Run: node --test __tests__/advisorFollowOn.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

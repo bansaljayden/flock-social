@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Coordination-core ID bounds (audit 2026-08-14).
-//
-// flocks / budget / billing / messages / friends all take a numeric id in a
-// path param or body, and every id column in the schema is SERIAL — i.e. INT4,
-// ceiling 2147483647 (migrations 000/001). express-validator `isInt()` with no
-// bound accepts "9999999999": it is a valid integer, just not a valid INT4. That
-// value passed validation and reached the query, where Postgres answered
-// "integer out of range" (22003) and the route turned it into a 500.
-//
-// This is the same failure class routesReliability.test.js pins for
-// admin.js / venueDashboard.js, and the reason friends.js already bounds user
-// ids with MAX_USER_ID. These tests pin the rest of it: an id past the INT4
-// ceiling is a 400 that never reaches a query.
-//
-// No database. pool.query answers the auth lookup and THROWS a 22003 if any
-// out-of-range id ever reaches it — so a passing 400 proves the validator
-// returned BEFORE the query, not that the harness tolerated a bad value.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -64,9 +46,8 @@ pool.query = async (text, params = []) => {
   return { rows: [], rowCount: 0 };
 };
 
-// pool.connect is only reached AFTER validation on the routes that use a
-// transaction; if a bound is missing the validator 400s first and this is never
-// called. Guard it so a regression surfaces as a thrown error, not a hang.
+// pool.connect is only reached AFTER validation on the routes that use a transaction; if
+// a bound is missing the validator 400s first and this is never called.
 pool.connect = async () => { throw new Error('pool.connect reached — validation did not short-circuit'); };
 
 const app = express();
@@ -107,9 +88,8 @@ function request(method, path, body) {
 test.before(() => new Promise((r) => server.listen(0, '127.0.0.1', r)));
 test.after(() => { pool.query = realQuery; server.close(); });
 
-// Every coordination-core route that takes an id, with an OVERSIZED id in the
-// spot the id lives. Bodies are otherwise valid so the ONLY thing wrong is the
-// id — which must still be caught before any query runs.
+// Every coordination-core route that takes an id, with an OVERSIZED id in the spot the id
+// lives.
 const CASES = [
   // flocks.js (mounted /api/flocks)
   ['GET',    `/api/flocks/${OVERSIZED}`],
@@ -174,10 +154,8 @@ test('POST /api/billing/:flockId/create — oversized paidBy is a 400, never a q
   assert.strictEqual(issued.length, 0, `no query should run: ${JSON.stringify(issued.map((q) => q.sql))}`);
 });
 
-// Positive control: a normal, in-range id is NOT rejected by the new bound — it
-// passes validation and reaches the query layer. GET /api/friends/status/:id
-// has no gate before its single friendships lookup, so a 200 here proves the
-// bound accepts real ids (and did not turn every id into a 400).
+// Positive control: a normal, in-range id is NOT rejected by the new bound — it passes
+// validation and reaches the query layer.
 test('GET /api/friends/status/:id — an in-range id passes the bound and reaches the query', async () => {
   issued = [];
   const res = await request('GET', '/api/friends/status/2');

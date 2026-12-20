@@ -1,37 +1,15 @@
-// Run: node --test  (from backend/)
-//
-// THE COST HEARTBEAT WATCHES THE EXPENSE PICTURE, NOT A JOB.
-//
-// Two things on the admin cost panel can go stale or go wrong silently. The
-// reconciled lines (Google Cloud off an invoice, Railway off its own estimated
-// bill) are hand-entered, and the Google one sat at a mid-month snapshot for
-// twelve days before anybody noticed (2026-09-01). The photo budget is a hard
-// monthly ceiling, and reaching it degrades quietly: new venues lose their
-// picture until the 1st. The contract, pinned here:
-//   1. Every reconciled line is judged on its own date. All inside the window
-//      means silence. Any line older than the window, or unreadable, means one
-//      finding naming each stale line, and a fresh line never hides a stale
-//      one.
-//   2. Photo spend under the warning fraction means silence. At or over it
-//      means a finding, and a spent budget is worded as spent, not nearly.
-//   3. Each finding mails at most ONCE per calendar day, across restarts,
-//      via ops_alert_ledger, and a failed send releases the claim.
-//   4. A database failure inside the sweep is caught: the heartbeat can
-//      never take the app down.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.MODERATION_ALERT_EMAIL = 'jayden@example.com';
-// The alerts go through services/opsAlert.js, which also pushes to each
-// ADMIN_USER_IDS account. This suite pins the email leg alone, so a push that
-// reached somebody must not be what holds or releases a claim here.
+// The alerts go through services/opsAlert.js, which also pushes to each ADMIN_USER_IDS
+// account.
 delete process.env.ADMIN_USER_IDS;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the service loads. The alert ledger below dedupes per UTC day, so
-// from the real clock checks either side of 00:00 UTC were two days and
-// mailed twice.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// service loads.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -64,9 +42,7 @@ pool.query = async (text, params) => {
 
 const sent = [];
 let sendError = null;
-// What a real failed send looks like. sendEmail never throws; it RESOLVES
-// { sent: false, ... }, and a stub that only threw hid a claim that no real
-// failure ever released.
+// What a real failed send looks like.
 let sendResult = null;
 emailService.sendEmail = async (msg) => {
   if (sendError) throw sendError;
@@ -86,10 +62,7 @@ function reset() {
   sendResult = null;
 }
 
-// The code's own reconciled dates, set per line for a sweep and put back
-// afterwards. The sweep reads the merged block, and with no saved rows in this
-// stubbed database every line reads its code date. A string sets every line;
-// an object sets the lines it names.
+// The code's own reconciled dates, set per line for a sweep and put back afterwards.
 async function withCodeDates(dates, fn) {
   const saved = costModel.RECONCILED.lines.map((l) => l.asOf);
   for (const l of costModel.RECONCILED.lines) {
@@ -112,9 +85,6 @@ const block = (googleAsOf, railwayAsOf) => ({
   ],
 });
 
-// ---------------------------------------------------------------------------
-// 1. The reconciled-date finding, pure.
-// ---------------------------------------------------------------------------
 test('reconciled lines all inside the window are silent', () => {
   const now = new Date('2026-09-10T12:00:00Z');
   assert.equal(hb.reconciledFinding(block('2026-09-01', '2026-09-10'), now), null);
@@ -185,9 +155,6 @@ test('the shipped RECONCILED block is judged by the same function the sweep uses
   assert.ok(hb.reconciledFinding(costModel.RECONCILED, at(dates[0], hb.RECONCILED_STALE_DAYS)));
 });
 
-// ---------------------------------------------------------------------------
-// 2. The photo-budget finding, pure.
-// ---------------------------------------------------------------------------
 const limits = { fetchesPerMonth: 4571, budgetUsdPerMonth: 25 };
 
 test('photo spend under the warning line is silent', () => {
@@ -216,9 +183,6 @@ test('an unreadable photo status is silent rather than a false alarm', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. Once per day per finding, across restarts, with release on failure.
-// ---------------------------------------------------------------------------
 test('a stale line mails exactly once per day even across a restart', async () => {
   reset();
   photoStore.photoSpendStatus = async () => ({ monthUsed: 0, monthUsd: 0, limits });
@@ -286,17 +250,12 @@ test('a failed send releases the claim so the next sweep can try again', async (
 });
 
 test('a send that RESOLVES as failed releases the claim and is not logged as mailed', async () => {
-  // The shape every real failure takes. The photo budget crossing 90% while
-  // Resend answers 429 used to keep the day's claim and log "Alert mailed.",
-  // so the three sweeps after it stayed silent and the warning came a day
-  // late, if the budget had not run out by then.
+  // The shape every real failure takes.
   const saved = costModel.RECONCILED.lines.map((l) => l.asOf);
   for (const l of costModel.RECONCILED.lines) l.asOf = TODAY();
   photoStore.photoSpendStatus = async () => ({ monthUsed: 4200, monthUsd: 23, limits });
   const realError = console.error;
-  // What a delivered alert logs through services/opsAlert.js is "Alert sent by
-  // <legs>.". The recovery run below checks this pattern does match a real
-  // delivery, so its absence on a failure means something.
+  // What a delivered alert logs through services/opsAlert.js is "Alert sent by <legs>.".
   const MAILED = /Alert sent by|Alert mailed/;
   const capture = async (fn) => {
     const logged = [];
@@ -346,9 +305,6 @@ test('a healthy picture is silent', async () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. It can never take the app down.
-// ---------------------------------------------------------------------------
 test('a database failure inside the sweep is caught', async () => {
   reset();
   photoStore.photoSpendStatus = async () => ({ monthUsed: 0, monthUsd: 0, limits });

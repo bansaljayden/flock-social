@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE PHONE'S HOUR IS THE USER'S CLOCK (routes/ai.js).
-//
-// Every Birdie build sends the device's hour and weekday with each turn
-// (localHour, localDay). The crowd tool fell back to them for a venue whose
-// Places details carry no zone and no offset, so that venue's forecast hours,
-// its best time and its peak were labelled on the phone's clock, and Gemini
-// read them beside the UTC Now line. One hour beside UTC gives the user's
-// offset away, on a turn whose consent never named the time zone.
-//
-// Pinned here through the real route, with Gemini, Places and the predictor
-// faked:
-//   1. a turn whose zone Birdie may not read (a yes to the earlier question,
-//      an installed build that sends no zone, a turn with no zone at all)
-//      never scores that venue on the phone's hour or day. It is scored on
-//      UTC, and the model is handed no number and no hour for it, with a note
-//      saying there is no reading (since 2026-11-03: a UTC hour's number read
-//      to a teenager as how busy a market was, at its peak).
-//   2. a yes to the question that names the zone, with the zone sent, still
-//      scores it on the phone's clock.
-//   3. a venue the crowd corpus holds a zone for is scored on that zone.
-//   4. a number scored on UTC never goes on a venue card as the level now,
-//      and a locked result carries no note about hours it does not have.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -67,10 +44,8 @@ authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); }
 const weatherService = require('../services/weatherService');
 weatherService.getWeather = async () => null;
 
-// --- the predictor, faked ---------------------------------------------------
-// The strip is labelled the way the real one is: its first hour is the hour it
-// is handed, which is the hour the tool decided the venue is in. Flat scores,
-// so neither the best time nor the peak names an hour of their own choosing.
+// the predictor, faked The strip is labelled the way the real one is: its first hour is
+// the hour it is handed, which is the hour the tool decided the venue is in.
 const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
 const label = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
@@ -181,9 +156,6 @@ async function awayFromHourEdge() {
   if (intoHour > 3_600_000 - 5_000) await new Promise((r) => setTimeout(r, 3_600_000 - intoHour + 100));
 }
 
-// The phone's clock, twelve hours and three days from UTC, so it can never be
-// taken for the UTC hour or day, or for any hour of a twelve-hour strip that
-// starts at the UTC hour.
 function phoneClockFor(utc) {
   return { localHour: (utc.getUTCHours() + 12) % 24, localDay: (utc.getUTCDay() + 3) % 7 };
 }
@@ -226,9 +198,6 @@ function assertScoredOnUtc(out, utc, phone, what) {
   assert.strictEqual(strips[0]?.startHour, hour, `${what}: the strip was asked for hour ${strips[0]?.startHour}`);
   assert.strictEqual(scored[0].ts.getHours(), hour, `${what}: the headline was scored at hour ${scored[0].ts.getHours()}`);
   assert.strictEqual(scored[0].ts.getDay(), utc.getUTCDay(), `${what}: the headline was scored on weekday ${scored[0].ts.getDay()}`);
-  // And Gemini was handed nothing on the phone's clock, nor anything on UTC's:
-  // a UTC hour's number is not how busy it is there, and its hours are not the
-  // venue's (routes/ai.js, NONE OF THAT REACHES THE MODEL).
   for (const field of ['hourly_forecast', 'best_time', 'peak_hours', 'crowd_score', 'crowd_label', 'crowd_method', 'confidence']) {
     assert.ok(!(field in out), `${what}: ${field} went to the model: ${JSON.stringify(out[field])}`);
   }

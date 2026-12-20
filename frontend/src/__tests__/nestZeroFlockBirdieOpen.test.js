@@ -1,21 +1,6 @@
 /**
- * A BRAND-NEW ACCOUNT WITH BIRDIE OPEN STILL SEES ITS TWO WAYS IN (Asad S21,
- * 2026-11-06).
- *
- * On a new account (no flocks, no friends) the docked panel, when open,
- * covered everything under the painted birds: Start a flock and Add friends
- * went under it, and what was left was the greeting and a dead cream band.
- * Birdie is part of the Nest's page now, below the empty state; while a
- * thread is open the painted crowd folds away, so both buttons stay on the
- * first screen above the answer, and the page's scroll to a new question stops
- * where Start a flock is still on screen (data-nest-keep; birdieInline.test.js
- * runs that clamp).
- *
- * HomeScreen is called inside FlockAppInner and cannot be rendered on its own,
- * so the page's order and the gates are read off App.js's source.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestZeroFlockBirdieOpen --watchAll=false
+ * HomeScreen is called inside FlockAppInner and cannot be rendered on its own, so the
+ * page's order and the gates are read off App.js's source.
  */
 const fs = require('fs');
 const path = require('path');
@@ -61,9 +46,6 @@ test('Birdie is a section of the page after the empty state, not a panel over it
 });
 
 test('with plans, Birdie comes after them: the person\'s own plans first, never an answer between them', () => {
-  // The section sat above Coming up and pushed the plans about 1.3 screens
-  // down at 390; an "Ask AI" box in the middle of a home feed above a
-  // person's own plans is the bolted-on pattern.
   const coming = HOME.indexOf('<NestComingUp groups={nestComing}');
   const still = HOME.indexOf('<NestStillOpen cards={nestStillOpen} />');
   const after = HOME.indexOf('{!nestBirdieFirst && nestBirdieSection}');

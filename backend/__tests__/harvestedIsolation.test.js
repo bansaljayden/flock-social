@@ -1,32 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// HARVESTED VENUES MOVE NOBODY ELSE'S SCORE UNTIL A RETRAIN MEASURES THEM.
-//
-// scripts/ml/harvestVenueFilter.js adds venues as ml_venues rows with
-// besttime_status 'harvested', and buildBaselines gives each a served curve
-// (by hand since 2026-11-21: the hourly collector's rebuilds leave them out
-// until the ship step, includeHarvested). Two of the shipped model's inputs, log_neighbor_count and
-// neighbor_baseline_same_hour, are computed over every venue with a curve in a
-// box around the one being scored, so without a guard every existing venue's
-// score would move by an amount nothing had measured. Pinned here, against a
-// real migrated Postgres and the real predictor:
-//
-//   * the neighbour scan, and the whole served prediction, of every ordinary
-//     venue is identical with harvested rows present and absent;
-//   * a harvested venue still gets its own baseline and a model-backed score,
-//     and is served the ordinary neighbourhood with nothing subtracted;
-//   * the training export leaves harvested venues out by default (rows,
-//     feedback and owner labels alike), includes them only when asked, and
-//     says which it did, so training sees the neighbourhood serving sees;
-//   * addDemandVenues lists a demanded harvested row as a promotion candidate
-//     instead of silently counting it as present;
-//   * the four copies of the status literal agree.
-//
-// Nothing here reaches BestTime, Google or production: DATABASE_URL points at
-// the embedded database before any require, and the vendor keys are fakes.
-//
-// Run: node --test __tests__/harvestedIsolation.test.js  (from backend/)
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -245,9 +217,6 @@ test('a harvested venue gets its own model-backed score and the ordinary neighbo
   assert.equal(none.predictionMethod, 'rule_engine_no_baseline');
 });
 
-// ---------------------------------------------------------------------------
-// The export.
-// ---------------------------------------------------------------------------
 function exportedVenueIds(file) {
   const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
   const header = lines[0].split(',');
@@ -302,9 +271,6 @@ test('every label path of the export carries the same exclusion, and only one fl
     'a misspelt flag must not quietly produce the default export');
 });
 
-// ---------------------------------------------------------------------------
-// The demand list.
-// ---------------------------------------------------------------------------
 test('a demanded harvested row is a promotion candidate, listed apart, never counted as present', async () => {
   await pool.query(
     'INSERT INTO venue_checkins (venue_place_id) VALUES ($1), ($1), ($2), ($3)',

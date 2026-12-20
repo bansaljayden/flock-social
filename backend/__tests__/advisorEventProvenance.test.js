@@ -1,49 +1,11 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// A LOOKUP THAT DID NOT SUCCEED MUST NOT BECOME A SOURCED FACT.
-//
-// Code review finding 6. services/mlPredictor.js getNearbyEvents answered
-// with one indistinguishable `hasEvent: false` object in five situations, and
-// only one of them was an observation:
-//
-//   * the Ticketmaster key is missing,
-//   * the event budget refused to make the call,
-//   * Ticketmaster returned an error status,
-//   * the request timed out,
-//   * Ticketmaster answered and listed nothing nearby.
-//
-// services/advisorFacts.js treated all five as a negative observation and,
-// after seven of them, built a fact with id `no_listed_events`, source
-// `events` and a current `asOf`, reading "No big listed events within about a
-// kilometer over the next 7 days". A venue owner can staff a night against
-// that sentence while no listing query ever ran.
-//
-// The whole fact engine rests on one rule: a fact carries a real source or it
-// cannot be constructed. This file pins both halves of the repair.
-//
-//   1. getNearbyEvents stamps `observed` on every return, so the caller can
-//      tell an answer from a silence, plus `unavailableReason` naming which
-//      silence it was.
-//   2. buildAroundYou constructs `no_listed_events` only when every one of the
-//      seven daily probes genuinely answered. Any unanswered day produces a
-//      refusal instead, and a refusal is not a fact and carries no source.
-//
-// Each of the three failure modes in the finding is driven separately, end to
-// end, through the real getNearbyEvents rather than a stub: budget refusal,
-// provider error, timeout. The genuine empty result is driven the same way and
-// must still produce the fact, because a card that refuses when the street is
-// actually quiet is a different bug with the same shape.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.TICKETMASTER_API_KEY = 'provenance-test-key';
 
-// The baseline curve is read inside a try/catch for the probe hour. An empty
-// curve is a supported state (the 19:00 fallback covers it), so this fake
-// keeps the whole file off Postgres.
+// The baseline curve is read inside a try/catch for the probe hour.
 const pool = require('../config/database');
 pool.query = async () => ({ rows: [], rowCount: 0 });
 
@@ -266,10 +228,8 @@ test('weather cannot fabricate an observation either: an outage refuses', async 
   global.fetch = async () => okEmpty();
   const realForecast = weatherService.getForecast;
   try {
-    // Every failure inside weatherService.getForecast returns null: missing
-    // key, budget refusal, non-ok status, unreachable upstream, malformed
-    // body. There is no shape in which a failure can arrive looking like a
-    // forecast, which is why this source never had the events bug.
+    // Every failure inside weatherService.getForecast returns null: missing key, budget
+    // refusal, non-ok status, unreachable upstream, malformed body.
     weatherService.getForecast = async () => null;
     const facts = await aroundYou(freshCtx(), 90801);
     assert.equal(facts.filter((f) => !advisorFacts.isRefusal(f) && f.source === 'weather').length, 0,

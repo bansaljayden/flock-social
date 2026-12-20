@@ -1,20 +1,6 @@
 /**
- * A MAP WITH NO LOCATION CAN OPEN ON THE CITY THE CONNECTION IS IN.
- *
- * With location denied, or the Settings switch off, Discover opens on a fixed
- * fallback city (NO_LOCATION_VIEW). On the SDK path the view can instead open
- * on the city MapTiler's IP geolocation names, one zoom closer, with no blue
- * dot and no accuracy ring, when its caller asks for it (ipStartView). The
- * caller is told where it opened (onIpStartView), because the venues it loads
- * have to be around the same point or the map and the list name two cities.
- *
- * Pinned here: denied plus a key asks once and centres there; a failure or a
- * slow answer leaves the fallback; a known location never asks; a caller that
- * did not opt in never asks; nothing is written to storage. The engine half
- * (asked once per launch, kept in memory only) is in mapEngineSdkConfig.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapIpStartView --watchAll=false
+ * With location denied, or the Settings switch off, Discover opens on a fixed fallback
+ * city (NO_LOCATION_VIEW).
  */
 const React = require('react');
 const { render, waitFor, act } = require('@testing-library/react');

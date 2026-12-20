@@ -1,40 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// MESSAGES RELIABILITY — routes/messages.js history reads, pagination, parity
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The chat history endpoints paged on one key and sorted on another. The cursor
-// was `id < before` (id: SERIAL, unique, monotone with arrival) but the sort
-// was `created_at DESC` (TIMESTAMP DEFAULT NOW(): transaction-start time, no
-// uniqueness). Two keys, two failure shapes:
-//
-//   * A burst of sends ties on created_at. Tie order is UNSPECIFIED, so the
-//     LIMIT boundary could split the tie one way on page 1 and the other way
-//     on page 2 — the same message on both pages, or on neither.
-//   * Two concurrent transactions can commit with timestamps in the opposite
-//     order to their ids. A row stamped older than everything on page 1 but
-//     carrying an id ABOVE the cursor fails `id < before` on every later page:
-//     not misplaced — invisible forever.
-//
-// Fixed by sorting on the cursor column itself (ORDER BY id DESC), which is
-// also what makes a message arriving BETWEEN two page fetches harmless: it
-// always takes a higher id, so no cursor page it is not on can shift.
-//
-// Second defect: messages.sender_id is ON DELETE SET NULL, and in SQL
-// `NOT (NULL = ANY(nonempty_array))` evaluates to NULL, which WHERE discards.
-// So a deleted member's messages vanished from flock history — but only for
-// viewers holding at least one block relationship anywhere in the app (an
-// empty array compares FALSE, and NOT FALSE keeps the row). Two members of the
-// same flock saw two different histories.
-//
-// These tests INTERPRET the SQL the route actually issues (ordering, cursor,
-// three-valued ANY() logic, LIMIT) rather than replaying the answer the route
-// wants — the same discipline queryReliability.test.js writes down for its DM
-// fixture: "a fixture that models what you meant instead of what you wrote
-// tests nothing." Where tie order is unspecified, the fixture chooses the
-// LEGAL order that is most hostile to the query, because Postgres is allowed
-// to.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -57,14 +21,8 @@ async function dispatch(sql, params) {
       return out === undefined ? { rows: [], rowCount: 0 } : out;
     }
   }
-  // There used to be a catch-all here answering the whole-invisible-set UNION
-  // with zero rows, for the direct thread read's ban filter. The thread read
-  // does not ask that question any more — it asks about the one counterparty in
-  // the URL, and scriptDmThread answers it — so the catch-all had stopped
-  // covering anything and had become the bad shape instead: a blanket "nobody
-  // is invisible" that any future route could land on and pass against. The
-  // strict throw below is the whole point of this dispatcher, so a read that
-  // wants an invisible set says so in its own script.
+  // The strict throw below is the whole point of this dispatcher, so a read that wants an
+  // invisible set says so in its own script.
   throw new Error(`unscripted query: ${flat.slice(0, 160)}`);
 }
 
@@ -126,14 +84,8 @@ async function call(method, p, body) {
   return { status: res.status, body: json, text };
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// SQL interpreters
-// ═════════════════════════════════════════════════════════════════════════════
 
-// Sort DESC on created_at with UNSPECIFIED tie order, modelled hostilely: among
-// equal timestamps the fixture returns ASCENDING ids, which Postgres is fully
-// entitled to do (a heap scan in insertion order under a top-N sort does
-// exactly this). A query that needs a particular tie order has to ask for it.
+// A query that needs a particular tie order has to ask for it.
 function hostileTimeSortDesc(rows, tiebreakIdDesc) {
   return [...rows].sort((a, b) => {
     const t = new Date(b.created_at) - new Date(a.created_at);
@@ -142,9 +94,6 @@ function hostileTimeSortDesc(rows, tiebreakIdDesc) {
   });
 }
 
-// GET /api/flocks/:id/messages — understands both the shipped single-statement
-// query and the two legacy branches, so reverting the route makes these tests
-// fail on BEHAVIOUR, not on an unmatched fixture.
 function scriptFlockHistory(corpus, { invisibleIds = [] } = {}) {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/,
     () => ({ rows: [{ id: 99 }], rowCount: 1 }));
@@ -202,13 +151,8 @@ function scriptFlockHistory(corpus, { invisibleIds = [] } = {}) {
     return { rows, rowCount: rows.length };
   });
 
-  // READ RECEIPTS (migration 065). Two statements, both CONSTANT per page,
-  // which is the property the N+1 test below actually guards. The roster
-  // carries every other member's two watermarks and is what turns each own
-  // row into "Delivered" or "Opened by N"; the UPDATE moves this reader's own
-  // delivery watermark, because these rows just reached their device.
-  // __tests__/chatReadReceipts.test.js owns the behaviour; these exist so the
-  // strict dispatcher models what the route runs.
+  // __tests__/chatReadReceipts.test.js owns the behaviour; these exist so the strict
+  // dispatcher models what the route runs.
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: [], rowCount: 0 }));
   on(/UPDATE flock_members SET last_delivered_message_id/, () => ({ rows: [], rowCount: 0 }));
 }
@@ -217,13 +161,7 @@ function scriptFlockHistory(corpus, { invisibleIds = [] } = {}) {
 function scriptDmThread(corpus, { blockedPair = false, bannedCounterpart = false } = {}) {
   on(/SELECT 1 FROM user_blocks/, () => (blockedPair ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 }));
 
-  // The thread read's second gate. It asks about the ONE counterparty in the
-  // URL — one row for one id — where it used to pull back every banned account
-  // in the product and scan the list in Node. Anchored to the entire statement
-  // so it answers that question and nothing else that reads `users`, and
-  // answered from the option so a banned pair can still be stated here: a
-  // fixture that returned no rows unconditionally would report "nobody is
-  // banned" and quietly retire the gate.
+  // The thread read's second gate.
   on(/^SELECT 1 FROM users WHERE id = \$1 AND is_banned IS TRUE$/,
     () => (bannedCounterpart ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 }));
 
@@ -248,9 +186,8 @@ function scriptDmThread(corpus, { blockedPair = false, bannedCounterpart = false
     return { rows, rowCount: rows.length };
   });
 
-  // The thread read: its page comes from one index-ordered half per
-  // direction, then joins to users. The fixture answers with what that
-  // statement means, not how it gets there.
+  // The thread read: its page comes from one index-ordered half per direction, then joins
+  // to users.
   on(/\) dm JOIN users u ON u\.id = dm\.sender_id/, (p, sql) => {
     const me = Number(p[0]);
     const other = Number(p[1]);
@@ -289,16 +226,10 @@ function scriptDmThread(corpus, { blockedPair = false, bannedCounterpart = false
     return { rows, rowCount: rows.length };
   });
 
-  // READ RECEIPTS (migration 065): one constant statement that stamps
-  // delivered_at on everything from the other person that has not been
-  // receipted yet. The rows are on this device now, which is the whole of
-  // what "Delivered" claims. Behaviour lives in chatReadReceipts.test.js.
+  // Read receipts (migration 065): one constant statement that stamps delivered_at on
+  // everything from the other person that has not been receipted yet.
   on(/UPDATE direct_messages SET delivered_at/, () => ({ rows: [], rowCount: 0 }));
 
-  // Mark-as-read sweep — MUTATES the corpus, honouring exactly the predicate
-  // the statement carries: if a hidden filter were added to this UPDATE, the
-  // fixture would leave hidden rows unread and the unhide test below would say
-  // so.
   on(/UPDATE direct_messages SET read_status = TRUE WHERE sender_id = \$1 AND receiver_id = \$2/, (p, sql) => {
     const filtersHidden = /COALESCE\(is_hidden, false\) = false/.test(sql);
     let n = 0;
@@ -334,9 +265,7 @@ function scriptDmList(corpus, { invisibleIds = [] } = {}) {
       const held = latest.get(other);
       if (!held) { latest.set(other, m); continue; }
       const dt = new Date(m.created_at) - new Date(held.created_at);
-      // DISTINCT ON keeps the FIRST row of its sort. On a timestamp tie the
-      // pick is unspecified without an id tiebreak — model it hostilely: the
-      // EARLIER message wins the tie unless the query asks for id DESC.
+      // Distinct on keeps the FIRST row of its sort.
       if (dt > 0 || (dt === 0 && innerTiebreak && m.id > held.id)) latest.set(other, m);
     }
     let rows = [...latest.values()].sort((a, b) => {
@@ -373,16 +302,7 @@ function scriptDmList(corpus, { invisibleIds = [] } = {}) {
 
 const ids = (res) => res.body.messages.map((m) => m.id);
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. Flock history pagination — pages must tile exactly
-// ═════════════════════════════════════════════════════════════════════════════
 
-// The corpus stages both failure shapes at once: ids 3 and 4 tie on created_at
-// across the page-1 boundary, and id 5 carries a timestamp OLDER than that tie
-// (a concurrent transaction that grabbed NOW() early and committed late).
-// Under the old created_at sort with a hostile-but-legal tie order, page 1 was
-// [6,3,4], the client's cursor became 4, and page 2 (`id < 4`) returned
-// [3,2,1]: id 3 delivered twice, id 5 delivered never.
 function pagedCorpus() {
   return [
     { id: 1, flock_id: 7, sender_id: 2, message_text: 'm1', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:00.000Z' },
@@ -448,17 +368,12 @@ test('flock history: each page arrives chronological and carries a reactions arr
   assert.deepStrictEqual(res.body.messages.find((m) => m.id === 6).reactions.map((r) => r.emoji), ['🔥']);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. The deleted-sender / block-filter interaction
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a deleted account\'s messages survive for viewers who hold a block anywhere', async () => {
   const corpus = pagedCorpus();
   corpus.push({ id: 9, flock_id: 7, sender_id: null, message_text: 'from a deleted account', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:40.000Z' });
 
-  // Viewer 1 has blocked user 3 — somewhere, anywhere. Under the old
-  // predicate this single fact deleted every null-sender message from their
-  // copy of EVERY flock's history, via NOT (NULL = ANY(nonempty)) = NULL.
+  // Viewer 1 has blocked user 3 — somewhere, anywhere.
   scriptFlockHistory(corpus, { invisibleIds: [3] });
 
   const res = await call('GET', '/api/flocks/7/messages?limit=50');
@@ -479,9 +394,6 @@ test('with no blocks at all, the deleted account\'s messages were already visibl
   assert.ok(ids(res).includes(9));
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. Hidden messages — no resurfacing, no reaction orphans
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a taken-down flock message with reactions: absent from the page, and its id never reaches the reactions query', async () => {
   const corpus = pagedCorpus();
@@ -513,9 +425,6 @@ test('a blocked user\'s reaction on a visible third-party message is filtered fr
     'the blocked user\'s name and activity leaked through the reactions list');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. DM thread — same paging law, plus reply previews and the read sweep
-// ═════════════════════════════════════════════════════════════════════════════
 
 function dmThreadCorpus() {
   // Conversation between 1 and 2, staged like the flock corpus: ids 13/14 tie
@@ -563,9 +472,8 @@ test('DM thread: a hidden message is gone, and a reply POINTING at it carries no
     'the takedown leaked back out through the reply preview');
   const okQuote = res.body.messages.find((m) => m.id === 16);
   assert.strictEqual(okQuote.reply_to.message_text, 'd2', 'visible reply targets still hydrate');
-  // With the quoted author's id, as the flock quote and both DM send paths
-  // carry it: a client that learns of a block takes that person's words out
-  // of a quote by it.
+  // With the quoted author's id, as the flock quote and both DM send paths carry it: a
+  // client that learns of a block takes that person's words out of a quote by it.
   assert.strictEqual(okQuote.reply_to.sender_id, 1, "the quote names whose words it carries");
 
   const reactionsQ = log.find((q) => /FROM dm_emoji_reactions/.test(q.sql));
@@ -574,11 +482,7 @@ test('DM thread: a hidden message is gone, and a reply POINTING at it carries no
 });
 
 test('DM thread: a banned counterpart hands back an empty thread, and the history query never runs', async () => {
-  // The gate the thread read applies after the pair block check. It is asked of
-  // the one counterparty now rather than of the product's whole ban list, so the
-  // fixture states the ban that way too — and the property worth holding is not
-  // the statement but this: a banned account's thread comes back empty and
-  // flagged, and no row of it is read in the first place.
+  // The gate the thread read applies after the pair block check.
   scriptDmThread(dmThreadCorpus(), { bannedCounterpart: true });
 
   const res = await call('GET', '/api/dm/2?limit=50');
@@ -589,9 +493,6 @@ test('DM thread: a banned counterpart hands back an empty thread, and the histor
     'the thread was read anyway and only filtered afterwards');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 5. Unread counts — a takedown can never leave a permanent badge
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a hidden unread DM is not counted, and opening the thread sweeps it read so an unhide cannot resurrect a stale badge', async () => {
   const corpus = [
@@ -610,11 +511,7 @@ test('a hidden unread DM is not counted, and opening the thread sweeps it read s
   assert.strictEqual(list.body.conversations[0].lastMessage, 'hello',
     'and the preview must be the visible message, not the taken-down one');
 
-  // Opening the thread marks the partner's unread messages read — INCLUDING
-  // hidden ones. That is deliberate: the count already excludes them, so the
-  // sweep costs nothing now, and if a moderator later UNHIDES the message it
-  // comes back read instead of resurrecting a badge for a conversation the
-  // user has already been through.
+  // Opening the thread marks the partner's unread messages read — INCLUDING hidden ones.
   const thread = await call('GET', '/api/dm/2?limit=50');
   assert.strictEqual(thread.status, 200, thread.text);
   assert.strictEqual(corpus[0].read_status, true,
@@ -626,10 +523,7 @@ test('a hidden unread DM is not counted, and opening the thread sweeps it read s
   assert.strictEqual(after.body.conversations[0].unread, 0);
 });
 
-// PUT /api/dm/:messageId/read, INTERPRETED like the sweeps above: the named
-// row by the predicate the statement puts on it, and the older rows only as
-// far as the statement actually reaches. A statement that marks one row marks
-// one row here too.
+// A statement that marks one row marks one row here too.
 function scriptDmReadMark(corpus) {
   on(/^UPDATE direct_messages SET read_status = TRUE WHERE (id = \$1 AND receiver_id = \$2|receiver_id = \$2 AND)/, (p, sql) => {
     const id = Number(p[0]);
@@ -651,10 +545,6 @@ function scriptDmReadMark(corpus) {
 }
 
 test('a live mark covers the whole burst from that person, and nothing else', async () => {
-  // The app marks an open thread once per 1.5 s and sends the newest id it
-  // saw. Two messages inside that window used to leave the first unread: on
-  // the app icon while the thread was on screen, and back on the list row
-  // after the next reload.
   const dm = (id, sender, receiver, extra = {}) => ({
     id, sender_id: sender, receiver_id: receiver, message_text: `m${id}`, message_type: 'text',
     is_hidden: false, read_status: false, reply_to_id: null, created_at: '2026-08-14T14:00:00.000Z', ...extra,
@@ -691,9 +581,6 @@ test('a mark on a row that is not yours sweeps nothing and learns only 404', asy
   assert.deepStrictEqual(corpus.map((m) => m.read_status), [false, false]);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 6. DM conversation list — the DISTINCT ON tie
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('when a partner\'s last two messages tie on created_at, the preview is the LATER one', async () => {
   const corpus = [
@@ -709,9 +596,6 @@ test('when a partner\'s last two messages tie on created_at, the preview is the 
     'showed a message the sender had already followed up on');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 7. N+1 — the round trip count must not grow with the page size
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('flock history: query count for a 50-message page equals the count for 1 message', async () => {
   const one = [{ id: 1, flock_id: 7, sender_id: 2, message_text: 'm', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:00.000Z', reactionRows: [{ emoji: '🔥', user_id: 2 }] }];
@@ -733,19 +617,6 @@ test('flock history: query count for a 50-message page equals the count for 1 me
 
   assert.strictEqual(log.length, countForOne,
     'a per-message lookup crept back in — reactions and sender profiles are batched');
-  // 7 since migration 068: the four this route always ran, the receipt roster
-  // and this reader's own delivery watermark (065), and the pin list (068).
-  // Every one is CONSTANT, which is the point — the group side stores a
-  // watermark per MEMBER precisely so that "Opened by Sam and two others"
-  // costs one query for a fifty-message page instead of a join per row, and
-  // the pin read is one statement for a list that is at most three rows long.
-  //
-  // The pins ride HERE rather than on a route of their own deliberately: one
-  // more query inside a request the client is already waiting for beats a
-  // second HTTP round trip on the network that made it open the thread. The
-  // equality above is the real guard; this ceiling exists so a per-row lookup
-  // could not hide inside a number allowed to drift upward, so raising it is
-  // a decision to be argued for in this comment rather than a formality.
   assert.ok(countForOne <= 7, `constant part grew: ${countForOne} queries for one message`);
 });
 
@@ -769,13 +640,8 @@ test('DM thread: query count for 50 messages with reactions and replies equals t
   assert.strictEqual(resMany.status, 200, resMany.text);
   assert.strictEqual(resMany.body.messages.length, 50);
 
-  // 1 message has no reply target in-thread, so the reply hydration query may
-  // legitimately not run for it; allow exactly that one statement of headroom
-  // and nothing per-message.
   assert.ok(log.length - countForOne <= 1,
     `query count grew with the page: ${countForOne} for 1 message, ${log.length} for 50`);
-  // 7 since migration 065: the six this route always ran, plus the one
-  // delivery sweep that stamps every unreceipted row from the other person.
   // Constant, like the flock twin above.
   assert.ok(log.length <= 7, `constant part grew: ${log.length} queries for a 50-message page`);
 });

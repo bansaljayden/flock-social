@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-auth.md R2-4 (MEDIUM) — INVITE LINKS WERE PERMANENT.
-//
-// `flock_invite_links` carried token, flock_id, created_by, revoked, created_at
-// and NO expiry. resolveLink's whole liveness test was `revoked = false`, and
-// the only other gate was flockIsOver, which reads a status nothing in the
-// codebase sets automatically (every write of 'completed'/'cancelled' is behind
-// the creator-only PUT /api/flocks/:id). event_time was never consulted by the
-// link path at all. So:
-//
-//   1. a member shares https://…/i/<token> into a group chat;
-//   2. months pass, the plan happened, nobody marked it complete;
-//   3. anyone who scrolls back that far signs up, verifies, and POSTs
-//      /api/guest/<token>/join — accepted membership, which is the flock chat,
-//      the live location fan-out, the budget ceiling and the bill shares;
-//   4. as an accepted member they call POST /api/flocks/:id/invite-link with
-//      { regenerate: true } and take the link away from the host who made it.
-//
-// This file pins steps 3 and 4 as refused, and pins the migration that makes
-// step 3 impossible for the rows that already exist.
-//
-// The database fixtures HONOUR THE CLAUSE under test rather than matching a
-// statement prefix: the expiry filter is applied only when the SQL that arrived
-// actually carries `expires_at > NOW()`. Delete that clause from the route and
-// these tests go red, which is the whole point of writing them this way.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -40,9 +15,6 @@ const { signUserToken } = require('../middleware/auth');
 
 const BACKEND = path.join(__dirname, '..');
 
-// ---------------------------------------------------------------------------
-// World
-// ---------------------------------------------------------------------------
 const HOST = { id: 1, email: 'ava@example.com', name: 'Ava Brooks', role: 'user', email_verified: true, is_banned: false, token_version: 0 };
 const MEMBER = { id: 2, email: 'sam@example.com', name: 'Sam Rivera', role: 'user', email_verified: true, is_banned: false, token_version: 0 };
 const WALKUP = { id: 3, email: 'mal@example.com', name: 'Mal Reyes', role: 'user', email_verified: true, is_banned: false, token_version: 0 };
@@ -131,9 +103,6 @@ async function dispatch(text, params = []) {
     return { rows: l ? [{ token: l.token }] : [], rowCount: l ? 1 : 0 };
   }
   if (has('INSERT INTO flock_invite_links')) {
-    // The route computes expires_at in SQL from the flock's own event_time, so
-    // the fixture reproduces the SAME expression rather than inventing a value:
-    // GREATEST(NOW() + 14 days, COALESCE(event_time, NOW()) + 7 days).
     if (Number(params[1]) !== flockRow.id) return { rows: [], rowCount: 0 };
     // The write carries the closed-plan rule (INSERT ... SELECT ... WHERE status).
     if (flockRow.status === 'completed' || flockRow.status === 'cancelled') return { rows: [], rowCount: 0 };
@@ -211,9 +180,6 @@ async function call(method, pathname, user, body) {
   return { status: res.status, body: json };
 }
 
-// ===========================================================================
-// PART 1 — an expired link is dead, and says nothing about having existed
-// ===========================================================================
 
 test('R2-4: an expired link cannot be used to join', async () => {
   const res = await call('POST', `/api/guest/${DEAD}/join`, WALKUP);
@@ -254,9 +220,6 @@ test('R2-4: the expiry is enforced in resolveLink, the one door both routes use'
     'resolveLink no longer bounds the link in time — every caller of it is unbounded again');
 });
 
-// ===========================================================================
-// PART 2 — a new link is born with a deadline
-// ===========================================================================
 
 test('R2-4: minting a link writes an expires_at computed from the flock', async () => {
   links = []; // no live link yet, so the route mints one
@@ -270,18 +233,12 @@ test('R2-4: minting a link writes an expires_at computed from the flock', async 
 });
 
 test('R2-4: an EXPIRED row is not handed back as the flock\'s live link', async () => {
-  // The lookup that decides "there is already a link" has to agree with the
-  // lookup that decides "this link still works", or the route keeps handing out
-  // a token the join path already refuses.
   links = [{ token: DEAD, flock_id: 42, created_by: 1, revoked: false, expires_at: Date.now() - DAY }];
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
   assert.strictEqual(res.status, 200);
   assert.notStrictEqual(res.body.token, DEAD, 'the route re-issued a link that has already lapsed');
 });
 
-// ===========================================================================
-// PART 3 — the walk-up joiner cannot take the link off the host
-// ===========================================================================
 
 test('R2-4 step 4: a plain member cannot regenerate the host\'s link', async () => {
   const res = await call('POST', '/api/flocks/42/invite-link', WALKUP, { regenerate: true });
@@ -311,9 +268,6 @@ test('R2-4 step 4: a plain member can still SHARE the existing link', async () =
   );
 });
 
-// ===========================================================================
-// PART 4 — the migration behind all of it
-// ===========================================================================
 
 test('R2-4: a migration adds expires_at, backfills it, and leaves no permanent row', () => {
   const dir = path.join(BACKEND, 'migrations');
@@ -326,23 +280,9 @@ test('R2-4: a migration adds expires_at, backfills it, and leaves no permanent r
   // already-leaked link permanent, which is the finding untouched.
   assert.match(sql, /UPDATE flock_invite_links[\s\S]*SET expires_at =/);
   // The backfill's OWN where clause, isolated to the statement it belongs to.
-  // This was a top-level alternation whose second branch, `expires_at IS NULL`,
-  // is a substring of the tail of its first, so the specific branch was dead
-  // text and the assertion reduced to "the file says expires_at IS NULL
-  // somewhere". The orphan sweep two statements below carries that string, so
-  // deleting the joined backfill's own guard left all eleven tests green and
-  // migrationBootSafety green with them. That guard is what stops a re-run over
-  // a populated database recomputing an expiry a link already has, which is the
-  // "hand every already-leaked link another window" outcome this migration's own
-  // header calls the opposite of the finding.
   const backfill = /UPDATE flock_invite_links il\b[\s\S]*?;/.exec(sql);
   assert.ok(backfill, 'the joined backfill statement is gone');
   assert.match(backfill[0], /WHERE f\.id = il\.flock_id AND il\.expires_at IS NULL/);
-  // And the orphan sweep that follows it, for the same reason: with the old
-  // alternation it was the only statement being read, and with the fix above it
-  // would have been the only one NOT read. Without its guard that UPDATE
-  // overwrites the event_time-based expiry the backfill just computed with a
-  // flat created_at + 14 days for every row.
   const sweep = /UPDATE flock_invite_links SET[^;]*;/.exec(sql);
   assert.ok(sweep, 'the orphan sweep is gone');
   assert.match(sweep[0], /WHERE expires_at IS NULL/);

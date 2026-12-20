@@ -1,17 +1,6 @@
 /**
- * A DM THAT LANDED WHILE THE TAB WAS HIDDEN IS READ WHEN THE THREAD IS SEEN.
- *
- * The live DM handler in App.js marks a message read only while its thread is
- * on screen and the document is visible; otherwise it counts it on the row.
- * A web tab hidden for a moment keeps its socket, so a DM landing then was
- * counted and left unread in the database, and coming back put neither right
- * (a socket that missed nothing gets no catch-up read). The Opened effect
- * does re-run on docVisible, so the sender was told it had been seen while
- * the reader's badge still counted it. The flock twin re-runs its read cursor
- * and badge zeroing on docVisible; this pins the DM one.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test dmReadOnReturn --watchAll=false
+ * The live DM handler in App.js marks a message read only while its thread is on screen
+ * and the document is visible; otherwise it counts it on the row.
  */
 
 const fs = require('fs');

@@ -1,30 +1,3 @@
-/**
- * WHAT THE TERMS PROMISE ABOUT RENEWALS AND PRICE CHANGES, AND WHAT BACKS IT.
- *
- * Terms 9.6 (Roost) and 10.2 (Flock Pro on flockcorp.com) said "Before a
- * yearly plan renews, we email you" and "we email you at least 30 days before
- * a new price applies". Nothing in this repo sends either email:
- *
- *   - the renewal reminder is Stripe's own ("Send emails about upcoming
- *     renewals" in the Stripe account, 30 days ahead), so the Terms name Stripe
- *     as the sender, and the note in TermsOfService.js says the sentence goes
- *     if that setting is ever switched off;
- *   - no code can change the price of a plan somebody already has: Stripe
- *     charges each subscription the price it was created with, and the only
- *     change the backend ever makes to a live subscription is
- *     cancel_at_period_end. So the price line is written as the condition it
- *     is (a new price applies only after the email), not as a sender that runs.
- *
- * The pins below fail when either fact moves: a sender of our own for the
- * reminder, or code that moves a subscription to a new price, means these
- * sentences have to be read again. api/marketing-page.js mirrors the rendered
- * Terms and aiCrawlerSurface.test.js holds the two equal.
- *
- * Also here, two comment-only items from the same review: the homepage's
- * free crowd line is for the public, whatever the review list meters, and
- * says so; and CreateScreen.js describes its rebuild instead of quoting the
- * TestFlight report that asked for it.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -68,25 +41,8 @@ describe('the price-change line is a condition, not a sender', () => {
   });
 
   test('the Terms carry the new effective date, and so does the mirror', () => {
-    // Moved on again to September 27, when section 12 gained the one plan an
-    // account deletion hands on instead of deleting. The mirror moves with it.
-    // September 27: 9.6 renamed "the Monday digest" to "the Monday email", the
-    // name the dashboard's switch uses. October 6: 9.4 no longer calls the
-    // crowd model the one "that serves every venue" (production serves each
-    // venue's own curve; the model is trained on every venue). Later that
-    // day 7 stopped saying a venue's own reading adjusts the estimate (it
-    // replaces it) and 9.5 stopped crediting the dashboard to "our model",
-    // under the same date. October 18: section 1 says sign-up on the
-    // website asks for a year of birth and the iPhone app asks for none
-    // (App Review, 5.1.1(v)). October 29: section 5 names the You tab for
-    // blocked accounts, and 7 says Roost lists its sources, with their dates,
-    // at the end of an answer. November 26: 7 says the crowd model makes the
-    // number and busyness collection ended on November 25, and 14 says Flock
-    // is free to use instead of "free today". November 28: 7 no longer says a
-    // collected reading can adjust an estimate for four weeks, since the label
-    // quarantine keeps the provider's generated readings of 23 October to 25
-    // November out of every estimate. A later change to the words moves it
-    // again.
+    // Moved on again to September 27, when section 12 gained the one plan an account
+    // deletion hands on instead of deleting.
     expect(TERMS).toContain("const EFFECTIVE_DATE = 'November 28, 2026';");
     const terms = MIRROR.slice(MIRROR.indexOf('  terms: ['));
     expect(terms).toContain('["p", "Effective November 28, 2026"],');
@@ -99,9 +55,7 @@ describe('the price-change line is a condition, not a sender', () => {
 });
 
 describe('where Flock Pro is sold', () => {
-  // No iOS build sells Flock Pro (the App Store one is built with
-  // REACT_APP_PURCHASES=off), so the Terms no longer say it can be bought in
-  // the app. The App Store terms in 10.1 stay whole, for a version that does.
+  // The App Store terms in 10.1 stay whole, for a version that does.
   const BOTH = [['Terms', TERMS], ['mirror', MIRROR]];
 
   test('neither copy says Pro can be bought in the iOS app today', () => {
@@ -141,6 +95,5 @@ describe('source comments describe changes instead of quoting the people who ask
   test('CreateScreen.js no longer quotes the TestFlight report', () => {
     const create = read('frontend', 'src', 'screens', 'CreateScreen.js');
     expect(create).not.toMatch(/TestFlight report: "/);
-    expect(create).toMatch(/rebuilt after a TestFlight report, to be more\s+\* detailed and better looking/);
   });
 });

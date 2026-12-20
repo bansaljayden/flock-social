@@ -1,14 +1,5 @@
-// flocks.event_time and created_at are TIMESTAMP WITHOUT TIME ZONE holding a
-// UTC wall clock (migrations/000_bootstrap.sql). Comparing them with a bare
-// NOW() (timestamptz) casts at the SESSION zone, so a database not set to UTC
-// shifts every window by the offset: an SOS at 9 PM reaches nobody from the
-// 9 PM plan, a check-in at the venue records no attendance, feedback reads as
-// unverified. (NOW() AT TIME ZONE 'UTC') is naive UTC on both sides, the
-// form services/flockSweep.js documents. This pins every event_time window.
-//
-// Scope: event_time only. Other tables' created_at windows (rate limits,
-// recency) are the same class in principle but were not verified column by
-// column on 2026-09-04, so they are not asserted here.
+// flocks.event_time and created_at are TIMESTAMP WITHOUT TIME ZONE holding a UTC wall
+// clock (migrations/000_bootstrap.sql).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -22,9 +13,9 @@ test('no route compares event_time against a bare NOW()', () => {
     const lines = read(f).split('\n');
     lines.forEach((line, i) => {
       if (!/event_time/.test(line) || !/\bNOW\(\)/.test(line)) return;
-      // The two right forms: naive UTC on both sides, or event_time lifted to
-      // timestamptz before it meets NOW() (the invite-expiry line, whose
-      // target column is timestamptz).
+      // The two right forms: naive UTC on both sides, or event_time lifted to timestamptz
+      // before it meets NOW() (the invite-expiry line, whose target column is
+      // timestamptz).
       if (/NOW\(\) AT TIME ZONE 'UTC'/.test(line)) return;
       if (/event_time AT TIME ZONE 'UTC'/.test(line)) return;
       offenders.push(`${f}:${i + 1}: ${line.trim()}`);
@@ -48,9 +39,6 @@ test('the six windows found on 2026-09-04 read as naive UTC', () => {
 });
 
 test('the created_at windows on naive tables read as naive UTC too, and the timestamptz ones are left alone', () => {
-  // flocks.created_at and emergency_alerts.created_at are TIMESTAMP (naive);
-  // venue_checkins.created_at and venue_feedback.created_at are TIMESTAMPTZ,
-  // where a bare NOW() is the right comparison and must stay.
   assert.match(read('routes/flocks.js'), /WHERE f\.created_at > \(NOW\(\) AT TIME ZONE 'UTC'\) - INTERVAL '7 days'/);
   const safety = read('routes/safety.js');
   assert.strictEqual((safety.match(/created_at > \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\$2::int \|\| ' milliseconds'\)::interval/g) || []).length, 3);

@@ -1,16 +1,10 @@
-// ---------------------------------------------------------------------------
-// Firebase Cloud Messaging — Push Notification Service
-// Graceful no-op when FIREBASE_SERVICE_ACCOUNT is not configured.
-// ---------------------------------------------------------------------------
+// Firebase Cloud Messaging — Push Notification Service Graceful no-op when
+// FIREBASE_SERVICE_ACCOUNT is not configured.
 
 const pool = require('../config/database');
 
 let admin = null;
 let warnedOnce = false;
-// Sticky. isEnabled() is now consulted before every push, and a malformed
-// service account would otherwise re-parse, re-call initializeApp (which
-// throws "app already exists" on the second try) and re-log on every single
-// notification the server tries to send.
 let initFailed = false;
 
 function init() {
@@ -51,42 +45,7 @@ function init() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// PUSH HEALTH, and the alarm this service never had.
-// ---------------------------------------------------------------------------
 // Every failed device send logged one console line and nothing counted them.
-// An APNs auth key that expires in the Firebase console, or a service account
-// key that is rotated or deleted, fails EVERY push: the SOS alarm to
-// flockmates, the "Still in?" check before a plan, every chat notification.
-// The app looks normal on both ends, and nobody would know until somebody
-// noticed they had stopped getting notifications. emailService.js has had a
-// health object and a consecutive-failure alarm for exactly this since
-// an earlier change; this is the same thing for push.
-//
-// Two ways to trip it:
-//   * a RUN of CONSECUTIVE_FAILURES_BEFORE_ALARM failed sends with no success
-//     between them. A dead token is not a failure here: it is one uninstalled
-//     app, the send is pruned, and it says nothing about the channel.
-//   * ONE send answered with an auth-class code. Those codes are about our
-//     credentials, not about a device, so every send after it fails the same
-//     way and waiting for five of them only delays the alarm.
-// Plus the two ways push is off before a send is ever tried: the SDK failing
-// to start, and FIREBASE_SERVICE_ACCOUNT unset on the production service.
-//
-// messaging/mismatched-credential is deliberately NOT an auth-class code. FCM
-// answers it for one token registered under a different Firebase project (a
-// dev build's token, say), so on its own it describes one device and would
-// send a daily email claiming every push fails. It counts toward the run
-// instead: a service account for the wrong project fails every send with it,
-// so five in a row still trips the alarm, while one odd token is reset by the
-// next send that succeeds. It is not pruned as stale either: that
-// wrong-project key would answer it for every good token, and pruning them
-// all would be the outage.
-//
-// The alarm goes by EMAIL ONLY through services/opsAlert.js: a push about push
-// failing would go down the channel that is failing. Once per day through
-// ops_alert_ledger. It reports, it never refuses: nothing here changes a send.
-// ---------------------------------------------------------------------------
 const CONSECUTIVE_FAILURES_BEFORE_ALARM = 5;
 const AUTH_FAILURE_CODES = new Set([
   'messaging/third-party-auth-error',
@@ -246,10 +205,8 @@ function raisePushAlarm(reason) {
   }
 }
 
-// For the money watch: push can be off with no send ever failing (unset, or
-// the SDK never started), and a process that warned once at boot says nothing
-// after that. The fifteen-minute watch asks again; the ledger keeps it to one
-// email a day.
+// For the money watch: push can be off with no send ever failing (unset, or the SDK never
+// started), and a process that warned once at boot says nothing after that.
 function checkPushHealth() {
   try {
     if (senderOverride) return;
@@ -263,9 +220,8 @@ function checkPushHealth() {
   }
 }
 
-// What an ops surface reads to answer "is push working right now", the same
-// shape as emailService.emailHealthStatus. Process-local, so a deploy resets
-// the counts the way it resets every other in-memory meter.
+// What an ops surface reads to answer "is push working right now", the same shape as
+// emailService.emailHealthStatus.
 function pushHealthStatus() {
   rollDay();
   return {
@@ -291,59 +247,20 @@ function __resetPushHealthForTests() {
   alarmState.nextTryAt = 0;
 }
 
-// Test seam. The delivery tests need to drive the provider's failure modes —
-// an unregistered token, a transient 5xx, a request that never answers —
-// without real credentials and without reaching Google. Nothing outside
-// __tests__ may set this.
+// Nothing outside __tests__ may set this.
 let senderOverride = null;
 function __setSenderForTests(fn) { senderOverride = fn; }
 
-// True when push is actually configured. Callers use this to skip the work
-// they would otherwise do to BUILD a notification (membership lookups, block
-// checks, a paid weather call in the crowd-alert sweep) on a deployment where
-// nothing can be delivered anyway.
+// True when push is actually configured.
 function isEnabled() {
   return senderOverride ? true : init();
 }
 
-// ---------------------------------------------------------------------------
-// Deep links
-//
-// every notification used to carry `fcmOptions.link: '/'`, so the FCM
-// service worker's own click handler opened the home screen no matter what the
-// notification was about. A notification that cannot take you to the thing it
-// is about is an interruption, not a feature. `link` is also copied into the
-// data payload so the native (Capacitor) tap handler and our own service
-// worker click handler resolve the same destination the web SDK would.
-// ---------------------------------------------------------------------------
 // Every type below is part of the transactional push inventory documented in
 // services/pushHelper.js (the App Review 4.5.4 block). A new type must be
 // classified there before it ships: promotional or marketing pushes need
 // explicit opt-in consent UI and their own opt-out, which no type here has or
 // needs.
-//
-// The five types added on 2026-08-25 are transactional on the same terms as
-// their neighbours, and the classification is recorded here because this file
-// owns the table a client routes on:
-//
-//   flock_updated      the time, venue or name of a plan the recipient
-//                      accepted moved. Sent to accepted members only, by the
-//                      creator's own edit, debounced per plan.
-//   flock_cancelled    a plan the recipient accepted was cancelled or deleted.
-//                      Same audience, one send, and the last thing that plan
-//                      will ever say.
-//   bill_settled       somebody paid the recipient back on a bill the
-//                      recipient fronted. One send, to the payer only.
-//   friend_accepted    a friend request the recipient SENT was accepted. One
-//                      send, to the requester only.
-//   availability_pulse a friend said they are free tonight. The only type here
-//                      that is not about a row the recipient already owns, so
-//                      it is the most heavily rationed: see routes/availability.js.
-//
-// None of the five names a price, a plan, a tier, or an offer, and none of them
-// fires without a person doing something first.
-//
-// Added later on the same terms:
 //
 //   flock_votes_in     every other member of a plan the recipient HOSTS has
 //                      voted, and the plan is not locked in yet. One send per
@@ -373,22 +290,6 @@ const FLOCK_SCOPED_TYPES = new Set([
   'bill_reminder',
 ]);
 
-// ---------------------------------------------------------------------------
-// WHICH SURFACE, not just which flock (2026-08-25)
-//
-// Every flock-scoped type used to resolve to `/?flock=<id>`, which App.js turns
-// into the flock's CHAT. For eight of them that is right, because the chat is
-// where the thing happened. For five it was one screen away from the subject:
-//
-//   "You owe Ava $12"                  opened a conversation, not the bill
-//   "Budget set"                       opened a conversation, not the budget
-//   "Submit your budget"               opened a conversation, not the form
-//   "Your reliability score updated"   opened a conversation, not the score
-//   "Tonight looks busy at 9"          opened a conversation, not the plan
-//
-// So the link now carries the surface as well as the id. `view` is read by
-// services/pushNavigation.js and maps onto state App.js already has: the cash
-// pool sheet (bill and budget both live in it) and the plan detail screen.
 // A type with no entry here keeps the plain `/?flock=<id>` it always had, so
 // the chat stays the default rather than becoming a special case.
 const FLOCK_VIEW = {
@@ -400,9 +301,7 @@ const FLOCK_VIEW = {
   flock_updated: 'plan',
   flock_cancelled: 'plan',
   crowd_alert: 'plan',
-  // The chat with its vote panel open: the tally and the host's Confirm on
-  // each venue. The plan screen offers Lock it in only once a venue is set,
-  // and a plan whose group just voted often has none yet.
+  // The chat with its vote panel open: the tally and the host's Confirm on each venue.
   flock_votes_in: 'votes',
 };
 
@@ -412,11 +311,8 @@ function deepLinkPath(data = {}) {
   const senderId = data.senderId != null ? String(data.senderId) : '';
 
   if (type === 'dm_message' && /^\d+$/.test(senderId)) return `/?dm=${senderId}`;
-  // A friend request lands where it is answered: Add Friends, on its Requests
-  // tab (services/pushNavigation.js reads ?tab=requests). It used to stop at
-  // the You tab, two taps short of the request. Its answer opens the chat with
-  // the new friend, by way of You, which is where it stops for a link that
-  // names nobody or somebody who is no longer a friend.
+  // A friend request lands where it is answered: Add Friends, on its Requests tab
+  // (services/pushNavigation.js reads ?tab=requests).
   if (type === 'friend_request') return '/?tab=requests';
   if (type === 'friend_accepted') {
     const friendId = data.fromUserId != null ? String(data.fromUserId) : '';
@@ -428,24 +324,12 @@ function deepLinkPath(data = {}) {
   // "Free tonight" is answered from the Nest, which is where the Tonight
   // control and the start-a-plan button are.
   if (type === 'availability_pulse') return '/?tab=home';
-  // Admin only, and straight to the reports queue: /admin/moderation is a
-  // top-level page the web client serves. This resolved to '/' once (tapping
-  // did nothing at all) and then to '/?admin=true', which the app turned into
-  // the analytics dashboard, one screen short of the queue the alert names.
+  // Admin only, and straight to the reports queue: /admin/moderation is a top-level page
+  // the web client serves.
   if (type === 'moderation_report') return '/admin/moderation';
-  // The owner's dashboard, on its Tables tab. The table number rides in the
-  // data payload for the tap paths that read it (services/pushNavigation.js
-  // intentFromData); the link form only needs the tab, because the board shows
-  // every table and the alert is out of date by the time a cold tap lands.
+  // The owner's dashboard, on its Tables tab.
   if (type === 'table_alert') return '/?venue=tables';
-  // The SOS tap is routed from the data payload, not a URL. Its live fields are
-  // a person's name and their coordinates, which do not belong in a query
-  // string, so this deliberately returns no deep link: a native tap and a web
-  // tap with the app already open both carry the full payload to intentFromData
-  // (the service worker relays data by postMessage, never by navigating), and
-  // that is the path that opens the alert modal. A cold web tap with no client
-  // to relay to lands on the app itself rather than smuggling a location
-  // through the address bar. Do not "fix" this into '/?safety=...'.
+  // The SOS tap is routed from the data payload, not a URL.
   if (type === 'safety_alert') return '/';
   // An invited flock is NOT in the accepted list the chat screen reads, so a
   // chat link for one can only ever miss. Its own parameter, its own landing.
@@ -454,63 +338,32 @@ function deepLinkPath(data = {}) {
     const view = FLOCK_VIEW[type];
     return view ? `/?flock=${flockId}&view=${view}` : `/?flock=${flockId}`;
   }
-  // A cancellation whose flock has already been DELETED carries no id, because
-  // there is no row left for the visibility gate to check or for a screen to
-  // open. The plans list is the honest destination.
+  // The plans list is the honest destination.
   if (type === 'flock_cancelled') return '/?tab=chat';
   return '/';
 }
 
 function absoluteLink(path) {
   const base = String(process.env.FRONTEND_URL || '').replace(/\/+$/, '');
-  // FCM rejects a webpush link that is not absolute HTTPS, so an unset or
-  // http:// FRONTEND_URL means we simply omit it and let the service worker
-  // route from `data.link` instead.
   if (!/^https:\/\//i.test(base)) return null;
   return `${base}${path}`;
 }
 
-// ---------------------------------------------------------------------------
-// Text integrity
-//
-// every caller clips its preview with `substring(0, 100)` — see
-// routes/messages.js and sockets/handlers.js. A JS string is UTF-16, so that
-// cuts CODE UNITS, not characters: a message whose 100th unit lands inside an
-// emoji, or any other astral character (musical symbols, CJK extension B, most
-// flags), leaves a LONE SURROGATE on the end. FCM's JSON parser rejects
-// unpaired surrogates outright with 400 INVALID_ARGUMENT, so the whole
-// notification is dropped — and, correctly, isStaleError does NOT read that as
-// a dead token, so the same message fails forever with nothing in the logs but
-// a generic send error. Repairing it here fixes every caller at once, which is
-// the reason one place builds the FCM message.
-//
-// Also stripped: C0/C1 control characters, which a lock screen renders as
-// nothing or as a box and which push the payload toward the 4KB ceiling.
+// Repairing it here fixes every caller at once, which is the reason one place builds the
+// FCM message.
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
-// APNs and FCM both drop a notification whose payload exceeds 4KB, and nothing
-// upstream bounds a venue name, a flock name or a display name — several bodies
-// concatenate two of them. These caps are generous next to any real value (the
-// longest data value the app sends is a two-word busyness label) and leave the
-// whole serialized message under 4KB even when every field is astral text at
-// four bytes a character.
 const MAX_TITLE = 120;
 const MAX_BODY = 300;
 // Deliberately smaller than MAX_DATA_BYTES: no single value may consume the
 // whole data budget and starve the routing keys behind it. The longest value
 // the app actually sends is a busyness label ("Very Busy").
 const MAX_DATA_VALUE = 64;
-// Per-value caps do not bound a payload on their own: they multiply by the
-// number of keys. This is the ceiling that actually holds, and it is eight
-// times the largest payload any real caller builds.
+// Per-value caps do not bound a payload on their own: they multiply by the number of
+// keys.
 const MAX_DATA_BYTES = 512;
-// If the budget ever does run out, these are the keys the client needs in order
-// to resolve where a tap goes, so they are spent first.
-// latitude/longitude: an SOS's map pin, which a long display name must not
-// crowd out of the budget.
-// toUserId: the account an SOS copy was sent to. The app opens a tapped alarm
-// only when it names the account signed in now (routes/safety.js), so losing it
-// to the budget would turn a real alarm into a tap that opens nothing.
+// If the budget ever does run out, these are the keys the client needs in order to
+// resolve where a tap goes, so they are spent first.
 const DATA_PRIORITY = ['type', 'flockId', 'senderId', 'fromUserId', 'latitude', 'longitude', 'toUserId'];
 
 function isControl(cp) {
@@ -537,9 +390,7 @@ function clip(value, max) {
   return `${points.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
-// A notification whose body is empty renders as a bare title with a blank
-// line under it. Image and venue-card messages carry no text, and that is
-// exactly how they used to arrive.
+// A notification whose body is empty renders as a bare title with a blank line under it.
 const EMPTY_BODY_FALLBACK = {
   dm_message: 'Sent you something',
   flock_message: 'Shared something in the chat',
@@ -561,42 +412,9 @@ function normalizeTitle(title) {
   return clean ? clip(clean, MAX_TITLE) : 'Flock';
 }
 
-// ---------------------------------------------------------------------------
-// WHAT COUNTS AS ONE CONVERSATION
-//
 // The collapse key below and the quiet-hours merge in services/pushHelper.js
 // both ask it, so the two cannot disagree. The plan (flockId) is the
 // conversation, else the person (senderId, else fromUserId).
-//
-// fromUserId used to be no scope at all, so every friend request, every "you
-// are now friends" and every free-tonight pulse shared ONE slot per type: the
-// second person replaced the first on the lock screen, and a quiet-hours hold
-// kept only the last name until morning.
-//
-// Two types are not "the plan is the conversation":
-//   bill_settled   each person who says they paid is a separate claim the
-//                  recipient has to check against their payment app. A second
-//                  payer replaced the first, day or night, and the earlier
-//                  "says they paid you $12" was gone. One slot per payer.
-//   safety_alert and safety_alert_cancelled share ONE slot per sender. They
-//                  had one each, so the all-clear arrived NEXT TO the "needs
-//                  help" notification, which stayed in the tray and redrew the
-//                  full-screen alarm when tapped. Sharing it, the all-clear
-//                  replaces the alarm. Two people's alarms keep their own.
-//   table_alert    names no plan and no person, so it would have been ONE slot
-//                  for every table at the venue. An owner told that table 3
-//                  needs clearing and then that table 5 has waited six minutes
-//                  has two things to do, and one slot would leave only the
-//                  second on the lock screen. One slot per table: a newer
-//                  alert about the same table replaces the older one, which is
-//                  out of date by then.
-//   ops_alert      names no plan and no person either, so every alert an admin
-//                  was sent shared one slot. Two alerts in one quiet-hours
-//                  night were merged into one held row and only the second
-//                  reached the morning, while services/opsAlert.js counted the
-//                  first as delivered. One slot per alert key: the same alert
-//                  raised again replaces itself.
-// ---------------------------------------------------------------------------
 const ONE_SLOT_PER_PAYER = new Set(['bill_settled']);
 const SAFETY_SLOT = new Set(['safety_alert', 'safety_alert_cancelled']);
 const ONE_SLOT_PER_TABLE = new Set(['table_alert']);
@@ -631,7 +449,6 @@ function buildFcmMessage(token, title, body, data = {}) {
   const type = data.type ? String(data.type) : '';
   const link = deepLinkPath(data);
 
-  // All data values must be strings — and only SCALARS become sensible ones.
   // String({}) is "[object Object]", which is a value the client would then
   // route on; a non-scalar here is a caller bug, so drop it rather than ship a
   // placeholder that looks like data.
@@ -664,29 +481,7 @@ function buildFcmMessage(token, title, body, data = {}) {
   const safeBody = normalizeBody(body, type);
   const url = absoluteLink(link);
 
-  // ---------------------------------------------------------------------------
-  // THE APP ICON BADGE
-  //
-  // Until 2026-08-25 the aps payload carried a sound and a thread id and no
-  // badge at all, so the icon never showed an unread count for any notification
-  // this app has ever sent.
-  //
-  // WHAT THE NUMBER MEANS, stated here because a badge that means something
-  // vague is worse than no badge. It is the recipient's unread direct messages
-  // plus, since migration 056, flock messages past each membership's read
-  // cursor: the two read states the database holds, and both are cleared by
-  // the app itself the moment the thread or the chat is opened.
   // services/pushHelper.js computes it and passes it on every push it sends.
-  //
-  // WHY IT IS SAFE TO SEND ON EVERY TYPE: aps.badge is ABSOLUTE, not an
-  // increment. Sending the true count with a flock invite or a bill is what
-  // makes the icon self-correcting, so reading your DMs on one device and then
-  // receiving any notification at all clears the badge rather than leaving a
-  // number nobody can get rid of.
-  //
-  // Absent rather than zero when we could not compute it: aps.badge of 0 CLEARS
-  // the icon, so a failed count must not read as "you have nothing waiting".
-  // ---------------------------------------------------------------------------
   const rawBadge = data.badge;
   const badge = Number.isFinite(Number(rawBadge)) && Number(rawBadge) >= 0
     ? Math.min(Math.floor(Number(rawBadge)), 9999)
@@ -701,9 +496,8 @@ function buildFcmMessage(token, title, body, data = {}) {
     android: {
       priority: 'high',
       collapseKey: tag,
-      // notificationCount is Android's half of the same idea: it drives the
-      // launcher's badge on the OEMs that support one. Same number, same
-      // meaning, same absolute semantics as aps.badge above.
+      // notificationCount is Android's half of the same idea: it drives the launcher's
+      // badge on the OEMs that support one.
       notification: badge !== null
         ? { sound: 'default', tag, notificationCount: badge }
         : { sound: 'default', tag },
@@ -732,10 +526,6 @@ function buildFcmMessage(token, title, body, data = {}) {
   return message;
 }
 
-// A token the provider has told us is gone. `invalid-argument` is only treated
-// as fatal-to-the-token when the message says the token is the invalid part —
-// the same code covers a malformed PAYLOAD, and deleting good tokens because
-// we sent a bad body would be a self-inflicted outage.
 const STALE_CODES = new Set([
   'messaging/invalid-registration-token',
   'messaging/registration-token-not-registered',
@@ -752,32 +542,14 @@ function isStaleError(err) {
   return false;
 }
 
-// ---------------------------------------------------------------------------
-// Deadline
-//
-// firebase-admin's own timeout is 15s PER ATTEMPT and it retries connection
-// resets and timeouts up to four times. routes/flocks.js USED TO await its
-// entire push fan-out before res.json, so an unreachable FCM held a flock-status
-// response open for the better part of a minute. All four of its call sites now
-// push after responding, so that particular hang is gone — but the deadline
-// stays, because it is what makes "a notification failing must never be
-// something the user experiences as the app hanging" a property of this file
-// rather than a habit every caller has to remember. The deadline's answer is
-// never read as a dead token, so the token survives it, and the send's real
-// answer follows in `late` (see sendWithDeadline).
-// ---------------------------------------------------------------------------
+// firebase-admin's own timeout is 15s PER ATTEMPT and it retries connection resets and
+// timeouts up to four times.
 const SEND_TIMEOUT_MS = 8000;
 
-// Kept in step with routes/notifications.js MAX_TOKENS_PER_USER. Interpolated
-// rather than bound because it is a module constant, never anything a caller
-// supplies.
+// Kept in step with routes/notifications.js MAX_TOKENS_PER_USER.
 const MAX_TOKENS_PER_USER = 20;
 
-// The rows a send to an account goes to: bounded, and newest first. $2 narrows
-// them to the devices a caller names, or is NULL for every device. $3 TRUE
-// leaves browser registrations out, which only a badge sync asks for (see
-// sendBadgeToUser). IS DISTINCT FROM rather than <> so a row with no type
-// recorded still counts as an app install and keeps its badge.
+// The rows a send to an account goes to: bounded, and newest first.
 const DEVICE_ROWS_SQL = `SELECT id, token FROM device_tokens
         WHERE user_id = $1
           AND ($2::int[] IS NULL OR id = ANY($2::int[]))
@@ -785,10 +557,7 @@ const DEVICE_ROWS_SQL = `SELECT id, token FROM device_tokens
         ORDER BY updated_at DESC NULLS LAST, id DESC
         LIMIT ${MAX_TOKENS_PER_USER}`;
 
-// The devices a send to this account would reach now, by id. services/
-// pushHelper.js asks before it corrects an SOS on a device, because a device
-// whose row has gone since (its token replaced, or pruned as dead) can only be
-// reached through the rows that are there now.
+// The devices a send to this account would reach now, by id.
 async function currentDeviceIds(userId) {
   const r = await pool.query(DEVICE_ROWS_SQL, [userId, null, false]);
   return (r && r.rows ? r.rows : []).map((row) => Number(row.id));
@@ -799,13 +568,8 @@ async function rawSend(message) {
   return admin.messaging().send(message);
 }
 
-// What one device's send came to, as { success } or { success: false, stale }.
-// Never rejects: a thrown error IS the answer, read for whether it names the
-// token as gone.
-//
-// Every final answer is also counted into pushHealth here, including one that
-// arrives after the deadline below, because this is the promise that settles
-// with what the send actually came to.
+// Never rejects: a thrown error IS the answer, read for whether it names the token as
+// gone.
 function settleSend(buildMessage, label) {
   return Promise.resolve()
     .then(() => rawSend(buildMessage()))
@@ -823,16 +587,7 @@ function settleSend(buildMessage, label) {
     );
 }
 
-// THE DEADLINE ENDS THE WAIT, NOT THE SEND. firebase-admin has no way to cancel
-// a request, so the send carries on after the deadline, retrying on its own
-// clock, and a slow SUCCESS used to come back from here as a plain failure.
-// Everything downstream believed it: pushHelper queued a retry and a second
-// copy went out a minute later, and services/crowdAlerts.js released its
-// once-per-flock claim so the next sweep sent the whole alert again.
-//
-// So a send still out at the deadline answers { success: false, stale: false,
-// late }, where `late` settles with what the send actually came to. The caller
-// is released on time, exactly as before, and whoever has to decide something
+// The caller is released on time, exactly as before, and whoever has to decide something
 // on the outcome (a retry, a claim) decides on `late` instead.
 function sendWithDeadline(buildMessage, timeoutMs, label) {
   const outcome = settleSend(buildMessage, label);
@@ -847,9 +602,6 @@ function sendWithDeadline(buildMessage, timeoutMs, label) {
   return Promise.race([outcome, deadline]).finally(() => clearTimeout(timer));
 }
 
-// Send push notification to a single device token
-// Returns { success: true }, { success: false, stale: boolean }, or, for a send
-// still in flight at the deadline, { success: false, stale: false, late }.
 async function sendPushNotification(token, title, body, data = {}, opts = {}) {
   if (!senderOverride && !init()) return { success: false, stale: false };
 
@@ -857,18 +609,7 @@ async function sendPushNotification(token, title, body, data = {}, opts = {}) {
   return sendWithDeadline(() => buildFcmMessage(token, title, body, data), timeoutMs, 'Send error');
 }
 
-// ---------------------------------------------------------------------------
-// BADGE-ONLY PUSH (2026-09-01). aps.badge is absolute and this file is its
-// only writer, so a count that drops to zero because the user READ something
-// has no way to reach the icon unless a push carries the zero. This builds
-// the smallest payload that does that: a badge and nothing else. No
-// notification block, no alert, no sound, so nothing appears on the lock
-// screen when a read clears a count. Apple's push-type for any payload that
-// badges is "alert" (that header names the payload class, not whether text is
-// shown), at priority 5 because it can wait for the device to be awake.
-// Android launchers that support a count read it from data.badge; there is no
-// notification to attach notificationCount to, and that is the point.
-// ---------------------------------------------------------------------------
+// This builds the smallest payload that does that: a badge and nothing else.
 function buildBadgeOnlyMessage(token, badge) {
   const n = Number(badge);
   const safe = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
@@ -895,14 +636,7 @@ async function sendPushToUser(userId, title, body, data = {}, opts = {}) {
   return sendToUserDevices(userId, (row) => sendPushNotification(row.token, title, body, data), opts);
 }
 
-// App installs only, never a browser. A browser has no icon badge to set, and
-// a data-only push to one is a push that shows nothing: the web service worker
-// returns without a notification for badge_sync (firebase-messaging-sw.js),
-// because a blank "Flock" card is worse. So with no Flock tab visible, every
-// DM thread opened or plan read on the phone spent the laptop's silent-push
-// allowance. Chrome answers that with its own "This site has been updated in
-// the background" notice, and Safari revokes a subscription that keeps
-// getting pushes that show nothing, which takes every real web alert with it.
+// App installs only, never a browser.
 async function sendBadgeToUser(userId, badge) {
   return sendToUserDevices(userId, (row) => sendBadgeNotification(row.token, badge), { appsOnly: true });
 }
@@ -928,9 +662,6 @@ async function pruneStale(userId, staleIds) {
     });
 }
 
-// The tally the batch really came to, once every send that was still out at
-// the deadline has answered. Starts from the deadline's tally, in which those
-// sends were counted as failed, and never rejects.
 async function settleLate(userId, atDeadline, late) {
   try {
     const finals = await Promise.all(late.map((out) => Promise.resolve(out.late).then(
@@ -954,20 +685,6 @@ async function settleLate(userId, atDeadline, late) {
   }
 }
 
-// One send loop for every per-user push. `perToken(row)` returns the same
-// { success, stale, late? } shape sendPushNotification does, so the stale-token
-// prune below applies to badge syncs exactly as it applies to alerts.
-//
-// The answer is { sent, failed } as it always was, plus, only when they apply:
-//   attended   devices left out because a live socket names them
-//   retryIds   devices whose send failed for a reason a second try can fix
-//              (not a dead token, not one still in flight), for a retry that
-//              goes to them and not to the devices that already have it
-//   inFlight / settled   how many sends were still out at the deadline, and a
-//              promise of the tally once they have answered
-//
-// `opts.onAccepted(deviceId)`, when given, is called the moment the provider
-// accepts one device's copy, whether that is inside the deadline or after it.
 // The answer above comes only once every device has answered, so it cannot
 // say which copy reached which device first; services/pushHelper.js needs
 // exactly that for an SOS, whose alarm and all-clear share one slot on each
@@ -982,10 +699,8 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
   if (!senderOverride && !init()) return { sent: 0, failed: 0 };
 
   try {
-    // Bounded, and newest first. The rows below are sent to CONCURRENTLY, so an
-    // unbounded row count here is an unbounded burst of outbound requests for
-    // one notification. routes/notifications.js prunes to the same ceiling on
-    // registration; this is the half that also bounds rows that predate it.
+    // The rows below are sent to CONCURRENTLY, so an unbounded row count here is an
+    // unbounded burst of outbound requests for one notification.
     const result = await pool.query(DEVICE_ROWS_SQL, [userId, targetIds(opts.onlyIds), opts.appsOnly === true]);
 
     if (result.rows.length === 0) return { sent: 0, failed: 0 };
@@ -1016,17 +731,14 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
       else if (!(fin && fin.stale)) tellUncertain(deviceId);
     };
 
-    // this was a sequential await per token, inside route handlers
-    // that already await once per recipient. A confirmed flock of twenty
-    // members held the HTTP response open for twenty round trips to Google.
+    // A confirmed flock of twenty members held the HTTP response open for twenty round
+    // trips to Google.
     const outcomes = await Promise.all(
       rows.map((row) =>
         Promise.resolve()
           .then(() => perToken(row))
           .then((res) => {
-            // Answered now, or, for a send still out at the deadline, when it
-            // does. This reaction is attached before settleLate attaches its
-            // own to the same promise, so it always runs first.
+            // Answered now, or, for a send still out at the deadline, when it does.
             if (res && res.late) {
               Promise.resolve(res.late).then(
                 (fin) => tellFinal(row.id, fin),
@@ -1059,16 +771,6 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
       }
     }
 
-    // Clean up stale tokens.
-    //
-    // scoped to the account we were pushing to. A device token is
-    // TRANSFERABLE — routes/notifications.js reassigns the same row to a new
-    // account with ON CONFLICT (token) DO UPDATE SET user_id — so between the
-    // SELECT above and this DELETE the row can have become someone else's
-    // freshly registered device. Deleting by row id alone silently unsubscribes
-    // that account instead, and the only symptom is a user who stops getting
-    // notifications after a phone changes hands.
-    //
     // BEST-EFFORT, never part of the delivery verdict. This DELETE used to sit
     // bare inside the function's try, so a transient DB failure during CLEANUP
     // fell through to the catch below and reported { sent: 0, failed: 0 } for
@@ -1112,9 +814,6 @@ module.exports = {
   scopeKeys,
   collapseId,
   __setSenderForTests,
-  // Is push working. pushHealthStatus() is what an ops surface reads, beside
-  // emailService.emailHealthStatus(); checkPushHealth() is the money watch's
-  // fifteen-minute ask for the outages no send can reveal.
   pushHealthStatus,
   checkPushHealth,
   CONSECUTIVE_FAILURES_BEFORE_ALARM,

@@ -1,42 +1,7 @@
-// ---------------------------------------------------------------------------
-// THE REBUILT CHAT COMPOSER, MOUNTED AND DRIVEN.
-//
-// WHAT THIS COVERS
-// `components/chat/ChatInputBar.js`, the composer that replaces the two inline
-// input rows in `screens/ChatDetail.js` and `screens/DmDetail.js`. Each of
-// these is a thing a person would notice within a second of using the chat:
-//
-//   1. the field starts one line tall, grows with the text, and stops at five
-//   2. Enter sends, Shift with Enter makes a newline
-//   3. there is NO send control until there is something to send
-//   4. the placeholder says "Send a chat" in a DM and names the flock in a flock
-//   5. every icon-only control carries an aria-label and the 44pt hit class
-//   6. the banner above the field is independent of whether the field is off,
-//      and its live region is in the tree before the sentence arrives
-//   7. one send path: one haptic, one onSend, from the key and from the button
-//   8. the caret colour goes on as a custom property and never inline
-//
-// It also covers `hooks/useKeyboardComposer.js`, the other half of this
-// composer: the bar rides the keyboard and that hook is what moves it. Section
-// 9 pins the two things a mounted-and-unmounted hook has to get right, the
-// state it opens into and the state it leaves behind.
-//
-// WHY THE TWO GLOBALS ARE STUBBED
-// jsdom does not lay text out, so `scrollHeight` on a textarea is always 0 and
-// the growth measurement has nothing to measure. The stub below gives it the
-// one thing it needs: a height that is a function of the number of lines, at
-// the same 20px line height and 20px of vertical padding the real pill uses.
-// `requestAnimationFrame` is made synchronous for the same reason the component
-// uses it at all: the measurement is deliberately one frame late, and a test
-// should not have to wait a frame to read a number the browser already knows.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test chatInputBar --watchAll=false
-// ---------------------------------------------------------------------------
+// What this covers `components/chat/ChatInputBar.js`, the composer that replaces the two
+// inline input rows in `screens/ChatDetail.js` and `screens/DmDetail.js`.
 
-// The haptic is a bridge call, so it is stubbed rather than exercised. What is
-// being pinned is that exactly one fires per send and none fires for a send
-// that could not happen, which is settled decision 7 in CHAT-REBUILD-PLAN.md.
+// The haptic is a bridge call, so it is stubbed rather than exercised.
 jest.mock('../services/haptics', () => ({ hapticTap: jest.fn() }));
 
 const React = require('react');
@@ -73,13 +38,8 @@ beforeAll(() => {
   cafSpy = jest.spyOn(window, 'cancelAnimationFrame');
 });
 
-// react-scripts turns on jest's `resetMocks`, which strips every mock
-// IMPLEMENTATION before each test while leaving the spy in place. So the two
-// frame functions are re-implemented here and not in beforeAll: set there, they
-// were wiped before the first test ran, `requestAnimationFrame` returned
-// undefined without ever calling back, and the growth assertions read the
-// height React had written from the style prop instead of the one the component
-// measured. Five of them were green on nothing.
+// react-scripts turns on jest's `resetMocks`, which strips every mock IMPLEMENTATION
+// before each test while leaving the spy in place.
 beforeEach(() => {
   rafSpy.mockImplementation((cb) => {
     cb(0);
@@ -277,9 +237,7 @@ describe('there is no send button until there is something to send', () => {
   });
 
   test('the plus has no grey square behind it after a message goes', () => {
-    // Send and the plus are one DOM button to React. Its styles are diffed, so
-    // taking send's fill away has to leave a stated colour and not nothing:
-    // nothing is the browser's own grey button (seen 2026-12-16, both chats).
+    // Send and the plus are one DOM button to React.
     const props = baseProps({ value: 'hi' });
     const { rerender } = render(React.createElement(ChatInputBar, props));
     rerender(React.createElement(ChatInputBar, { ...props, value: '' }));
@@ -287,15 +245,7 @@ describe('there is no send button until there is something to send', () => {
   });
 
   test('a caller with no sheet behind the plus gets no plus', () => {
-    // onPlus used to default to a no-op, so the button was drawn for every
-    // caller and answered the press with silence on any caller that had not
-    // wired a sheet yet. That is the dead control DESIGN-STANDARD bans, and it is
-    // worse here than most: the plus is how a bar with no visible controls
-    // offers everything that is not typing, so a reader who presses it and
-    // gets nothing concludes the feature is broken rather than absent.
-    //
-    // The slot is simply empty instead. There is nothing to send and nothing
-    // to open, so there is nothing to draw.
+    // The slot is simply empty instead.
     mount({ value: '', onPlus: undefined });
     expect(screen.queryByLabelText('More to send')).toBeNull();
     expect(screen.queryByLabelText('Send message')).toBeNull();
@@ -393,16 +343,14 @@ describe('every icon-only control is labelled and finger sized', () => {
 
   test('the field stays at 16px so iOS does not zoom the screen on focus', () => {
     mount({ value: 'hi' });
-    // The size lives on .chat-composer-field in chatInput.css, which jsdom
-    // does not apply, so the class is what is asserted here. The computed
-    // value is pinned app-wide by iosFocusZoomFontFloor.test.js.
+    // The size lives on .chat-composer-field in chatInput.css, which jsdom does not
+    // apply, so the class is what is asserted here.
     expect(field().className.split(/\s+/)).toContain('chat-composer-field');
   });
 
   test('the polite region is in the tree before there is anything to say', () => {
-    // A region created together with its own first message is an element
-    // insertion, and VoiceOver routinely says nothing about one. DESIGN-STANDARD.md
-    // section N. So the region is mounted empty and only its text changes.
+    // A region created together with its own first message is an element insertion, and
+    // VoiceOver routinely says nothing about one.
     const props = baseProps({ disabledReason: '' });
     const { container, rerender } = render(React.createElement(ChatInputBar, props));
 
@@ -424,10 +372,7 @@ describe('every icon-only control is labelled and finger sized', () => {
 /* ── 6. the banner does not depend on the field being off ───────────────── */
 
 describe('a live field can still carry a banner', () => {
-  // Settled decision 5 in CHAT-REBUILD-PLAN.md: the first message to someone
-  // you are not connected to yet carries the friend request, so the field stays
-  // live and the sentence sits above it. Gating the sentence on `disabled` made
-  // that combination unreachable from the props.
+  // Gating the sentence on `disabled` made that combination unreachable from the props.
   const notConnected = 'Not connected yet. Your first message goes with a friend request.';
 
   test('the sentence renders with the field still live', () => {
@@ -477,10 +422,8 @@ describe('sending is one path, and the haptic is on it', () => {
 /* ── 8. the caret ───────────────────────────────────────────────────────── */
 
 describe('the caret colour is a custom property, not an inline caret-color', () => {
-  // useKeyboardComposer hides this caret with a class for the length of every
-  // keyboard slide, because iOS draws it outside the compositor and it does not
-  // ride the transform. An inline `caret-color` would outrank that class and
-  // the hiding would silently do nothing.
+  // An inline `caret-color` would outrank that class and the hiding would silently do
+  // nothing.
   test('the viewer colour arrives as --chat-caret', () => {
     mount({ value: 'hi', ownColor: 'rgb(224, 76, 90)' });
     expect(field().style.getPropertyValue('--chat-caret')).toBe('rgb(224, 76, 90)');
@@ -532,13 +475,6 @@ describe('the buttons are wired to their props', () => {
 
 /* ── 9. the keyboard dock: the state it opens into, and what it leaves ──── */
 
-// `hooks/useKeyboardComposer.js`. Two facts about a chat screen make this
-// section necessary. A keyboard can be ALREADY UP when a chat mounts (the
-// screens no longer focus on entry, but ChatInputBar's autoFocus still exists
-// and a field elsewhere can hand the keyboard over), and that is the one case
-// no event covers: the rise is over before anything is listening. And the hook
-// holds two viewport listeners, three window listeners, a focusout listener and a
-// 250ms timer, all of which have to be gone when the screen is.
 
 const installViewport = (height) => {
   const bound = {};
@@ -557,10 +493,7 @@ const installViewport = (height) => {
   return vv;
 };
 
-// The keyboard as the iPhone app has it: the native half dispatches events on
-// window with the height copied onto the event (Keyboard.m), and the plugin
-// object is a proxy that answers every property with a bridge call, `then`
-// included. Nothing here may be loaded or awaited for the bar to move.
+// Nothing here may be loaded or awaited for the bar to move.
 const keys = (name, height) => {
   const event = new Event(name);
   if (height !== undefined) event.keyboardHeight = height;
@@ -596,9 +529,7 @@ describe('the keyboard dock reads the state the chat opens into', () => {
   });
 
   test('on an iPhone the first will-show after the mount moves the bar, with no plugin loaded', () => {
-    // What shipped until 2026-12-17: the hook awaited the plugin, the plugin
-    // answered `then`, and the listeners were never bound. The message box
-    // stayed under the keys on every iPhone.
+    // The message box stayed under the keys on every iPhone.
     jest.useFakeTimers();
     try {
       const touched = asIPhone();

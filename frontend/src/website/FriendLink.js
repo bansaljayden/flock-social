@@ -1,27 +1,6 @@
 /**
- * /add/<code>: A FRIEND'S FLOCK CODE, FOR SOMEBODY WHO MAY NOT HAVE FLOCK.
- *
- * The link a person's share sheet sends carries
- * https://www.flockcorp.com/add/FLOCK-XXXXXXXX, and so does the QR on their
- * Add friends screen once the server switches it from the JSON older builds
- * read (FRIEND_QR_LINK, backend routes/friends.js GET /my-code). With Flock
- * installed, and once the app build that routes it is on the App Store, an
- * iPhone opens that in the app (services/pushNavigation.js). Everybody else
- * lands here: a phone without Flock, a laptop, Android, and until /add/* is
- * claimed in the association file, an iPhone with it. The page used to be the
- * not-found page, so a friend's code was a dead end for exactly the people it
- * was meant to bring in.
- *
- * WHAT IT DOES. It shows the code with a Copy button and the App Store badge,
- * and offers the web app: "Use Flock in your browser" goes to sign up and "I
- * already have an account" to /app, and both keep the code first
- * (lib/friendCode.js, a day at most), so the account that comes out the other
- * side is shown who sent it and asked whether to add them. A browser that
- * already holds a session keeps the code and goes straight to /app.
- *
- * WHAT IT DOES NOT DO. It never looks the code up and never names the person:
- * a page anybody can open with a guessed code must not be a directory. And it
- * sends nothing; the app asks before any request goes out.
+ * Everybody else lands here: a phone without Flock, a laptop, Android, and until /add/*
+ * is claimed in the association file, an iPhone with it.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import AppStoreBadge from './AppStoreBadge';

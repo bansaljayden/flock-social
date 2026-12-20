@@ -1,27 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// The emails about admin access keys (middleware/adminKeys.js), to the address
-// on the account the key belongs to.
-// ---------------------------------------------------------------------------
-// Four of them:
-//
-//   sendKeyApproval  a mint from a session that did not sign in within the
-//                    last 15 minutes makes a PENDING key, and this is the only
-//                    way it ever works: an Approve link and a "This wasn't me"
-//                    link, each carrying the one-use approval token
-//                    (routes/keyApproval.js). Holding the link is the proof
-//                    that the mailbox owner asked for the key.
-//   sendKeyMinted    a mint from a session that had just signed in, which
-//                    works at once, so the owner hears of it anyway.
-//   sendKeyApproved  a pending key approved from its email.
-//   sendKeyRevoked   any revoke: the dashboard, the key itself, the email link.
-//
-// Through services/emailService.js like every other message, so the do-not-mail
-// list, the per-address cap and the pinned API address apply. Held as the
-// module object, not destructured, so a test that replaces sendEmail is the
-// sender these use. Times are New York time, the zone the rest of the admin
-// console uses. No message carries the key.
-// ---------------------------------------------------------------------------
+// The emails about admin access keys (middleware/adminKeys.js), to the address on the
+// account the key belongs to.
 
 const emailService = require('./emailService');
 

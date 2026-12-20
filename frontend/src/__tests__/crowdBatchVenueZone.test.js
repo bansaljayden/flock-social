@@ -1,16 +1,6 @@
 /**
- * THE MAP'S CROWD BATCH CARRIES EACH VENUE'S ZONE.
- *
- * /api/venues/search and /api/venues/details return each venue's IANA zone
- * beside its UTC offset, and POST /api/crowd/batch prefers the zone
- * (backend/routes/crowd.js). The offset is the one in force when the list was
- * fetched, and requestCrowdScores re-scores a list it still holds once its
- * scores are CROWD_SCORE_TTL_MS old, so after 2 AM on 2026-11-01 a New York
- * list put its pins an hour away from the venue card, which reads the zone.
- * These pin the client half: the map payload forwards the zone, the owner's
- * own map pin carries it from the details payload, and the plan-hour payload
- * leaves it out, because a venue's clock would override the plan's. Read as
- * source, the way the other App.js map suites read it.
+ * /api/venues/search and /api/venues/details return each venue's IANA zone beside its UTC
+ * offset, and POST /api/crowd/batch prefers the zone (backend/routes/crowd.js).
  */
 const fs = require('fs');
 const path = require('path');

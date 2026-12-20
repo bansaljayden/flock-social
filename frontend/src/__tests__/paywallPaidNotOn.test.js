@@ -1,28 +1,4 @@
-/**
- * A PURCHASE THAT CHARGED NEVER ENDS WITH NOTHING ON SCREEN.
- *
- * Two places let an App Store purchase finish in silence.
- *
- *   1. The store took the payment but RevenueCat's answer did not carry the
- *      `pro` entitlement. services/purchases.js answered that exactly as it
- *      answers a cancel ({ success: false }), and the sheet stays quiet on a
- *      cancel, so the person was charged and saw nothing. purchase() now says
- *      reason: 'not_granted' and the sheet says what happened and what to do.
- *
- *   2. After "Welcome to Flock Pro", App.js polls the server for about 17
- *      seconds for Pro to land, then stopped without a word if it never did,
- *      leaving a paying account metered. It now says so when it gives up,
- *      unless Pro has arrived some other way.
- *
- * The first runs the real purchases.js under a fake RevenueCat plugin (the
- * same stand-in paywallRefusesUnboundPurchase.test.js uses), so it is the
- * chain a tap takes. The second lifts the poll out of App.js as source text
- * and runs it against stand-ins, the way billReadEveryPlan.test.js lifts
- * loadMoneyState.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test paywallPaidNotOn --watchAll=false
- */
+/** Two places let an App Store purchase finish in silence. */
 import React from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';
 
@@ -230,9 +206,7 @@ describe('the store charged and RevenueCat did not grant Pro', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The poll in App.js after "Welcome to Flock Pro".
-// ---------------------------------------------------------------------------
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
 // A `const <name> = useCallback(...)` declared inside the component, up to its
@@ -272,11 +246,6 @@ const NOT_ON_TOAST = "Your Flock Pro is paid for, but it isn't on for this accou
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-/**
- * The poll and the snapshot writer, lifted, with the server answering from
- * `answers` in order (an Error is a failed read) and the poll's timers held in
- * a queue the test runs, so the 17 seconds pass at once.
- */
 function poll({ answers, purchases }) {
   const timers = [];
   const toasts = [];
@@ -350,9 +319,6 @@ describe('the poll after an App Store purchase', () => {
     expect(p.toasts).toEqual([[NOT_ON_TOAST, 'error']]);
   });
 
-  // The sentence says a payment went through. Only a purchase took one: a
-  // restore polls the same way and gives up without it, and anything that
-  // does not say what happened is not a purchase.
   test.each([['a restore', 'restore'], ['a call that names nothing', undefined]])('after %s it polls and gives up without the sentence', async (_label, after) => {
     const p = poll({ answers: [] });
     await p.runToEnd(after);

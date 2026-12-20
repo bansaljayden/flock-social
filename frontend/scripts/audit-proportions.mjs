@@ -1,41 +1,6 @@
 /**
- * Measure what the app actually draws at phone widths: tap targets, overflow,
- * clipped text, distorted images, and the spread of type sizes, corner radii
- * and icon sizes.
- *
- * Runs against the stack capture-screenshots.mjs leaves up with --keep-alive,
- * like sweep-buttons.mjs, and reads the same SHOTS_API_PORT / SHOTS_WEB_PORT.
- * Signed in as the demo person, it opens the Nest, Plans, Messages and You
- * tabs, a plan chat and that plan's detail screen, at each width in each
- * theme, then the public pages signed out.
- *
- *     node scripts/capture-screenshots.mjs --only=plans --keep-alive      (terminal 1)
- *     node scripts/audit-proportions.mjs [--widths=320,375,390,430] [--themes=light,dark] [--out=DIR]
- *
- * Output: DIR/proportions.json, DIR/proportions.txt and a screenshot per
- * screen. The text file has one line per screen and theme and width, then the
- * spreads.
- *
- * HOW A SMALL TARGET IS JUDGED. Most controls here are drawn under 44pt on
- * purpose and carry index.css's .hit44, which lays a transparent 44x44 box
- * over them, so the drawn box proves nothing either way. A control under 44 in
- * either axis is measured instead: from its centre, elementFromPoint is walked
- * out in half pixels each way until something else answers, and the span it
- * still owns has to reach 43 (44 less half a pixel of rounding each side).
- * That catches the real failures: two .hit44 overlays on a pitch under 44 (the
- * later one wins the overlap), an overlay clipped by an overflow:hidden host,
- * and a control with no overlay at all. A walk past the edge of the screen
- * counts as owned, since a target on the edge runs to it. Left out: visually hidden controls (screen-reader
- * actions, 1x1), a control covered at its centre by a fixed bar or a sheet
- * (scrolled to, not tapped where it sits), and an inline link inside a
- * paragraph (WCAG 2.5.8's inline exception).
- *
- * Known and accepted, so expect them in every run: the chat's full-width pin
- * strip and cash pool strip (36pt and 35pt tall, edge to edge; see the note on
- * .cs-strip in components/chat/sheets/sheets.css), the reaction pills under a
- * message (44 tall, a column each, 3px apart; see MessageRow.js), and the
- * composer field (40 tall inside a 52pt bar, measured from the iPhone capture
- * in chatInput.css).
+ * Runs against the stack capture-screenshots.mjs leaves up with --keep-alive, like
+ * sweep-buttons.mjs, and reads the same SHOTS_API_PORT / SHOTS_WEB_PORT.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,10 +47,8 @@ function measure() {
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
     if (!owns(el, cx, cy)) continue;
-    // How far the control still answers, walked out from the centre in half
-    // pixels, each way. Two 36px buttons on a 44pt pitch answer exactly 22
-    // each side of centre, so a single probe at 21.5 is decided by sub-pixel
-    // layout; the walk measures the real span instead.
+    // How far the control still answers, walked out from the centre in half pixels, each
+    // way.
     const reach = (dx, dy) => {
       let d = 0;
       while (d < 30 && owns(el, cx + dx * (d + 0.5), cy + dy * (d + 0.5))) d += 0.5;

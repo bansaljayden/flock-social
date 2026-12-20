@@ -1,32 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// ROUND 23 — venue_feedback as a LABEL source (RETRAIN.md "next lever 1").
-//
-// Every label in the training corpus comes from BestTime, so a model trained on
-// it can only be rewarded for agreeing with one vendor. `venue_feedback` is the
-// only label source in this product that is independent of that vendor. This
-// file pins the export path that carries it, and — just as importantly — pins
-// the interlocks that stop it reaching training before the modelling questions
-// it raises have been answered:
-//
-//   1. THE MAPPING. crowd_level is a 3-point human perception; busyness_pct is
-//      BestTime's percentage of a venue's own typical peak. No mapping between
-//      them is justifiable from anything in this repository, so the exporter
-//      has NO DEFAULT and refuses to emit a row without an operator-supplied,
-//      measured one. A wrong mapping is worse than no export.
-//   2. THE WEIGHT TIER. prepare_features.py assigns sample weights from
-//      label_provenance, and its ladder ends in an ELSE of 1.0. A 'user_report'
-//      row that arrived without its own tier would outrank every live BestTime
-//      observation in the corpus on the strength of a three-way tap — the exact
-//      defect rounds 10 and 20 were written about. The final test in this file
-//      makes that impossible to land by halves.
-//   3. THE CLOCK. venue_feedback bucket keys were UTC before migration 021.
-//      PRE-RETRAIN-AUDIT finding 13 named "a fourth clock in the hour column"
-//      as the reason not to build this path. It is checked, not assumed.
-//
-// The database tests use the repo's embedded Postgres and the real migration
-// chain. Zero paid API calls, zero contact with production.
-// ---------------------------------------------------------------------------
+// Every label in the training corpus comes from BestTime, so a model trained on it can
+// only be rewarded for agreeing with one vendor.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -43,26 +17,11 @@ const {
 const { removeTempDir } = require('./helpers/removeTempDir');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59751, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlFeedbackLabels');
 const DB_NAME = 'flock_feedback_label_test';
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
 
-// Pinned before any require below: scripts/ml/* call dotenv on backend/.env,
-// which points at the live Railway database, and dotenv never overwrites a
-// variable that is already set.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
 
@@ -88,14 +47,10 @@ const {
   newFeedbackCounters,
 } = exporter;
 
-// A mapping used ONLY by these tests. It is not a recommendation and no
-// production path may read it: the whole point of the design is that the
-// numbers come from measurement, and there is nothing to measure yet.
+// A mapping used ONLY by these tests.
 const TEST_MAP = { 1: 18, 2: 47, 3: 79 };
 
-// ===========================================================================
-// PART 1 — the mapping gate. No database.
-// ===========================================================================
+// PART 1 — the mapping gate.
 
 test('the exporter has no default crowd_level -> busyness_pct mapping', () => {
   let err;
@@ -113,9 +68,8 @@ test('the exporter has no default crowd_level -> busyness_pct mapping', () => {
 test('a partial, out-of-range or non-monotone mapping is refused', () => {
   assert.throws(() => parseFeedbackCrowdMap('not json'), /not valid JSON/);
   assert.throws(() => parseFeedbackCrowdMap('[20,50,80]'), /JSON object/);
-  // A partial map is the dangerous one: it looks like a mapping and silently
-  // drops every report of the missing level, biasing the corpus toward
-  // whichever nights survive.
+  // A partial map is the dangerous one: it looks like a mapping and silently drops every
+  // report of the missing level, biasing the corpus toward whichever nights survive.
   assert.throws(() => parseFeedbackCrowdMap('{"1":20,"2":50}'), /exactly the keys/);
   assert.throws(() => parseFeedbackCrowdMap('{"1":20,"2":50,"3":80,"4":90}'), /exactly the keys/);
   assert.throws(() => parseFeedbackCrowdMap('{"1":-1,"2":50,"3":80}'), /0-100/);
@@ -136,9 +90,7 @@ test('the path is OFF unless explicitly asked for', () => {
   assert.equal(feedbackExportRequested({ [FEEDBACK_ENABLE_ENV]: 'true' }), true);
 });
 
-// ===========================================================================
-// PART 2 — the row builder. No database.
-// ===========================================================================
+// PART 2 — the row builder.
 
 const baseCandidate = (over = {}) => ({
   feedback_id: 1,
@@ -166,9 +118,7 @@ const baseCandidate = (over = {}) => ({
 const cellOf = (rows) => groupFeedbackCells(rows)[0];
 
 test('one account is one opinion, however many times it reports', () => {
-  // Six reports from one user for the same venue-hour-date. Under the old
-  // shape of this bug (crowdEngine an earlier change) they would have arrived as six
-  // independent voices, clearing the reporter floor by themselves.
+  // Six reports from one user for the same venue-hour-date.
   const rows = [1, 2, 3, 4, 5, 6].map((i) => baseCandidate({
     feedback_id: i, user_id: 42, crowd_level: 3,
     created_at: `2026-05-08T0${i}:00:00.000Z`,
@@ -233,10 +183,6 @@ test('an exported feedback row is a 48-column row that names itself', () => {
   // BestTime was never asked about this moment: empty, never 0.
   assert.equal(at('vendor_forecast_pct'), '');
 
-  // nothing was asked about events either, and the row says so
-  // instead of asserting a quiet street. These three used to export as a hard
-  // 0 under a comment that read "NO WEATHER, NO EVENTS". The code stated
-  // plainly that it was asserting something it had not checked.
   assert.equal(at('has_nearby_event'), '',
     'no event lookup ever happened for a feedback-labelled row. A 0 here is a '
     + 'fabricated negative observation, and 56.1% of the existing corpus is already '
@@ -254,10 +200,8 @@ test('a feedback-labelled row carries no feedback FEATURES — that would be the
   const fields = exporter.rowToCsv(out.row).split(',');
   const at = (name) => fields[HEADER_COLUMNS.indexOf(name)];
 
-  // avg_user_crowd / user_feedback_count / avg_prediction_error are a per-venue
-  // aggregate over the SAME reports. avg_prediction_error is literally
-  // `mapped(crowd_level) - predicted_score`, i.e. this row's own label minus a
-  // model output. Feeding it back in would hand the row its answer.
+  // avg_user_crowd / user_feedback_count / avg_prediction_error are a per-venue aggregate
+  // over the SAME reports.
   for (const col of ['avg_user_crowd', 'user_feedback_count', 'avg_prediction_error']) {
     assert.equal(at(col), '', `${col} must be EMPTY on a feedback-labelled row, not 0 and not the aggregate`);
   }
@@ -303,9 +247,7 @@ test('rows that cannot be labelled are excluded by NAME, and the corrupt ones st
   assert.equal(feedbackCellToTrainingRow(mixed, TEST_MAP).excluded, 'unmappable_crowd_level');
 });
 
-// ===========================================================================
 // PART 3 — against a real database.
-// ===========================================================================
 
 const PLACE_A = 'ChIJfeedbackPhilly1';
 const PLACE_B = 'ChIJfeedbackPhilly2';   // no ml_training_data rows at all
@@ -377,15 +319,8 @@ test.before(async () => {
 test.after(async () => {
   if (roPool) await roPool.end();
   if (pool) await pool.end();
-  // pg.stop() removes the data directory itself, and on Windows the postgres
-  // process can still hold a handle to it for a moment after it reports exit,
-  // so that rmdir raises EBUSY. The removal below was already guarded for this;
-  // stop() was not, so the throw came from the line above the guard and failed
-  // a suite whose assertions had all passed. Nothing after this point is a
-  // result: it is a temp directory under os.tmpdir() that the sweep will reap.
-  // A cleanup that cannot delete a scratch folder must never be able to fail a
-  // green test, because a red suite that means nothing trains everybody to
-  // ignore a red suite.
+  // Nothing after this point is a result: it is a temp directory under os.tmpdir() that
+  // the sweep will reap.
   try {
     if (pg) await pg.stop();
   } catch (err) {
@@ -394,9 +329,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'mlFeedbackLabels');
 });
 
-// 2026-05-08 01:00Z is 2026-05-07 21:00 in America/New_York — a Thursday. The
-// UTC clock would file it as Friday 01:00, which is precisely the bug migration
-// 021 backfilled.
 const AT_UTC = '2026-05-08T01:00:00Z';
 const LOCAL_DOW = 4;      // Thursday, venue-local
 const LOCAL_HOUR = 21;
@@ -418,9 +350,6 @@ test('the census reports coverage without ever gating on it', async () => {
   assert.equal(Number(empty.verified_rows), 0);
   assert.equal(Number(empty.clock_disagreements), 0);
 
-  // A database whose venue_feedback predates migration 003 has no way to tell a
-  // presence-verified report from a Sybil one, so the path reports unavailable
-  // rather than widening what counts as evidence.
   assert.deepEqual(await feedbackCensus(roPool, false), { available: false });
 
   await insertFeedback({ place: PLACE_A, userId: userIds[0], level: 3 });
@@ -463,10 +392,6 @@ test('the real query joins on venue, clock and baseline, and emits one row per c
   assert.equal(at('label_source'), FEEDBACK_LABEL_SOURCE);
   assert.equal(at('city'), 'philly');
   assert.equal(at('venue_category'), 'bar');
-  // The baseline the weekly row produced is on (dow 5, hour 21); this cell is
-  // (dow 4, hour 21), so the anchor is legitimately 0 and the serving-population
-  // filter in prepare_features.py will drop it. That is the correct outcome and
-  // it is asserted so a future join bug cannot quietly invent an anchor.
   assert.equal(at('baseline_busyness'), '0');
 });
 
@@ -485,10 +410,7 @@ test('a venue with no corpus row is excluded by name, never exported with nulls'
 
 test('a UTC-bucketed row is caught by the census and refuses the run', async () => {
   // Written the way routes/feedback.js wrote them before the venue-local fix:
-  // EXTRACT(DOW/HOUR FROM NOW()) on the server clock. Migration 021's predicate
-  // is "the stored keys disagree with created_at rendered in the venue's zone",
-  // and that predicate is a fixed point of the current write path — so a
-  // disagreeing row proves 021 has not run here.
+  // EXTRACT(DOW/HOUR FROM NOW()) on the server clock.
   await insertFeedback({ place: PLACE_A, userId: userIds[3], level: 1, dow: 5, hour: 1 });
 
   const census = await feedbackCensus(roPool, true);
@@ -505,11 +427,8 @@ test('a UTC-bucketed row is caught by the census and refuses the run', async () 
   await pool.query('DELETE FROM venue_feedback WHERE day_of_week = 5 AND hour = 1');
 });
 
-// The plan window (2026-11-06): a member's "How was it?" answer counts until
-// noon the next day and is filed under the plan's hour, so its created_at is
-// the morning and its bucket is the night. observed_at (migration 136) holds
-// the night, and the export must read it, or every such report is dated a day
-// late and refused as a UTC-clock row.
+// answer counts until noon the next day and is filed under the plan's hour, so its
+// created_at is the morning and its bucket is the night.
 test("a morning-after report on a plan is dated by its night, and its bucket agrees", async () => {
   const NIGHT = '2026-05-09T01:00:00Z';   // Friday 2026-05-08, 9 PM EDT
   const MORNING = '2026-05-09T14:30:00Z'; // Saturday, 10:30 AM EDT
@@ -587,35 +506,9 @@ test('runExport is dormant by default and refuses a flag without a mapping', asy
   }
 });
 
-// ===========================================================================
 // PART 4 — THE HANDOFF, made unlandable by halves.
-//
-// The exporter can name a feedback row. It cannot weight one: sample weights
-// are assigned in prepare_features.py, which this change may not edit. Today
-// its ladder is `is_realtime != 1 -> 0.05, forecast -> 0.3, else 1.0`, so a
-// 'user_report' row would take the ELSE branch — a coarse three-way tap
-// outranking every live BestTime observation in the corpus.
-//
-// That cannot happen today, because prepare_features.py's LABEL_SOURCE_VALUES
-// does not contain 'user_report' and enforce_label_contract raises on the first
-// such row by name. The danger is the HALF-DONE change: someone adds the value
-// to LABEL_SOURCE_VALUES to make the error go away, and the rows sail into the
-// 1.0 pool in silence. That is the shape of the defect an earlier change and an earlier change
-// both existed to fix.
-//
-// So this test pins the pair. Either the value is absent from
-// LABEL_SOURCE_VALUES (the interlock stands), or it is present AND the sample
-// weight ladder names it (the interlock was replaced by a real tier). There is
-// no third state.
-// ===========================================================================
 
 test('owner_report labels are accepted AND weighted, the armed half of the same pair', () => {
-  // The interlock ownerLabelExport.js held was lifted 2026-08-28: the domain
-  // gained 'owner_report' and the ladder gained OWNER_LABEL_WEIGHT (0.10) in
-  // one change. This pin holds the pair the same way the user_report test
-  // below holds its (still-interlocked) pair: accepted-and-unweighted is the
-  // one forbidden state, because it would put a single self-interested
-  // reporter's tap in the weight-1.0 pool above live BestTime observations.
   const domain = PREPARE_SRC.match(/^LABEL_SOURCE_VALUES\s*=\s*\{([^}]*)\}/m);
   assert.ok(domain);
   assert.ok(domain[1].includes("'owner_report'"),
@@ -665,31 +558,13 @@ test('prepare_features.py cannot accept user_report labels without weighting the
   }
 });
 
-// ===========================================================================
-// PART 5 — THE FEATURE AGGREGATE READS ONLY WHAT EXISTED BEFORE THE ROW'S HOUR.
-//
-// PRE-RETRAIN-AUDIT finding 13. The four feedback features of a training row
-// (avg_user_crowd, user_feedback_count -> log/has, avg_prediction_error) came
-// from one aggregate per venue over the 28 days before the EXPORT ran, joined
-// to every row of the venue whatever its date. A September reading carried
-// October's reports, and avg_prediction_error is a report minus the score that
-// was shown: a label proxy. Serving reads the 28 days before the moment it
-// scores, so the training row may read only the 28 days before its own hour.
-//
-// In the style of train/test_live_features.py: reports at or after a row's
-// hour are added and changed, and none of that row's values may move, while a
-// later row of the same venue does see them (so the check is not vacuous).
-// Dormant in production when fixed (no verified report existed), which is why
-// it has to be proved here rather than on the corpus.
-// ===========================================================================
+// Serving reads the 28 days before the moment it scores, so the training row may read
+// only the 28 days before its own hour.
 
 const PLACE_CUTOFF = 'ChIJfeedbackCutoffLehigh';
 const PLACE_BADZONE = 'ChIJfeedbackCutoffBadZone';
 
 // The rows under test, venue-local America/New_York (EDT, UTC-4).
-//   R1  live reading 2026-10-05 20:00 local = 2026-10-06T00:00Z, a Monday
-//   R2  live reading 2026-10-20 12:00 local = 2026-10-20T16:00Z, a Tuesday
-//   W   weekly snapshot (no date), collected 2026-09-15T16:20Z
 const R1_HOUR_START = '2026-10-06T00:00:00Z';
 
 async function cutoffFeatures(venueId) {
@@ -785,16 +660,9 @@ test('a training row reads only the verified reports of the 28 days before its o
   const after = await cutoffFeatures(vid);
   assert.deepEqual(after.r1, before.r1, 'a report at or after R1\'s hour moved R1\'s features');
   assert.deepEqual(after.w, before.w, 'a later report moved the weekly snapshot\'s features');
-  // Not vacuous: R2 (2026-10-20 16:00Z) reads the 28 days before ITS hour,
-  // where those reports exist: users 0 (its 10-07 report replaces 10-05),
-  // 2 (10-06), 4 (10-06) and 5 (10-19); user 1's 09-20 report has aged out
-  // and user 6's 10-03 is the only verified one in reach.
   assert.equal(after.r2.count, 5, JSON.stringify(after.r2));
   assert.notDeepEqual(after.r2, before.r2);
 
-  // The cutoff is built in the query, so it holds for a row whose venue zone
-  // Postgres does not know: that row falls back to its collection hour and the
-  // export still runs.
   const { rows: [bad] } = await pool.query(
     `INSERT INTO ml_venues (google_place_id, name, city, latitude, longitude, venue_category,
                             google_types, timezone, price_level, rating, review_count)

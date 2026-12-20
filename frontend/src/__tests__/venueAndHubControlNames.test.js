@@ -1,10 +1,4 @@
-/**
- * Controls on the venue dashboard and the money hub say what they act on
- * (dashboard audit 2026-10-03): every deal and event's Edit read just "Edit",
- * the hub's expense rows' buttons did not name the bill, the deal-time chips
- * did not say which was chosen, and the hub's "Go to" links scrolled without
- * moving focus. FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 const fs = require('fs');
 const path = require('path');
 

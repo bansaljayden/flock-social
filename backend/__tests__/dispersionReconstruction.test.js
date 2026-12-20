@@ -1,22 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE DISPERSION-LAB RECONSTRUCTION (2026-08-19). The shipped delta model is
-// too narrow (prediction sd 21.6 vs actual 36.6), and the lab
-// (scripts/ml/train/RETRAIN-V27-LOG.md, "Dispersion lab") measured every
-// post-hoc widener against the ship gate on the v2.6.0 holdout. Exactly one
-// candidate cleared it: clamp the delta at ±50 instead of metadata's ±30, then
-// push the extremes by one point (score < 25 gets -1, score > 65 gets +1).
-// Date-block bootstrap, 2000 resamples: within-10 +0.26pp CI [+0.17, +0.37],
-// MAE -0.0002 CI [-0.053, +0.031]. Real dispersion gain, MAE-neutral.
-//
-// quick_eval.py's reconstruct() applies the SAME arithmetic so the gate and
-// the serve path stay identical — if reconstructScore changes, that file
-// changes with it.
-//
-// What this file pins: the push fires ONLY outside [25, 65], the clamp
-// saturates at ±50, and neither can drag a score past the 0/100 rails.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Exactly one candidate cleared it: clamp the delta at ±50 instead of metadata's ±30,
+// then push the extremes by one point (score < 25 gets -1, score > 65 gets +1).
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,25 +45,8 @@ test('reconstruction is integer 0..100 for any finite input', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// THE SCORE QUANTILE MAP (2026-08-20). ARMED 2026-08-28 — CROWD_QMAP_ENABLED, default
-// off. It is a monotone 40-knot lookup fitted on the earliest 30% of gate dates
-// from the shipped 2.6.0-starling artifacts and measured forward on 46,101 rows:
-// within-10 20.84% -> 29.22% (+8.38pp CI [+7.17, +9.69]) at MAE 29.976 -> 33.126
-// (+3.15 CI [+2.72, +3.57]). scripts/ml/train/QMAP-DECISION.md is the write-up.
-//
-// What these pin, and why each one matters if the flag is ever flipped:
-//   * monotone and strictly increasing in x, so a published number can never
-//     cross another one. That is the whole reason the hour-ordering result
-//     survives it (0 reversals on 21,905 within-venue-day pairs, measured).
-//   * the same 0..100 integer contract reconstructScore has, so getLabel is
-//     reading the same kind of value either way.
-//   * composition order: qmap(reconstruct(x)), never the reverse. The map's x
-//     grid IS the distribution of reconstructed scores; feeding it a raw delta
-//     would be reading the table at the wrong argument.
-//   * the arithmetic quick_eval.py mirrors. np.interp is constant outside the
-//     knots and linear between them, and JS Math.round is half-up.
-// ---------------------------------------------------------------------------
+// What these pin, and why each one matters if the flag is ever flipped: * monotone and
+// strictly increasing in x, so a published number can never cross another one.
 const Q = _internals.applyScoreQuantileMap;
 
 test('the qmap table is strictly increasing in x and monotone in y', () => {
@@ -128,18 +94,16 @@ test('the qmap interpolates linearly between knots and is flat outside them', ()
 });
 
 test('the qmap widens the published spread — that is the point of it', () => {
-  // Fitted so the score at the q-th percentile of what we publish becomes the
-  // actual busyness at the q-th percentile. The visible consequence is that the
-  // rails get used: the shipped reconstruction almost never says 0 or 100.
+  // Fitted so the score at the q-th percentile of what we publish becomes the actual
+  // busyness at the q-th percentile.
   assert.equal(Q(10), 0, 'a low-middling score reads as an empty room');
   assert.equal(Q(67), 100, 'a modestly-busy score reads as a packed one');
   assert.ok(Q(80) - Q(20) > 80 - 20, 'the map stretches the middle of the range outward');
 });
 
 test('the qmap is not a substitute for reconstruction and composes after it', () => {
-  // The map's x grid is the distribution of RECONSTRUCTED scores, so it is only
-  // ever applied to reconstructScore's output. Composing it is well defined and
-  // still lands in the integer 0..100 contract getLabel reads.
+  // The map's x grid is the distribution of RECONSTRUCTED scores, so it is only ever
+  // applied to reconstructScore's output.
   for (const [d, b] of [[-80, 50], [0, 50], [80, 50], [12, 30], [-12, 30]]) {
     const s = Q(R(d, b));
     assert.ok(Number.isInteger(s) && s >= 0 && s <= 100, 'Q(R(' + d + ',' + b + ')) = ' + s);
@@ -167,10 +131,6 @@ test('the qmap records the artifact it was fitted on and its own measurement', (
 });
 
 test('the flag is OFF by default', () => {
-  // ARMED 2026-08-28: the default flipped to ON (unset serves the mapped
-  // number; 'false' is the kill switch). What this assertion now protects is
-  // the opposite hygiene: a test run must not force the kill switch either
-  // way, so the suite exercises exactly what production defaults to.
   assert.notEqual(process.env.CROWD_QMAP_ENABLED, 'false',
     'CROWD_QMAP_ENABLED=false must not leak into a test run — the map is armed by default');
 });

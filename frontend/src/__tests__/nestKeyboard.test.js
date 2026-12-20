@@ -1,15 +1,4 @@
-/**
- * THE KEYBOARD OVER THE NEST'S BIRDIE FIELD (lib/nestKeyboard.js).
- *
- * The WebView does not resize for the keys (capacitor.config.ts resize:
- * 'none'), so while Birdie's field on the Nest has focus the page's scroll box
- * takes room at its end the height of the keyboard, and the field is brought
- * to 12px above the keys once they are up. In a browser --kb-height is 0 and
- * nothing moves.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestKeyboard --watchAll=false
- */
+/** The keyboard over the nest's birdie field (lib/nestKeyboard.js). */
 import { liftNestField, dropNestField, NEST_KB_GAP } from '../lib/nestKeyboard';
 
 const fs = require('fs');

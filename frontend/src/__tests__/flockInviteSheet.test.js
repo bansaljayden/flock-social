@@ -1,65 +1,8 @@
-/**
- * THE INVITE SHEET, AND THE TWO SILENT FAILURES AROUND IT.
- *
- * On what the sheet was expected to do: "you can go to your friend's
- * list and just pick them". You could not. Opening Invite Friends showed no
- * list at all. An empty search box returned an empty array, and the only
- * default content was "Available tonight", which is the availability pulses,
- * so a user with eight friends and nobody who had posted a pulse opened the
- * sheet, saw nothing, and had to type a name from memory. GET /api/friends had
- * been returning the whole accepted, block-filtered list the entire time.
- *
- * What is pinned here, each one a thing a later edit can quietly undo:
- *
- *   1. THE LIST EXISTS. The sheet fetches the friends list when it opens and
- *      renders it under "Your friends" whenever the search box is empty, with
- *      "Available tonight" kept as its own group above it.
- *
- *   2. TYPING FILTERS, IT DOES NOT REFETCH. The search handler reads the array
- *      already in hand. It used to call getFriends on a 300ms debounce after
- *      every keystroke.
- *
- *   3. A FAILED LOAD IS NOT AN EMPTY LIST. `catch { setFlockInviteResults([]) }`
- *      made a dead network indistinguishable from no match, and the sheet said
- *      "No friends by that name". The failure now has its own card and a retry,
- *      the same shape pastFlocks already uses.
- *
- *   4. ZERO FRIENDS GETS THE RIGHT ADVICE. Someone with no friends was told to
- *      "try a shorter piece of the name". They are pointed at the share-link
- *      button directly above instead.
- *
- *   5. THE ALREADY-A-MEMBER FILTER IS REAL. It read flock.members, which the
- *      chat screen fills with accepted members only. The roster is fetched when
- *      the sheet opens and every status counts.
- *
- *   6. THE TOAST REPORTS THE SERVER'S COUNT. POST /:id/invite answers 200 with
- *      { invited, throttled, full } on a partial success. The toast read the
- *      length of the local selection, so five picked with two left in the
- *      budget still said "Invited 5 friends!".
- *
- *   7. THE INVITE-LINK SIGNUP NO LONGER FAILS IN SILENCE. A password signup is
- *      unverified, the join sits behind requireVerified, and the refusal landed
- *      the new user on an empty home screen with nothing said.
- *
- *   8. THE SHARE SHEET REACHES MOBILE SAFARI. The gate also required the
- *      Capacitor shell, which is not where a texted invite is shared from.
- *
- * Source-scanning, not rendering, for the same reason as every other App.js
- * suite here: each fact under test is a call-site choice in a 23,000-line
- * monolith.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Opening Invite Friends showed no list at all. */
 
 const fs = require('fs');
 const path = require('path');
 
-// The flock chat screen left App.js on 2026-08-26: it lives in
-// screens/ChatDetail.js now, and the message list, the composer, the reaction
-// row and the report entry went with it. Nothing asserted below changed. The
-// app source is simply in two files, so both are read, in the order they used
-// to be one.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
 const HANDOFF = fs.readFileSync(
@@ -89,9 +32,6 @@ function region(src, startMarker, endMarker) {
 const SHEET = region(APP, '{/* Invite Friends Modal */}', '{/* Leave Flock Confirmation Modal */}');
 const SHEET_CODE = codeOnly(SHEET);
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The list exists
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the friends list the sheet never had', () => {
   test('opening the sheet fetches the friends list', () => {
@@ -133,9 +73,6 @@ describe('the friends list the sheet never had', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Typing filters what is already in hand
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('search is a local filter, not a refetch per keystroke', () => {
   test('the search handler only records the query', () => {
@@ -158,9 +95,6 @@ describe('search is a local filter, not a refetch per keystroke', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. A failed load is not an empty list
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a load that failed says so', () => {
   test('the catch records an error instead of an empty result set', () => {
@@ -194,9 +128,6 @@ describe('a load that failed says so', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Zero friends gets advice that helps
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('somebody with no friends', () => {
   test('is pointed at the share link, not at their spelling', () => {
@@ -219,9 +150,6 @@ describe('somebody with no friends', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The already-a-member filter is real
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('people already in the flock are not offered again', () => {
   test('the roster is fetched when the sheet opens, from whichever screen', () => {
@@ -253,9 +181,6 @@ describe('people already in the flock are not offered again', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The toast reports the server's count
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the success toast', () => {
   const send = region(APP, 'const handleSendFlockInvites = useCallback', '// Accept a flock invite');
@@ -269,14 +194,8 @@ describe('the success toast', () => {
   test('names the three partial-success flags the route sends back on a 200', () => {
     expect(send).toContain('res?.full');
     expect(send).toContain('res?.throttled');
-    // A plan that closed between the server's two writes: the people who
-    // landed first are on it, the rest are not, and the default sentence
-    // ("already in this flock") would name the wrong reason.
     expect(send).toContain('res?.closed');
     expect(send).toContain('The plan closed before the rest could be added.');
-    // Everyone can have landed and the plan still have closed a moment
-    // later, so closed is read before the all-sent branch can call it a
-    // plain success.
     expect(send.indexOf('res?.closed')).toBeLessThan(send.indexOf('sent >= asked'));
     expect(send).toContain('The plan has since closed.');
   });
@@ -299,9 +218,6 @@ describe('the success toast', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. The invite-link signup that used to fail in silence
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a stranger who signs up from a texted invite', () => {
   const boot = region(APP, 'redeemPendingInvite()', '// ── Past flocks');
@@ -323,11 +239,6 @@ describe('a stranger who signs up from a texted invite', () => {
   });
 
   test('VerifyEmailSheet reads as a sentence with that prompt in it', () => {
-    // The sheet left App.js on 2026-08-26. It was declared inside
-    // FlockAppInner's render and mounted as an element, so its component type
-    // was rebuilt on every render and DialogBehavior grabbed focus again each
-    // time. It is components/VerifyEmailSheet.js now, so the whole file is the
-    // region rather than a slice between two neighbours in App.js.
     const sheet = fs.readFileSync(
       path.join(__dirname, '..', 'components', 'VerifyEmailSheet.js'),
       'utf8'
@@ -352,9 +263,6 @@ describe('a stranger who signs up from a texted invite', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. The share sheet reaches mobile Safari
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('sharing the invite link', () => {
   const share = region(SHEET, 'createFlockInviteLink(selectedFlockId)', 'setCopiedInviteUrl(url);');
@@ -373,11 +281,8 @@ describe('sharing the invite link', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Copy
-// ═══════════════════════════════════════════════════════════════════════════
 
-describe('DESIGN-STANDARD rules on the sheet copy', () => {
+describe('house rules on the sheet copy', () => {
   test('no em dash in anything the sheet renders', () => {
     const rendered = SHEET.match(/(title|body)="[^"]*"/g) || [];
     expect(rendered.length).toBeGreaterThanOrEqual(6);

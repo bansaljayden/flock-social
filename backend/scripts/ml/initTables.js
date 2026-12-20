@@ -1,8 +1,3 @@
-// ---------------------------------------------------------------------------
-// Creates ML training tables in PostgreSQL
-// Run: node scripts/ml/initTables.js
-// ---------------------------------------------------------------------------
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');

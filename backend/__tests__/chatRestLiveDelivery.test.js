@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// THE REST SEND ROUTES ARE A TRANSPORT, NOT AN ARCHIVE
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// POST /api/flocks/:id/messages and POST /api/dm/:userId are what the socket
-// client falls back to when ITS connection is down. Both persisted the row and
-// then called pushIfOfflineDebounced, and that was the whole of their delivery.
-//
-// pushIfOfflineDebounced, by its name and by its job, notifies people who are
-// OFFLINE. The sender being on a bad network says nothing about the recipient's
-// connection: somebody sitting in the thread with a healthy socket is not
-// offline, so they got no push, and no `new_dm` or `new_message` was ever
-// emitted either. The message did not arrive. Not late, not out of order:
-// not at all, until that person left the screen and came back, or their
-// reconnect catch-up happened to fire.
-//
-// One person on a weak signal and the room went quiet for everyone else, which
-// is the failure mode a fallback transport exists to prevent.
-//
-// These tests pin the delivery, the room it goes to, and the block filter that
-// rides with it. They also pin the two smaller parity gaps found alongside it:
-// the DM route did not invalidate the relationship cache the way its socket
-// twin does (so typing dots on a brand new conversation sat out the 30s TTL),
-// and it shipped no `reply_to` on the row it emits (so a reply delivered this
-// way quoted a blank line under a blank name).
-//
-// No database and no real Socket.io. pool.query is a fixture dispatcher and
-// `io` is a recorder.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -109,14 +80,10 @@ async function call(method, p, body) {
   return { status: res.status, body: json, text };
 }
 
-// The response is sent before the delivery block runs, so a test that asserts
-// on `emits` immediately after the fetch resolves is racing it. One tick of the
-// event loop is enough for work that awaits only fixtures.
+// The response is sent before the delivery block runs, so a test that asserts on `emits`
+// immediately after the fetch resolves is racing it.
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-// ═════════════════════════════════════════════════════════════════════════════
-// Flock chat
-// ═════════════════════════════════════════════════════════════════════════════
 
 function scriptFlockSend({ members = [2, 3], blocked = [], earlier = [] } = {}) {
   on(/SELECT id FROM flock_members WHERE flock_id/, () => ({ rows: [{ id: 10 }], rowCount: 1 }));
@@ -158,10 +125,6 @@ test('a flock message sent over REST is delivered live, not only pushed', async 
 });
 
 test('live delivery goes to the personal room, never the flock room', async () => {
-  // sockets/handlers.js fans out per member rather than broadcasting to
-  // `flock:{id}`, for two reasons: a room broadcast cannot honour a mutual
-  // block, and a member who has not OPENED this chat has never joined that
-  // room and would receive nothing. Both reasons apply here identically.
   scriptFlockSend();
   await call('POST', '/api/flocks/7/messages', { message_text: 'hi' });
   await settle();
@@ -180,13 +143,8 @@ test('a blocked member is not delivered to, and is not pushed either', async () 
 });
 
 test("the sender's OTHER devices get their own REST send, once, as the sender's copy", async () => {
-  // This used to pin the opposite: "the HTTP response IS the sender's
-  // acknowledgement, and an echo would be a second copy". The response reaches
-  // the device that posted and nothing else, and that device posted over REST
-  // because its socket was down, so the account's other phones and tabs were
-  // told nothing at all. The socket twin echoes to the sender's user room for
-  // the same reason, and so does the DM route. The posting device tells the
-  // copy apart from its own bubble by the client id it sent.
+  // The socket twin echoes to the sender's user room for the same reason, and so does the
+  // DM route.
   scriptFlockSend({ members: [2] });
   const res = await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: 'c-abc123' });
   assert.strictEqual(res.status, 201, res.text);
@@ -204,9 +162,7 @@ test("the sender's OTHER devices get their own REST send, once, as the sender's 
 });
 
 test('a retry of a flock send that was already stored is answered with its row: no second row, nothing delivered, nobody pushed', async () => {
-  // The answer to a send over a bad connection can be lost after the row is
-  // stored. The app then offers a retry, and the retry used to be a second
-  // message for everybody else in the chat.
+  // The answer to a send over a bad connection can be lost after the row is stored.
   scriptFlockSend({ members: [2], earlier: [{ id: 321, flock_id: 7, sender_id: 1, message_text: 'hi', message_type: 'text' }] });
   const res = await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: 'c-twice' });
   assert.strictEqual(res.status, 200, res.text);
@@ -252,33 +208,15 @@ test('a client id that is not a short safe token is dropped, never echoed and ne
   }
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// Flock replies: a quote has its own audience
-// ═════════════════════════════════════════════════════════════════════════════
-//
-// A quote is a second path to the quoted person's words. The fan-out above is
-// filtered by the SENDER's invisible set, which says nothing about the person
-// being quoted: Ava (1) replying to Bo (9) went to member 3 with Bo's sentence
-// inside it even when member 3 had blocked Bo. The socket twin cuts the quote
-// out for exactly those members (__tests__/flockMessageReplies.test.js) and the
-// history read drops it per viewer, so this transport was the one place the
-// block failed, and only live.
+// A quote is a second path to the quoted person's words.
 
 const QUOTED = 9;
-// sender_banned is read in the same statement as the rest of the quote (a
-// banned author's words reach nobody live; see the test for it below). Bo is
-// not banned, so the fixture answers false, which is what Postgres answers for
-// `u.is_banned IS TRUE` on an ordinary account.
+// sender_banned is read in the same statement as the rest of the quote (a banned author's
+// words reach nobody live; see the test for it below).
 const QUOTE = { id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED, sender_name: 'Bo', sender_banned: false };
 let blockAsks = [];
 
-/**
- * @param invisibleTo  userId -> the ids getInvisibleUserIds answers for them.
- *                     Keyed on $1, because a reply asks twice: about the
- *                     sender (who receives at all) and about the quoted
- *                     author (who sees the quote).
- * @param failFor      a userId whose invisible set cannot be read.
- */
+/** @param invisibleTo userId -> the ids getInvisibleUserIds answers for them. */
 function scriptFlockReply({ members = [2, 3], quote = QUOTE, invisibleTo = {}, failFor = null } = {}) {
   blockAsks = [];
   // The scope check: the quoted message is in this flock and still readable.
@@ -288,9 +226,8 @@ function scriptFlockReply({ members = [2, 3], quote = QUOTE, invisibleTo = {}, f
     rows: [{ id: 500, flock_id: p[0], sender_id: p[1], message_text: p[2], message_type: p[3], reply_to_id: p[7] }],
     rowCount: 1,
   }));
-  // The display hydrate, which now also reads whose words these are and
-  // whether that account is banned. Matched on its opening columns and its
-  // table rather than character for character.
+  // The display hydrate, which now also reads whose words these are and whether that
+  // account is banned.
   on(/^SELECT m\.id, m\.message_text, m\.message_type, m\.sender_id, u\.name AS sender_name\b[\s\S]* FROM messages m /, () => ({
     rows: [quote], rowCount: 1,
   }));
@@ -331,9 +268,7 @@ test('a member who blocked the quoted author gets the REST reply WITHOUT the quo
 
   // The sender chose the quote and keeps it, exactly as the socket echo does.
   assert.deepStrictEqual(res.body.message.reply_to, toTwo.payload.reply_to);
-  // The author's id rides, so a client that blocks them later can take this
-  // quote down even when the quoted message was never loaded there. The ban
-  // flag read beside it for the fan-out does not.
+  // The ban flag read beside it for the fan-out does not.
   assert.strictEqual(res.body.message.reply_to.sender_id, QUOTED);
   assert.strictEqual(Object.prototype.hasOwnProperty.call(res.body.message.reply_to, 'sender_banned'), false,
     'the ban flag is read for the fan-out and never shipped');
@@ -343,9 +278,8 @@ test('the quote question is asked once, about the quoted author, not per member'
   scriptFlockReply({ members: [2, 3, 4, 5], invisibleTo: { 1: [], [QUOTED]: [3] } });
   await call('POST', '/api/flocks/7/messages', { message_text: 'yes', reply_to_id: 400 });
   await settle();
-  // One question about the sender (who receives) and one about the quoted
-  // author (who sees the quote). Compared as a set: the order is not
-  // something any recipient can observe.
+  // One question about the sender (who receives) and one about the quoted author (who
+  // sees the quote).
   assert.deepStrictEqual(blockAsks.slice().sort((a, b) => a - b), [1, QUOTED]);
 });
 
@@ -368,12 +302,8 @@ test('a quote whose author was deleted asks nothing more and still rides', async
 });
 
 test('a reply quoting a BANNED member reaches every member with the quote cut out', async () => {
-  // The history read drops this quote for every viewer, because every
-  // viewer's invisible set carries every banned account. The live copies asked
-  // only the quoted author's OWN set, which names the people they have a block
-  // with and nobody else, so the banned member's sentence went to the whole
-  // room live and vanished on reload. Nobody here has a block with Bo; the ban
-  // alone has to withhold it.
+  // The history read drops this quote for every viewer, because every viewer's invisible
+  // set carries every banned account.
   scriptFlockReply({
     members: [2, 3],
     quote: { ...QUOTE, sender_banned: true },
@@ -391,10 +321,6 @@ test('a reply quoting a BANNED member reaches every member with the quote cut ou
     assert.strictEqual(copy.payload.message_text, 'yes', 'only the quote is withheld, never the reply');
     assert.strictEqual(copy.payload.reply_to_id, 400, 'which the client draws as an ordinary message');
   }
-  // THE SENDER IS NOT EXEMPT. reply_to_id is a number the client sends, so a
-  // member who knows a banned author's message id could reply to it and read
-  // the words back out of their own answer, words the history read withholds
-  // from them. Both of the sender's copies go through the same rule.
   assert.strictEqual(Object.prototype.hasOwnProperty.call(res.body.message, 'reply_to'), false,
     "the HTTP answer handed the sender a banned member's words");
   assert.strictEqual(res.body.message.reply_to_id, 400);
@@ -407,9 +333,8 @@ test('a reply quoting a BANNED member reaches every member with the quote cut ou
 });
 
 test("a sender on the other side of a block from the quoted author gets their reply without the quote", async () => {
-  // Either direction: the quoted author (9) and the sender (1) are mutually
-  // invisible, which is what getInvisibleUserIds(9) answers. A member with no
-  // block keeps the quote, so the rule is per person, not per message.
+  // Either direction: the quoted author (9) and the sender (1) are mutually invisible,
+  // which is what getInvisibleUserIds(9) answers.
   scriptFlockReply({ members: [2], invisibleTo: { 1: [QUOTED], [QUOTED]: [1] } });
   const res = await call('POST', '/api/flocks/7/messages', { message_text: 'yes', reply_to_id: 400 });
   assert.strictEqual(res.status, 201, res.text);
@@ -423,9 +348,8 @@ test("a sender on the other side of a block from the quoted author gets their re
 });
 
 test('when the quote question cannot be answered, nobody gets the quote live', async () => {
-  // Fails closed, the same way the sender-side read does: the message is
-  // stored and answered, and members read it from history, which drops the
-  // quote per viewer. Delivering it blind would be the leak this closes.
+  // Fails closed, the same way the sender-side read does: the message is stored and
+  // answered, and members read it from history, which drops the quote per viewer.
   scriptFlockReply({ invisibleTo: { 1: [] }, failFor: QUOTED });
   const res = await call('POST', '/api/flocks/7/messages', { message_text: 'yes', reply_to_id: 400 });
   assert.strictEqual(res.status, 201, res.text);
@@ -458,9 +382,6 @@ test("an account that left the plan while its send was screened gets no copy on 
     'the members still get the message, which is stored and in their history');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// DMs
-// ═════════════════════════════════════════════════════════════════════════════
 
 function scriptDmSend({ replyRow = null, earlier = [] } = {}) {
   on(/FROM direct_messages dm WHERE dm\.sender_id = \$1 AND dm\.client_id = \$2/, () => ({ rows: earlier, rowCount: earlier.length }));
@@ -500,9 +421,6 @@ test('a DM sent over REST reaches the recipient live', async () => {
   await settle();
 
   const delivered = emits.filter((e) => e.event === 'new_dm');
-  // Two rooms: the recipient's, and the sender's own account, whose OTHER
-  // devices are the ones that need telling when one of them posted over REST
-  // because its socket was down (guest and DM audit, 2026-09-05).
   assert.strictEqual(delivered.length, 2);
   const toRecipient = delivered.find((e) => e.room === 'user:2');
   assert.ok(toRecipient, 'the recipient no longer hears the message');
@@ -516,9 +434,8 @@ test('a DM sent over REST reaches the recipient live', async () => {
 });
 
 test("a DM's client id comes back on the sender's copies and never reaches the recipient", async () => {
-  // Two DMs that look alike, in flight together, used to be matched to their
-  // bubbles on content alone. The client id is the exact match, and it is the
-  // sender's own token: the recipient has no bubble to match and no use for it.
+  // The client id is the exact match, and it is the sender's own token: the recipient has
+  // no bubble to match and no use for it.
   scriptDmSend();
   const res = await call('POST', '/api/dm/2', { message_text: 'outside', client_id: 'c_dm-9' });
   assert.strictEqual(res.status, 201, res.text);
@@ -535,9 +452,6 @@ test('a reply delivered over REST carries the row it quotes', async () => {
   const res = await call('POST', '/api/dm/2', { message_text: 'outside', reply_to_id: 5 });
   await settle();
   const delivered = emits.find((e) => e.event === 'new_dm');
-  // The quoted author's id rides, as on the flock quote: a client that learns
-  // of a block takes that person's words out of a quote by it, including one
-  // on a row that reached it live after the block.
   assert.deepStrictEqual(delivered.payload.reply_to, { id: 5, message_text: 'where are you', sender_id: 2, sender_name: 'Ben' });
   // One quote on every copy: the sender's other devices and the answer too.
   assert.deepStrictEqual(emits.find((e) => e.event === 'new_dm' && e.room === 'user:1').payload.reply_to, delivered.payload.reply_to);
@@ -564,10 +478,7 @@ test('a failed quote lookup drops the quote, never the message', async () => {
 });
 
 test('the stored DM invalidates the relationship cache, as the socket twin does', async () => {
-  // That row IS the relationship. Without this a first DM sent over the
-  // fallback left a cached "not connected" standing for the rest of the 30s
-  // TTL, so typing dots and live location stayed refused on a conversation
-  // that had just started.
+  // That row IS the relationship.
   const { relationshipCache } = relationships.__test;
   relationshipCache.set('1_2', { ts: Date.now(), connected: false });
   scriptDmSend();
@@ -575,15 +486,8 @@ test('the stored DM invalidates the relationship cache, as the socket twin does'
   assert.ok(!relationshipCache.has('1_2'), 'the stale "no" is gone');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// A photo goes out live as its thumbnail
-// ═════════════════════════════════════════════════════════════════════════════
-//
-// The history reads ship a photo's thumbnail and null its image_url
-// (`CASE WHEN thumb_url IS NOT NULL THEN NULL ELSE image_url END`). These two
-// routes fanned out the INSERT ... RETURNING * row whole, so every recipient's
-// socket, the sender's other devices and the HTTP answer all carried the full
-// photo. The socket twins are pinned in chatTransportParity.test.js.
+// The history reads ship a photo's thumbnail and null its image_url (`CASE WHEN thumb_url
+// IS NOT NULL THEN NULL ELSE image_url END`).
 
 const photo = (bytes) => `data:image/jpeg;base64,${'A'.repeat(bytes)}`;
 const FULL = photo(4096);

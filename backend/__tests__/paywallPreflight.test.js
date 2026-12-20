@@ -1,7 +1,5 @@
-// The paywall's startup warnings. services/entitlements.js cannot refuse an
-// operator's PAYWALL_ENABLED=true, so it has to say loudly when the switch is
-// on without the webhook pieces behind it. Its own file, because the warnings
-// fire once per process and any other suite may already have spent them.
+// services/entitlements.js cannot refuse an operator's PAYWALL_ENABLED=true, so it has to
+// say loudly when the switch is on without the webhook pieces behind it.
 const { test } = require('node:test');
 const assert = require('node:assert');
 

@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE CONSOLE IS PART OF THE CONTRACT.
-//
-// backend/routes/moderation.js decides what a user may report, and
-// backend/routes/admin.js decides what a moderator may then do about it. Neither
-// of them is the screen. The screen is frontend/src/website/ModerationDashboard.js,
-// it is a different file in a different build, and every time the server has
-// grown a reportable type the console has been the last thing to hear about it:
-//
-//   venue_review / venue_promotion  reportable for rounds before the Hide button
-//                                   rendered for either.
-//   guest_rsvp                      hideable since migration 005; the console had
-//                                   no entry for it, so an abusive guest name
-//                                   broadcast to a whole flock had a report path
-//                                   and no takedown button at the end of it.
-//   venue_event                     added to both routers in an earlier change, absent
-//                                   from the console on the same day.
-//
-// A report a moderator cannot see or cannot action is a Guideline 1.2 problem,
-// and it looks exactly like a working queue. This test diffs the console's own
-// maps against the server's, the same way safetyFlow.test.js diffs
-// VALID_CONTENT_TYPES against the migration that has to allow it.
-//
-// No database, no rendering, no require of the routes themselves: three files
-// read as text. The console is a browser module and the routers open a pg pool
-// on import; neither side can load the other, which is the whole reason these
-// lists drift.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -48,9 +21,6 @@ const VALID_CONTENT_TYPES = (() => {
   return types;
 })();
 
-// `const NAME = { ... };` reduced to its TOP-LEVEL entries only, with comments
-// and string bodies removed, so nested keys (TAKEDOWN_TARGETS values are
-// objects) and prose in comments cannot be mistaken for entries.
 function topLevelEntries(src, name, file) {
   const head = `const ${name} = {`;
   const start = src.indexOf(head);
@@ -121,9 +91,8 @@ test('the console offers a takedown for exactly the types the server can take do
 });
 
 test('the console renders the evidence the queue sends', () => {
-  // Each column the queue query adds for the moderator's benefit is worthless if
-  // the card never reads it. This is the failure the whole change exists to fix:
-  // a report arrived describing nothing.
+  // Each column the queue query adds for the moderator's benefit is worthless if the card
+  // never reads it.
   for (const field of [
     'content_excerpt', 'content_excerpt_clipped', 'content_has_image',
     'content_image_url', 'content_image_deferred', 'content_is_hidden', 'content_missing',

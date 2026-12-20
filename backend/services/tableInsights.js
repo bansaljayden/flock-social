@@ -1,48 +1,9 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// TABLE INSIGHTS: what the seatings say, turned into sentences and facts.
-// ---------------------------------------------------------------------------
-// services/tableHistory.js reads the seatings for the owner's table routes
-// (the floor, the stats, the waits). This module is the layer above it that
-// the owner READS rather than looks at:
-//
-//   lastNightSummary   "Last night at your tables": a few sentences built from
-//                      counts and medians, no model call (the owner route in
-//                      routes/tableInsights.js, the advisor, the digest)
-//   weekFigures        the last seven days for the Monday digest's "Your
-//                      tables" section (tableHistory.tableStats, read only,
-//                      with the week's own full hours read here)
-//   turnsByDay         typical turn and waited share for each weekday
-//   tablesWaitingMost  which table numbers most often waited for a server
-//   freeForecast       for a weekday and hour, the share of past weeks a table
-//                      was free (owner side only; never on a public route)
-//   buildTableFacts    all of the above as advisor facts with provenance
-//   buildDigestTableFacts  the digest's section, or null when the venue had no
-//                      seatings in the week
-//
-// NOTHING HERE IS ABOUT A PERSON. A seating is a table number, four times and
-// a head count (migration 131). Every figure below is venue wide or per table
-// number, and the per-table figures go to the venue's verified owner only.
-//
-// NOTHING IS CLAIMED PAST THE DATA. A median is said only over
-// MIN_SEATINGS_FOR_MEDIAN closed seatings (tableHistory's floor), a forecast
-// only over FORECAST_MIN_WEEKS weeks with readings, and the copy says
-// "typical" and "about". No em dashes in any sentence (advisorFacts'
-// assertCleanCopy throws on one when a fact is built).
-//
-// Every statement binds its parameters with one cast each, the same way every
-// time ($1 varchar place, $2 text zone, $3 timestamptz now, $4 int window,
-// then the int turn bound in hours where a statement reads seatings).
-// ---------------------------------------------------------------------------
+// Table history in words: last night's summary, the week's figures and waits by weekday.
 
 const pool = require('../config/database');
 const tableHistory = require('./tableHistory');
 
-// tableHistory's sample rules, kept here too: no seating longer than
-// MAX_TURN_HOURS is a turn, and an hour needs FULL_HOURS_MIN_READINGS readings
-// before it is called full (that file's header says why). Its four-date floor
-// is for "usually" over 28 days and is not used here: last night and this week
-// have one date per hour (S7 below).
 const {
   MIN_SEATINGS_FOR_MEDIAN, FULL_SHARE_MIN, MAX_TURN_HOURS, FULL_HOURS_MIN_READINGS,
 } = tableHistory;
@@ -112,9 +73,7 @@ async function queryInZone(sql, placeId, zone, nowIso, extra = []) {
 
 const utcNote = (timeZone) => (timeZone ? '' : ' Hours are in UTC, because we do not know your time zone yet.');
 
-// ---------------------------------------------------------------------------
-// I2. Last night at your tables.
-// ---------------------------------------------------------------------------
+// Last night at your tables.
 const LAST_NIGHT_SEATINGS_SQL = `
   SELECT COUNT(*)::int AS seatings,
          COUNT(*) FILTER (WHERE s.waited)::int AS waited,
@@ -147,10 +106,8 @@ function isoDay(v) {
 }
 
 /**
- * The venue's previous local day at its tables:
- * { date, timeZone, seatings, waited, turn_minutes, full_hours: [hour],
- *   sentences: [string], text }. Deterministic: every sentence is built from
- * the counts here. turn_minutes is null under MIN_SEATINGS_FOR_MEDIAN.
+ * The venue's previous local day at its tables: { date, timeZone, seatings, waited,
+ * turn_minutes, full_hours: [hour], sentences: [string], text }.
  */
 async function lastNightSummary(placeId, now = new Date()) {
   const zone = await zoneFor(placeId);
@@ -196,19 +153,8 @@ async function lastNightSummary(placeId, now = new Date()) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// S7. The last seven days: tableHistory.tableStats over a seven day window,
-// with the full hours read here.
-//
-// THE WEEK'S FULL HOURS ARE THIS WEEK'S. tableStats calls a weekday-and-hour
-// cell full only with readings on FULL_HOURS_MIN_DAYS (four) distinct dates,
-// the right floor for "usually" over its 28 days, and that rule stays as it is
-// for every surface that reads it. A week has one date per cell, so over
-// seven days the floor is never met and the digest's full-hours line never
-// appeared. The week is read here with the floor one occurrence can meet,
-// the one last night uses: FULL_HOURS_MIN_READINGS readings in the cell, and
-// every table in use in at least FULL_SHARE_MIN of them.
-// ---------------------------------------------------------------------------
+// The last seven days: tableHistory.tableStats over a seven day window, with the full
+// hours read here.
 const WEEK_FULL_SQL = `
   SELECT EXTRACT(DOW FROM (v.recorded_at AT TIME ZONE $2::text))::int AS dow,
          EXTRACT(HOUR FROM (v.recorded_at AT TIME ZONE $2::text))::int AS hour,
@@ -245,9 +191,7 @@ async function weekFigures(placeId, now = new Date()) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// I1/I4. Turn and wait by weekday, and the table numbers that waited most.
-// ---------------------------------------------------------------------------
+// Turn and wait by weekday, and the table numbers that waited most.
 const TURNS_BY_DAY_SQL = `
   SELECT EXTRACT(DOW FROM (s.seated_at AT TIME ZONE $2::text))::int AS dow,
          COUNT(*)::int AS seatings,
@@ -304,15 +248,7 @@ async function tablesWaitingMost(placeId, now = new Date(), days = TURNS_WINDOW_
     .slice(0, TABLES_NAMED_MAX);
 }
 
-// ---------------------------------------------------------------------------
-// I3. How often a table was free at a weekday and hour.
-//
-// From the readings (tables_total, tables_occupied, migration 130): an hour on
-// one day counts as "a table was free" when at least half its readings had a
-// table not in use, the same half FULL_SHARE_MIN draws for a full hour. The
-// share is over the weeks that had readings in that hour, and nothing is said
-// under FORECAST_MIN_WEEKS of them. A record of past weeks, not a promise.
-// ---------------------------------------------------------------------------
+// A record of past weeks, not a promise.
 const FREE_BY_HOUR_SQL = `
   SELECT d.dow, d.hour,
          COUNT(*)::int AS weeks,
@@ -343,11 +279,6 @@ async function freeByHour(placeId, now = new Date(), weeks = FORECAST_WEEKS) {
   return { timeZone, cells };
 }
 
-/**
- * For one weekday (0 Sunday) and hour: { dow, hour, weeks, free_weeks, share,
- * timeZone }, or share null when fewer than FORECAST_MIN_WEEKS weeks had
- * readings in that hour.
- */
 async function freeForecast(placeId, dow, hour, now = new Date()) {
   const { timeZone, cells } = await freeByHour(placeId, now);
   const cell = cells.find((c) => c.dow === Number(dow) && c.hour === Number(hour));
@@ -355,11 +286,8 @@ async function freeForecast(placeId, dow, hour, now = new Date()) {
   return { ...cell, timeZone };
 }
 
-// ---------------------------------------------------------------------------
-// Advisor facts. Built through advisorFacts.makeFact (required lazily: that
-// module requires this one lazily too, so the cycle never closes at load).
-// Source 'table_sensor': the venue's own table unit, measured.
-// ---------------------------------------------------------------------------
+// Built through advisorFacts.makeFact (required lazily: that module requires this one
+// lazily too, so the cycle never closes at load).
 function factKit() {
   // eslint-disable-next-line global-require
   const { makeFact, makeRefusal } = require('./advisorFacts');
@@ -436,9 +364,8 @@ function weekFacts(stats, asOf) {
 }
 
 /**
- * The digest's "Your tables" section: last night plus the last seven days,
- * venue wide only (no table number). null when the venue had no closed
- * seating in the last seven days, so the section is simply absent.
+ * The digest's "Your tables" section: last night plus the last seven days, venue wide
+ * only (no table number).
  */
 async function buildDigestTableFacts(placeId, now = new Date()) {
   const stats = await weekFigures(placeId, now);
@@ -451,12 +378,7 @@ async function buildDigestTableFacts(placeId, now = new Date()) {
   return facts;
 }
 
-/**
- * Everything the advisor can say about a venue's tables, as facts and
- * refusals: last night, the last seven days, turn and wait by weekday, the
- * table numbers that waited most, and the hours a table was rarely free.
- * A venue with no table history gets one refusal naming what would fill it.
- */
+/** A venue with no table history gets one refusal naming what would fill it. */
 async function buildTableFacts(ctx, { now = new Date() } = {}) {
   const { makeFact, makeRefusal } = factKit();
   const placeId = ctx && ctx.profile ? ctx.profile.google_place_id : null;

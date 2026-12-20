@@ -1,42 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// OBJECT-LEVEL AUTHORIZATION SWEEP OF routes/flocks.js
-// ---------------------------------------------------------------------------
-//
-// flocks.js is the core CRUD surface of the product and it guards the most
-// private thing in it: a group's plan, its roster, and the chat behind them.
-// __tests__/objectAuthz.test.js already covers a handful of its routes from the
-// attacker's side; this file covers ALL THIRTEEN of them, one endpoint at a
-// time, against two threat models:
-//
-//   A. an authenticated user with NO relationship to flock F,
-//   B. a plain accepted member reaching for a creator-only power.
-//
-// and against four states that are easy to get wrong: invited-but-not-accepted,
-// declined, departed (row deleted), and creator.
-//
-// No database is involved. `pool.query` and `pool.connect` are replaced with a
-// fixture-backed dispatcher over an in-memory world; an unrecognised statement
-// is RECORDED (and reported by assertQueriesUnderstood) rather than silently
-// answered with zero rows, which is how an authorization test passes for
-// entirely the wrong reason.
-//
-// ---------------------------------------------------------------------------
-// HOW MEMBERSHIP IS MINTED (there are four doors, and this file knows all four)
-// ---------------------------------------------------------------------------
-//   1. POST /api/flocks                      creator row, 'accepted'
-//   2. POST /api/flocks (invited_user_ids)   'invited'
-//   3. POST /api/flocks/:id/invite           'invited'
-//   4. POST /api/guest/:token/join           'accepted' — routes/guest.js, the
-//                                            authenticated link walk-up added
-//                                            by inviteJoinFlow.test.js
-// and exactly one promotion: POST /api/flocks/:id/join, invited|declined →
-// accepted, for the CALLER ONLY. Door 4 lives in another file and is not
-// re-tested here, but it is why "an accepted member did not have to be invited"
-// is a legal state, and why nothing below assumes an accepted row implies a
-// prior invite.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -50,13 +12,6 @@ process.env.JWT_SECRET = 'test-secret-for-flocks-authz-sweep';
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 
-// ── Cast ────────────────────────────────────────────────────────────────────
-// 1 Alice   — creator of flock 10, accepted
-// 2 Bob     — accepted member of flock 10 (a PLAIN member: threat model B)
-// 3 Carol   — invited to flock 10, has NOT accepted
-// 4 Mallory — no relationship to flock 10 at all (threat model A)
-// 5 Dave    — declined flock 10
-// 6 Erin    — accepted, and removed part-way through some tests (departed)
 const USERS = {
   1: { id: 1, email: 'alice@example.com', name: 'Alice', role: 'user', email_verified: true, is_banned: false, token_version: 0 },
   2: { id: 2, email: 'bob@example.com', name: 'Bob', role: 'user', email_verified: true, is_banned: false, token_version: 0 },
@@ -192,15 +147,11 @@ async function dispatch(text, params = []) {
       .map(([a, b]) => ({ blocker_id: a, blocked_id: b }));
     return { rows, rowCount: rows.length };
   }
-  // Precise, NOT `has('SELECT 1 FROM user_blocks')`: the list and detail
-  // queries carry their own inline `SELECT 1 FROM user_blocks b` subqueries, so
-  // a loose match here swallowed the whole route and answered it zero rows.
   if (has('SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2)')) {
     return { rows: [], rowCount: 0 };
   }
-  // ROSTER_BLOCK_SQL: anybody else on the accepted roster with a block with
-  // the joiner, either way. Answered from the world, so a block in `blocks`
-  // refuses the accept the way Postgres would.
+  // ROSTER_BLOCK_SQL: anybody else on the accepted roster with a block with the joiner,
+  // either way.
   if (has('JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = fm.user_id)')) {
     const joiner = Number(params[1]);
     const hit = rowsOf(params[0]).some((m) => m.status === 'accepted' && m.user_id !== joiner
@@ -213,9 +164,6 @@ async function dispatch(text, params = []) {
   if (has('AS can_see')) return { rows: [{ is_banned: false, actor_banned: false, can_see: true }], rowCount: 1 };
   if (has('SELECT settings FROM user_settings')) return { rows: [], rowCount: 0 };
 
-  // ── GET /history ── (before the home-list matcher: this SQL contains the
-  // same fm join fragment plus its own status predicate, and only this route
-  // aliases venue_id AS venue_place_id)
   if (has('AS venue_place_id')) {
     const me = Number(params[0]);
     const rows = [];
@@ -275,9 +223,8 @@ async function dispatch(text, params = []) {
   if (/^SELECT [\w, ]+ FROM flocks WHERE id = \$1$/.test(sql)) {
     const f = flocks.get(Number(params[0]));
     const row = f ? { ...f } : null;
-    // "Revoked mid-request": the ownership check reads a row that is real at
-    // the instant it is read and gone by the time the write lands. This is the
-    // only way to produce that interleaving deterministically.
+    // "Revoked mid-request": the ownership check reads a row that is real at the instant
+    // it is read and gone by the time the write lands.
     if (f && vanishAfterOwnershipCheck) { flocks.delete(Number(params[0])); }
     // "Cancelled mid-request": the status check reads an open plan and the
     // plan is closed by the time the write lands. Same device, one row later.
@@ -324,9 +271,6 @@ async function dispatch(text, params = []) {
     const want = new Set((params[1] || []).map(Number));
     const rows = rowsOf(params[0]).filter((m) => want.has(m.user_id))
       .map((m) => ({ user_id: m.user_id, status: m.status }));
-    // "Invited by someone else mid-request": the roster read sees no row,
-    // and a concurrent invite has seated the person by the time this one's
-    // INSERT runs, which then conflicts and writes nothing.
     if (seatAfterMembershipRead !== null) {
       const fid = Number(params[0]);
       if (!members.has(fid)) members.set(fid, []);
@@ -335,9 +279,6 @@ async function dispatch(text, params = []) {
     }
     return { rows, rowCount: rows.length };
   }
-  // The invite announcement's facts: the card asks for a decision, so the
-  // emit carries the time, the venue and how many are going: accepted members
-  // and visible 'in' guests, and this world has no guests.
   if (has("(SELECT COUNT(*)::int FROM flock_members WHERE flock_id = f.id AND status = 'accepted') + (SELECT COUNT(*)::int FROM guest_rsvps WHERE flock_id = f.id AND status = 'in' AND COALESCE(is_hidden, false) = false) AS going")) {
     const f = flocks.get(Number(params[0]));
     if (!f) return { rows: [], rowCount: 0 };
@@ -422,9 +363,8 @@ async function dispatch(text, params = []) {
     return { rows: l ? [{ token: l.token }] : [], rowCount: l ? 1 : 0 };
   }
   if (has('INSERT INTO flock_invite_links')) {
-    // The route's INSERT ... SELECT reads the flock row in the same statement
-    // and writes nothing for a closed or missing plan; the fixture does what
-    // the WHERE does.
+    // SELECT reads the flock row in the same statement and writes nothing for a closed or
+    // missing plan; the fixture does what the WHERE does.
     const f = flocks.get(Number(params[1]));
     if (!f || f.status === 'completed' || f.status === 'cancelled') return { rows: [], rowCount: 0 };
     links.push({ token: params[0], flock_id: Number(params[1]), revoked: false });
@@ -570,15 +510,10 @@ async function dispatch(text, params = []) {
   }
   if (has('UPDATE users SET reliability_score')) return { rows: [], rowCount: (params[0] || []).length };
   if (has('INSERT INTO research_analytics')) return { rows: [], rowCount: 1 };
-  // Both delete paths now refuse while anyone still owes money on the plan:
-  // bill_splits.flock_id and bill_split_shares.bill_id are ON DELETE CASCADE, so
-  // the delete used to take the bill and every share row with it and there was
-  // no way to get any of it back. This fixture has no bills, so nothing is owed.
+  // This fixture has no bills, so nothing is owed.
   if (has('FROM bill_split_shares bss')) {
-    // Two forms. The delete/creator form carries only the flock, and this
-    // fixture holds no bills for it. The member-leave form names the leaver
-    // as $2, and `owes` says whether that person still has an unsettled
-    // share on that plan.
+    // The delete/creator form carries only the flock, and this fixture holds no bills for
+    // it.
     if (!params || params.length < 2) return { rows: [{ owed: false }] };
     const key = `${Number(params[0])}:${Number(params[1])}`;
     return { rows: [{ owes: owes.has(key), owed: owedTo.has(key) }] };
@@ -646,9 +581,6 @@ const PRIVATE_FLOCK_FIELDS = [
   'ghost_mode_enabled', 'creator_id', 'status', 'created_at', 'updated_at',
 ];
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. GET /api/flocks — the home list
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('list: an outsider sees none of a flock they are not in', async () => {
   const res = await call('GET', '/api/flocks', 'mallory');
@@ -691,9 +623,6 @@ test('list: a departed member stops seeing the flock on the very next request', 
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. POST /api/flocks — create
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('create: creator_id and status are server-set — the body cannot claim either', async () => {
   const res = await call('POST', '/api/flocks', 'mallory', {
@@ -711,9 +640,8 @@ test('create: creator_id and status are server-set — the body cannot claim eit
   assert.strictEqual(flocks.get(10).name, 'Rooftop Friday');
 });
 
-// Creating a flock is the one place a caller names OTHER people's ids, so it is
-// the one place "invite" could quietly become "conscript". It cannot: the only
-// 'accepted' row this route writes is the creator's own.
+// Creating a flock is the one place a caller names OTHER people's ids, so it is the one
+// place "invite" could quietly become "conscript".
 test('create: invited_user_ids buys an invite, never a membership', async () => {
   const res = await call('POST', '/api/flocks', 'mallory', {
     name: 'Roundup', invited_user_ids: [1, 2, 3, 4],
@@ -766,9 +694,6 @@ test('create and update: a rating off the 0 to 5 scale is a 400, never a 500', a
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. GET /api/flocks/activity
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('activity: an invitee and a declined member get nothing from a flock they never joined', async () => {
   for (const who of ['carol', 'dave', 'mallory']) {
@@ -780,9 +705,6 @@ test('activity: an invitee and a declined member get nothing from a flock they n
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. GET /api/flocks/:id — detail
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('detail: an outsider gets the same 404 as a flock id that was never issued', async () => {
   const real = await call('GET', '/api/flocks/10', 'mallory');
@@ -804,15 +726,7 @@ test('detail: an accepted member gets the plan; nothing about the gate overshot'
   assert.ok(body.momentum);
 });
 
-// ── THE INVITED STATE, PINNED ───────────────────────────────────────────────
-// DECISION: the invite card is a DELIBERATE preview, not a leak. An invitation
-// you cannot evaluate is an invitation you cannot answer, so name / venue name /
-// time / host name / head counts are exactly what an invitee is entitled to —
-// and the code says so in as many words ("Invited/declined users get a minimal
-// invite card, not the full flock", audit 2026-08-12). What that decision must
-// NOT be allowed to do is drift: this test freezes the field list in both
-// directions, so adding `f.*` back, or a roster, or a coordinate, is a red test
-// rather than a quiet re-widening.
+// The invite card is a DELIBERATE preview, not a leak.
 const INVITE_CARD_KEYS = [
   'id', 'name', 'venue_name', 'event_time', 'creator_name',
   'member_count', 'guest_count', 'going_count', 'member_status',
@@ -869,9 +783,7 @@ test('detail: a flock id is settled as a bounded integer before any query runs',
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. PUT /api/flocks/:id — update (creator only)
-// ═══════════════════════════════════════════════════════════════════════════
+// PUT /api/flocks/:id — update (creator only)
 
 test('update: an outsider is refused without learning the flock exists', async () => {
   const real = await call('PUT', '/api/flocks/10', 'mallory', { name: 'pwned' });
@@ -902,10 +814,8 @@ test('update: an invitee gets 403 (they already know it exists), an outsider sti
   assertQueriesUnderstood();
 });
 
-// ── VENUE SELECTION ─────────────────────────────────────────────────────────
-// The app's own rule, stated in sockets/handlers.js `select_venue`: "Only the
-// flock creator can confirm a venue". PUT /:id writes the same four columns, so
-// it has to answer the same way or the socket rule is decoration.
+// Venue selection The app's own rule, stated in sockets/handlers.js `select_venue`: "Only
+// the flock creator can confirm a venue".
 test('update: venue selection is creator-only on REST, exactly as it is on the socket', async () => {
   const member = await call('PUT', '/api/flocks/10', 'bob', {
     venue_name: 'Bob\'s Bar', venue_address: '1 Elsewhere', venue_id: 'ChIJbobsbar0000000000', status: 'confirmed',
@@ -919,9 +829,7 @@ test('update: venue selection is creator-only on REST, exactly as it is on the s
   assertQueriesUnderstood();
 });
 
-// The live twin of the invite card. flock_updated reaches invitees too
-// (lifecycle audit), and it used to hand them the whole venue block and the
-// status on every rename or venue pick: exactly the fields the card withholds.
+// The live twin of the invite card.
 test('update: an invitee hears the change through the card\'s own fields; members get the venue block', async () => {
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
@@ -953,9 +861,7 @@ test('update: an invitee hears the change through the card\'s own fields; member
   assertQueriesUnderstood();
 });
 
-// ── MASS ASSIGNMENT ─────────────────────────────────────────────────────────
-// One field at a time, then all together. The UPDATE has a fixed SET list, so
-// the answer is "nothing outside that list is writable" — this is what pins it.
+// Mass assignment One field at a time, then all together.
 const UNWRITABLE = {
   creator_id: 4,
   id: 20,
@@ -1021,14 +927,6 @@ test('update: status is a closed vocabulary, and a coerced non-scalar is a 400 n
   assertQueriesUnderstood();
 });
 
-// FINDING. The ownership read and the write were two statements with
-// nothing tying them together: the creator check passed on a row that was gone
-// by the time the UPDATE ran, `result.rows[0]` came back undefined, and the
-// route carried on. Without an `io` attached that answered 200 with
-// `{ flock: {} }` — a success for a write that did not happen. With one (i.e.
-// in production) `updated.name` on the fan-out payload threw a TypeError into
-// the outer catch and it was a 500. Same shape as a co-creator deleting the
-// flock, or an admin takedown, landing between the two queries.
 test('update: a flock that vanishes between the ownership check and the write is a 404', async () => {
   vanishAfterOwnershipCheck = true;
   const res = await call('PUT', '/api/flocks/10', 'alice', { name: 'Ghost' });
@@ -1038,9 +936,8 @@ test('update: a flock that vanishes between the ownership check and the write is
 });
 
 test('update: a plan cancelled between the reopen check and the write is not reopened', async () => {
-  // The check reads an open plan; the write lands on a cancelled one with
-  // status=planning in hand. The write carries the rule itself, so the plan
-  // stays cancelled and the caller hears what the check would have said.
+  // The check reads an open plan; the write lands on a cancelled one with status=planning
+  // in hand.
   closeAfterReopenCheck = 10;
   try {
     const before = queries.length;
@@ -1066,9 +963,6 @@ test('delete: a flock that vanishes between the ownership check and the write is
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. DELETE /api/flocks/:id — delete (creator only) + cascade
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('delete: an outsider is refused without learning the flock exists', async () => {
   const real = await call('DELETE', '/api/flocks/10', 'mallory');
@@ -1125,9 +1019,6 @@ test('delete: the cascade the route relies on is actually declared in the migrat
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. POST /api/flocks/:id/invite-link
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('invite-link: only an ACCEPTED member can mint or revoke one', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
@@ -1145,9 +1036,6 @@ test('invite-link: the refusal is the same whether or not the flock exists', asy
   const fake = await call('POST', `/api/flocks/${MISSING_ID}/invite-link`, 'mallory');
   assert.strictEqual(real.status, fake.status);
   assert.deepStrictEqual(await real.json(), await fake.json());
-  // 403 rather than 404 here is safe precisely BECAUSE it never consults
-  // `flocks`: the answer is identical for a real id and a fabricated one, so it
-  // is not an existence oracle the way a 403/404 split would be.
   assert.strictEqual(real.status, 403);
   assert.deepStrictEqual(queries.filter((q) => /FROM flocks\b/.test(q.sql)), []);
   assertQueriesUnderstood();
@@ -1165,9 +1053,7 @@ test('invite-link: a member can still share, and a departed one cannot', async (
 });
 
 test('invite-link: a plan cancelled between the status check and the write mints no link', async () => {
-  // The check reads an open plan; the write lands on a cancelled one. The
-  // write itself carries the rule, so nothing is minted and the caller hears
-  // the same 409 the check would have given.
+  // The check reads an open plan; the write lands on a cancelled one.
   closeAfterStatusRead = 10;
   try {
     const before = links.length;
@@ -1235,10 +1121,8 @@ test('direct invite: a plan that vanishes between the status check and the write
 });
 
 test('direct invite: a person a concurrent invite seated first is not announced by this one', async () => {
-  // Both calls read no row for 4; the other call's INSERT lands first, this
-  // one's conflicts and writes nothing. The list of people invited is what
-  // the database reports written, so 4 is not in it and gets no second
-  // notification from here.
+  // Both calls read no row for 4; the other call's INSERT lands first, this one's
+  // conflicts and writes nothing.
   seatAfterMembershipRead = 4;
   try {
     const res = await call('POST', '/api/flocks/10/invite', 'alice', { user_ids: [4] });
@@ -1253,12 +1137,7 @@ test('direct invite: a person a concurrent invite seated first is not announced 
 });
 
 test('direct invite: a plan cancelled between the re-invite and the new seat keeps the re-invite, says closed, announces nobody', async () => {
-  // Dave (5) declined, 4 was never asked. The UPDATE lands while the plan is
-  // open; the plan cancels; the INSERT is refused. Dave's row stays invited
-  // and is returned, 4 is not, and the caller is told the plan closed
-  // rather than left to assume 4 was already a member. Nobody is announced:
-  // an invite card for a cancelled plan would show it open, and the
-  // cancel's own fan-out already reached Dave.
+  // The UPDATE lands while the plan is open; the plan cancels; the INSERT is refused.
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
   closeAfterReinvite = 10;
@@ -1284,9 +1163,7 @@ test('direct invite: a plan cancelled between the re-invite and the new seat kee
 });
 
 test('direct invite: a plan whose status cannot be read as open seats nobody and answers closed', async () => {
-  // The status column is nullable. The write treats NULL as not open (NOT IN
-  // is not true of it) and seats nobody; the answer must say so rather than
-  // report an invite of nobody as success.
+  // The status column is nullable.
   closeAfterStatusRead = 10;
   closeAfterStatusReadTo = null;
   try {
@@ -1305,11 +1182,6 @@ test('direct invite: a plan whose status cannot be read as open seats nobody and
 
 test('direct invite: both writes return the ids they wrote, and both people are announced', async () => {
   // The list of people invited is built from what the two writes return.
-  // A write without RETURNING would come back with rows: [] from Postgres
-  // and prune everyone, while a fixture that fabricates rows would not
-  // notice; the statements themselves are pinned here. The announcement
-  // is checked on this open plan so that the closed test's silence is a
-  // finding and not a fixture with no socket.
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
   const before = queries.length;
@@ -1355,9 +1227,8 @@ test('direct invite: a plan deleted right after the seat is written announces no
 });
 
 test('direct invite: a plan that closes right after the seat is written announces nobody and says closed', async () => {
-  // The seat lands on an open plan; the announcement then reads the plan
-  // and finds it cancelled. The person keeps the row (the cancel's own
-  // fan-out reaches them), nobody is announced, and the caller hears closed.
+  // The seat lands on an open plan; the announcement then reads the plan and finds it
+  // cancelled.
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
   closeAfterSeat = 10;
@@ -1396,9 +1267,7 @@ test('invite-link and direct invite refuse completed and cancelled flocks before
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. POST /api/flocks/:id/join — RSVP yes (self only)
-// ═══════════════════════════════════════════════════════════════════════════
+// POST /api/flocks/:id/join — RSVP yes (self only)
 
 test('join: an uninvited user cannot add themselves, and learns nothing by trying', async () => {
   const real = await call('POST', '/api/flocks/10/join', 'mallory');
@@ -1427,9 +1296,6 @@ test('join: a departed member cannot walk back in through the join route', async
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 9. POST /api/flocks/:id/invite
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('invite: an outsider, an invitee and a declined member are all refused', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
@@ -1473,9 +1339,7 @@ test('invite: a departed member loses the power immediately', async () => {
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 10. POST /api/flocks/:id/decline — RSVP no (self only)
-// ═══════════════════════════════════════════════════════════════════════════
+// POST /api/flocks/:id/decline — RSVP no (self only)
 
 test('decline: an outsider gets the same answer for a real flock and a fake one', async () => {
   const real = await call('POST', '/api/flocks/10/decline', 'mallory');
@@ -1500,9 +1364,6 @@ test('decline: the invitee themselves can, and it is idempotent-safe', async () 
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 11. POST /api/flocks/:id/leave
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('leave: an outsider cannot learn a flock\'s name by leaving it', async () => {
   const real = await call('POST', '/api/flocks/10/leave', 'mallory');
@@ -1584,19 +1445,9 @@ test('leave: only the creator\'s departure deletes, and it cascades', async () =
   assertQueriesUnderstood();
 });
 
-// ── 11a. A live location share, and the ways a membership ends ─────────────
-//
-// The app takes a flock pin off a map ONLY on member_stopped_sharing. After a
-// member's row is gone, their own stop and every later position are refused at
-// the membership check, so a leave or a delete that says nothing leaves the
-// last position on every map in the plan. sockets/handlers.js records who each
-// pin was handed to; these drive a real update_location through a stub socket
-// against this same fixture, then the route, and read what the route emitted.
+// The app takes a flock pin off a map ONLY on member_stopped_sharing.
 const socketHandlers = require('../sockets/handlers');
 
-// Everything the routes touch on io, recorded, with the number of statements
-// the fixture had run at the moment of each emit, so a test can prove an emit
-// happened BEFORE a given write.
 function recordingIo(emitted) {
   return {
     to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload, at: queries.length }) }),
@@ -1643,10 +1494,6 @@ test('leave: a member sharing their location takes the pin off every map, read b
       'the members kept the leaver\'s last position on their maps');
     for (const s of stops) assert.deepStrictEqual(s.payload, { userId: 6, flockId: 10 });
 
-    // The audience is read under the plan's lock BEFORE the DELETE, while the
-    // roster still reaches the people the pin reached, and the stop goes out
-    // only AFTER the COMMIT: a leave that failed at its DELETE used to have
-    // told everyone already, about somebody still in the plan.
     const lock = queries.findIndex((q) => q.sql.includes('FROM flocks WHERE id = $1 FOR UPDATE'));
     const roster = queries.findIndex((q, i) => i > lock
       && q.sql.includes("FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2"));
@@ -1725,15 +1572,8 @@ test('leave: the creator\'s leave deletes the plan and takes the live pins with 
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 11b. POST /api/flocks/:id/reconfirm — the night-of "still in?" tap
-// ===========================================================================
-//
-// The window itself (open, deadline, the counts, the one-tap rule) is pinned
-// in reconfirmWindow.test.js. This sweep pins the gates in front of it, which
-// are the gates every other flock route has: no membership row means the
-// flock does not exist, and an invitee who never said yes cannot say "still
-// yes".
+// The window itself (open, deadline, the counts, the one-tap rule) is pinned in
+// reconfirmWindow.test.js.
 
 test('reconfirm: a stranger is told the flock does not exist, real or not', async () => {
   const real = await call('POST', '/api/flocks/10/reconfirm', 'mallory');
@@ -1753,9 +1593,6 @@ test('reconfirm: an invitee who never said yes cannot say still yes', async () =
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// 12. GET /api/flocks/:id/members — the roster
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('roster: closed to outsiders, invitees and declined members alike', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
@@ -1791,9 +1628,6 @@ test('roster: a departed member loses it on the next request', async () => {
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 13. POST /api/flocks/:id/attendance — creator only, completed flocks only
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('attendance: an outsider is refused without confirming the flock exists', async () => {
   flocks.get(10).status = 'completed';
@@ -1816,10 +1650,7 @@ test('attendance: a plain accepted member cannot mark it, not even for themselve
 });
 
 test('attendance: the creator of ANOTHER flock cannot reach into this one\'s roster', async () => {
-  // Mallory owns flock 20 (completed) and is nobody in flock 10. Naming flock
-  // 10's members from her own flock must move nothing: the UPDATE is scoped to
-  // the flock in the path, and the reliability recompute is scoped to that
-  // flock's accepted roster.
+  // Mallory owns flock 20 (completed) and is nobody in flock 10.
   const res = await call('POST', '/api/flocks/20/attendance', 'mallory', {
     attendance: [{ userId: 1, attended: false }, { userId: 2, attended: false }, { userId: 4, attended: true }],
   });
@@ -1832,9 +1663,6 @@ test('attendance: the creator of ANOTHER flock cannot reach into this one\'s ros
 });
 
 test('attendance: creator-check comes before the completed-check, so neither is an oracle', async () => {
-  // flock 10 is 'planning'. A member must not be able to tell "not completed"
-  // from "not yours" — both are refusals they cannot act on, and only the
-  // creator is entitled to the flock's lifecycle state.
   const member = await call('POST', '/api/flocks/10/attendance', 'bob', { attendance: [{ userId: 2, attended: true }] });
   assert.strictEqual(member.status, 403);
   const creator = await call('POST', '/api/flocks/10/attendance', 'alice', { attendance: [{ userId: 2, attended: true }] });
@@ -1861,13 +1689,8 @@ test('attendance: the creator can mark, and only accepted members of this flock 
   assertQueriesUnderstood();
 });
 
-// FINDING. `attendance_marked` fanned `results` out verbatim to every
-// accepted member, and `results` carries totalPlansJoined / totalPlansAttended
-// — counts summed over EVERY completed flock each person has ever been in.
-// Marking one evening's attendance therefore told Bob how many plans Carol has
-// joined and shown up to across the whole app, in groups Bob has no
-// relationship to. Nothing consumed it: the frontend knows `attendance_marked`
-// only as a push deep-link type, and no test pinned the payload.
+// Marking one evening's attendance therefore told Bob how many plans Carol has joined and
+// shown up to across the whole app, in groups Bob has no relationship to.
 test('attendance: the broadcast carries this flock\'s facts, not each member\'s app-wide history', async () => {
   const emitted = [];
   const fakeIo = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
@@ -1907,9 +1730,6 @@ test('attendance: the broadcast carries this flock\'s facts, not each member\'s 
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 14. Powers that do not exist — pinned so nobody adds one without a gate
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('there is no kick: no route removes a membership row other than the owner\'s own', async () => {
   const attempts = [
@@ -1960,15 +1780,7 @@ test('role smuggling: no body key promotes the caller anywhere in this router', 
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 15. An earlier change — the recheck
-// ═══════════════════════════════════════════════════════════════════════════
 
-// A read route can only be as safe as its ORDERING: if any flock data is
-// fetched before the membership question is asked, then a revocation landing
-// mid-request, a thrown error, or a future `return` inserted between them all
-// turn into a leak. Both read routes ask first and fetch second, and this is
-// what keeps that true.
 test('ordering: on every read route the membership question is asked before any flock data', async () => {
   await call('GET', '/api/flocks/10', 'bob');
   const gate = queries.findIndex((q) => q.sql.startsWith('SELECT status FROM flock_members'));
@@ -1983,9 +1795,8 @@ test('ordering: on every read route the membership question is asked before any 
   assertQueriesUnderstood();
 });
 
-// A moderation removal or an admin action deletes the row without going through
-// POST /:id/leave. The reads must close for that too, not only for a departure
-// the router itself performed.
+// A moderation removal or an admin action deletes the row without going through POST
+// /:id/leave.
 test('revocation: a row removed out of band closes every read on the next request', async () => {
   assert.strictEqual((await call('GET', '/api/flocks/10', 'bob')).status, 200);
   assert.strictEqual((await call('GET', '/api/flocks/10/members', 'bob')).status, 200);
@@ -2026,9 +1837,8 @@ test('invited state: leaving tells an invitee nothing their own invite card did 
   assertQueriesUnderstood();
 });
 
-// Deliberate, and recorded as such in the route: "invited, previously declined,
-// or already accepted" may join. Someone who said no and changed their mind is
-// not a new person, and their row is still the host's invitation.
+// Someone who said no and changed their mind is not a new person, and their row is still
+// the host's invitation.
 test('invited state: a declined member may still accept — a departed one may not', async () => {
   assert.strictEqual((await call('POST', '/api/flocks/10/join', 'dave')).status, 200);
   assert.strictEqual(memberOf(10, 5).status, 'accepted');
@@ -2039,10 +1849,7 @@ test('invited state: a declined member may still accept — a departed one may n
   assertQueriesUnderstood();
 });
 
-// express-validator coerces before it tests, so a one-element array reads as a
-// scalar. That has already been fixed on this router's flock fields; these
-// probe the ARRAY-of-ids bodies, where the elements are never validated at all
-// and only `parseInt` stands between the wire and an integer column.
+// express-validator coerces before it tests, so a one-element array reads as a scalar.
 test('coercion: array- and object-shaped ids in a body cannot bypass a single gate', async () => {
   const shapes = [[4], ['4'], [['4']], [{ toString: () => '4' }], ['4abc'], [4.9], [null], [{}], [[[4]]]];
   for (const user_ids of shapes) {
@@ -2086,13 +1893,9 @@ test('cross-flock: a body cannot redirect a mutation at a flock the path did not
   assertQueriesUnderstood();
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 16. An earlier change — blocks, cleanup, and the inventory that keeps this file honest
-// ═══════════════════════════════════════════════════════════════════════════
 
-// Blocking is the one filter layered on top of these gates, which makes it the
-// one thing that could quietly change an authorization ANSWER rather than just
-// a payload. It must do neither: a block hides names, never memberships.
+// Blocking is the one filter layered on top of these gates, which makes it the one thing
+// that could quietly change an authorization ANSWER rather than just a payload.
 test('blocks: blocking the creator withholds faces, not the plan or the gate', async () => {
   blocks = [[2, 1]]; // Bob blocked Alice
   const res = await call('GET', '/api/flocks/10', 'bob');
@@ -2113,9 +1916,6 @@ test('blocks: a block cannot be used to reach a flock you are not in', async () 
   assertQueriesUnderstood();
 });
 
-// The empty-flock sweep is a cleanup, not a power: it only fires when the last
-// accepted member walks away, which cannot happen while the creator holds an
-// accepted row (the creator's own departure takes the other branch).
 test('cleanup: a plain member cannot delete a flock by leaving while anyone remains', async () => {
   await call('POST', '/api/flocks/10/leave', 'bob');
   await call('POST', '/api/flocks/10/leave', 'erin');
@@ -2227,9 +2027,6 @@ test('rerun: a block that happened since the old flock keeps the pair apart', as
   assertQueriesUnderstood();
 });
 
-// The clone commits before the roster read and the invite pipeline run, so a
-// failure in either used to answer 500 for a plan that existed, and the tap
-// again made a second one. Either failure is a 201 with the plan, flagged.
 for (const [step, statement] of [
   ['the old roster read', "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2"],
   ['the invite write', "SELECT $1::int, t.uid, 'invited' FROM UNNEST($2::int[])"],

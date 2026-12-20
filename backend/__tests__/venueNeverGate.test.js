@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE NEVER-GATE LIST, WITH BILLING ON AND A FREE VENUE.
-//
-// venueTierGate.test.js proves the Roost routes sit behind the plan. This is
-// its mirror image, the assertion VENUE-BILLING.md ("What the Stripe
-// integration MUST NEVER gate") and VENUE-PRICING.md section 4 ask for: with
-// VENUE_BILLING_ENABLED=true and a venue whose plan resolves to free, every
-// route an owner uses without paying still answers, and none of the owner
-// routes so much as asks what the venue pays. A change that meters the
-// slider, or moves deals, events, the groups feed, reviews or the profile
-// behind a plan, fails here by name.
-//
-//   the 0-100 slider        GET, POST, DELETE /api/venue-dashboard/busy-now
-//   presence                GET, PUT /api/venue-profile
-//   reviews and replies     GET /reviews, POST /reviews/:id/reply
-//   groups that chose you   GET /incoming-flocks
-//   deals                   GET, POST, PUT, DELETE /promotions, and the
-//                           public read a user's venue card makes
-//   events                  GET, POST, PUT, DELETE /events
-//
-// The plan lookup is scripted to answer 'free' and every read of it is
-// counted. A route that grew a gate would read the plan and then refuse, so
-// both the status and the count are asserted. GET /api/venue-profile is the
-// one route here that reads the plan, to tell the owner what they hold, and it
-// has to answer all the same.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -230,9 +205,6 @@ test('free plan, billing on: a user opening the venue card is served its deal', 
 });
 
 test('the busy-now reading lands with billing on and a free plan', async () => {
-  // Said separately from the table above because this is the one the product
-  // most needs: the live number is the training label nobody else has, and
-  // pricing it would throttle the input that makes the forecast better.
   const res = await call('POST', '/api/venue-dashboard/busy-now', { percent: 55 });
   assert.strictEqual(res.status, 201, res.text);
   const insert = log.find((x) => /^INSERT INTO venue_owner_reports/.test(x.sql));
@@ -240,10 +212,8 @@ test('the busy-now reading lands with billing on and a free plan', async () => {
   assert.deepStrictEqual(insert.params, [OWNER.id, PLACE, 55]);
 });
 
-// ---------------------------------------------------------------------------
-// The same list, as source: no gate on any of these declarations, and the
-// profile router imports no gate at all.
-// ---------------------------------------------------------------------------
+// The same list, as source: no gate on any of these declarations, and the profile router
+// imports no gate at all.
 
 const DASH_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueProfile.js'), 'utf8');

@@ -1,12 +1,4 @@
-// A cached crowd answer never outlives the next turn of the hour, nor, when it
-// was made in the first minutes after one, the minute that hour's live
-// readings are in by (utils/liveReadingsClock.js). Pinned for the three caches
-// that hold one: the card and alternatives cache (routes/crowd.js), the badge
-// (routes/badge.js, with the max-age it is served with) and the predictor's
-// recent-deviation cache (services/mlPredictor.js), which holds the readings
-// the nowcast reads. The neighbour search, which holds no crowd number, keeps
-// its plain TTL.
-// No database, no network. Run: node --test  (from backend/)
+// The neighbour search, which holds no crowd number, keeps its plain TTL.
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-hour-boundary-caches';
 

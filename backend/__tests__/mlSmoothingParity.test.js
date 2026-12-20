@@ -1,28 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE SERVED BASELINE AND THE TRAINED BASELINE ARE ONE NUMBER.
-//
-// This is a delta model: production publishes baseline + delta, where the
-// baseline is mlPredictor.blendBaselineRows over the ml_venue_baselines rows
-// for the slot and its two clock neighbours, and training learns
-// delta = busyness - smooth_baseline_hours(...) in prepare_features.py. If the
-// two disagree on any slot, the model is served a baseline it never trained
-// against there, and whether production answers with the model at all (a
-// positive baseline) can differ from whether training kept the row.
-//
-// They did disagree, on one shape (2026-09-25): a slot whose own baseline row
-// holds 0 beside a positive neighbour. blendBaselineRows blends it to a
-// positive number and serves the model; smooth_baseline_hours kept the 0, and
-// the serving-population filter then dropped every such row from training and
-// from the gate. 160 of the 7,920 live September readings bandEval.js scores
-// sit on that shape. A slot with NO baseline row stays 0 on both sides.
-//
-// This runs both implementations over the same random grid of venues, zeros,
-// holes and realtime rows, and requires equality on every row. Skipped, not
-// failed, where Python with pandas is absent (the same rule as
-// mlTrainingContracts.test.js).
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// A slot with NO baseline row stays 0 on both sides.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

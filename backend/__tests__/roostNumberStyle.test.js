@@ -1,15 +1,4 @@
-// Run: node --test __tests__/roostNumberStyle.test.js  (from backend/)
-//
-// ===========================================================================
-// THE MODEL'S OWN NUMBERS, IN HOUSE STYLE (2026-11-03).
-//
-// The first live Gemini eval since 10-28 read every one of 179 answers, and
-// the same slips came back again and again, all in numbers the model wrote
-// itself: "$1350" a line under "$1,350", "22:00" beside "11 PM", "4pm to
-// 6pm", "5:00 PM" beside "5 PM", "your reading was -18 points under your
-// typical Monday", and "On Tuesday Oct 27". advisorAnswer.tidyNumbers sets
-// each right after the answer check has read the draft, and changes no value.
-// ===========================================================================
+// Run: node --test __tests__/roostNumberStyle.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -135,13 +124,7 @@ test('the owner reads the tidy form from both answer checks, and the check still
   assert.strictEqual(grounded.text, 'Yesterday came in at 8 against your usual 26.\n• Your reading was 18 points under your typical Monday.');
 });
 
-// ===========================================================================
-// MIDNIGHT AND NOON (2026-11-03, second polish round). "Your busiest point this
-// week is Saturday around 12 AM" read oddly to a bar owner. Every place Roost
-// writes an hour now says it one way (services/clockWords.js): the card label,
-// the phrased answer, the template twin, the playbook's lead and the kitchen
-// line, so the card and the answer beside it agree.
-// ===========================================================================
+// "Your busiest point this week is Saturday around 12 AM" read oddly to a bar owner.
 
 test('an hour on the dot at 0 or 12 reads midnight or noon, and every other hour keeps the 12-hour clock', () => {
   const { spokenClock } = require('../services/clockWords');

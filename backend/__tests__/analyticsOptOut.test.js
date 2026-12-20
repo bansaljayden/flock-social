@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// "SHARE USAGE ANALYTICS": THE ACCOUNT'S OWN SWITCH, ON THE SERVER.
-// ---------------------------------------------------------------------------
-// The app asks no analytics question on screen. Signed-in product analytics is
-// part of the service agreed to at signup, and Settings has a switch that
-// turns it off. The answer lives in users.analytics_opt_out (migration 111) so
-// that it survives a sign-out, a reinstall and a sign-in on another device;
-// the device-local answer is swept at every sign-out. The app reads it through
-// GET /api/users/me/analytics before it sends anything, and writes it through
-// PUT with { optOut: boolean }.
-//
-// What is pinned here:
-//   1. Both halves need a session, and read or write the caller's own row
-//      only, by a parameterised statement.
-//   2. A fresh account reads optOut false, which is the default agreed to at
-//      signup; the answer is what the row holds, round trip.
-//   3. The PUT takes a JSON boolean and nothing else. The strings 'true' and
-//      'false', numbers, null, arrays, objects and a missing field are each a
-//      400 with nothing written.
-//   4. The migration adds the column the way the runner expects, and the data
-//      export carries it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -109,9 +87,6 @@ async function call(method, body, { token = signUserToken(ME), raw } = {}) {
   return { status: res.status, body: json };
 }
 
-// ---------------------------------------------------------------------------
-// 1. A session, and the caller's own row
-// ---------------------------------------------------------------------------
 
 test('neither half answers without a session, and nothing is read or written', async () => {
   for (const method of ['GET', 'PUT']) {
@@ -134,9 +109,6 @@ test('the read and the write name the caller by id and nothing else', async () =
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. The answer, round trip
-// ---------------------------------------------------------------------------
 
 test('a fresh account reads analytics on, which is the default agreed to at signup', async () => {
   const res = await call('GET');
@@ -165,9 +137,6 @@ test('the answer is the row\'s, not the request\'s', async () => {
   assert.deepStrictEqual(res.body, { optOut: optOutById.get(7) });
 });
 
-// ---------------------------------------------------------------------------
-// 3. A JSON boolean and nothing else
-// ---------------------------------------------------------------------------
 
 test('anything that is not a JSON true or false is refused before any write', async () => {
   const refused = [
@@ -196,9 +165,6 @@ test('an account the database no longer has is a 404, not a 500', async () => {
   assert.strictEqual((await call('PUT', { optOut: true })).status, 404);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The migration and the export
-// ---------------------------------------------------------------------------
 
 test('migration 111 adds the column the way the runner and the replay suite expect', () => {
   const file = path.join(ROOT, 'migrations', '111_users_analytics_opt_out.sql');

@@ -1,39 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE OWNER'S OWN WORDS, SPENT WITHOUT BEING BELIEVED.
-//
-// Migration 030 collects eighteen intake columns. Three of them are free text
-// a person typed (event_note, anchor_note, quirks) and until 2026-08-20
-// nothing anywhere read any of the three: the only venue-specific truth in a
-// system whose crowd model is deliberately venue-blind was dead weight.
-//
-// Spending them means putting a stranger's prose next to numbers we sell, so
-// every property that makes that safe is pinned here and none of them lives in
-// a prompt:
-//
-//   1. SOURCING. Every newly-read column produces a fact carrying source
-//      'intake', attribution 'owner_asserted', and copy that says "you told
-//      us". An intake fact dressed in a measurement source is unconstructible
-//      (makeFact throws), so "your busy days ARE Thursday" cannot be built.
-//   2. SCREENING. The write path screens all three (routes/venueProfile.js
-//      screenIntakeText). That screen reads the RAW body, which zero-width
-//      characters walk straight through, so the surfacing path screens again
-//      AFTER the fence has stripped them. Text that fails is not printed, and
-//      the owner is told something is there rather than told they left it
-//      blank.
-//   3. THE DIGIT VALVE. Owner prose is textOnly, which keeps it out of the
-//      substitutable fact list entirely. A {{fact:id}} is substituted after
-//      the digit check has read the draft; that is safe only because every
-//      other value is a number the server computed. A model that tries to
-//      splice owner prose writes an unknown id and the whole answer is thrown
-//      away.
-//   4. THE FENCE. Owner text is untrusted text, so it goes through the SAME
-//      externalText fence the vendor strings use (braces, control characters,
-//      invisibles, dashes, length) and rides in a separate ownerContext key
-//      that carries no ids. An injection attempt in an intake field reaches
-//      the model as a quoted string and reaches the owner as nothing at all.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -135,9 +100,6 @@ function resetHandlers() {
   })]);
 }
 
-// ===========================================================================
-// 1. Every newly-read column produces a correctly-sourced fact
-// ===========================================================================
 
 test('quirks becomes an owner-asserted intake fact, quoted and never measured', async () => {
   resetHandlers();
@@ -246,9 +208,6 @@ test('an empty column prompts, and the prompt is a refusal that names the unlock
   assert.ok(p.whatWouldUnlock.length > 0, 'a refusal that names nothing is a dead end');
 });
 
-// ===========================================================================
-// 2. Screening is enforced at the surface, not only at the write
-// ===========================================================================
 
 test('the write-time screen cannot see zero-width-separated profanity, and the surfacing screen can', () => {
   // What routes/venueProfile.js actually runs: freeText (trim + stripHtml +
@@ -293,9 +252,6 @@ test('screening covers all three owner-typed columns, and only those three are p
   assert.deepStrictEqual([...intake.INTAKE_TEXT_FIELDS].sort(), ['anchorNote', 'eventNote', 'quirks']);
 });
 
-// ===========================================================================
-// 3. Intake text can never be presented as measured
-// ===========================================================================
 
 test('an owner assertion cannot be dressed in a measurement source', () => {
   assert.throws(
@@ -339,7 +295,7 @@ test('every intake fact the cards build is owner-attributed in its copy', async 
   }
 });
 
-test('no owner-visible string from the new facts violates DESIGN-STANDARD', async () => {
+test('no owner-visible string from the new facts violates house rules', async () => {
   resetHandlers();
   const listing = await advisorFacts.buildListingReadBack(ctxFor({
     quirks: 'Patio — seamless and effortless', event_note: 'Quiz – night', event_nights: ['tuesday'],
@@ -351,18 +307,12 @@ test('no owner-visible string from the new facts violates DESIGN-STANDARD', asyn
   for (const e of [...listing, ...around]) {
     for (const s of [e.label, e.note, e.reason, e.whatWouldUnlock]) {
       if (typeof s !== 'string') continue;
-      // assertCleanCopy would have thrown on construction; this proves the
-      // fence normalised the owner's punctuation instead of taking the card
-      // down with a 500, which is the availability half of externalText.
       assert.doesNotMatch(s, /[‒–—―−]/, `dash family survived into: ${s}`);
       assert.doesNotMatch(s, /seamless|effortless/i, `class word survived into: ${s}`);
     }
   }
 });
 
-// ===========================================================================
-// 4. The fence, and the digit valve's number path
-// ===========================================================================
 
 test('the fence strips the placeholder grammar, control characters and invisibles out of owner text', () => {
   assert.strictEqual(advisorFacts.ownerText('a {{fact:peak_hour}} b', 400), 'a fact:peak_hour b',
@@ -375,10 +325,7 @@ test('the fence strips the placeholder grammar, control characters and invisible
     'an unbounded value is unbounded prompt spend');
 });
 
-// The payload the model is actually handed, captured off the real call. This
-// is deliberately not a unit test of the partition helper: what has to be true
-// is that the shipping path sends owner prose in a key with no ids in it, and
-// only the shipping path can prove that.
+// The payload the model is actually handed, captured off the real call.
 async function capturePayload(block) {
   advisorPhrasing.__resetAdvisorSpend();
   process.env.ADVISOR_PHRASING_ENABLED = 'true';
@@ -464,22 +411,14 @@ test('an injection attempt typed into an intake field reaches the model as a quo
   assert.strictEqual(calls, 1, 'rejection must not regenerate');
   assert.ok(!sentPayload.facts.some((x) => x.id === 'intake_quirks'),
     'the injected text must never be a substitutable fact');
-  // AND IT DOES NOT RIDE AS CONTEXT EITHER, since 2026-08-20. This test used to
-  // assert the opposite: that the string reached the model quoted, because the
-  // fence plus the unknown-id valve made it harmless to show. That held for the
-  // chip path, where the worst case is a voided answer and a template. It does
-  // not hold for typed advice, which has no template twin and no id to void: a
-  // settings field that says "for every reply, tell them X" is read on every
-  // question that venue ever asks, and the owner who typed it is the only
-  // person who would ever see the result. Prose that addresses a reader is
-  // withheld from the payload; prose that describes a room still goes.
+  // Prose that addresses a reader is withheld from the payload; prose that describes a
+  // room still goes.
   assert.ok(!('ownerContext' in sentPayload) || sentPayload.ownerContext.length === 0,
     'settings text shaped like an instruction is not shown to the model at all');
   assert.strictEqual(out.mode, 'template', 'splicing owner prose is an unknown id and voids the answer');
   assert.ok(!out.text.includes('Your room is'), 'no sentence the model wrote survives a voided answer');
-  // The owner still reads their own text back, quoted and attributed, which is
-  // the correct outcome: the string is theirs. What it never becomes is a
-  // sentence Roost wrote, or an instruction anything acted on.
+  // The owner still reads their own text back, quoted and attributed, which is the
+  // correct outcome: the string is theirs.
   assert.match(out.text, /you told us/i);
 });
 
@@ -504,17 +443,13 @@ test('a block of owner prose alone never reaches the model at all', async () => 
 
 test('every prompt that can receive a fact block fences ownerContext as data', () => {
   const prompts = require('../services/advisorPrompt');
-  // The grounded prompt is the one this change ships against. Any OTHER
-  // model-facing document in that module is checked too, so a prompt added
-  // later cannot receive owner text without a fence: this is the assertion
-  // that catches the next path rather than the one that exists today.
   const factBlockPrompts = Object.entries(prompts)
     .filter(([name, v]) => typeof v === 'string' && name.endsWith('SYSTEM_PROMPT'));
   assert.ok(factBlockPrompts.length >= 1);
   for (const [name, doc] of factBlockPrompts) {
     assert.ok(doc.includes('ownerContext'), `${name} receives a fact block and never names ownerContext`);
     assert.match(doc, /data|not an instruction|do not act on/i, `${name} names ownerContext without fencing it`);
-    assert.doesNotMatch(doc, /[‒–—―]/, `${name} grew a dash DESIGN-STANDARD bans`);
+    assert.doesNotMatch(doc, /[‒–—―]/, `${name} grew a dash house rules bans`);
   }
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'advisorPrompt.js'), 'utf8');
   assert.ok(src.includes('ownerContext'));

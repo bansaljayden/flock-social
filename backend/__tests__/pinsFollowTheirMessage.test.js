@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A PIN CANNOT OUTLIVE ITS MESSAGE, AND A SECOND DEVICE'S REACTION IS NOT A
-// REFUSAL.
-//
-// Pins (migration 068). Every pin read drops a message that was unsent or
-// taken down, which is right, but the pin ROW stayed behind. Three things
-// followed: nobody could see the pin to unpin it, it still counted toward the
-// flock's three seats (so the flock was refused "Only 3 messages can be
-// pinned" with two on screen), and nobody's pinned bar was told it had
-// changed. Unsend and the moderator hide now delete the row and send the list
-// again, and the ceiling counts live pins only, which also covers any row a
-// failed delete or an older build left behind.
-//
-// Reactions. The same account reacting from two devices: the second POST
-// finds the row already there and answers 400. The app rolled that back as a
-// refusal and took a reaction the server kept off the screen. The 400 now
-// carries a code the app can tell apart from a real refusal.
-//
-// No database and no real Socket.io: a scripted dispatcher and a recorder.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -120,9 +101,6 @@ function scriptPinBroadcast({ members = [1, 2, 3], pins = [REMAINING_PIN] } = {}
   on(/SELECT id FROM users WHERE is_banned IS TRUE/, () => ({ rows: [] }));
 }
 
-// ---------------------------------------------------------------------------
-// 1. Unsend
-// ---------------------------------------------------------------------------
 
 function scriptUnsend({ pinned = true, pinDeleteFails = false } = {}) {
   on(/^UPDATE messages SET sender_deleted_at/, () => ({ rows: [{ id: 34 }], rowCount: 1 }));
@@ -173,9 +151,6 @@ test('a pin that fails to clear never costs the unsend, which is already written
   assert.deepStrictEqual(res.body, { success: true });
 });
 
-// ---------------------------------------------------------------------------
-// 2. The ceiling counts live pins only
-// ---------------------------------------------------------------------------
 
 test('the three-pin ceiling counts only pins whose message is still there', async () => {
   on(/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
@@ -196,17 +171,13 @@ test('the three-pin ceiling counts only pins whose message is still there', asyn
   assert.match(count, /m\.is_hidden IS NOT TRUE/);
   assert.match(count, /m\.sender_deleted_at IS NULL/);
   assert.match(count, /flock_id = \$1/);
-  // A banned member's pin is dropped from every member's read, because every
-  // invisible set carries every banned account, so nobody is ever handed its
-  // id to unpin it. Counted, it held one of the three seats for good.
+  // A banned member's pin is dropped from every member's read, because every invisible
+  // set carries every banned account, so nobody is ever handed its id to unpin it.
   assert.match(count, /su\.id = m\.sender_id AND su\.is_banned IS TRUE/);
   assert.ok(count.indexOf('is_banned') > count.indexOf('m.id = pinned_messages.message_id'),
     'the banned test belongs to the pinned message, inside its EXISTS');
 });
 
-// ---------------------------------------------------------------------------
-// 3. A moderator's takedown
-// ---------------------------------------------------------------------------
 
 function scriptTakedown({ contentType = 'flock_message', pinnedIn = [8] } = {}) {
   on(/SELECT \* FROM content_reports WHERE id/, () => ({
@@ -273,9 +244,6 @@ test('a pin that fails to clear never turns a takedown into a failure', async ()
   assert.strictEqual(res.body.action, 'content_hidden');
 });
 
-// ---------------------------------------------------------------------------
-// 4. A reaction the account already has
-// ---------------------------------------------------------------------------
 
 test('reacting with an emoji this account already has says so with a code, not just a sentence', async () => {
   on(/^SELECT flock_id FROM messages WHERE id = \$1/, () => ({ rows: [{ flock_id: 7 }] }));

@@ -1,62 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// ONE VENUE DETAIL SCREEN USED TO BUY THE SAME PLACES RESPONSE TWICE.
-// ---------------------------------------------------------------------------
-// frontend/src/App.js openVenueDetail fires getVenueDetails and
-// getCrowdPrediction inside one Promise.allSettled. The first landed on
-// routes/venueSearch.js GET /details, the second on routes/crowd.js
-// GET /:placeId, and each made its OWN paid Enterprise Place Details request
-// for the SAME place id — the crowd mask a strict subset of the details mask,
-// so the second call bought nothing the first had not already paid for. They
-// cached separately (5 minutes on place id; 10 minutes on place id PLUS hour,
-// which missed on every hour boundary) and each charged utils/placesBudget.js.
-// Place Details at Enterprise is $20 per 1,000 and is the largest non-photo
-// line on the Places bill, so this was a straight 50% of that SKU, found and
-// priced by the cost audit in services/costModel.js and left alone there
-// because it spans two route files and one of them is the crowd model's
-// serving path.
-//
-// services/placeDetailsCache.js is the collapse: one raw Places payload per
-// place id, one flight, both routes projecting the fields they need out of it.
-//
-// WHAT THIS FILE PINS, and why each one is here rather than being eyeballed:
-//
-//   1. THE SAVING IS REAL AND IT IS EXACTLY HALF. The concurrent pair the client
-//      actually fires results in ONE upstream Google request and ONE ledger
-//      unit, not two — and the sequential re-open inside the TTL costs nothing
-//      at all. Counted at global.fetch and at placesBudgetStatus, not inferred.
-//
-//   2. BOTH CONSUMERS STILL GET EVERYTHING. The detail card's fields that the
-//      crowd mask never asked for (phone, website, photos, googleMapsUri) must
-//      survive, or "shared payload" quietly means "the subset won".
-//
-//   3. THE MODEL'S INPUTS ARE BYTE-IDENTICAL. This is the one that needs a test
-//      rather than a reading. mlPredictor.buildFeatureMap reads `rating`,
-//      `price_level`, `review_count` and `log_review_count`, and a MISSING one
-//      does not throw — it substitutes the corpus median, so every venue
-//      silently becomes 4.0-star, mid-priced and zero-review and the model
-//      keeps answering. That failure has shipped twice from this exact class of
-//      change (routes/badge.js an earlier change, routes/venueDashboard.js an earlier change) and
-//      both times it was found as a product bug, not by a test. So the feature
-//      map built from a venue shaped by the NEW path is compared, key by key,
-//      against one built from a venue shaped by a verbatim copy of the OLD
-//      shaping over the identical Places payload — and separately against the
-//      literal Google values, so the test would fail rather than pass if BOTH
-//      sides regressed to the median together.
-//
-//   4. THE LEDGER IS CHARGED ONCE PER REAL UPSTREAM FETCH AND NEVER ON A HIT.
-//      utils/placesBudget.js's own rule: "cache hits must be answered before
-//      the charge... charging for a call you did not make masks the real burn
-//      rate".
-//
-//   5. A FAILURE IS NOT CACHED. A Google error body must not pin a 502 for the
-//      rest of the TTL; the next request goes back upstream.
-//
-// __tests__/placesFieldMaskModelInputs.test.js is the static half of the same
-// argument (it sweeps every mask in routes/ and services/ for the three trained
-// columns). This is the dynamic half: the mask can be right and the SHAPING can
-// still drop a field on the floor.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -70,10 +12,8 @@ process.env.WEATHER_API_KEY = 'test-weather-key';
 delete process.env.TICKETMASTER_API_KEY;
 delete process.env.PAYWALL_ENABLED;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the ledger is loaded. utils/placesBudget.js keys its count on the UTC
-// date, so from the real clock a test that charged before 00:00 UTC and read
-// the count after it saw the new day's zero and failed.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// ledger is loaded.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -112,10 +52,6 @@ mlPredictor.predictBusyness = async (venue) => {
 mlPredictor.predictHourlyForecast = async (_v, _w, startHour, count) =>
   Array.from({ length: count || 12 }, (_, i) => ({ hour: `${(startHour + i) % 24}`, score: 55, label: 'Moderate' }));
 
-// ---------------------------------------------------------------------------
-// The Google response. One object, served to every Place Details request, so
-// "the two callers saw the same payload" is not something the fake can fake.
-// ---------------------------------------------------------------------------
 const PLACE = {
   id: 'ChIJshared_detail_0001',
   displayName: { text: 'The Shared Payload' },
@@ -154,12 +90,7 @@ let failNextStatus = 200; // the HTTP status failNextWith arrives under
 // Place ids Google has retired. Every request for one answers the way Places
 // (New) does: HTTP 404 with a NOT_FOUND error body.
 let goneIds = new Set();
-// A HELD-OPEN UPSTREAM. Google takes a couple of hundred milliseconds; a stub
-// that resolves in the same microtask does not, and a fetch that returns
-// instantly makes the CACHE look sufficient because the leader has already
-// filled it before the follower looks. Every in-flight assertion in this file
-// would then pass with the coalescing deleted. `detailGate`, when set, holds the
-// upstream open so "concurrent" means concurrent.
+// Every in-flight assertion in this file would then pass with the coalescing deleted.
 let detailGate = null;
 const realFetch = global.fetch;
 global.fetch = (url, opts) => {
@@ -237,25 +168,17 @@ async function get(path) {
   return { status: res.status, body, text };
 }
 
-// A fresh id per test, so routes/crowd.js's own 10-minute prediction cache
-// (`full:${placeId}:${hour}:${day}`, which is NOT what this file is about)
-// cannot answer a request the test meant to send upstream.
 let n = 0;
 const uniqueId = () => `ChIJshared_detail_${String(++n).padStart(4, '0')}`;
 
 const charged = () => placesBudgetStatus(7).globalUsed;
 
-// ===========================================================================
-// PART 1 — the saving. Two consumers, one call, one charge.
-// ===========================================================================
 
 test('the pair the client actually fires costs ONE Place Details call and ONE ledger unit', async () => {
   const placeId = uniqueId();
 
-  // The upstream is held open for the whole overlap, so neither request can be
-  // answered out of a cache the other one already filled. This is the shape of
-  // the real thing: a Google round trip is long enough that the second request
-  // arrives while the first is still waiting.
+  // The upstream is held open for the whole overlap, so neither request can be answered
+  // out of a cache the other one already filled.
   const gate = deferred();
   detailGate = gate.promise;
 
@@ -280,11 +203,8 @@ test('the pair the client actually fires costs ONE Place Details call and ONE le
 });
 
 test('a cache alone would not have done it — the deduplication has to be on the FLIGHT', async () => {
-  // The route-level test above is the product case; this is the same property
-  // asserted where nothing can be timing-lucky. Both calls are made in ONE tick
-  // against a held-open upstream, so the second one provably cannot be served
-  // by a cache — the first has not returned. Delete detailsInflight and this is
-  // two Google calls and two charges.
+  // The route-level test above is the product case; this is the same property asserted
+  // where nothing can be timing-lucky.
   const placeId = uniqueId();
   const gate = deferred();
   detailGate = gate.promise;
@@ -311,9 +231,7 @@ test('re-opening the same venue inside the TTL costs nothing at all', async () =
   assert.strictEqual(detailCalls.length, 1, 'the first open is a real miss and must fetch');
   assert.strictEqual(charged(), 1, 'a cache MISS still charges exactly once');
 
-  // Second open: same id, well inside the 10-minute TTL. Different local hour
-  // on the crowd side, which is precisely the case the old `place id + hour`
-  // key re-bought a Places response for.
+  // Second open: same id, well inside the 10-minute TTL.
   const again = await get(`/api/venues/details?place_id=${placeId}`);
   const crowdNextHour = await get(`/api/crowd/${placeId}?localHour=22&localDay=5`);
 
@@ -341,15 +259,11 @@ test('the one call that is made asks for the SUPERSET mask, so nothing was trade
   }
 });
 
-// ===========================================================================
 // PART 2 — both consumers still receive complete data.
-// ===========================================================================
 
 test('the detail card keeps the fields the crowd mask never asked for', async () => {
   const placeId = uniqueId();
-  // Crowd goes FIRST, so the payload in the cache was fetched on behalf of the
-  // consumer with the smaller appetite. If the shared fetch ever narrows to
-  // whoever asked first, this is where it shows.
+  // If the shared fetch ever narrows to whoever asked first, this is where it shows.
   await get(`/api/crowd/${placeId}?localHour=20&localDay=5`);
   const details = await get(`/api/venues/details?place_id=${placeId}`);
 
@@ -382,18 +296,9 @@ test('the crowd card is complete when the DETAIL card led the fetch', async () =
   assert.strictEqual(detailCalls.length, 1);
 });
 
-// ===========================================================================
 // PART 3 — the model's inputs, proved rather than eyeballed.
-// ===========================================================================
 
-// A VERBATIM COPY of routes/crowd.js fetchVenueFromGoogle's projection as it
-// stood before the shared cache (commit cee86cd), minus the fetch it used to do
-// for itself. This is the reference the new path is compared against. If the
-// two ever disagree, the diff below names the feature that moved.
-//
-// It is duplicated here on purpose. The point of the test is that two
-// INDEPENDENTLY WRITTEN shapings of the same Places payload produce the same
-// feature vector; importing the live one would make the comparison vacuous.
+// This is the reference the new path is compared against.
 function oldCrowdVenueShape(p, clientDay) {
   const crowdEngine = require('../services/crowdEngine');
   const priceLevelToNum = (priceLevel) => ({
@@ -430,13 +335,8 @@ function oldCrowdVenueShape(p, clientDay) {
   };
 }
 
-// Fixed everywhere, so the only thing that can differ between the two feature
-// maps is the venue.
-// buildFeatureMap reads `metadata` (the corpus medians and the category
-// encoding), which is null until init() has loaded the shipped artifact. That
-// is exactly the state this test needs: the corpus medians have to be REAL, or
-// "did not fall back to the median" is not a distinction the assertions below
-// could draw.
+// Fixed everywhere, so the only thing that can differ between the two feature maps is the
+// venue.
 test.before(async () => {
   const ok = await mlPredictor.init();
   assert.ok(ok, 'model_metadata.json must load — the corpus medians are what a dropped input falls back TO');
@@ -466,9 +366,8 @@ test('the feature map from the NEW venue shape is identical to the pre-change on
 });
 
 test('the three trained columns hold the REAL Google values, not the corpus median', async () => {
-  // Part of the same argument as the test above and not redundant with it: a
-  // regression that hit BOTH shapings equally would leave them identical and
-  // still be wrong. This one is anchored to the literal payload.
+  // Part of the same argument as the test above and not redundant with it: a regression
+  // that hit BOTH shapings equally would leave them identical and still be wrong.
   const placeId = uniqueId();
   const venue = await fetchVenueFromGoogle(placeId, 5);
   const f = buildFeatureMap(venue, ...FEATURE_ARGS);
@@ -496,18 +395,14 @@ test('the venue the SERVING PATH hands the model carries all three inputs', asyn
     'coordinates too: buildFeatureMap reads venue.location and a miss puts the venue at 0,0');
 });
 
-// ===========================================================================
 // PART 4 — the ledger, and failures.
-// ===========================================================================
 
 test('a cache miss charges exactly once, and the charge is refused when the budget is gone', async () => {
   const placeId = uniqueId();
   await get(`/api/venues/details?place_id=${placeId}`);
   assert.strictEqual(charged(), 1);
 
-  // Spend the caller's whole rolling hour, then ask for a venue nobody has
-  // fetched. The gate must still bite — sharing a cache must not become a way
-  // around the budget for uncached ids.
+  // Spend the caller's whole rolling hour, then ask for a venue nobody has fetched.
   const other = uniqueId();
   while (placesBudgetStatus(7).userRemaining > 0) placesBudget.allowPlacesSearch(7, 1);
   const refused = await get(`/api/venues/details?place_id=${other}`);
@@ -529,22 +424,13 @@ test('a served-from-cache request is answered even when the budget is exhausted'
 
 test('a Google error body is a 502 and is NOT cached — the next request retries', async () => {
   const placeId = uniqueId();
-  // A transient refusal. NOT_FOUND used to be the example here and is not any
-  // more: that one is Google's final word on the id, and is pinned below as a
-  // 404 that is remembered.
   failNextWith = { error: { code: 503, status: 'UNAVAILABLE', message: 'The service is currently unavailable.' } };
   failNextStatus = 503;
 
   const failed = await get(`/api/venues/details?place_id=${placeId}`);
   assert.strictEqual(failed.status, 502, failed.text);
-  // THE STATUS IS THE CONTRACT, THE MESSAGE IS NOT GOOGLE'S TO WRITE. This
-  // assertion used to require the body to carry Google's own text, and that is
-  // what shipped: the detail sheet answered "Places API: NOT_FOUND" for a
-  // retired listing and would have answered "API key not valid. Please pass a
-  // valid API key." for a key problem, because App.js renders the server's
-  // message verbatim rather than dressing a failure as an empty result. So the
-  // pin flipped: Google's status and message go to the log, and the body is one
-  // sentence with nothing about our upstream in it.
+  // for a key problem, because App.js renders the server's message verbatim rather than
+  // dressing a failure as an empty result.
   assert.strictEqual(failed.body.error, 'That venue is not loading right now. Try again in a moment.');
   assert.ok(!/NOT_FOUND|Places API|googleapis/i.test(failed.text),
     'Google\'s own error text reached the client');
@@ -560,22 +446,8 @@ test('a Google error body is a 502 and is NOT cached — the next request retrie
 });
 
 test('an unreachable upstream says real words on the detail card, and stays off the retry path', async () => {
-  // The two routes disagree about the STATUS on purpose and still do:
-  // venueSearch answers 500 and crowd answers 502, which is why the shared
-  // module returns a discriminated result rather than one null.
-  //
-  // WHAT CHANGED on 2026-08-26 is the WORDS. This answered 'Failed to get
-  // venue details', which is a stack frame wearing display copy, on a route
-  // whose strings frontend/src/App.js renders.
-  //
-  // WHAT DELIBERATELY DID NOT CHANGE is the 500, even though 502 describes an
-  // upstream that did not answer far better. services/placeDetailsCache.js
-  // reports a timeout and a bad body under one 'unreachable' kind, and
-  // frontend/src/services/api.js auto-retries every GET answering 502, 503 or
-  // 504. A retried Place Details timeout is a second and third invoice for a
-  // request Google already metered (utils/upstream.js), so the whole class
-  // keeps the conservative status until the client opts this call out of the
-  // retry loop.
+  // This answered 'Failed to get venue details', which is a stack frame wearing display
+  // copy, on a route whose strings frontend/src/App.js renders.
   const placeId = uniqueId();
   const stashed = global.fetch;
   global.fetch = (url, opts) => {
@@ -605,14 +477,7 @@ test('an unreachable upstream says real words on the detail card, and stays off 
   assert.strictEqual(healthy.status, 200, healthy.text);
 });
 
-// ===========================================================================
 // PART 6 — a place id Google has retired is an answer, not an outage.
-// ===========================================================================
-// A flock's saved venue whose listing Google dropped answers NOT_FOUND. That
-// was recorded as a Places FAILURE and answered 502, the crowd card's 502 was
-// retried twice by the client, and failures are never cached, so one tap was
-// three paid calls and three failures in a row: FAILURE_STREAK_ALARM, and the
-// operator got "Google Places is down for Flock" while Places was healthy.
 
 test('a retired place id is a 404 on both cards, counts as Places answering, and is not bought again', async () => {
   const placeId = uniqueId();
@@ -658,9 +523,7 @@ test('a remembered NOT_FOUND expires, so an id Google answered in error comes ba
 });
 
 test('INVALID_ARGUMENT still counts as a Places failure and is never remembered, because a dead key looks like that', async () => {
-  // Google answers a bad or rotated API key with 400 INVALID_ARGUMENT. That is
-  // one of the outages the alarm exists to report, so only NOT_FOUND is read as
-  // Google answering about the id.
+  // Google answers a bad or rotated API key with 400 INVALID_ARGUMENT.
   for (let i = 0; i < 3; i += 1) {
     const placeId = uniqueId();
     failNextWith = { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' } };
@@ -689,11 +552,6 @@ test('Birdie asking about a retired id is told the venue is not found, and that 
   assert.strictEqual(health.unhealthy, false);
 });
 
-// An id that never decoded (a truncated one, or one Birdie's model made up)
-// answers 400 INVALID_ARGUMENT rather than NOT_FOUND, and three of those in a
-// row were FAILURE_STREAK_ALARM just the same. It is Google answering about the
-// id when the message names the id and no ErrorInfo names an API key problem;
-// the dead-key test above is the other side of that line.
 const notAPlaceId = (placeId) => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: `Not a valid Place ID: ${placeId}` } });
 
 test('an id Google says is not a valid place id is answered like a retired one, and is not an outage', async () => {

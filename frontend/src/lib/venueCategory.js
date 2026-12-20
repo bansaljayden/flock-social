@@ -1,13 +1,4 @@
-/**
- * Which venues a Discover category filter shows.
- *
- * This lived inside the map component, so only the pins were filtered: with
- * "Sports" on, the map hid every other pin (and could say there were none)
- * while the count chip still counted, and the list still listed, every venue.
- * The chip and the list use the same test now (App.js, discoverListVenues).
- * It is here, not in the map's file, because that file is the lazily loaded
- * map and importing from it would pull the map into the first bundle.
- */
+/** Which venues a Discover category filter shows. */
 export const venueMatchesCategory = (v, filterCategory) => {
   const t = (v.types || []).join(' ').toLowerCase();
   const nm = (v.name || '').toLowerCase();

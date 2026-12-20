@@ -1,37 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// LET POSTGRES JUDGE EVERY STATEMENT THIS APP SENDS IT.
-//
-// THE DEFECT THIS EXISTS FOR
-// routes/guest.js updated a guest's RSVP with $2 assigned bare into a
-// VARCHAR(10) column and compared as $2::text in the same statement. Postgres
-// cannot settle on one type for a parameter used both ways and refuses the
-// whole statement, 42P08, "inconsistent types deduced for parameter $2". The
-// route's catch turned that into a 500 on the ONLY path a returning guest has,
-// so a guest could answer a share link once and then never change their mind,
-// rename, or come back. The first answer goes down a different path, an INSERT
-// with no cast in it, which is why the flow looked like it worked.
-//
-// Nothing caught it. It is valid JavaScript, valid-looking SQL, and every unit
-// test around that route asserts on shapes and helpers rather than executing
-// the statement. It was found by a browser walking the guest link, days later.
-//
-// WHAT THIS DOES
-// Pulls every static SQL string out of the app, applies the real migrations to
-// a real Postgres, and PREPAREs each one. Preparing is exactly the step that
-// deduces parameter types, and it touches no data.
-//
-// WHAT IT FAILS ON
-// Every refusal. A statement Postgres will not prepare is a statement it will
-// not run with any input at all, so the failure is real whatever the code says:
-// this sweep was written for one ambiguous parameter and immediately found two
-// more of those and a GREATEST asked to match a timestamp against an interval,
-// which had been failing into a catch that only logged.
-//
-// A statement that is genuinely fine and only refuses out of context goes in
-// PREPARE_EXEMPT by name, with the reason. That list is empty and the intent is
-// that it stays that way: an entry is somebody promising they read one.
-// ---------------------------------------------------------------------------
+// The defect this exists for routes/guest.js updated a guest's RSVP with $2 assigned bare
+// into a VARCHAR(10) column and compared as $2::text in the same statement.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -50,16 +19,11 @@ const { removeTempDir } = require('./helpers/removeTempDir');
 const PG_PORT = pickEmbeddedPgPort('sqlParameterTypes');
 const ROOT = path.join(__dirname, '..');
 
-// Where the app's own statements live. Tests and scripts are out: a fixture is
-// allowed to be strange, and scripts/ml runs against a corpus this schema does
-// not carry.
+// Where the app's own statements live.
 const DIRS = ['routes', 'services', 'sockets', 'utils', 'db', 'middleware', 'config'];
 
-/* Statements Postgres genuinely cannot prepare out of context go here BY
-   NAME, each with its reason. It is empty, and it should stay that way: the
-   point of this suite is that the database is the judge, and an entry here
-   is a promise that a person read one and found the refusal to be about the
-   context rather than the statement. */
+/* Statements Postgres genuinely cannot prepare out of context go here BY NAME, each with
+   its reason. */
 const PREPARE_EXEMPT = new Map();
 
 // The code Postgres uses for a parameter it cannot give one type to. Named
@@ -85,23 +49,10 @@ function sourceFiles() {
   return out;
 }
 
-/**
- * Every template literal in a file that looks like one whole SQL statement.
- *
- * Interpolated ones are skipped rather than guessed at: a `${}` is a hole this
- * file cannot fill, and filling it with something invented would test a
- * statement the app never sends. That is a real limit and it is written into
- * the count the last test asserts, so the skip cannot quietly grow to cover
- * everything.
- */
+/** Every template literal in a file that looks like one whole SQL statement. */
 function statementsIn(file) {
   const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  /* Whole comment LINES go first, and only whole ones. Several files quote
-     real SQL inside prose (routes/admin.js quotes the grant server.js runs,
-     utils/placesBudget.js quotes a ledger it recommends), and neither is a
-     statement anybody sends. Blanking rather than deleting keeps every line
-     number honest, and matching only at the start of a line means a `//`
-     inside a real string is left alone. */
+  /* Whole comment LINES go first, and only whole ones. */
   const text = raw.split('\n')
     .map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l))
     .join('\n');
@@ -196,9 +147,7 @@ test('the statement that taught us this is in the set, and prepares', async () =
 });
 
 test('the shape it had when it was broken is still refused by this database', async () => {
-  /* Proof the check can fail, run against the same Postgres the check uses. If
-     a future version of Postgres started accepting this, the test above would
-     be watching for something that cannot happen, and this goes red first. */
+  /* Proof the check can fail, run against the same Postgres the check uses. */
   const asShipped = `UPDATE guest_rsvps SET name = $1, status = $2, updated_at = NOW(),
        reconfirmed_at = CASE WHEN $2::text = 'in' AND status = 'in' THEN reconfirmed_at ELSE NULL END
      WHERE guest_token = $3 AND flock_id = $4 AND COALESCE(is_hidden, false) = false

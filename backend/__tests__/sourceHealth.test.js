@@ -58,18 +58,11 @@ const Module = require('node:module');
 
 const BACKEND = path.join(__dirname, '..');
 
-// Directories that are not shipped JavaScript, or whose JavaScript is not ours.
-// __tests__ is deliberately absent: `node --test` already names an unparseable
-// test file precisely, and several changes edit test files concurrently, so a
-// half-written one would turn this file red for a reason that is not a defect.
 const SKIP_DIRS = new Set([
   'node_modules', '__tests__', 'uploads', 'backups', 'coverage',
   'dist', 'build', '.git', '.cache',
 ]);
 
-// Every failure below is reported through this rather than a deepStrictEqual
-// against [], so the output is the sentence that says what to open instead of
-// an actual/expected array diff wrapped around it.
 function failWith(lines, headline, footer) {
   if (!lines.length) return;
   assert.fail(headline + '\n' + lines.join('\n') + (footer ? '\n\n' + footer : ''));
@@ -91,14 +84,8 @@ const DO_NOT_REQUIRE = new Map([
     'remaining assertions saw would then differ machine to machine.'],
 ]);
 
-// Whole trees excluded from the require pass for the same reason: one-shot jobs
-// that do their work at module scope (scripts/e2e-local.js boots the server;
-// the ml collectors call paid upstream APIs; seeds write rows).
 const DO_NOT_REQUIRE_TREES = ['scripts', 'seeds'];
 
-// ---------------------------------------------------------------------------
-// Discovery
-// ---------------------------------------------------------------------------
 
 function walk(dir, out) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -114,10 +101,7 @@ function walk(dir, out) {
 
 const rel = (abs) => path.relative(BACKEND, abs).split(path.sep).join('/');
 
-// Read every file up front, and drop any that vanishes between the walk and the
-// read. Four agents write to this tree concurrently; a file that no longer
-// exists is somebody else's rename in progress, not a defect, and crashing the
-// whole file over it would be the same unattributable noise this exists to end.
+// Read every file up front, and drop any that vanishes between the walk and the read.
 const sources = new Map(); // abs -> source text
 for (const abs of walk(BACKEND, []).sort()) {
   try {
@@ -134,9 +118,7 @@ function mayRequire(abs) {
   return !DO_NOT_REQUIRE_TREES.some((t) => r.startsWith(t + '/'));
 }
 
-// ---------------------------------------------------------------------------
 // Shared analysis — done once, so no test depends on another test having run.
-// ---------------------------------------------------------------------------
 
 function lineColOf(src, index) {
   const before = src.slice(0, index);
@@ -144,9 +126,7 @@ function lineColOf(src, index) {
   return { line: before.split('\n').length, col: index - nl };
 }
 
-// Compile the CommonJS wrapper without executing it. The wrapper prefix is on
-// the same line as the first line of the file, exactly as Node's own loader
-// writes it, so reported line numbers match the file as you would open it.
+// Compile the CommonJS wrapper without executing it.
 function parseError(abs, src) {
   let text = src;
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);          // BOM
@@ -174,9 +154,6 @@ for (const abs of FILES) {
   if (e) PARSE_FAILURES.push({ abs, ...e });
 }
 
-// ---------------------------------------------------------------------------
-// TEST 1 — every shipped source file parses
-// ---------------------------------------------------------------------------
 
 test('every shipped backend source file parses', () => {
   if (!PARSE_FAILURES.length) {
@@ -195,35 +172,11 @@ test('every shipped backend source file parses', () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// TEST 2 — no literal control or invisible characters anywhere in the source
-//
-// This is the `no-control-regex` check, done as a superset. Rather than try to
-// decide which `/` in a file starts a regex literal and which is division —
-// which cannot be done reliably without a full parser and would be the one
-// place this file could produce a false positive — it forbids the bytes
-// outright, everywhere.
-//
-// That is both simpler and strictly stronger, and it costs nothing, because
-// there is no legitimate reason to type a raw 0x1B or 0x00 into a .js file: in
-// a regex or a string you write the escape (\x1b), and in a comment you write
-// the name. A raw control byte in source is always either a paste accident or a
-// deliberate obfuscation, and it is invisible in every editor, which is what
-// made the original bug so expensive to find.
-//
-// The two control bytes that ARE line terminators (0x0A, 0x0D) are legal
-// whitespace outside a regex and so cannot be banned here — but inside a regex
-// literal they terminate it, which is a syntax error, so TEST 1 owns that case.
-// That is exactly what happened to firebaseService.js, and it is covered.
-// ---------------------------------------------------------------------------
+// This is the `no-control-regex` check, done as a superset.
 
 const ALLOWED_WHITESPACE = new Set([0x09, 0x0a, 0x0d]); // tab, LF, CR
 
 // Invisible codepoints above the C0/C1 range that have bitten real codebases.
-// U+2028/U+2029 matter for the same reason 0x0A does — JavaScript treats them
-// as line terminators, so one inside a regex literal ends it. The bidi
-// overrides are the Trojan Source class. U+00A0 and U+200B are paste damage:
-// valid JavaScript, invisible, and not the character anybody meant to type.
 const INVISIBLE = new Map([
   [0x00a0, 'NO-BREAK SPACE'],
   [0x200b, 'ZERO WIDTH SPACE'],
@@ -285,51 +238,12 @@ test('no literal control or invisible characters in backend source', () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// TEST 3 — every require() of a string literal resolves, in the files nothing
-//          else loads
-//
 // Scoped deliberately to the DO_NOT_REQUIRE set — server.js, instrument.js,
-// setup-database.js, scripts/**, seeds/**. For everything else TEST 4 actually
-// loads the module, which proves the same thing and proves it harder, and two
-// tests failing over one typo is the cascade this file exists to end. But
-// nothing loads server.js in CI, and server.js is where a bad require costs the
-// most: it inlines `require('./routes/guest')` and `require('./routes/badge')`
-// straight into app.use() (server.js:616-617), so a renamed route file there is
-// a boot crash on Railway with no test between it and production.
-//
-// FALSE POSITIVES ARE THE ONLY REAL RISK HERE, because this reads text rather
-// than executing it, and six commented-out requires already exist in the repo
-// (utils/places.js:10-11, utils/relationships.js:12 and :65, routes/users.js:1603,
-// scripts/seed-review-account.js:16 — all "call it like this" doc comments). A
-// doc comment naming a path that has since been renamed is not a defect, so
-// matches inside comments have to be dropped, which means finding the comments.
-//
-// commentRanges() below walks the source a line at a time, tracking string
-// state within a line and block-comment state across lines. It is deliberately
-// built so that every way it can be wrong loses coverage instead of inventing a
-// failure, and so that no single line can poison the rest of the file:
-//
-//   * String state is per line, never carried forward. A regex literal holding
-//     a quote (`/['"]/`) leaves that ONE line mis-scanned; the next line starts
-//     clean.
-//   * `//` beats `/*` when it comes first on a line — which is the whole reason
-//     this is not a naive indexOf scan. server.js:249 is a line comment
-//     containing the text `/api/auth/*`, and a naive scan reads that `/*` as
-//     opening a block comment that then swallows the rest of the file,
-//     including the two inline `require('./routes/…')` calls at server.js:616
-//     and :617 that this check exists to protect.
-//   * If a block comment is still open at end of file, the whole file's ranges
-//     are discarded as untrustworthy and the file is skipped entirely.
-//   * A line whose trimmed form starts with `//`, `*`, `/*` or `*/` is dropped
-//     outright, independently of any of the above.
-// ---------------------------------------------------------------------------
+// setup-database.js, scripts/**, seeds/**.
 
 const REQUIRE_LITERAL = /\brequire\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 
 // First `//` or `/*` at or after `from` that is not inside a string literal.
-// The scan always starts at 0 so the string state is right by the time it
-// reaches `from`.
 function firstOpener(line, from) {
   let quote = null;
   for (let i = 0; i < line.length; i++) {
@@ -413,22 +327,8 @@ test('every require() of a literal path resolves', () => {
   assert.ok(checked > 20, `expected to have checked the boot-path requires, checked ${checked}`);
 });
 
-// ---------------------------------------------------------------------------
-// TEST 4 — every module that is safe to require actually loads
-//
-// The parse check proves a file is valid JavaScript; this proves it survives
-// running its own top-level code (a bad destructure off a circular import, a
-// JSON.parse of a malformed constant, a throw in an IIFE).
-//
-// It stands down completely whenever TEST 1 has anything to report, and that is
-// the most important line in this file. Requiring a module whose dependency
-// four levels down will not parse fails that module too, so with
-// firebaseService.js broken this test named routes/admin.js, routes/billing.js,
-// routes/budget.js and twenty more — it reproduced the exact cascade that cost
-// the afternoon this file exists to prevent. One root cause has to produce one
-// failure, so when a file will not parse, TEST 1 owns the run and this one gets
-// out of the way.
-// ---------------------------------------------------------------------------
+// It stands down completely whenever TEST 1 has anything to report, and that is the most
+// important line in this file.
 
 test('every backend module that is safe to require loads', (t) => {
   if (PARSE_FAILURES.length) {
@@ -460,19 +360,6 @@ test('every backend module that is safe to require loads', (t) => {
   assert.ok(loaded > 50, `expected to have loaded the backend modules, loaded ${loaded}`);
 });
 
-// ---------------------------------------------------------------------------
-// TEST 5 — a shipped module exports something
-//
-// A file under routes/ that exports nothing is not a compile error and not a
-// test failure; it is an express app that 404s a whole surface, or a `const
-// { thing } = require(...)` that yields undefined and blows up at the first
-// call. It runs off the modules TEST 4 already loaded, so it costs nothing.
-// Scoped to the directories where "this file is a module other code consumes"
-// is true by construction, and stood down alongside TEST 4 for the same reason:
-// with a parse failure in the tree its scope silently shrinks, and a check that
-// quietly inspects less than it says it does should report nothing rather than
-// report green.
-// ---------------------------------------------------------------------------
 
 const MODULE_DIRS = ['routes', 'services', 'utils', 'middleware', 'sockets', 'validators', 'config', 'db'];
 
@@ -505,22 +392,8 @@ test('every shipped module exports something', (t) => {
   assert.ok(inspected > 50, `expected to have inspected the backend modules, inspected ${inspected}`);
 });
 
-// ---------------------------------------------------------------------------
-// TEST 6 — no route path registered twice on the same router
-//
-// Express keeps both and only ever runs the first, so the second handler is
-// dead code that looks live. Scoped to a single file (one router = one file
-// here) and to `router.<method>('/...')` with a literal path starting with `/`.
-//
-// Deliberately NOT extended across files by mount prefix: server.js:630-632
-// stacks moderationRoutes and messageRoutes on '/api', and venueRoutes on
-// '/api/flocks' alongside flockRoutes, on purpose and with a comment saying so.
-// Ordering there is load-bearing, not accidental, and a cross-file check would
-// have to guess which overlaps are intended.
-//
-// `app.get('io')` is why the pattern is anchored to `router.` — that is
-// express's settings getter, and 28 of those read as fake duplicate GET routes.
-// ---------------------------------------------------------------------------
+// Express keeps both and only ever runs the first, so the second handler is dead code
+// that looks live.
 
 const ROUTE_REGISTRATION = /\brouter\s*\.\s*(get|post|put|patch|delete|all)\s*\(\s*(['"`])(\/[^'"`\n]*)\2/g;
 

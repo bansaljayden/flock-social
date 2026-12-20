@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// POST /api/crowd/batch AS A COST AMPLIFIER — money audit, finding M1
-// (plus the invite-push half of M3, which is the same shape one layer up).
-// ---------------------------------------------------------------------------
-//
-// The endpoint accepts twenty venue objects and hands each one to
-// predictBusyness, which fans out to Ticketmaster once per venue. Two separate
-// facts made that a lever rather than a cost:
-//
-//   1. THE CACHE KEY WAS THE CALLER'S TO CHOOSE. eventCache keys on
-//      `lat.toFixed(3),lng.toFixed(3),<UTC hour>` and lat/lng came straight off
-//      the request body, so walking the FOURTH decimal place missed the cache
-//      on every item of every request, forever. Twenty paid calls per POST that
-//      could never be served from memory.
-//   2. THE ONLY CEILING HAD NO CALLER ON IT. EVENT_DAILY_BUDGET is 1500 and
-//      process-wide. 1500 / 20 = 75 requests, and apiLimiter allows 200 a
-//      minute, so ~23 seconds of one authenticated session stripped event
-//      enrichment from every crowd surface, for every user, until UTC midnight.
-//
-// The fix is the pair: bucket the coordinates to the same ~1 km precision
-// routes/publicCrowd.js has always applied to ITS caller coordinates, and give
-// the event budget the per-account leg that utils/placesBudget.js and
-// services/birdieUsage.js already have.
-//
-// WHAT EACH TEST BELOW IS ALLOWED TO CONCLUDE. The route-level cases drive the
-// real router with a predictBusyness that forwards to the REAL
-// _internals.getNearbyEvents, so "one upstream call" is counted at global.fetch
-// and not asserted from a mock's argument list. The budget cases drive the real
-// allowEventFetch. The one link neither can execute end to end without a loaded
-// ONNX model — predictBusyness handing its userId down to getNearbyEvents — is
-// pinned against the source, in the same style edgeCaseSweep.test.js pins the
-// event-cache clear.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -45,10 +12,8 @@ process.env.TICKETMASTER_API_KEY = 'tm-amplification-test-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
-// --- pg fake that dispatches on the clause under test -----------------------
-// House rule: an unrecognised statement is RECORDED, never silently answered
-// with zero rows. A fake that answers everything with `{ rows: [] }` cannot
-// tell a query on the right thing from a query on the wrong thing.
+// pg fake that dispatches on the clause under test House rule: an unrecognised statement
+// is RECORDED, never silently answered with zero rows.
 const pool = require('../config/database');
 
 let unknownSql = [];
@@ -59,9 +24,8 @@ let VISIBLE = true;       // what canNotify's roster lookup answers
 pool.query = (sql, params) => {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   if (/FROM venue_feedback/.test(flat)) return Promise.resolve({ rows: [], rowCount: 0 });
-  // The served-prediction record (migration 032): the batch route writes the
-  // scores it publishes so routes/feedback.js can verify predicted_score.
-  // Fire-and-forget UPSERT, one per request; modelled so the fake stays strict.
+  // The served-prediction record (migration 032): the batch route writes the scores it
+  // publishes so routes/feedback.js can verify predicted_score.
   if (/INSERT INTO served_predictions/.test(flat)) return Promise.resolve({ rows: [], rowCount: 0 });
   // The invite push asks the plan once more before it reaches a lock screen;
   // a plan in `closedFlocks` has ended since the invite was written.
@@ -70,18 +34,9 @@ pool.query = (sql, params) => {
     return Promise.resolve({ rows: [{ id, name: 'Rooftop Friday', status: closedFlocks.has(id) ? 'cancelled' : 'planning' }], rowCount: 1 });
   }
   if (/DELETE FROM served_predictions/.test(flat)) return Promise.resolve({ rows: [], rowCount: 0 });
-  // The owner-slider read (migration 031): the batch route asks for every place
-  // id in the body at once so a live "the bar says N" lands on the vote list as
-  // well as the card. Unmodelled since the slider shipped, which meant this
-  // file's own strictness guard was failing and taking the real signal with it.
-  // No live readings in these fixtures — the batch amplification cases are about
-  // fan-out, not about the override.
+  // No live readings in these fixtures — the batch amplification cases are about fan-out,
+  // not about the override.
   if (/FROM venue_owner_reports/.test(flat)) return Promise.resolve({ rows: [], rowCount: 0 });
-  // --- the push delivery machinery (migration 050) --------------------------
-  // Modelled rather than left to the zero-rows default, which is exactly the
-  // failure this file's own strictness guard exists to catch: a debounce claim
-  // answered with rowCount 0 reads as "another instance already sent it" and
-  // would suppress every push in this file for the wrong reason.
   if (/INSERT INTO push_debounce/.test(flat)) return Promise.resolve({ rows: [{ debounce_key: (params || [])[0] }], rowCount: 1 });
   if (/DELETE FROM push_debounce/.test(flat)) return Promise.resolve({ rows: [], rowCount: 1 });
   if (/INSERT INTO push_sends/.test(flat)) return Promise.resolve({ rows: [], rowCount: 1 });
@@ -124,10 +79,7 @@ const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
 const { _internals } = mlPredictor;
 
-// --- upstream counter -------------------------------------------------------
-// Only Ticketmaster is counted. A call to Google from this route is a bug in
-// its own right (the batch endpoint is fed from the request body) and fails
-// loudly rather than being tallied.
+// upstream counter Only Ticketmaster is counted.
 const realFetch = global.fetch;
 let tmCalls = [];
 let TM_EVENTS = [];
@@ -145,13 +97,8 @@ global.fetch = async (url) => {
 };
 test.after(() => { global.fetch = realFetch; });
 
-// --- predictBusyness stand-in that spends the REAL event path ---------------
-// The ONNX model is not loaded in the test process, so the real predictBusyness
-// answers from the rule engine and never reaches Ticketmaster. This stand-in
-// takes the two arguments the route actually controls — the venue's location
-// and the options bag — and drives the genuine getNearbyEvents with them, which
-// is the leg under audit. The timestamp is pinned so the UTC hour slot in the
-// cache key cannot change under a test that straddles an hour boundary.
+// The timestamp is pinned so the UTC hour slot in the cache key cannot change under a
+// test that straddles an hour boundary.
 const FIXED_EVENT_INSTANT = new Date('2026-08-14T23:00:00Z');
 let PREDICT_CALLS = [];
 
@@ -216,9 +163,6 @@ function resetAll() {
   _internals.__resetEventBudget();
 }
 
-// ---------------------------------------------------------------------------
-// 1. THE CACHE KEY IS NO LONGER THE CALLER'S TO CHOOSE
-// ---------------------------------------------------------------------------
 
 test('two batch requests differing only in the 4th decimal of lat share one cache entry and one upstream call', async () => {
   resetAll();
@@ -268,9 +212,7 @@ test('a 20-venue body walking the 4th decimal collapses to one bucket, not twent
 });
 
 test('bucketing changes the cache key, never which venues are answered', async () => {
-  // The rounding is a cache/upstream concern. It must not change WHICH venues
-  // are answered or how many, or "make the number go down" would have been
-  // bought by dropping data.
+  // The rounding is a cache/upstream concern.
   resetAll();
   const res = await postBatch({
     venues: [
@@ -287,9 +229,6 @@ test('bucketing changes the cache key, never which venues are answered', async (
     'two venues a thousand kilometres apart are still two different questions');
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE PER-ACCOUNT CEILING BITES BEFORE THE GLOBAL ONE
-// ---------------------------------------------------------------------------
 
 test('one account cannot exhaust the process-wide event budget', () => {
   const { EVENT_DAILY_BUDGET, EVENT_USER_DAILY, EVENT_USER_HOURLY, EVENT_CACHE_MAX } = _internals;
@@ -375,12 +314,6 @@ test('a cache HIT costs the caller nothing', async () => {
     'charging for a call we did not make masks the real burn rate (utils/placesBudget.js)');
 });
 
-// ---------------------------------------------------------------------------
-// 3. A REAL REQUEST STILL GETS EVENT ENRICHMENT
-//
-// The failure mode this whole change must not have is "the number went down
-// because the feature stopped working".
-// ---------------------------------------------------------------------------
 
 test('a real batch request still receives event enrichment', async () => {
   resetAll();
@@ -423,38 +356,18 @@ test('a real batch request still receives event enrichment', async () => {
     'the upstream query must use the bucketed coordinates, or the cache key and the call describe different places');
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE ONE LINK THE TESTS ABOVE CANNOT EXECUTE
-//
-// predictBusyness -> getNearbyEvents needs a loaded ONNX model to run for real,
-// so it is pinned against the source instead of being left unpinned. Same
-// approach edgeCaseSweep.test.js takes for the event-cache clear.
-// ---------------------------------------------------------------------------
 
 test('predictBusyness forwards the caller identity down to the event fetch', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
-  // The options bag stays the FOURTH parameter. What may follow it is the
-  // strip's own internal argument (the slot instant it already resolved, so a
-  // slot's weather and event window are read at one moment); it never displaces
-  // the options the routes pass.
+  // The options bag stays the FOURTH parameter.
   assert.match(src, /async function predictBusyness\(venue, weather, timestamp, options = \{\}(, \w+)?\)/,
     'predictBusyness must accept the options bag the routes pass');
-  // The trailing argument is the anonymous marker (money audit), which
-  // must not be allowed to displace the identity: this pins that userId is
-  // still the FOURTH argument, whatever follows it.
   assert.match(src, /getNearbyEvents\(lat, lng, eventInstant, userId[,)]/,
     'the userId must reach getNearbyEvents, or the per-account ceiling is decorative');
-  // The return value became `eventsUnavailable('budget_exhausted')` in an earlier change, when a refused call stopped being indistinguishable from a street with
-  // nothing listed on it (see __tests__/advisorEventProvenance.test.js). The
-  // gate call is what this line pins; what it returns is pinned there, by
-  // execution rather than by regex.
+  // The gate call is what this line pins; what it returns is pinned there, by execution
+  // rather than by regex.
   assert.match(src, /if \(!allowEventFetch\(userId, opts\)\) return eventsUnavailable\(/,
     'getNearbyEvents must charge the identified budget, and pass the anonymous marker with it');
-  // `slotWeather`, not `weather`, since the per-hour forecast weather fix
-  // (2026-08-19): each slot is scored with the reading nearest its own hour.
-  // What this line pins is unchanged and is the whole point — `options`, and
-  // therefore the caller identity, still reaches every one of the 24 calls.
-  // (The slot's instant rides after it since the 2026-09-25 clock-change fix.)
   assert.match(src, /const result = await predictBusyness\(venue, slotWeather, ts, options(, [\w.]+)?\);/,
     'the 24-hour forecast is the biggest event fan-out in the app and must be charged too');
 });
@@ -462,19 +375,10 @@ test('predictBusyness forwards the caller identity down to the event fetch', () 
 test('every authenticated crowd surface passes a caller identity to the predictor', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
   // Each call is matched to its OWN closing paren, not to the next semicolon.
-  // The card route buys its score and its 24-hour strip in one Promise.all, so
-  // two of the call sites end in a comma inside an array literal and the next
-  // `;` in the file is the one after `]);` - a `[^;]*?\);` pattern read that
-  // whole array as ONE call and counted five sites as four. The loop below can
-  // only claim to have checked every site if the pattern answers one match per
-  // site.
   const CALL = /mlPredictor\.predict(?:Busyness|HourlyForecast)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g;
   const calls = [...src.matchAll(CALL)];
-  // Two questions, and the second is the one that keeps this honest: the floor
-  // says the route still scores from five places, the census says the pattern
-  // above parsed every one of them. A call written in a shape it cannot read
-  // (two levels of nested parens in an argument list, say) fails here instead
-  // of dropping silently out of the loop.
+  // A call written in a shape it cannot read (two levels of nested parens in an argument
+  // list, say) fails here instead of dropping silently out of the loop.
   const sites = (src.match(/mlPredictor\.predict(?:Busyness|HourlyForecast)\(/g) || []).length;
   assert.ok(calls.length >= 5, `expected every predictor call site to be found, saw ${calls.length}`);
   assert.strictEqual(calls.length, sites,
@@ -490,15 +394,8 @@ test('every authenticated crowd surface passes a caller identity to the predicto
     'the batch route must bucket caller coordinates to 2 decimals, as routes/publicCrowd.js does');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE INVITE PUSH DEBOUNCE IS KEYED ON THE RECIPIENT (finding M3)
-//
-// pushHelper debounces per conversation — `${userId}|${type}|f${flockId}` — and
-// an invite's flock id is new by construction, so the window could never fire.
-// POST /:id/rerun made that concrete: it mints a fresh flock from an old roster
-// on demand, so the whole invite allowance landed as distinct lock-screen
-// notifications on one person.
-// ---------------------------------------------------------------------------
+// pushHelper debounces per conversation — `${userId}|${type}|f${flockId}` — and an
+// invite's flock id is new by construction, so the window could never fire.
 
 const firebaseService = require('../services/firebaseService');
 const flocksRouter = require('../routes/flocks');
@@ -588,9 +485,7 @@ test('a suppressed push does not suppress the invite: the payload and the flock 
 
 test('a push that never went out releases the window rather than burning it', async () => {
   resetPush();
-  // Blocked pair: canNotify refuses, deliver returns { skipped }. The next
-  // legitimate invite to the same person must NOT be suppressed on the strength
-  // of a delivery that never happened.
+  // Blocked pair: canNotify refuses, deliver returns { skipped }.
   BLOCKED_PAIRS = [[42, 1]];
   await pushInvitesToOffline({
     io: offlineIo, inviter, flockId: 800, flockName: 'Blocked', invited: [{ user_id: 42 }],

@@ -1,16 +1,3 @@
-/**
- * Two build flags exist only so the unattended review recording films clean:
- * REACT_APP_REVIEW_HIDE_LOCATION_BANNER keeps Discover's "Could not get your
- * location" banner out of the take (the Simulator's fix never reaches the app
- * under Maestro), and REACT_APP_REVIEW_FORCE_LIGHT makes the theme clock
- * answer light (the machine that films keeps UTC time, so a run after 20:00
- * UTC would otherwise come out dark).
- *
- * Both hide something true from a real person if they ever reach production,
- * so this pins where they may be set: the ios-review-recording workflow's
- * build line and nowhere else, and it pins that the flag reads stay exactly
- * where the comments say they are.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -18,11 +5,6 @@ const REPO = path.join(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
 const APP = read('frontend', 'src', 'App.js');
-// The banner the flag gates is drawn on Discover, and the Discover tab left
-// App.js on 2026-09-13 for screens/ExploreScreen.js. The flag itself is still
-// declared and read in App.js, so the two halves are asserted against the two
-// files: pointed at App.js alone the render half would look for a line that is
-// not there any more and go red on a move rather than on a regression.
 const EXPLORE = read('frontend', 'src', 'screens', 'ExploreScreen.js');
 const THEME = read('frontend', 'src', 'context', 'ThemeContext.js');
 const INDEX = read('frontend', 'src', 'index.js');

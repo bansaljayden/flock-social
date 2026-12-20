@@ -1,19 +1,6 @@
 /**
- * NO CHIP OVER A CARRIED READING (2026-11-06).
- *
- * A tester's crowd card read a green, pulsing LIVE over "From this venue's
- * live reading taken an hour ago." The number was the model path's ('ml'),
- * built seconds earlier, so it passed every LIVE test, while the number itself
- * was a reading carried forward from an hour before. The first fix swapped
- * the chip's word for the reading's age ("1 HR AGO"); the same evening every
- * LIVE label and status dot left the product (noLiveDotLabel.test.js), so the
- * panel draws no chip at all. The line under the dial that gave the age in
- * words went with the app's fine print on 2026-11-28; the label beside the
- * dial says "Flock estimate", which claims no freshness. This pins the
- * tester's case and the adjusted, older one against the chip coming back in
+ * This pins the tester's case and the adjusted, older one against the chip coming back in
  * either form, and against the word live anywhere on the panel.
- *
- * FRONTEND test (jest via react-scripts).
  */
 import React from 'react';
 import { render } from '@testing-library/react';

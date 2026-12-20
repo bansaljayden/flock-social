@@ -1,11 +1,4 @@
 // The research page tells a reader how long each PDF is before they open it.
-// The forecast paper went from 24 pages to 21 on 3 December 2026 and the page
-// went on saying 24, because nothing compared the number with the file.
-//
-// A PDF's page tree keeps a /Count on each node, and the root's is the number
-// of pages in the document: the largest one in the file. (The pages themselves
-// are packed inside compressed streams in these files, so they cannot be
-// counted one by one from here.)
 
 const fs = require('fs');
 const path = require('path');

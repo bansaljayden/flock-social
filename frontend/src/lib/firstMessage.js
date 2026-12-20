@@ -1,14 +1,5 @@
-/* THE FIRST MESSAGE TO SOMEBODY WHO IS NOT A FRIEND.
- *
- * The server refuses a direct message between two people who are not connected,
- * and a friend request can carry one (backend/utils/firstMessage.js). So the
- * refused message goes again as the words on the request, and its bubble waits:
- * `waiting: true`, neither sending nor failed, until they accept and the server
- * moves it into the conversation, where its echo or a history read settles the
- * bubble by client id like any other send.
- *
- * Text only, one per request: the same two rules the server keeps.
- */
+/* The server refuses a direct message between two people who are not connected, and a
+   friend request can carry one (backend/utils/firstMessage.js). */
 
 /* Can this send ride on a friend request? A photo or a place cannot. */
 export function canGoWithRequest(payload) {
@@ -19,15 +10,7 @@ export function canGoWithRequest(payload) {
     && !payload.venue_data;
 }
 
-/* What to do with the server's answer to a request that carried a message.
- *
- *   'waiting'  it is on the request.
- *   'send'     the two are friends now and the message was not taken: send it
- *              the ordinary way.
- *   'already'  an earlier message is on the request, from another device.
- *   'refused'  anything else, a server that does not know about messages
- *              included: the words are nowhere but in the bubble.
- */
+/* What to do with the server's answer to a request that carried a message. */
 export function firstMessageOutcome(answer) {
   if (answer && answer.status === 'accepted') return 'send';
   if (answer && answer.status === 'pending') {
@@ -60,28 +43,7 @@ const timeOf = (iso) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-/* The conversation list, with what the server says is still waiting put back.
- *
- * A waiting message is on the request and not in the conversation, so the list
- * read never has it and a relaunch lost it from the sender's own screen. GET
- * /api/dm names them beside the list (`waiting`). Each one settles the bubble
- * that is already here by client id, whatever that bubble thought had happened
- * (an answer lost on the way leaves one saying it failed), or becomes one.
- *
- * And the other way: a bubble that was waiting before the read went out and
- * that the server no longer names is not waiting any more. With no
- * conversation listed, the request was cancelled on another device. With one,
- * it was accepted, and the message is in the thread's history, maybe further
- * back than the page that is loaded: kept here it locked the box for good.
- * `partial` is the server saying it did not name every one, which makes a
- * missing one mean nothing.
- *
- * One waiting here under another id than the server's is an older request's,
- * cancelled and sent again on another device, and the server's takes its place.
- *
- *   bubbleOf(w)  builds the bubble (the caller has the clock and the account).
- *   skip(id)     true for somebody hidden or blocked here.
- */
+/* The conversation list, with what the server says is still waiting put back. */
 export function foldWaiting(rows, waiting, { askedAt = 0, openId = null, skip = () => false, bubbleOf, startedAt = 0, partial = false }) {
   const named = new Map();
   for (const w of waiting || []) if (w && w.userId != null && !skip(w.userId)) named.set(String(w.userId), w);

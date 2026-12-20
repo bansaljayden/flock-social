@@ -1,96 +1,5 @@
 #!/usr/bin/env node
-/**
- * capture-screenshots.mjs — reproducible marketing + App Store screenshots.
- *
- * Boots the WHOLE product locally against a throwaway embedded Postgres,
- * seeds it with plausible demo data, builds the real frontend against that
- * backend, and drives a real Chromium through the real app in light AND dark
- * mode at web and App Store sizes. Every pixel captured is the actual app
- * rendering rows that exist in the seeded database. No mockups.
- *
- * Run:  node scripts/capture-screenshots.mjs            (from frontend/)
- *       node scripts/capture-screenshots.mjs --skip-build   (reuse last build)
- *       node scripts/capture-screenshots.mjs --only=nest,birdie
- *       node scripts/capture-screenshots.mjs --set=web      (web|appstore|all)
- *       node scripts/capture-screenshots.mjs --only=made,stillin,guestlink --set=web --modes=light --out=../some/dir
- *       node scripts/capture-screenshots.mjs --only=nest,chat --modes=dark --viewport=430x932 --scale=3 --out=../some/dir
- *       node scripts/capture-screenshots.mjs --story=site --suffix=-v3   (the website's frames)
- *       node scripts/capture-screenshots.mjs --story=site --viewport=430x932 --scale=3 --out=../some/dir
- *                                                     (the same story as 1290x2796 masters, light and dark)
- *
- * THE SITE STORY (--story=site). The frames the website ships, from one
- * command: the dark theme at 390 x 844, shot at 2x, every one named the way
- * the site names it (<frame>-dark<suffix>@2x.webp, a 480px cut, the home
- * screen's AVIF and PNG), into a folder of the rig's own scratch space and
- * never into public/. The friends are the same five people the site's words
- * follow, and every place is invented and drawn (SITE_VENUES, shot-art.mjs):
- * no Places search, no Places photo. It spends nothing: the backend child's
- * paid keys are blanked whatever backend/.env holds, and every venue search,
- * venue detail, crowd figure, events list, weather reading and Birdie answer
- * a screen asks for is given in the browser, in the shape the server answers
- * with. The browser's clock reads 7 PM wherever the run happens (its time
- * zone moves, the instant does not), and each frame is audited before it is
- * kept: no picture from outside the rig, no generated photo-real cover, no
- * LIVE or ESTIMATED badge, no real business's name, and the bird tab bar.
- * Run it from frontend/ with SHOTS_SCRATCH (and SHOTS_API_PORT /
- * SHOTS_WEB_PORT beside another stack); --out moves the output folder,
- * --only narrows it to some frames. SHOTS_MAPTILER_KEY, the map's browser
- * key, is the one key it can be given: with it the build draws the map and
- * the site story shoots the Discover map (map-crowd) where it otherwise
- * shoots the search list (crowd-list). A map frame ships with the site's own
- * credit for the map beside it: the footer's MapTiler and OpenStreetMap line
- * (SiteFooter.js; siteFooter.test.js asks for it once a map frame is wired)
- * and WIRING.md's words for the map. The frames carry MapTiler's credit too,
- * at a size nobody reads.
- *
- * --viewport and --scale shoot every screen asked for at one size of your own
- * instead of the sets (430x932 at 3 is 1290x2796, an App Store 6.9-inch
- * size), as opaque PNGs named <screen>-<mode>-<width>x<height>.png, to --out
- * only.
- *
- * --modes narrows the theme pass (default light,dark). --out sends every
- * capture to another directory and skips the manifest and the public/
- * archive step, for a layout check that must not leave files in the repo.
- * Scenarios marked `narrow` are also shot at a 320px-wide viewport in the web
- * set, the floor DESIGN-STANDARD rule 6 names.
- *
- * THIS RUN COSTS MONEY. The backend child keeps the real external API keys
- * on purpose, which is what makes the screens real, and `discover` and `crowd`
- * both perform live Google Places searches (Birdie a Gemini call). A capture is
- * therefore not free and not idempotent: running it in a loop while iterating
- * spends quota. Use --only to drive the one screen you are working on, and
- * expect discover and crowd to be the two that fail first when the API pushes
- * back. Venue photos cost nothing: the browser never asks the photo proxy, it
- * is answered with drawings (shot-art.mjs). The site story is the exception
- * to all of this: it can reach no paid service at all (above).
- *
- * PRODUCTION SAFETY (read before touching):
- *   - The database is an embedded Postgres in a temp dir, created fresh every
- *     run and torn down after. Its port is random.
- *   - The backend child process gets DATABASE_URL *and every PG\* variable*
- *     pinned to that embedded instance IN ITS ENVIRONMENT. dotenv never
- *     overrides variables that already exist, so backend/.env's Railway
- *     values cannot reach the pool. This is the same defense e2e-local.js
- *     uses, doubled: both the URL and the PG* fallback path are pinned.
- *   - BestTime + Railway tokens are blanked. The only .env values the child
- *     can still read are external API keys (Places, Gemini, weather), which
- *     make the screens real and never touch the production database.
- *
- * Outputs land in frontend/public/screenshots/ (web set, PNG + WebP, deployed
- * with the site) and store-assets/ at the repo root (App Store set, PNG, alpha
- * flattened per Apple spec). The App Store set is deliberately OUTSIDE public/:
- * it is 56 MB of submission material with no reason to be fetchable on the web,
- * and store-assets/ is gitignored. manifest.json is written into the web set.
- * WIRING.md beside it is not: it is kept by hand, and a run leaves it alone
- * (see writeManifest).
- *
- * ONLY WHAT SHIPS STAYS IN public/. After a run, every web capture that no
- * source file, public/index.html or public/manifest.json references is moved
- * to frontend/screenshots/ (tracked, not deployed, not in the iPhone bundle).
- * The full set used to ride along in every IPA: 34 files, 7.96 MB, for the
- * two the landing page shows and the four the PWA manifest lists.
- * publicScreenshotsShipped.test.js pins the rule.
- */
+/** capture-screenshots.mjs — reproducible marketing + App Store screenshots. */
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -117,21 +26,13 @@ const requireFrontend = createRequire(path.join(FRONTEND_DIR, 'package.json'));
 const { Client } = requireBackend('pg');
 const bcrypt = requireBackend('bcryptjs');
 // The server's crowd engine (it requires nothing but its venue-clock helper).
-// The site story's crowd card takes its quiet hour and its busiest hours from
-// the same functions GET /api/crowd/:placeId calls (siteCrowdCard), so a frame
-// cannot name an hour the app would not.
 const crowdEngine = requireBackend('./services/crowdEngine');
 // The browser suite's clock helper (a local hour, by moving the time zone),
 // shared rather than copied so the two rigs cannot drift apart.
 const { zoneForLocalHour } = createRequire(import.meta.url)('../../tools/e2e/clock.js');
 
-// ---------------------------------------------------------------------------
-// Fixed ports. The API port is baked into the CRA build (REACT_APP_API_URL is
-// inlined at build time), so it must be stable for --skip-build to be usable.
-// SHOTS_API_PORT / SHOTS_WEB_PORT (with SHOTS_SCRATCH below) run a second rig
-// beside one that already holds the defaults; sweep-buttons.mjs reads the same
-// two variables.
-// ---------------------------------------------------------------------------
+// The API port is baked into the CRA build (REACT_APP_API_URL is inlined at build time),
+// so it must be stable for --skip-build to be usable.
 const API_PORT = Number(process.env.SHOTS_API_PORT) || 5210;
 const WEB_PORT = Number(process.env.SHOTS_WEB_PORT) || 3410;
 const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
@@ -152,30 +53,19 @@ const log = (msg) => console.log(`[shots] ${msg}`);
 const die = (msg) => { console.error(`[shots] FATAL: ${msg}`); process.exit(1); };
 
 // Scratch space OUTSIDE the repo: the CRA build output and the pg data dir.
-// A second rig needs its own (SHOTS_SCRATCH), or it rebuilds over the first
-// one's build and stamp.
 const SCRATCH = process.env.SHOTS_SCRATCH ? path.resolve(process.env.SHOTS_SCRATCH) : path.join(os.tmpdir(), 'flock-screenshot-run');
 const BUILD_DIR = path.join(SCRATCH, 'build');
 const BUILD_STAMP = path.join(SCRATCH, 'build.stamp.json');
 
-/* THE SITE STORY (--story=site; see the header). Opt in: without it the run is
-   the App Store and web sets as before. `--suffix` is the version every file
-   name carries (-v3), because the site's CDN keeps a same-named file for a day
-   and a new name needs no purge. */
+/* The site story (--story=site; see the header). */
 const STORY = opt('story');
 const SITE = STORY === 'site';
 const SUFFIX = opt('suffix') || '';
 if (STORY !== null && !SITE) die(`--story takes "site", not "${STORY}"`);
 if (SUFFIX && !SITE) die('--suffix names the site story\'s files; it goes with --story=site');
 if (SUFFIX && !/^-[a-z0-9]{1,12}$/.test(SUFFIX)) die(`--suffix is a short tag that starts with a hyphen, like -v3, not "${SUFFIX}"`);
-/* THE SITE STORY AT A SIZE OF ITS OWN (--story=site --viewport=430x932
-   --scale=3, with --modes). The same seed, the same invented and drawn places,
-   the same stubs and the same audit, shot at that size in each mode asked for
-   and kept as opaque PNG masters, <frame>-<mode>-<width>x<height>.png, for a
-   listing that frames the app's own screens (430x932 at 3 is 1290x2796, an
-   App Store 6.9-inch size). Nothing named for the site is cut from them, so it
-   takes no --suffix, and it writes only to an --out of its own. Without
-   --viewport and --scale the run is the website's, dark, at 390x844 at 2. */
+/* The site story at a size of its own (--story=site --viewport=430x932 scale=3, with
+   --modes). */
 const SITE_SIZED = SITE && (opt('viewport') !== null || opt('scale') !== null);
 if (SITE) {
   for (const o of SITE_SIZED ? ['set', 'suffix'] : ['viewport', 'scale', 'modes', 'set']) {
@@ -188,15 +78,6 @@ if (SITE) {
   if (SITE_SIZED && opt('out') === null) die('--story=site at a size of its own writes only to --out=<folder>, never into the site story\'s folder');
 }
 
-/* Somewhere other than public/. The default output is deployed with the site
-   and its archive step moves every unreferenced capture into the tracked
-   frontend/screenshots/, so a run made only to look at a layout would leave
-   files in the repo either way. With --out set, captures go to that directory
-   and nothing under public/ or frontend/screenshots/ is written or moved. The
-   site story always works this way: its frames are named for the site before
-   any source names them, so the archive step would move every one of them
-   out of public/ again. It writes to its own folder in the scratch space,
-   and copying the frames into public/ is a deliberate step after a look. */
 const OUT_OVERRIDE = opt('out') || (SITE ? path.join(SCRATCH, `site${SUFFIX}`) : null);
 const OUT_DIR = OUT_OVERRIDE ? path.resolve(OUT_OVERRIDE) : path.join(FRONTEND_DIR, 'public', 'screenshots');
 if (SITE) {
@@ -212,19 +93,10 @@ const SITE_BLANK_KEYS = [
   'VISION_API_KEY', 'GOOGLE_VISION_API_KEY', 'STRIPE_SECRET_KEY', 'REVENUECAT_SECRET_API_KEY',
   'REVENUECAT_V2_SECRET_API_KEY', 'POSTHOG_API_KEY', 'MAPTILER_SERVICE_TOKEN', 'SPORTSDB_API_KEY',
 ];
-/* The map's browser key, the one key the site story can be given. It is the
-   key every visitor's browser already sends to the map tiles, read from the
-   environment at build time only and never written anywhere: with it the build
-   draws the map (and the plan card's map strip), and the reel's fifth frame is
-   the Discover map; without it, the search list. */
+/* The map's browser key, the one key the site story can be given. */
 const SITE_MAP_KEY = SITE ? (process.env.SHOTS_MAPTILER_KEY || '') : '';
 
-/* ONE SIZE OF YOUR OWN (--viewport=430x932 --scale=3). Every screen asked for
-   is shot at it, the owner screens and the narrow-only ones included, in
-   place of the web and App Store sets, and written to --out only: frames made
-   for one job stay out of public/ and store-assets/. Portrait, 320 to 500 CSS
-   px wide, because above 500 the app draws its desktop phone frame instead of
-   the full-bleed app. screenshotRigSize.test.js lifts this function. */
+/* One size of your own (--viewport=430x932 --scale=3). */
 function customSize(viewportArg, scaleArg) {
   if (viewportArg == null && scaleArg == null) return null;
   if (viewportArg == null || scaleArg == null) throw new Error('--viewport and --scale go together, e.g. --viewport=430x932 --scale=3');
@@ -276,10 +148,8 @@ async function waitFor(fn, ms, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-// ---------------------------------------------------------------------------
-// 1. Embedded Postgres (verify-backup.js pattern: explicit UTF8 database —
-//    Windows initdb otherwise inherits the OS locale and gets WIN1252).
-// ---------------------------------------------------------------------------
+// Embedded Postgres (verify-backup.js pattern: explicit UTF8 database — Windows initdb
+// otherwise inherits the OS locale and gets WIN1252).
 async function startPostgres() {
   const EP = requireBackend('embedded-postgres');
   const EmbeddedPostgres = EP.default || EP;
@@ -326,15 +196,8 @@ async function stopPostgresQuietly(pgHandle) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 2. Backend child process.
-//
-// cwd stays backend/ so dotenv can hand the child the EXTERNAL API keys that
-// make screens real (Places, Gemini, weather). Every database-shaped variable
-// is pinned locally below, and dotenv (by contract and by version pinned in
-// backend/package.json) never overrides an existing environment variable, so
-// backend/.env's Railway DATABASE_URL and PG* values are unreachable.
-// ---------------------------------------------------------------------------
+// cwd stays backend/ so dotenv can hand the child the EXTERNAL API keys that make screens
+// real (Places, Gemini, weather).
 function backendEnv(dbUrl, dbPort) {
   return {
     // Minimal Windows/node base.
@@ -364,11 +227,6 @@ function backendEnv(dbUrl, dbPort) {
     RAILWAY_API_TOKEN: '',
     RESEND_API_KEY: '',
     SENTRY_DSN: '',
-    // The site story spends nothing, on any machine: every key a screen could
-    // spend is blank (dotenv never fills a variable that exists, even an empty
-    // one), so a call that slipped past the browser's answers fails here
-    // instead of billing. Its screens are answered in the browser
-    // (installSiteStubs).
     ...(SITE ? Object.fromEntries(SITE_BLANK_KEYS.map((k) => [k, ''])) : {}),
 
     NODE_ENV: 'development',
@@ -420,21 +278,12 @@ function startBackend(dbUrl, dbPort) {
 
 export { backendEnv }; // exported for eyeballing in a REPL, nothing imports it
 
-// ---------------------------------------------------------------------------
-// 3. Seed. The reviewer seed script gives auth-safe accounts; everything else
-//    here writes the rows that make screens look inhabited. All content is
-//    invented and neutral: no real people, no real venue names in seeded rows.
-//    (The venue MAP and search intentionally show live Google Places results,
-//    which is what the shipping app shows, but every venue picture is a drawing
-//    from shot-art.mjs: no Places photo is ever captured.)
-// ---------------------------------------------------------------------------
+// The reviewer seed script gives auth-safe accounts; everything else here writes the rows
+// that make screens look inhabited.
 const DEMO = {
   password: 'Screenshot1',
-  // The Nest greets the camera account by its first name, in the first App
-  // Store screenshot, so that set gets an ordinary one. The site story's five
-  // are the people its pages follow (seedSite): two of the names are real,
-  // the two people who make Flock, and each of the five has a painted bird
-  // for a picture, never a face.
+  // The Nest greets the camera account by its first name, in the first App Store
+  // screenshot, so that set gets an ordinary one.
   camera: SITE
     ? { email: 'jayden@shots.flock.local', name: 'Jayden Bansal' }
     : { email: 'maya@shots.flock.local', name: SET === 'appstore' ? 'Maya Chen' : 'Judge' },
@@ -453,9 +302,7 @@ const DEMO = {
     ],
   owner: { email: 'owner@shots.flock.local', name: 'Copper Finch Owner' },
   flockName: 'Friday Night Crew',
-  // Invented venue used in chat cards, votes, and the owner dashboard. A burger
-  // and wings place rather than a bar: it is in the chat screenshot of the App
-  // Store set, which has to suit a 4+ audience (Guideline 2.3.8).
+  // Invented venue used in chat cards, votes, and the owner dashboard.
   venue: {
     name: 'The Copper Finch',
     placeId: 'shots_copper_finch_0001',
@@ -465,16 +312,12 @@ const DEMO = {
   rivalVenueName: 'Juniper Bowl',
   // The plan the `made` scenario creates through the real form.
   madeName: 'Taco Tuesday',
-  // A confirmed plan inside its night-of window (see the seed). `guest` has
-  // already answered from the link; `newGuest` is who the guestlink scenario
-  // answers as.
+  // A confirmed plan inside its night-of window (see the seed).
   night: { name: 'Trivia Night', guest: 'Casey', newGuest: 'Riley' },
 };
 
-/* A share-link token the way routes/guest.js mints one: 24 characters from
-   its look-alike-free alphabet, each drawn uniformly. The alphabet is copied
-   rather than imported because that module pulls in the pool and the
-   middleware chain on load, and this script must never touch either. */
+/* A share-link token the way routes/guest.js mints one: 24 characters from its
+   look-alike-free alphabet, each drawn uniformly. */
 const LINK_TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // gitleaks:allow -- character set for token generation, not a credential
 function inviteLinkToken() {
   let t = '';
@@ -483,17 +326,7 @@ function inviteLinkToken() {
 }
 
 async function seed(dbUrl) {
-  // THE SEED WRITES WHAT PRODUCTION WRITES (2026-11-03). The naive TIMESTAMP
-  // columns (flocks.event_time, every created_at in 000_bootstrap.sql) hold UTC
-  // wall-clock: the backend's pool runs its sessions in UTC
-  // (config/database.js) and server.js runs the process in UTC, so it reads
-  // them back as UTC. This client used the embedded server's default zone,
-  // which initdb takes from the machine (America/New_York here), and sent its
-  // Dates in local time, so its rows held New York wall-clock and every seeded
-  // plan, message and member row read back four or five hours early once the
-  // backend stopped borrowing the machine's zone (while the night-of plan,
-  // seeded in UTC wall-clock, had read five hours late before that). The
-  // session is UTC here too, and the plan times below go in as instants.
+  // The session is UTC here too, and the plan times below go in as instants.
   const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
   await db.connect();
   const q = (text, params) => db.query(text, params);
@@ -528,10 +361,8 @@ async function seed(dbUrl) {
   // and the numbers stay literally true of this database.
   await q(`UPDATE users SET total_plans_joined = 6, total_plans_attended = 5, reliability_score = 92 WHERE id = $1`, [maya]);
 
-  // Next occurrence of a weekday at a local hour, always in the future, so
-  // "Friday Night Crew" really lands on a Friday chip. Sent as the instant's
-  // ISO string, which a naive column stores as UTC wall-clock, the way the app
-  // sends a plan's time (the create screen posts toISOString()).
+  // Next occurrence of a weekday at a local hour, always in the future, so "Friday Night
+  // Crew" really lands on a Friday chip.
   const nextOccurrence = (dow, hour) => {
     const d = new Date();
     d.setHours(hour, 0, 0, 0);
@@ -711,10 +542,8 @@ async function seed(dbUrl) {
     );
   }
 
-  // ML corpus entry + 168-hour baseline for the demo venue, so the crowd
-  // pipeline treats it as a known venue with an evening-peaked week. Values
-  // are a plausible curve for a busy evening restaurant; the numbers rendered
-  // are whatever the real predictor computes from these rows.
+  // ML corpus entry + 168-hour baseline for the demo venue, so the crowd pipeline treats
+  // it as a known venue with an evening-peaked week.
   await q(
     `INSERT INTO ml_venues (google_place_id, name, address, city, latitude, longitude, venue_category, timezone, rating, review_count)
      VALUES ($1,$2,$3,'Bethlehem',40.6259,-75.3705,'restaurant','America/New_York',4.6,182)
@@ -735,18 +564,7 @@ async function seed(dbUrl) {
   }
   await q(`INSERT INTO ml_venue_baselines (google_place_id, day_of_week, hour, baseline, source) VALUES ${values.join(',')} ON CONFLICT DO NOTHING`);
 
-  // ---- A confirmed plan inside its night-of window -------------------------
-  // What the "still in?" strip, the roster marks and the guest link are
-  // photographed against. Two hours out, in UTC wall-clock: flocks.event_time
-  // is a naive TIMESTAMP and utils/reconfirm.js decides "open" by comparing it
-  // with NOW() AT TIME ZONE 'UTC', so a time seeded in local wall-clock would
-  // read as already past on any machine west of Greenwich and the window would
-  // be shut. reconfirm_opened_at is written here rather than left to the sweep,
-  // which only opens windows at its own lead. Two accepted members, one of whom
-  // has answered, and one visible 'in' guest who has, so the camera account
-  // sees "2 of 3" with the question still addressed to it. The budget is on so
-  // the link carries the amount ask too. One message, so the plan has a row in
-  // the Messages list to be opened from.
+  // strip, the roster marks and the guest link are photographed against.
   const night = await q(
     `INSERT INTO flocks (name, creator_id, venue_id, venue_name, event_time, status, budget_enabled, reconfirm_opened_at)
      VALUES ($1,$2,$3,$4,(NOW() AT TIME ZONE 'UTC') + interval '2 hours','confirmed',TRUE,NOW())
@@ -779,11 +597,8 @@ async function seed(dbUrl) {
   return { maya, flockId, owner, night: { flockId: nightId, guestId: nightGuest.rows[0].id, token: nightToken } };
 }
 
-/* The guestlink scenario answers as a new guest, says still in and gives a
-   number, and every size and theme pass runs it again from a fresh context.
-   Its rows are cleared before each pass so "2 of 3" is what every pass
-   photographs: the seeded guest stays, the one the driver added goes, and the
-   guest's budget row goes with it (guest_rsvp_id is ON DELETE CASCADE). */
+/* The guestlink scenario answers as a new guest, says still in and gives a number, and
+   every size and theme pass runs it again from a fresh context. */
 async function resetNightRows(dbUrl, night) {
   if (!night) return;
   const db = new Client({ connectionString: dbUrl });
@@ -792,17 +607,10 @@ async function resetNightRows(dbUrl, night) {
   await db.end();
 }
 
-// ---------------------------------------------------------------------------
-// 3b. The site story (--story=site): its clock, its places, its seed.
-// ---------------------------------------------------------------------------
+// The site story (--story=site): its clock, its places, its seed.
 
-/* 7 PM WHEREVER THE RUN HAPPENS. The website's frames are an evening out, so
-   the browser's clock reads 7 PM whatever the hour of the run: its time zone
-   is the Etc/GMT zone where it is 7 PM now (tools/e2e/clock.js), the way the
-   browser suite pins a local hour, so the instant itself stays real and the
-   server, the session and every window agree with the page. Every seeded time
-   is a wall-clock time in that zone (`at`), so "tonight at 9" is 9 PM on the
-   screen on any day the run happens. `dow` and `hour` are the zone's own. */
+/* Every seeded time is a wall-clock time in that zone (`at`), so "tonight at 9" is 9 PM
+   on the screen on any day the run happens. */
 function siteClock(now, zoneFor) {
   const zone = zoneFor(19, now);
   // Etc/GMT zones carry the sign backwards: Etc/GMT-6 is six hours ahead.
@@ -826,14 +634,8 @@ function siteClock(now, zoneFor) {
   };
 }
 
-/* NOT ON A FRIDAY, AND NOT LATE IN THE HOUR. Friday Night Crew is the coming
-   Friday, and on a Friday that is a week out: past the seven days the venue
-   dashboard's incoming list reads (routes/venueDashboard.js), so the owner's
-   frame would lose its "Party of 5, Considering you". The zone is picked for
-   7 PM, so that refusal holds from 05:00 UTC on a Friday to 05:00 UTC on the
-   Saturday. And the answers given in the browser are 7 PM's (the crowd's "now"
-   bar, the weather), while the page's own clock runs on, so a run must not
-   start so late in the hour that its frames are taken at 8. */
+/* The zone is picked for 7 PM, so that refusal holds from 05:00 UTC on a Friday to 05:00
+   UTC on the Saturday. */
 function siteRefusal(clock) {
   if (clock.dow === 5) return 'it is Friday at 7 PM where the site story stands, and Friday Night Crew would be a week out, past the seven days the venue dashboard lists. Run it on any other day';
   if (clock.minute >= 50) return `it is 7:${clock.minute} PM where the site story stands, and the run would end after 8. Start it in the first fifty minutes of an hour`;
@@ -845,15 +647,7 @@ function siteRefusal(clock) {
 const RUN_T = new Date();
 const SITE_CLOCK = SITE ? siteClock(RUN_T, zoneForLocalHour) : null;
 
-/* THE PLACES, ALL INVENTED. Old City, Philadelphia is where the camera stands
-   (its map, its weather), and every place around it here is made up, its name
-   searched for first so that it names no business there, its address a
-   number on a Main St that has no such number, and its picture a drawing from
-   shot-art.mjs (`ref`; shots-art-<id> names a drawing). `d` is the place's
-   offset from the camera, west of Columbus Blvd so no pin lands in the river,
-   and `score` its crowd figure at 7 PM, written here and served in the
-   browser as the crowd service's answer. No bars, and no drinks in any
-   picture: the website is for everyone. */
+/* No bars, and no drinks in any picture: the website is for everyone. */
 const SITE_CAMERA = { lat: 39.9502, lng: -75.1447 };
 const SITE_VENUES = [
   { key: 'finch', id: 'shots_copper_finch_0001', name: 'The Copper Finch', addr: '214 Main St', ref: 'shots-copper-finch', types: ['american_restaurant', 'restaurant', 'food'], price: 2, rating: 4.6, reviews: 412, d: [-0.0006, -0.0056], score: 78, open: 11, close: 1 },
@@ -868,19 +662,9 @@ const SITE_VENUES = [
 ];
 const SITE_VENUE = Object.fromEntries(SITE_VENUES.map((v) => [v.key, v]));
 const sitePhoto = (ref, w = 400) => `/api/venues/photo?ref=${ref}&maxwidth=${w}`;
-/* The Copper Finch's four photos, as a listed venue's Place Details would give
-   them, in the order its "Happening here" cards take them (photos[1..3], one
-   event each, soonest first: the trivia night tonight, the wing contest
-   tomorrow, the acoustic night on Friday), and its logo, a fifth picture. */
 const SITE_FINCH_PHOTOS = ['shots-copper-finch', 'shots-copper-finch-counter', 'shots-copper-finch-wings', 'shots-copper-finch-stage'];
 const SITE_FINCH_LOGO = sitePhoto('shots-copper-finch-logo');
-/* The Copper Finch's usual day by hour; hours it is shut are absent. The
-   dinner rush runs 8 to 9 (the two within the engine's three points of each
-   other, so the card's busiest hours are both), the room is quietest at 11,
-   and the late kitchen picks up again at midnight. The card's quiet hour is
-   the engine's pick, the quietest open hour left tonight outside the rush, so
-   a quieter midnight would be named instead: the first -v3 curve had one
-   (26), under a card that said 11 PM. */
+/* The Copper Finch's usual day by hour; hours it is shut are absent. */
 const SITE_FINCH_CURVE = { 11: 24, 12: 41, 13: 37, 14: 22, 15: 19, 16: 27, 17: 46, 18: 63, 19: 78, 20: 82, 21: 80, 22: 58, 23: 38, 0: 44 };
 // The crowd service's own ladder (backend services/crowdEngine.js getLabel).
 const siteLabel = (s) => (s <= 20 ? 'Quiet' : s <= 39 ? 'Not Busy' : s <= 69 ? 'Steady' : s <= 84 ? 'Busy' : 'Packed');
@@ -932,19 +716,7 @@ function siteDetails(v) {
   };
 }
 const siteClockNow = () => ({ hour: SITE_CLOCK.hour, day: SITE_CLOCK.dow, utcOffsetMinutes: SITE_CLOCK.offsetH * 60, local: true });
-/* A place's crowd card as GET /api/crowd/:placeId answers it (routes/crowd.js),
-   from the rule engine: what is typical for a place like it, which the card
-   says in so many words ("An estimate from typical patterns for this kind of
-   place."), and which is why its label is hedged ("Usually busy"). No
-   numberSource: none is sent for a rule-engine number.
-   The figures are written here; what the card says about them is not. The
-   route hands the engine a 24-hour forecast from the venue's hour and the
-   venue's hours by weekday, takes the busiest hours off the first twelve
-   (findPeakTime) and the quiet hour off every open hour left tonight
-   (recommendBestTime, where 12 AM after a 7 PM "now" is the same night), and
-   draws the twelve with each bar's open flag. This does the same with the
-   same functions. A hand-written rule here once looked four hours ahead and
-   put "Least crowded: 11 PM" over a chart whose midnight bar was lower. */
+/* No numberSource: none is sent for a rule-engine number. */
 function siteCrowdCard(v) {
   const now = SITE_CLOCK.hour;
   const day = SITE_CLOCK.dow;
@@ -1016,22 +788,7 @@ function siteCrowdCard(v) {
   };
 }
 
-/* THE SITE STORY'S SEED. The five people the website's words follow, their
-   four plans and the invented places, written as production writes them: a
-   UTC session and instants, so every naive column holds UTC wall-clock. Every
-   time is a wall-clock time where the camera stands (siteClock). The plans:
-     Trivia Night       tonight 9:00 PM at The Copper Finch, locked in, the
-                        camera account's, Asad and Kaitlyn already still in:
-                        the Nest's hero, the roster frame and the owner's
-                        "Party of 3".
-     Friday Night Crew  the coming Friday 8:00 PM, all five, still voting: The
-                        Copper Finch leads 3 to 1 to 1, four budgets of five in,
-                        the camera account's the open one (its $35 sheet).
-     Nick's Birthday    in two days, Nick's, at Snow Bunting Creamery: the
-                        camera account has not voted, so it is asked to.
-     Thursday Dinner    last Thursday at Kestrel Pizza Co., finished: $120.85
-                        plus an 18% tip is $142.60, $28.52 each, Asad paid.
-   Returns the ids the passes and frames need. */
+/* Every time is a wall-clock time where the camera stands (siteClock). */
 async function seedSite(dbUrl) {
   const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
   await db.connect();
@@ -1052,19 +809,16 @@ async function seedSite(dbUrl) {
   for (const f of DEMO.friends) ids[f.name.split(' ')[0].toLowerCase()] = await mkUser(f);
   const owner = await mkUser(DEMO.owner, 'venue_owner');
 
-  /* PROFILE PICTURES: a painted bird each, one species a person, never a face
-     (two of these names are real people). 160px JPEGs in scripts/shot-avatars,
-     sent as data URLs under the 11,000 characters a list read lets through
-     (lib/avatarImage.js). The owner's house finch is the venue account's own. */
+  /* A painted bird each, one species a person, never a face (two of these names are real
+     people). */
   for (const [file, uid] of [['jayden', jayden], ['asad', ids.asad], ['nick', ids.nick], ['kaitlyn', ids.kaitlyn], ['tommy', ids.tommy], ['owner', owner]]) {
     const url = `data:image/jpeg;base64,${fs.readFileSync(path.join(__dirname, 'shot-avatars', `${file}.jpg`)).toString('base64')}`;
     if (url.length > 11000) throw new Error(`shot-avatars/${file}.jpg is ${url.length} characters as a data URL, over the 11,000 a list read lets through`);
     await q('UPDATE users SET profile_image_url = $1 WHERE id = $2', [url, uid]);
   }
 
-  // The camera account is friends with all four, and has a plan history so
-  // its profile is not a brand-new account's, every number on it true of
-  // this database.
+  // The camera account is friends with all four, and has a plan history so its profile is
+  // not a brand-new account's, every number on it true of this database.
   for (const fid of [ids.asad, ids.nick, ids.kaitlyn, ids.tommy]) {
     await q(
       `INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1,$2,'accepted')
@@ -1116,9 +870,8 @@ async function seedSite(dbUrl) {
             ($1,$2,'Half-price wings','Every order of wings is half price.','9 PM to close','Thu, Fri, Sat',TRUE,131,17, NOW() - interval '2 days')`,
     [owner, finch.id]
   );
-  // "Happening here": tonight's trivia (the plan the five are going to),
-  // a wing contest tomorrow and an acoustic night on Friday. Not "Live music":
-  // no frame says Live.
+  // "Happening here": tonight's trivia (the plan the five are going to), a wing contest
+  // tomorrow and an acoustic night on Friday.
   const toFri = ((5 - SITE_CLOCK.dow + 7) % 7) || 7;
   await q(
     `INSERT INTO venue_events (venue_user_id, google_place_id, title, event_date, event_time, capacity, rsvps)
@@ -1169,11 +922,6 @@ async function seedSite(dbUrl) {
   }
   await q(`INSERT INTO ml_venue_baselines (google_place_id, day_of_week, hour, baseline, source) VALUES ${week.join(',')} ON CONFLICT DO NOTHING`);
 
-  // ---- The plans ------------------------------------------------------------
-  // Each plan keeps its place's coordinates, as a plan whose venue was picked
-  // from a search does: with the map's key the plan card heads the venue with
-  // the block it is on (FlockDetail.js), and without the key nothing reads
-  // them (StaticVenueMap draws nothing; "who is here" needs shared positions).
   const mkPlan = async (p) => {
     const spot = p.venue ? siteLocation(p.venue) : null;
     const r = await q(
@@ -1202,9 +950,6 @@ async function seedSite(dbUrl) {
   );
   const all5 = [jayden, ids.asad, ids.nick, ids.kaitlyn, ids.tommy];
 
-  // Trivia Night: locked in days ago (so the Nest's one-time lock moment is
-  // long past), its night-of window open, Asad and Kaitlyn still in, the
-  // camera account not yet. No budget, no guest.
   const trivia = await mkPlan({ name: 'Trivia Night', host: jayden, venue: finch, photo: sitePhoto('shots-copper-finch-counter'), when: at(0, 21, 0), status: 'confirmed', members: [jayden, ids.asad, ids.kaitlyn], created: at(-4, 13, 5) });
   await q(`UPDATE flocks SET confirmed_at = $2, reconfirm_opened_at = NOW() WHERE id = $1`, [trivia, at(-3, 18, 30)]);
   await q(`UPDATE flock_members SET reconfirmed_at = NOW() WHERE flock_id = $1 AND user_id = ANY($2::int[])`, [trivia, [ids.asad, ids.kaitlyn]]);
@@ -1263,9 +1008,7 @@ async function seedSite(dbUrl) {
   ]) dinnerLast = await say(dinner, uid, text, when);
   await q(`UPDATE flock_members SET attendance = 'attended' WHERE flock_id = $1`, [dinner]);
   // $120.85 and an 18% tip is $142.60, $28.52 a share, the way POST
-  // /api/billing/:id/create splits it. Asad paid; Nick and Kaitlyn have paid
-  // him back, Tommy has not; the camera account's share is settled or not by pass
-  // (setSitePass).
+  // /api/billing/:id/create splits it.
   const billAt = thu(0, 21, 44);
   const bill = await q(
     `INSERT INTO bill_splits (flock_id, total_amount, split_type, paid_by, tip_percent, had_payer, created_at, updated_at)
@@ -1317,11 +1060,7 @@ async function seedSite(dbUrl) {
   };
 }
 
-/* One pass's state, put back before every frame so no frame depends on the
-   ones before it: opening a chat marks it read, and the BILL pass leaves
-   the camera account's share of Thursday's bill unpaid where the MAIN pass has it paid
-   (the Nest then asks for nothing on that plan). Nothing a driver does
-   outlives the next frame. */
+/* Nothing a driver does outlives the next frame. */
 async function setSitePass(dbUrl, seeded, pass) {
   const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
   await db.connect();
@@ -1348,28 +1087,16 @@ async function setSitePass(dbUrl, seeded, pass) {
   await db.end();
 }
 
-// ---------------------------------------------------------------------------
-// 4. Frontend build against the local API, output OUTSIDE the repo.
-// ---------------------------------------------------------------------------
+// Frontend build against the local API, output OUTSIDE the repo.
 async function buildFrontend() {
-  /* The site story's build is its own: whether it was given the map's key
-     decides whether the map draws at all, so a build made with the key is
-     never reused by a run without it, or the other way round. */
   const stamp = SITE ? { apiUrl: API_ORIGIN, story: 'site', mapKey: !!SITE_MAP_KEY } : { apiUrl: API_ORIGIN };
   if (SKIP_BUILD && fs.existsSync(path.join(BUILD_DIR, 'index.html')) && fs.existsSync(BUILD_STAMP)) {
     const old = JSON.parse(fs.readFileSync(BUILD_STAMP, 'utf8').replace(/^﻿/, ''));
     if (old.apiUrl === API_ORIGIN && (old.story || null) === (stamp.story || null) && !!old.mapKey === !!stamp.mapKey) {
-      // The stamp tracks the API url and nothing else, so a build made before
-      // your last edit is reused without complaint. That cost a full debug
-      // cycle once: a fix was made, the capture re-run with --skip-build, and
-      // the old bundle reported the old failure. Say so rather than making the
-      // next person work it out.
+      // The stamp tracks the API url and nothing else, so a build made before your last
+      // edit is reused without complaint.
       log('reusing existing build (--skip-build) - source edits since that build are NOT in it');
-      // Re-applied on the reuse path too. It is idempotent in effect (the
-      // origin is already listed on a build this run made), and without it a
-      // build carried over from a run on a different port keeps a policy that
-      // names a server this one is not using, which is the failure this
-      // function exists to stop.
+      // Re-applied on the reuse path too.
       allowLocalApiInCsp();
       return;
     }
@@ -1413,52 +1140,14 @@ async function buildFrontend() {
   log(`build done -> ${BUILD_DIR}`);
 }
 
-/**
- * Let the throwaway build talk to the throwaway backend.
- *
- * WHY THIS IS HERE AT ALL. public/index.html carries a Content-Security-Policy
- * meta tag whose connect-src lists the production API and nothing else, which
- * is exactly right for a shipped build. react-scripts copies it verbatim, so
- * the build this rig makes against a local backend on 127.0.0.1 could not
- * reach it: every request was refused by the browser, the app painted
- * "Couldn't reach Flock", the tab bar never rendered and every driver timed
- * out after thirty seconds with no clue why.
- *
- * That is what had broken this rig, and it produces App Store submission
- * material, so it mattered more than it looked. It was invisible because the
- * failure reported only "Timeout 30000ms exceeded"; the diagnostics added
- * alongside this named the CSP on the first run.
- *
- * ONLY THE TEMP BUILD. BUILD_DIR lives under os.tmpdir() and is rebuilt from
- * scratch; frontend/public/index.html is never touched and neither is anything
- * that ships. The API origin is the one this process just started on a random
- * port, so the widened policy names a server that stops existing when the run
- * ends.
- */
+/** Let the throwaway build talk to the throwaway backend. */
 function allowLocalApiInCsp() {
   const indexPath = path.join(BUILD_DIR, 'index.html');
   if (!fs.existsSync(indexPath)) return;
   const html = fs.readFileSync(indexPath, 'utf8');
-  // Both the http origin (REST) and its ws twin (Socket.IO), because the app
-  // opens a socket as soon as a session lands and a refused socket is a second
-  // silent failure behind the first.
   const wsOrigin = API_ORIGIN.replace(/^http/, 'ws');
 
-  /* OPERATE ON THE POLICY, NOT ON THE FIRST TEXT THAT LOOKS LIKE IT.
-
-     This used to run a bare `html.replace(/img-src ([^";]*)/, ...)` over the
-     whole document, and it silently edited the wrong thing. The long comment
-     above the meta tag in public/index.html explains the policy line by line,
-     so it CONTAINS the string "img-src blob: data:" some four hundred
-     characters before the real rule. The regex matched the comment, appended
-     the local origin inside it, and left the actual policy untouched, so
-     every venue image was still refused. `connect-src` never appears in that
-     comment, which is exactly why data loaded and only images failed, and why
-     the rig looked healthy while shipping screenshots with no venue photos in
-     them at all.
-
-     So: isolate the meta tag first, and widen directives only inside its
-     content attribute. Prose about the policy can then say anything it likes. */
+  /* some four hundred characters before the real rule. */
   const metaRe = /(<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*content=")([^"]*)(")/i;
   const meta = html.match(metaRe);
   if (!meta) {
@@ -1469,11 +1158,7 @@ function allowLocalApiInCsp() {
   let policy = meta[2];
   const widenedDirectives = [];
   const widen = (directive, ...origins) => {
-    // No backslash escapes in the pattern. Built as a template literal, `\s`
-    // is not a valid JS escape and collapses to a bare `s`, so the pattern
-    // silently became `(^|;s*)` and matched nothing: both directives were
-    // left un-widened while this function still logged success. The policy
-    // separator is only ever a semicolon and spaces, so say that literally.
+    // No backslash escapes in the pattern.
     const re = new RegExp('(^|;[ ]*)' + directive + ' ([^;]*)');
     if (!re.test(policy)) {
       log(`WARNING: no ${directive} in the built policy; some requests may be refused`);
@@ -1492,11 +1177,6 @@ function allowLocalApiInCsp() {
   const widened = html.replace(metaRe, (_m, a, _b, c) => `${a}${policy}${c}`);
   fs.writeFileSync(indexPath, widened);
 
-  /* Say it out loud, and say what actually happened rather than what was
-     intended. This line was unconditional, so during the regex bug above it
-     printed "CSP widened for ... (connect-src, img-src)" on a run where
-     neither directive had matched and nothing had been touched. That is the
-     same silent failure the comment was warning about, one layer up. */
   if (widenedDirectives.length === 2) {
     log(`CSP widened for ${API_ORIGIN} (${widenedDirectives.join(', ')})`);
   } else if (widenedDirectives.length) {
@@ -1506,9 +1186,7 @@ function allowLocalApiInCsp() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 5. Static server with SPA fallback (the app answers on /app).
-// ---------------------------------------------------------------------------
+// Static server with SPA fallback (the app answers on /app).
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp',
@@ -1537,9 +1215,7 @@ function startStaticServer() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// 6. Capture. Filled in below (SCREENS + drive functions).
-// ---------------------------------------------------------------------------
+// Filled in below (SCREENS + drive functions).
 
 async function main() {
   if (SITE) {
@@ -1581,22 +1257,10 @@ async function main() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Capture implementation.
-//
-// Sizes (verified against Apple's screenshot specifications page 2026-08-14):
-//   - App Store 6.9" (REQUIRED):  1320 x 2868  -> viewport 440x956 @3x exactly
-//   - App Store 6.5" (fallback):  1284 x 2778  -> viewport 428x926 @3x exactly
-//   - Web set: 390x844 viewport @2x (existing site assets are 390x844; a @2x
-//     file drops into the same <img width="390" height="844"> slots).
-// The app draws a fake desktop phone bezel above 500px viewport width, so all
-// three viewports stay under it and capture the real full-bleed app.
-// ---------------------------------------------------------------------------
+// The app draws a fake desktop phone bezel above 500px viewport width, so all three
+// viewports stay under it and capture the real full-bleed app.
 const SIZES = [
   { id: 'web', viewport: { width: 390, height: 844 }, dsf: 2, out: 'web' },
-  /* The narrow end of DESIGN-STANDARD rule 6 ("Mobile 320-390px"), same aspect as
-     the web frame so the two shots of a screen sit side by side. Only screens
-     that say `narrow: true` are shot here; the web set proper is 390. */
   { id: 'web-320', viewport: { width: 320, height: 693 }, dsf: 2, out: 'web', narrow: true },
   { id: 'appstore-6.9', viewport: { width: 440, height: 956 }, dsf: 3, out: 'appstore' },
   { id: 'appstore-6.5', viewport: { width: 428, height: 926 }, dsf: 3, out: 'appstore' },
@@ -1611,55 +1275,28 @@ const SCREENS = [
   { id: 'create', title: 'Start a flock form', appstore: true, replaces: { light: ['app-create.png'] } },
   { id: 'chat', title: 'Flock chat with a venue card', appstore: true, replaces: {} },
   { id: 'discover', title: 'Discover map with venue pins', appstore: true, replaces: {} },
-  /* THE MAP AT TWO MORE ZOOMS, WITH A MEASUREMENT BEHIND EACH SHOT. Neither
-     is shipped; both exist so the pin rules are proven rather than eyeballed:
-     every pin's tip (or disc centre) lands on the projected venue within a
-     pixel or two, at rest and on every sampled frame of an animated zoom;
-     overlapping pins at city zoom fade out behind a survivor that says how
-     many; the pin scale moves monotonically through the zoom. See auditMap. */
   { id: 'discover-far', title: 'Discover map zoomed out: overlapping pins fold behind a count', appstore: false, replaces: {} },
   { id: 'discover-near', title: 'Discover map at street zoom: heat hands over to the pins', appstore: false, replaces: {} },
   { id: 'crowd', title: 'Venue search results with live crowd scores', appstore: true, replaces: { dark: ['app-crowd.png'] } },
   { id: 'birdie', title: 'Birdie answering with real venue cards', appstore: true, replaces: { dark: ['app-birdie.png', 'app-birdie.webp'] } },
-  /* TWO WHOLE TABS THAT NOTHING HAS EVER PHOTOGRAPHED. The rig covered Nest,
-     Discover, Messages and three sub-screens, and Plans and You had no visual
-     coverage at all. Neither performs a Google Places search, so they cost
-     nothing to capture, unlike discover and crowd. */
   { id: 'plans', title: 'Plans tab', appstore: false, replaces: {} },
   { id: 'you', title: 'Profile tab', appstore: false, replaces: {} },
   { id: 'venue-dash', title: 'Venue dashboard (reviews tab)', appstore: false, replaces: {} },
-  /* THE ANALYTICS TAB, which nothing ever looked at. The real blocker on this
-     exact screen was reported from TestFlight on 2026-08-21: it told an
-     owner to verify their venue in three places and gave them no way to do it.
-     The verification request flow shipped on 08-25/26 and was confirmed by
-     reading the code and by a test, which is not the same as somebody seeing
-     that the screen now offers a path. It is the paid B2B surface and it had
-     no visual coverage at all. */
+  /* The analytics tab, which nothing ever looked at. */
   { id: 'venue-analytics', title: 'Venue dashboard (analytics tab)', appstore: false, replaces: {} },
   /* THE EVENTS TAB, where the incoming-flocks feed lives ("Flocks With You in
      Their Vote"): the one screen that shows a venue the demand Flock sends it. */
   { id: 'venue-events', title: 'Venue dashboard (events tab, incoming flocks)', appstore: false, replaces: {} },
   { id: 'venue-promos', title: 'Venue dashboard (promotions tab)', appstore: false, replaces: {} },
-  /* THE SECOND PERSON. Three surfaces from the change that made the share
-     link the product: the step that replaces the create form once a plan
-     exists, the night-of "still in?" question in the chat and on the roster,
-     and the link itself answered by someone with no account. None performs a
-     Places search. All three are shot at 320 as well as 390, because each is
-     a strip or a stacked form where the narrow width is the one that breaks. */
+  /* question in the chat and on the roster, and the link itself answered by someone with
+     no account. */
   { id: 'made', title: 'Create: the plan is made, send the link', appstore: false, narrow: true, replaces: {} },
   { id: 'stillin', title: 'Night-of window: chat strip and roster marks', appstore: false, narrow: true, replaces: {} },
   { id: 'guestlink', title: 'Guest link: answered, still in, budget given', appstore: false, narrow: true, replaces: {} },
-  /* THE PLAN SCREEN, as its host sees it while the plan is still being made.
-     The rig reached it only through the night-of plan's roster frame, which
-     is a guest's-eye confirmed plan, so the header, the venue card and the
-     Lock it in step had never been photographed. No Places search. Shot at
-     320 as well, because the header's pills are what wraps there. */
+  /* The plan screen, as its host sees it while the plan is still being made. */
   { id: 'plan', title: 'Plan screen: the host, still planning, venue picked', appstore: false, narrow: true, replaces: {} },
 ];
 
-// Which screens a size takes: the narrow size only those that asked for it,
-// the web size everything, the App Store sizes what is marked for the store,
-// a size of your own (--viewport) everything asked for.
 const wantsSize = (screen, size) => (size.custom ? true : size.narrow ? !!screen.narrow : (size.id === 'web' || screen.appstore));
 
 async function apiLogin(email, password) {
@@ -1685,9 +1322,7 @@ async function settle(page, { quiet = 600 } = {}) {
   await page.waitForTimeout(quiet);
 }
 
-// The Explore layer is kept permanently mounted behind a visibility:hidden
-// wrapper, so a second (hidden) copy of the tab bar exists in the DOM. Always
-// address the visible one.
+// Always address the visible one.
 const mainNav = (page) => page.locator('nav[aria-label="Main"]').filter({ visible: true });
 
 async function waitAppReady(page) {
@@ -1699,10 +1334,7 @@ async function waitAppReady(page) {
   await settle(page);
 }
 
-// The analytics consent bar is up on a fresh profile. Every capture is a
-// marketing shot, so it must not be in frame, and until 2026-09-10 it also sat
-// over the tab bar, so the first tab tap timed out on it. Declining sends
-// nothing and is remembered for the rest of the session.
+// The analytics consent bar is up on a fresh profile.
 async function declineAnalyticsAsk(page) {
   const no = page.locator('.cb-wrap .cb-btn', { hasText: 'No thanks' });
   if (await no.count()) {
@@ -1713,14 +1345,12 @@ async function declineAnalyticsAsk(page) {
 
 const tab = (page, name) => mainNav(page).getByRole('button', { name });
 
-/* The screens that need the OWNER token and the ?venue=true deep link rather
-   than an ordinary session. Both filters below read this, so a screen added to
-   one is never missing from the other. */
+/* The screens that need the OWNER token and the ?venue=true deep link rather than an
+   ordinary session. */
 const OWNER_SCREENS = new Set(['venue-dash', 'venue-analytics', 'venue-events', 'venue-promos']);
 
-/* The screens driven from a context with NO session: no token, nothing an
-   app visitor carries. The guest page is for exactly that person, and the
-   path router in src/index.js picks it by URL before anything reads a token. */
+/* The screens driven from a context with NO session: no token, nothing an app visitor
+   carries. */
 const GUEST_SCREENS = new Set(['guestlink']);
 
 // Per-screen drivers. Each takes an already-logged-in page sitting on the app
@@ -1733,49 +1363,24 @@ async function openDiscoverPins(page) {
     await tab(page, 'Discover').click();
     await page.getByText('Finding venues near you...').waitFor({ state: 'detached', timeout: 45000 }).catch(() => {});
     await page.locator('.mlb-venue-marker').first().waitFor({ timeout: 45000 });
-    /* COLLAPSE THE ATTRIBUTION. MapLibre renders "MapTiler (c) OpenStreetMap
-       contributors" expanded by default and it reads as a stray bar of legal
-       text across the bottom of the shot. Its own (i) button collapses it to
-       a single dot, which is the state a real user sees after one tap and is
-       still compliant: the credit remains one click away. */
-    /* Collapse it by class rather than by clicking the disclosure. The button
-       is moved out of MapLibre's own container into the map root for tab order
-       and given tabindex -1, so a Playwright click on it raced the move and
-       silently did nothing. Dropping `maplibregl-compact-show` is the same
-       state a user reaches by tapping it, and it cannot race. */
-    /* NOT IN THE SITE STORY. A frame on the website is marketing use of the
-       map, which MapTiler's terms allow with the credit visible, so there the
-       credit is left as MapLibre draws it. */
+    /* MapLibre renders "MapTiler (c) OpenStreetMap contributors" expanded by default and
+       it reads as a stray bar of legal text across the bottom of the shot. */
+    /* Collapse it by class rather than by clicking the disclosure. */
     if (!SITE) {
       await page.evaluate(() => {
         document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show')
           .forEach((el) => el.classList.remove('maplibregl-compact-show'));
       }).catch(() => {});
     }
-    /* WAIT FOR THE PHOTO PINS. Each marker paints a lettered SVG fallback
-       immediately and swaps to the venue's circular photo only once
-       buildPhotoPin resolves, so a short settle photographs the fallback and
-       makes the map look like it failed to load. Wait for the swap. */
     await page.waitForFunction(() => {
       const pins = [...document.querySelectorAll('.mlb-marker-inner')];
       if (!pins.length) return false;
       const withPhoto = pins.filter((p) => p.style.backgroundImage && p.style.backgroundImage !== 'none');
-      // Nearly all of them, not half. At 50% the light pass shot with 6 of 20
-      // photos in and 14 lettered fallbacks still on screen; none had failed,
-      // they were simply still in flight. One straggler must not stall the run.
+      // Nearly all of them, not half.
       return withPhoto.length >= Math.ceil(pins.length * 0.9);
     }, null, { timeout: 60000 }).catch(() => {});
 }
 
-/* THE MAP AUDIT. Zoom to `zoom` (animated when asked, with the animation
-   marked essential so the rig's reduced-motion setting does not skip it),
-   sample the pins along the way, and measure them at rest: for every visible
-   pin, the point MapLibre anchors (a teardrop's tip, a disc's centre) against
-   the venue's projected coordinate. A pin more than two pixels off its venue
-   fails the capture, which is what a "declutter" that moved pins used to be
-   guilty of by design. Also reported: how many pins folded behind a
-   neighbour, the badges they left, and the pin scale, which must move in
-   one direction through the zoom. */
 function readMapState() {
   const d = window.__flockMapDebug;
   if (!d) return { error: 'no __flockMapDebug hook on the page (flag=' + String(window.__FLOCK_MAP_DEBUG__) + ', maps=' + document.querySelectorAll('.maplibregl-map').length + ', globals=' + Object.keys(window).filter((k) => /flock/i.test(k)).join('+') + ')' };
@@ -1849,9 +1454,7 @@ async function auditMap(page, zoom, { label, animate = false } = {}) {
   if (failures.length) throw new Error(`${label}: ${failures.join('; ')}`);
 }
 
-/* What the crowd and Birdie screens ask for. Both are App Store shots, which
-   must suit a 4+ audience whatever the app's rating (Guideline 2.3.8), so
-   neither asks about bars or drinks. */
+/* What the crowd and Birdie screens ask for. */
 const CROWD_SEARCH = 'pizza';
 const BIRDIE_ASK = 'Dinner for six tonight in Philadelphia, somewhere with big tables?';
 
@@ -1881,29 +1484,19 @@ const DRIVERS = {
   async chat(page) {
     await tab(page, 'Messages').click();
     await page.getByRole('button', { name: new RegExp(DEMO.flockName) }).filter({ visible: true }).first().click();
-    /* `.chat-composer-field`, not `#chat-input`. The chat rebuild replaced
-       both composers with components/chat/ChatInputBar, which carries neither
-       that id nor the DM's old data attribute, so this waited fifteen seconds
-       for an element that had stopped existing. The class is the field's own
-       and is what chatInput.css styles it by. */
+    /* The class is the field's own and is what chatInput.css styles it by. */
     await page.locator('.chat-composer-field').first().waitFor({ timeout: 15000 });
     // The venue card must be on screen: its name renders as an h4.
     await page.getByText(DEMO.venue.name).first().waitFor({ timeout: 15000 });
     await settle(page);
-    /* THE CHAT OPENS AT THE NEWEST MESSAGE. The 21 Oct run saw it land 13 to
-       18px short of it; this prints the gap, so every run says whether it
-       still does. */
     const gap = await page.evaluate(() => {
       const el = document.querySelector('.chat-scroller');
       return el ? Math.round(el.scrollHeight - el.scrollTop - el.clientHeight) : null;
     });
     log(`  chat: ${gap === null ? 'no .chat-scroller on screen' : `${gap}px between the view and the newest message${gap > 2 ? ' (short of the bottom)' : ''}`}`);
   },
-  /* THE PLAN SCREEN (screens/FlockDetail.js), opened from its card on the
-     Nest the way most people reach it. The camera account hosts the seeded
-     plan, so every host control is on screen. Two frames: the top as it
-     opens, and the scroll area run to its end, because the screen scrolls
-     under a fixed header and a full-page frame would only repeat the top. */
+  /* The plan screen (screens/FlockDetail.js), opened from its card on the Nest the way
+     most people reach it. */
   async plan(page, shoot) {
     await tab(page, 'Nest').click();
     await page.getByRole('button', { name: new RegExp(DEMO.flockName) }).filter({ visible: true }).first().click();
@@ -1949,20 +1542,13 @@ const DRIVERS = {
     await page.getByText('Finding venues near you...').waitFor({ state: 'detached', timeout: 45000 }).catch(() => {});
     const search = page.locator('#search-input');
     await search.waitFor({ timeout: 15000 });
-    // Typing fires the debounced venue search, which then fires the crowd
-    // batch for the first 20 results. The percentages live in the full-screen
-    // results overlay behind "See All Results". The search is for pizza, not
-    // bars: this is an App Store shot, and those must suit a 4+ audience.
+    // Typing fires the debounced venue search, which then fires the crowd batch for the
+    // first 20 results.
     const batch = page.waitForResponse((r) => r.url().includes('/api/crowd/batch'), { timeout: 60000 }).catch(() => null);
     await search.fill(CROWD_SEARCH);
     await batch;
     await page.getByText(/See All Results/).first().click();
-    /* The crowd pill, by its accessible name rather than by a percent sign.
-       This waited for /\d+%/ and the app has not drawn a "%" on a crowd score
-       for a while, correctly: a BestTime score is relative busyness on a 0-100
-       ladder, not a share of capacity, so "43%" would be a claim about how
-       full the room is. The pill now carries a real name, which is both the
-       accessible fix and a handle that cannot go stale behind a style change. */
+    /* The crowd pill, by its accessible name rather than by a percent sign. */
     await page.getByLabel(/out of 100/).first().waitFor({ timeout: 30000 });
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await settle(page, { quiet: 1500 });
@@ -1975,10 +1561,8 @@ const DRIVERS = {
     // The Copper Finch's own).
     setVenueArtTheme(page.context(), ['pizza', 'noodles', 'tacos', 'sushi', 'salad', 'storefront']);
     await tab(page, 'Nest').click();
-    // Birdie is a section of the Nest's page (components/nest/
-    // NestBirdieSection.js); its field is the way in. An account that has not
-    // yet let Birdie use Gemini is asked first, in the section, and the field
-    // comes back after Allow. Answer the way a person would.
+    // Birdie is a section of the Nest's page (components/nest/ NestBirdieSection.js); its
+    // field is the way in.
     let input = page.locator('[data-nest-band="birdie"] input[aria-label="Ask Birdie"]');
     await input.waitFor({ timeout: 15000 });
     await input.click();
@@ -1990,9 +1574,7 @@ const DRIVERS = {
     input = page.locator('[data-nest-band="birdie"] input[aria-label="Ask Birdie"]');
     await input.waitFor({ timeout: 10000 });
     await input.fill(BIRDIE_ASK);
-    // A Birdie turn is a real Gemini tool loop (up to ~45s server-side). Done
-    // = the HTTP turn returns AND Birdie's Working on your answer line
-    // ([data-birdie-working]) leaves the DOM.
+    // A Birdie turn is a real Gemini tool loop (up to ~45s server-side).
     const reply = page.waitForResponse((r) => r.url().includes('/api/ai/chat'), { timeout: 90000 });
     await input.press('Enter');
     await reply;
@@ -2022,9 +1604,6 @@ const DRIVERS = {
     // Same owner context as venue-dash. Analytics is the tab the dashboard
     // opens on, so the click is belt and braces for a future default change.
     await page.getByTestId('venue-dashboard-title').waitFor({ timeout: 20000 });
-    // The owner context never passes through waitAppReady (no tab bar to wait
-    // for), so the consent bar has to be declined here as well, or it sits at
-    // the bottom of every owner capture.
     await declineAnalyticsAsk(page);
     const analyticsTab = page.getByRole('button', { name: 'Analytics' }).first();
     if (await analyticsTab.count()) await analyticsTab.click();
@@ -2057,12 +1636,8 @@ const DRIVERS = {
     await page.getByText('Jordan Avery').first().waitFor({ timeout: 15000 }).catch(() => {});
     await settle(page);
   },
-  /* THE MADE STEP. Tapping Create Flock now swaps the form for one step
-     ("{name} is made." and the ask to send the link) before the chat is ever
-     shown. Name and a time, like the create shot; the venue picker is a
-     Places search and this is not the shot to spend one on. Send the link is
-     NOT tapped: headless Chromium has no navigator.share, so the tap would
-     take the clipboard path and leave for the chat. */
+  /* Name and a time, like the create shot; the venue picker is a Places search and this
+     is not the shot to spend one on. */
   async made(page) {
     await tab(page, 'Nest').click();
     await page.getByText('Start a flock').first().click();
@@ -2086,12 +1661,7 @@ const DRIVERS = {
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await settle(page);
   },
-  /* THE NIGHT-OF QUESTION, from the app. The strip under the chat header and
-     the roster's count and marks both read flock.reconfirm off the same
-     GET /api/flocks/:id, open on the seeded plan. The camera account has not
-     answered, so the strip carries the button. Two frames from one visit,
-     because the plan screen is a tap on the chat header and the state on
-     both is the same fetch. */
+  /* The night-of question, from the app. */
   async stillin(page, shoot) {
     await tab(page, 'Messages').click();
     await page.getByRole('button', { name: new RegExp(DEMO.night.name) }).filter({ visible: true }).first().click();
@@ -2113,13 +1683,7 @@ const DRIVERS = {
     await shoot('roster');
     return true;
   },
-  /* THE LINK, answered by someone with no account. The page is /i/<token>
-     in a session-less context (see captureAll). Three frames: answered as a
-     guest, with the night-of question and the budget ask both in view; the
-     still-in tap counted; a number given, with the aggregate line the page
-     shows in place of any amount. Each frame scrolls the Still in? section
-     to the top, which is where the budget ask fits underneath at 390; where
-     it does not, the run says so in the log rather than hiding it. */
+  /* The link, answered by someone with no account. */
   async guestlink(page, shoot) {
     await declineAnalyticsAsk(page);
     await page.getByRole('heading', { name: 'Still in?' }).waitFor({ timeout: 20000 });
@@ -2161,11 +1725,8 @@ const DRIVERS = {
   },
 };
 
-/* Put the night-of question at the top of the frame and say whether the
-   budget ask made it in underneath. With `fitBudget`, a budget section that
-   runs past the frame is brought fully in instead, at the cost of the
-   question scrolling off the top. The guest page scrolls the document and
-   has nothing fixed over it but the off-screen skip link. */
+/* The guest page scrolls the document and has nothing fixed over it but the off-screen
+   skip link. */
 async function frameStillInAndBudget(page, label, { fitBudget = false } = {}) {
   const fit = await page.evaluate((wantBudget) => {
     const still = document.getElementById('gi-still-h');
@@ -2224,10 +1785,7 @@ async function newAppContext(browser, { size, mode, token, userMode }) {
     timezoneId: SITE ? SITE_CLOCK.zone : 'America/New_York',
     colorScheme: mode,
   });
-  /* The site story's answers from outside Flock (installSiteStubs). The
-     page's clock is left real: Playwright's installed clock stalls the
-     animations framer-motion runs (the crowd forecast stayed at opacity 0),
-     and the zone alone makes it 7 PM (siteClock). */
+  /* The site story's answers from outside Flock (installSiteStubs). */
   if (SITE) await installSiteStubs(context);
   // Every venue picture on every screen is a drawing from shot-art.mjs, never
   // a Places photo (see that file for why).
@@ -2251,10 +1809,8 @@ async function newAppContext(browser, { size, mode, token, userMode }) {
 
 const hideCaretCss = '*{caret-color:transparent!important}';
 
-// The app SYNCS theme to the server: the first logged-in pass pushes its local
-// theme up, and every later pass pulls it back down, overriding the injected
-// localStorage. So the server-side setting is written to match the mode before
-// each pass — the pull then agrees with the injection instead of fighting it.
+// The app SYNCS theme to the server: the first logged-in pass pushes its local theme up,
+// and every later pass pulls it back down, overriding the injected localStorage.
 async function setServerTheme(dbUrl, mode) {
   const db = new Client({ connectionString: dbUrl });
   await db.connect();
@@ -2289,33 +1845,19 @@ async function captureAll(dbUrl, seeded) {
       for (const mode of MODES) {
         await setServerTheme(dbUrl, mode);
         await resetNightRows(dbUrl, seeded && seeded.night);
-        /* OWNER_SCREENS, not a hardcoded 'venue-dash'. This excluded that one id
-           by name, so adding venue-analytics silently put it in the CONSUMER
-           context: logged in as an ordinary user, no ?venue=true, and a
-           twenty-second wait for an owner's dashboard header that a regular
-           account never sees. One list, used by both filters, so a third owner screen cannot
-           repeat it. GUEST_SCREENS is the same rule for the session-less
-           context below. */
+        /* OWNER_SCREENS, not a hardcoded 'venue-dash'. */
         const consumerScreens = screens.filter((s) => !OWNER_SCREENS.has(s.id) && !GUEST_SCREENS.has(s.id) && wantsSize(s, size));
         if (consumerScreens.length) {
           const { context, page } = await newAppContext(browser, { size, mode, token: userToken, userMode: 'user' });
-          /* Collected for the failure report above. Attached here rather than
-             inside newAppContext so the venue-dash context, which has its own
-             driver and its own failure mode, is not silently sharing an array
-             with the consumer one. */
+          /* Collected for the failure report above. */
           page.__consoleErrors = [];
           page.on('console', (m) => {
             if (m.type() === 'error') page.__consoleErrors.push(m.text().slice(0, 200));
           });
           page.on('pageerror', (err) => page.__consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
 
-          /* EVERY IMAGE THAT DOES NOT ARRIVE, NAMED.
-             A venue photo that fails is invisible in this rig by design: the
-             app swaps in its placeholder bird and carries on, so a capture
-             with no photos at all still reports "ok". That is how a CSP that
-             blocked every venue image shipped screenshots for weeks. Failed
-             and non-2xx image requests are collected here and printed per
-             screen, so the next silent fallback is one line in the log. */
+          /* Failed and non-2xx image requests are collected here and printed per screen,
+             so the next silent fallback is one line in the log. */
           page.__imgFails = [];
           page.on('requestfailed', (r) => {
             if (r.resourceType() === 'image') {
@@ -2330,10 +1872,6 @@ async function captureAll(dbUrl, seeded) {
           try {
             for (const screen of consumerScreens) {
               try {
-                // Fresh /app load per screen: several screens (chat detail,
-                // the search overlay) hide the tab bar, so starting each
-                // driver from the app root is what makes the order of the
-                // screen list irrelevant.
                 page.__imgFails = [];
                 await page.goto(`${WEB_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
                 await page.addStyleTag({ content: hideCaretCss });
@@ -2347,9 +1885,7 @@ async function captureAll(dbUrl, seeded) {
             await context.close();
           }
         }
-        /* THE GUEST LINK, from a context with no session at all. One page per
-           screen, each opened at /i/<token> fresh, the same rule as the two
-           loops around it. Diagnosed on failure the same way. */
+        /* The guest link, from a context with no session at all. */
         const guestScreens = screens.filter((s) => GUEST_SCREENS.has(s.id) && wantsSize(s, size));
         if (guestScreens.length && seeded && seeded.night) {
           const { context, page } = await newAppContext(browser, { size, mode, token: null, userMode: 'user' });
@@ -2373,10 +1909,6 @@ async function captureAll(dbUrl, seeded) {
             await context.close();
           }
         }
-        /* The owner shots, plural since 2026-09-05. One context and one login,
-           several tabs, each driven from the dashboard root so the order of the
-           screen list cannot decide which tab a driver starts from. That is the
-           same rule the consumer loop above follows and for the same reason. */
         const ownerScreens = screens.filter((s) => OWNER_SCREENS.has(s.id));
         if (ownerScreens.length > 0 && (size.id === 'web' || size.custom)) {
           const { context, page } = await newAppContext(browser, { size, mode, token: ownerToken, userMode: 'venue' });
@@ -2412,33 +1944,20 @@ async function captureAll(dbUrl, seeded) {
   if (failures.length) process.exitCode = 1;
 }
 
-/* Run a driver and take the picture. A driver that frames its own captures
-   (several states of one visit) calls `shoot(label)` for each and returns
-   true; every other driver leaves one screen up and the frame is taken here.
-   `shoot(label, { fullPage: true })` takes the whole document at the
-   viewport's width, for a page that scrolls further than one frame shows. */
+/* Run a driver and take the picture. */
 async function driveAndSnap(page, sharp, manifest, { screen, size, mode }) {
   const shoot = (label, extra = {}) => snap(page, sharp, manifest, { screen, size, mode, label, ...extra });
   const framed = await DRIVERS[screen.id](page, shoot);
   if (!framed) await snap(page, sharp, manifest, { screen, size, mode });
 }
 
-/* SAY WHY, not just that. This reported "Timeout 30000ms exceeded" and
-   nothing else, which is a sentence that fits every possible cause: a stale
-   selector, a login that did not land, a crash on boot. The rig produces App
-   Store submission material, so a failure nobody can diagnose is a failure
-   nobody fixes, and this one had gone unnoticed.
-
-   A screenshot of whatever WAS on screen, plus the console and any page
-   error, turns thirty seconds of silence into an answer. Best effort
-   throughout: diagnostics must never replace the real failure with one of
-   their own. */
+/* A screenshot of whatever WAS on screen, plus the console and any page error, turns
+   thirty seconds of silence into an answer. */
 async function failureReport(page, e, { screen, size, mode }) {
   const why = [`${screen.id} [${size.id}/${mode}]: ${e.message.split('\n')[0]}`];
   try {
-    /* SCRATCH, not OUT_DIR. OUT_DIR is frontend/public/screenshots by default,
-       which is deployed with the site, so a debug capture there would ship a
-       picture of a broken app to production. */
+    /* OUT_DIR is frontend/public/screenshots by default, which is deployed with the site,
+       so a debug capture there would ship a picture of a broken app to production. */
     const shot = path.join(SCRATCH, `FAILED-${screen.id}-${size.id}-${mode}.png`);
     fs.mkdirSync(SCRATCH, { recursive: true });
     await page.screenshot({ path: shot });
@@ -2463,18 +1982,7 @@ async function failureReport(page, e, { screen, size, mode }) {
    does not fail a capture that is otherwise fine and useful. */
 const overflowFindings = [];
 
-/**
- * DESIGN-STANDARD rule 6, checked by the thing that already visits every screen.
- *
- * "Mobile 320-390px: zero horizontal overflow, nothing cut off." That rule has
- * been enforced by somebody remembering to look, and this rig walks every
- * screen in both themes on the way to photographing it. Measuring the document
- * costs nothing and turns a standard into a check.
- *
- * A screenshot cannot show this. The viewport clips at its own width, so a row
- * running 40px off the side photographs as a tidy edge and reads as correct;
- * the only tell is the number.
- */
+/** Measuring the document costs nothing and turns a standard into a check. */
 async function checkOverflow(page, { screen, size, mode }) {
   try {
     const m = await page.evaluate(() => ({
@@ -2521,13 +2029,8 @@ async function snap(page, sharp, manifest, { screen, size, mode, label = '', ful
   // Measured once per state, on the viewport frame; the full-page twin of the
   // same state would only repeat the finding.
   if (!fullPage) await checkOverflow(page, { screen, size, mode });
-  /* FROM THE TOP. Chromium paints a full-page frame with the window still
-     scrolled where it was, and lays out position:fixed elements against that
-     scrolled viewport, so the guest page's skip link, which lives two of its
-     own heights above the viewport's top edge, turned up in the middle of the
-     document sitting on the join band. No viewer sees that; the capture did.
-     Scrolling to the top first puts every fixed element where the document's
-     top edge really is, and a driver re-frames before its next frame anyway. */
+  /* Scrolling to the top first puts every fixed element where the document's top edge
+     really is, and a driver re-frames before its next frame anyway. */
   if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
   const raw = await page.screenshot({ type: 'png', fullPage });
   const px = { w: size.viewport.width * size.dsf, h: size.viewport.height * size.dsf };
@@ -2545,9 +2048,6 @@ async function snap(page, sharp, manifest, { screen, size, mode, label = '', ful
     await sharp(raw).flatten({ background: '#ffffff' }).removeAlpha().withIccProfile('srgb').png({ compressionLevel: 9 }).toFile(path.join(OUT_DIR, file));
     manifest.push({ file, screen: screen.id, title: screen.title, mode, set: size.id, width: px.w, height: px.h, replaces: null });
   } else if (size.out === 'web') {
-    // The 390 name is unchanged, so the shipped set keeps its files; a frame
-    // label, a full-page frame and the narrow width are spelled out where
-    // they apply.
     const base = `${screen.id}${label ? `-${label}` : ''}${fullPage ? '-full' : ''}-${mode}${size.id === 'web' ? '' : `-${size.viewport.width}`}@2x`;
     const pngPath = path.join(OUT_DIR, `${base}.png`);
     const webpPath = path.join(OUT_DIR, `${base}.webp`);
@@ -2606,29 +2106,14 @@ function archiveUnshipped() {
   log(`${n} unreferenced capture(s) moved to frontend/screenshots/; ${shipped.size} stay in public/`);
 }
 
-/* A full run's last step: the archive step, then the manifest. The other way
-   round, manifest.json listed every capture the run took, and the archive
-   step then moved the unreferenced ones out to frontend/screenshots/, so the
-   manifest in public/ named files that were not there. Written after, it
-   lists what public/ still holds (see the filter in writeManifest).
-   screenshotRigNotes.test.js runs the two in this order. */
+/* A full run's last step: the archive step, then the manifest. */
 function finishInPublic(manifest) {
   archiveUnshipped();
   writeManifest(manifest);
 }
 
-/* THE MANIFEST, AND NOT WIRING.md (2026-11-04). This used to write WIRING.md
-   too, from a template of its own: the swap plan from the first capture run,
-   which says the website source is untouched and that files are in public/
-   that are not. So a full run (no --out) put that text over the WIRING.md
-   beside the shipped captures, which was corrected by hand on 2026-11-03 to
-   say what those frames really show: whose names are real, that the crowd
-   figures are estimates from typical patterns, how wide the plates paint. A
-   run knows none of that, and it does not make the shipped frames (a version
-   of this script that was never committed did), so WIRING.md is kept by hand
-   and a run leaves it alone: its words live in one place. The note below only
-   points at it, and the committed manifest carries the same note and
-   generator, so a run changes neither. screenshotRigNotes.test.js pins this. */
+/* The note below only points at it, and the committed manifest carries the same note and
+   generator, so a run changes neither. */
 function writeManifest(manifest) {
   // Merge with the manifest from previous runs so a partial (--only/--set)
   // rerun refreshes its own entries without dropping the rest.
@@ -2639,10 +2124,8 @@ function writeManifest(manifest) {
     for (const c of prev.captures || []) byFile.set(c.file, c);
   } catch { /* first run */ }
   for (const c of manifest) byFile.set(c.file, c);
-  // Only web captures still in public/: the archive step has run, and an entry
-  // for a file it moved, this run's or an earlier run's, would name a file that
-  // is not there. The App Store set is in store-assets/, which the archive step
-  // never touches, so its entries stay.
+  // Only web captures still in public/: the archive step has run, and an entry for a file
+  // it moved, this run's or an earlier run's, would name a file that is not there.
   const left = (c) => !c.file.startsWith('screenshots/') || fs.existsSync(path.join(OUT_DIR, c.file.slice('screenshots/'.length)));
   const captures = [...byFile.values()].filter(left).sort((a, b) => a.file.localeCompare(b.file));
 
@@ -2655,33 +2138,21 @@ function writeManifest(manifest) {
   log('wrote manifest.json (WIRING.md is kept by hand and left as it is)');
 }
 
-/* DESIGN-STANDARD rule 6, reported rather than enforced. A capture run that is
-   otherwise good should not fail on this, but nobody should have to go
-   looking for it either. Its own function so a --out run, which writes no
-   manifest, still says it. */
+/* A capture run that is otherwise good should not fail on this, but nobody should have to
+   go looking for it either. */
 function reportOverflow() {
   if (overflowFindings.length) {
-    log(`HORIZONTAL OVERFLOW on ${overflowFindings.length} screen(s) - DESIGN-STANDARD rule 6:`);
+    log(`HORIZONTAL OVERFLOW on ${overflowFindings.length} screen(s) - house rule 6:`);
     for (const f of overflowFindings) log(`  ${f}`);
   } else {
-    log('no horizontal overflow on any screen (DESIGN-STANDARD rule 6)');
+    log('no horizontal overflow on any screen (house rule 6)');
   }
 }
 
-// ---------------------------------------------------------------------------
-// 7. The site story's capture (--story=site).
-// ---------------------------------------------------------------------------
+// The site story's capture (--story=site).
 
-/* EVERY ANSWER A SITE FRAME NEEDS FROM OUTSIDE FLOCK, GIVEN IN THE BROWSER.
-   Venue search and details (Google Places), crowd figures (the forecast),
-   events (Ticketmaster), weather and Birdie's turn (Gemini) are answered here
-   from SITE_VENUES, in the shapes the backend returns, before a request
-   leaves the page; the backend's keys for all of them are blank anyway
-   (backendEnv). Everything else the app asks of its own API goes through, so
-   the plans, chats, votes, budgets, bills and the venue's own side are the
-   seeded database's. A request for any host but the rig's two (and the map's
-   tiles, when the build has the map's key) is refused and recorded, so no
-   frame can carry something fetched from outside. */
+/* Everything else the app asks of its own API goes through, so the plans, chats, votes,
+   budgets, bills and the venue's own side are the seeded database's. */
 const SITE_BIRDIE_ASK = 'Somewhere cheaper than The Copper Finch for the five of us tonight?';
 // The search list's places: sit-down dinner, no bakery and no ice cream.
 const SITE_DINNER = ['finch', 'kestrel', 'juniper', 'saltmarsh', 'bluewing', 'plover', 'fernway'];
@@ -2814,12 +2285,7 @@ async function installSiteStubs(context) {
   });
 }
 
-/* THE FRAMES, in the order the site's reel and plates are listed (PLAN.md 2c).
-   `id` is the shipped base name, `driver` the SITE_DRIVERS entry that frames
-   it (one visit can frame two: the bill's chat and its sheet), `frame` the
-   label that driver gives it, `pass` the database state it is shot in, `nav`
-   whether the bird tab bar is in it, `anchors` the home page's annotated
-   plate it is (landingAnnotations.js), measured as it is shot. */
+/* The frames, in the order the site's reel and plates are listed (PLAN.md 2c). */
 const SITE_SHOTS = [
   { id: 'nest', driver: 'nest', pass: 'main', nav: true, title: "The Nest: tonight's plan, what needs you, who is out tonight" },
   { id: 'crowd-dial', driver: 'crowd-dial', pass: 'main', title: "The Copper Finch's crowd forecast: usually busy at 78, quietest at 11 PM, hour by hour until it closes" },
@@ -2859,10 +2325,7 @@ const scrollInBox = (locator, pad = 12) => locator.evaluate((el, p) => {
   s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - p;
 }, pad);
 
-/* THE NEWEST MESSAGE, WHOLE. The thread anchors to its bottom when it opens,
-   and a row that grows after that (the poll card, a reaction strip) can leave
-   the newest message half under the composer. Says how far short it opened,
-   then finishes the scroll a reader would make. */
+/* Says how far short it opened, then finishes the scroll a reader would make. */
 async function scrollChatToNewest(page, label) {
   const short = await page.evaluate(() => {
     const el = document.querySelector('.chat-scroller');
@@ -2890,9 +2353,6 @@ const SITE_DRIVERS = {
     await page.evaluate(() => { const s = document.querySelector('[data-nest-scroll]'); if (s) s.scrollTop = 0; });
     await settle(page, { quiet: 1200 });
   },
-  /* THE COPPER FINCH'S CROWD FORECAST. With the map, the card its pin opens on
-     Discover; without it, the venue sheet the chat's venue card opens, whose
-     forecast is the same panel (CrowdForecastPanel). */
   async 'crowd-dial'(page) {
     if (SITE_MAP_KEY) {
       await openDiscoverPins(page);
@@ -2905,17 +2365,14 @@ const SITE_DRIVERS = {
       await sheet.waitFor({ timeout: 15000 });
       await sheet.getByText('Loading details...').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
     }
-    // The card's own label, "Usually busy · Flock estimate". Its grey line
-    // ("An estimate from typical patterns for this kind of place.") left the
-    // card with the rest of the fine print on 2026-11-28.
+    // The card's own label, "Usually busy · Flock estimate".
     await page.getByText(/Flock estimate/).first().waitFor({ timeout: 20000 });
     await blurAll(page);
     await settle(page, { quiet: 1500 });
   },
   stillin: DRIVERS.stillin,
-  /* BIRDIE ON THE NEST, answered in the page: the question at the top, the
-     answer and its three cards under it. The answer is written by the rig
-     (siteBirdieReply); no Gemini call is made. */
+  /* Birdie on the nest, answered in the page: the question at the top, the answer and its
+     three cards under it. */
   async 'birdie-pick'(page) {
     await tab(page, 'Nest').click();
     let input = page.locator('[data-nest-band="birdie"] input[aria-label="Ask Birdie"]');
@@ -2979,9 +2436,8 @@ const SITE_DRIVERS = {
     await blurAll(page);
     await settle(page, { quiet: 900 });
   },
-  /* THE BILL, on last Thursday's dinner (the BILL pass, so the camera
-     account still owes): the bill card in the thread, then the split sheet
-     it opens. */
+  /* The bill, on last Thursday's dinner (the BILL pass, so the camera account still
+     owes): the bill card in the thread, then the split sheet it opens. */
   async bill(page, shoot) {
     await openSiteChat(page, 'Thursday Dinner');
     const card = page.locator('[data-card="bill"]').first();
@@ -3038,9 +2494,8 @@ const SITE_DRIVERS = {
     await blurAll(page);
     await settle(page, { quiet: 900 });
   },
-  /* THE OWNER'S DASHBOARD, Events tab: the drawn dining room behind the
-     header, the burger as the logo, the flocks with it in their vote, its
-     three events. */
+  /* The owner's dashboard, Events tab: the drawn dining room behind the header, the
+     burger as the logo, the flocks with it in their vote, its three events. */
   async 'venue-events'(page) {
     await DRIVERS['venue-events'](page);
     await page.getByText('Party of 5').first().waitFor({ timeout: 15000 }).catch(() => log('  owner-dashboard: no Party of 5'));
@@ -3068,9 +2523,8 @@ const SITE_DRIVERS = {
     await blurAll(page);
     await settle(page, { quiet: 900 });
   },
-  /* VOTING: the poll card's title opens the vote panel without the places
-     search the composer's tile runs, so the panel holds the ballot alone.
-     Nothing in it is tapped: every row there casts or moves a vote. */
+  /* The poll card's title opens the vote panel without the places search the composer's
+     tile runs, so the panel holds the ballot alone. */
   async vote(page) {
     await openSiteChat(page, DEMO.flockName);
     const poll = page.locator('[data-card="poll"]').first();
@@ -3083,12 +2537,8 @@ const SITE_DRIVERS = {
     await blurAll(page);
     await settle(page, { quiet: 900 });
   },
-  /* THE VENUE SHEET from the chat's venue card, scrolled to Happening here:
-     each event over one of the venue's own (drawn) photos. The block above
-     the section (the crowd forecast) goes wholly under the sheet's fixed
-     photo, so the section opens under the photo by its own 8px margin;
-     scrolled to the heading with a gap, the forecast's rounded bottom edge
-     showed as a strip between the two, a card cut off. */
+  /* The venue sheet from the chat's venue card, scrolled to Happening here: each event
+     over one of the venue's own (drawn) photos. */
   async 'venue-card'(page, shoot) {
     await openSiteChat(page, DEMO.flockName);
     await settle(page);
@@ -3124,20 +2574,7 @@ const SITE_DRIVERS = {
   },
 };
 
-/* WHAT A SITE FRAME MAY CARRY, checked on the page as it is shot. A frame
-   that fails is not written.
-   - Pictures: every visible <img>, <image>, <source> and CSS background is
-     the rig's own page, a data: or blob: URL, the photo proxy asked for one
-     of the rig's drawings (a shots-* ref), or, in a run given the map's key,
-     MapTiler's tiles and still maps on any frame (the still map's pin is
-     Flock's own file). A Places photo name, a Google host or the generated
-     photo-real cover (/venue-covers/) fails it, and so does anything else.
-   - Words: no element whose own text is a LIVE or ESTIMATED badge (the shapes
-     noLiveDotLabel.test.js refuses), and no real business from the earlier
-     captures by name.
-   - The tab bar, where the frame shows it: the bird set (the birdhouse's roof
-     and entrance hole, the binoculars' two lenses).
-   Requests the stubs refused are reported with the frame. */
+/* What a site frame may carry, checked on the page as it is shot. */
 const SITE_BADGE_WORDS = /^(LIVE|Live|LIVE NOW|ESTIMATED|Estimated|FORECAST)$/;
 const SITE_REAL_NAMES = /Sonny|Pizzeria Stella|Oh Brother|Silk City|Franklin Fountain|Race Street|European Republic|\bFork\b|IL GUSTO/;
 async function auditSiteFrame(page, shot) {
@@ -3171,9 +2608,6 @@ async function auditSiteFrame(page, shot) {
       urls: [...urls].map((u) => { try { return new URL(u, location.href).href; } catch { return u; } }),
       badge,
       text: document.body.innerText,
-      // Each tab draws an outline when idle and a solid shape when chosen:
-      // the birdhouse's hole is a circle on the outline and a cut in the
-      // solid one, and so are the binoculars' two lenses.
       nav: nav ? (() => {
         const ds = [...nav.querySelectorAll('path')].map((pth) => pth.getAttribute('d') || '');
         return {
@@ -3197,9 +2631,8 @@ async function auditSiteFrame(page, shot) {
     }
     if (own && pathOf(u).startsWith('/venue-covers/')) return { u, ok: false, kind: 'photo-real-cover' };
     if (u.startsWith(`${WEB_ORIGIN}/`)) return { u, ok: true, kind: 'site' };
-    // The map's tiles, and the still maps a build with the key draws on any
-    // screen: the plan card's strip, the venue sheet's header while its first
-    // photo decodes. Only with the key; without it no request leaves for them.
+    // The map's tiles, and the still maps a build with the key draws on any screen: the
+    // plan card's strip, the venue sheet's header while its first photo decodes.
     if (SITE_MAP_KEY && u.startsWith('https://api.maptiler.com/')) return { u, ok: true, kind: 'map' };
     if (/^https:\/\/www\.flockcorp\.com\/map\/pin-[a-z0-9-]+\.svg$/.test(u)) return { u, ok: true, kind: 'map-pin' };
     return { u, ok: false, kind: 'foreign' };
@@ -3225,25 +2658,8 @@ async function auditSiteFrame(page, shot) {
   };
 }
 
-/* THE CALLOUT TARGETS, measured as each annotated frame is shot, in percent
-   of the frame to two decimals (the unit landingAnnotations.js uses). Each
-   target is found in the page; a button, chip or field with a fill of its
-   own is its border box, and text and icons are the box of their own pixels
-   in the frame, read from the lossless capture inside the box the page gives
-   them (a text's line box runs a few pixels above and below its letters, and
-   a leader that ends on it would stop short). `boxes` is what the plates use,
-   `dom` the page's boxes, `texts` every line of text in the frame (for placing
-   a note's number where it covers none), `sheetTop` a sheet's top edge in CSS
-   px and `sheetRow` its first whole row in the capture (sheetRowOf), for
-   cutting a plate down to its sheet: the crop is sheetRow's. Specs:
-     text / texts   the characters of one needle, or of several, unioned
-     row            only the hits on the same line as that needle
-     exact          a text node that is the needle and nothing else
-     every          every hit of each needle, not only the first
-     within         look inside the first visible match of that selector
-     selector       an element (all: every match, unioned)
-     box            button | chip | field | line | firstLine | sheet
-     ink            measure the pixels inside the page's box (pad: px) */
+/* The callout targets, measured as each annotated frame is shot, in percent of the frame
+   to two decimals (the unit landingAnnotations.js uses). */
 const SITE_ANCHOR_SPECS = {
   vote: [
     { key: 'pinned', texts: ['The Copper Finch', 'Pinned', 'Google Maps'], row: 'Pinned', ink: true },
@@ -3393,16 +2809,7 @@ async function measureAnchors(page, kind) {
   return out;
 }
 
-/* A sheet's first whole row in the capture, for cutting a plate down to its
-   sheet: the first row from the page's edge for it whose pixel is the sheet's
-   own colour (within 10, summed over the channels: the fill varies by a point
-   or two from row to row) and whose row above is not, read where the cut
-   reads it, 60 px in at 780 wide, past the rounded corner's curve, with the
-   fill taken eight rows inside the sheet. The page can put that edge on a
-   half pixel (the bill's at 374.5), and the row there is the edge blended
-   with what is behind, so a cut at the page's figure (749 of 1688, 44.37%)
-   leaves a seam where the first whole row (750, 44.43%) does not. Device
-   pixels, and the crop it makes in percent to two decimals. */
+/* Device pixels, and the crop it makes in percent to two decimals. */
 function sheetRowOf(img, sheetTopCss, viewH) {
   const { data, width: W, height: H, channels: C } = img;
   const x = Math.min(W - 1, Math.round(W * 60 / 780));
@@ -3416,10 +2823,7 @@ function sheetRowOf(img, sheetTopCss, viewH) {
   return null;
 }
 
-/* The pixels of a text or an icon inside the box the page gave it, grown by
-   `pad` capture pixels: whatever differs from the colour that box's own
-   border holds most (the measure3.py method: summed channel difference over
-   60). The box, in percent to two decimals; the page's box if nothing shows. */
+/* The box, in percent to two decimals; the page's box if nothing shows. */
 function inkBox(img, box, pad = 10, threshold = 60) {
   const { data, width: W, height: H, channels: C } = img;
   const r = [
@@ -3449,11 +2853,8 @@ function inkBox(img, box, pad = 10, threshold = 60) {
   return [p(x1, W), p(y1, H), p(x2 + 1, W), p(y2 + 1, H)];
 }
 
-/* One frame of the site story, kept as a lossless master in memory and
-   audited; the shipped files are cut from it at the end (exportSite), or, at
-   a size of its own, kept as they are (exportSiteMasters). A sized run shoots
-   each frame once per mode, so its frames, audits and anchors are keyed by
-   frame and mode. */
+/* A sized run shoots each frame once per mode, so its frames, audits and anchors are
+   keyed by frame and mode. */
 const siteKey = (id, mode) => (SITE_SIZED ? `${id}-${mode}` : id);
 async function snapSite(page, shot, frames, report, size, mode) {
   await checkOverflow(page, { screen: { id: shot.id }, size, mode });
@@ -3574,15 +2975,6 @@ async function captureSite(dbUrl, seeded) {
   if (failures.length) process.exitCode = 1;
 }
 
-/* THE SHIPPED NAMES, cut from each frame's master: <frame>-dark<suffix>@2x.webp
-   (780 wide, quality 82) and -480w.webp (480 wide, lanczos3), and for the
-   home screen the PNG fallback (full colour: a 256-colour palette bands the
-   drawings and dithers the painted birds) and the reel's AVIF, which
-   siteSpeedPass.test.js holds under 40,000 bytes. `palette: false` is said
-   outright: sharp turns the palette on whenever a PNG is given an `effort`,
-   which is how the first -v3 PNG came out at 253 colours. Beside them: the
-   audit, the anchors, a manifest of what was written and a contact sheet of
-   every frame. */
 async function exportSite(sharp, frames, report) {
   const written = [];
   const put = async (file, buf, extra) => {
@@ -3647,10 +3039,7 @@ async function exportSite(sharp, frames, report) {
   log(`site story: ${written.length} file(s) written to ${OUT_DIR} (audit${SUFFIX}.json, anchors${SUFFIX}.json, contact${SUFFIX}.png beside them)`);
 }
 
-/* THE SITE STORY AT A SIZE OF ITS OWN: each frame kept whole, as an opaque PNG
-   (Apple takes no alpha), <frame>-<mode>-<width>x<height>.png, with the audit
-   and the anchors keyed by frame and mode beside them and a contact sheet of
-   every frame. Nothing is resized, recompressed or named for the site. */
+/* Nothing is resized, recompressed or named for the site. */
 async function exportSiteMasters(sharp, frames, report, size, modes) {
   const W = size.viewport.width * size.dsf;
   const H = size.viewport.height * size.dsf;

@@ -1,30 +1,10 @@
-// ---------------------------------------------------------------------------
-// The advisor's guards against text it did not write, and against numbers the
-// model was told not to write. Every case below is a hole that was open in the
-// shipped code on 2026-08-20, so this file is a regression pin, not a survey.
-//
-// Two guards, one theme: the advisor is the only surface in this repo where a
-// vendor's string and a language model meet, and both of them are outside our
-// editorial control.
-//
-//   services/advisorFacts.js externalText()  the strings we did not write
-//   services/advisorPhrasing.js applyValve() the numbers the model must not write
-// ---------------------------------------------------------------------------
-
 const test = require('node:test');
 const assert = require('node:assert');
 
 const facts = require('../services/advisorFacts');
 const phrasing = require('../services/advisorPhrasing');
 
-// ── 1. Vendor strings cannot fail our endpoint ──────────────────────────────
-//
 // makeFact runs assertCleanCopy over every label, and assertCleanCopy THROWS.
-// The event label interpolates a Ticketmaster title, and Ticketmaster titles
-// carry em dashes as a matter of house style. So an ordinary listing near an
-// ordinary venue threw inside buildAroundYou, which /cards catches as a 500:
-// one nearby concert blanked that venue's entire advisor. The fix is not to
-// widen the ban, it is to stop asserting over text we did not write.
 
 test('an event title with an em dash cannot throw a fact into a 500', () => {
   const title = facts.externalText('Bandname — Live at the Hall');
@@ -49,12 +29,7 @@ test('an ordinary hyphen is left alone', () => {
   assert.strictEqual(facts.externalText('Rock-n-Roll Night'), 'Rock-n-Roll Night');
 });
 
-// ── 2. Vendor strings cannot become prompt instructions ─────────────────────
-//
-// These same strings are the ONLY untrusted text that reaches the phrasing
-// model: advisorPhrasing.flattenFacts turns fact value objects into scalar
-// facts, so an event title becomes a value in the JSON payload. The system
-// prompt's data fence tells the model to treat them as data; this is the half
+// The system prompt's data fence tells the model to treat them as data; this is the half
 // a machine can enforce.
 
 test('a fact value cannot smuggle the placeholder grammar into the prompt', () => {
@@ -86,13 +61,6 @@ test('empty and absent vendor strings come back null rather than as blank copy',
   assert.strictEqual(facts.externalText('​​'), null);
 });
 
-// ── 3. A reading means a NUMBER, in any script ──────────────────────────────
-//
-// The digit valve this section used to pin was /\d/, which without the u flag
-// is ASCII only. Since 2026-10-28 digits are allowed and a reading about the
-// venue has to be one of its facts; the same lesson holds, because a reading
-// written in fullwidth or Arabic-Indic digits is still a reading, and the
-// check folds every script to ASCII before it reads one.
 
 const BLOCK = () => ({
   facts: [{ id: 'peak_day', value: 'Friday', source: 'forecast', asOf: '2026-08-20' }],
@@ -121,9 +89,6 @@ test('number words in ordinary prose render: the check reads readings, not vocab
     assert.ok(out, `"${draft}"`);
     assert.match(out.text, /Friday/);
   }
-  // Since the third round (2026-11-03) a number word is read the way its
-  // digits are, so a share of the venue's own room in words is a reading the
-  // facts must hold, like "50% of the room on Friday is regulars".
   assert.strictEqual(phrasing.applyValve('Half the room on {{fact:peak_day}} is regulars, so greet them by name.', BLOCK()), null);
 });
 
@@ -145,9 +110,6 @@ test('a venue whose own name contains a number word does not reject its own answ
 });
 
 test('every dash length is mended before the owner reads it, not just the em dash', () => {
-  // DESIGN-STANDARD rule 1 holds on what is rendered. A dash used to cost the whole
-  // answer; it is punctuation, so it is mended instead, and a range between
-  // two numbers reads "to".
   for (const cp of [0x2012, 0x2013, 0x2014, 0x2015]) {
     const d = String.fromCodePoint(cp);
     const out = phrasing.applyValve(`Your busiest day is {{fact:peak_day}} ${d} a good one.`, BLOCK());
@@ -165,11 +127,6 @@ test('clean output still passes, or none of the above would be a guard', () => {
   assert.deepStrictEqual(out.sources.map((s) => s.id), ['peak_day']);
 });
 
-// GARNISH IS A KITCHEN WORD BEFORE IT IS A PAYROLL ONE (2026-10-28). A bare
-// "garnish" in the employment veto voided a whole food-cost answer that said
-// "cost every recipe down to the sauce and garnish" (found by a stand-in
-// model eval: the one answer out of twelve the check threw away). Only
-// garnishing PAY is an employment instruction, on the way out and on the way in.
 test('a garnish on a plate is food cost, and only garnishing wages is refused', () => {
   const advisorFreeText = require('../services/advisorFreeText');
   const kitchen = '{"answer": "Aim for food cost near 30% of the menu price.", "points": ["Cost every recipe on a written card down to the sauce and garnish."]}';
@@ -189,9 +146,7 @@ test('a garnish on a plate is food cost, and only garnishing wages is refused', 
   assert.ok(advisorFreeText.prohibitedClass('can I garnish my server\'s wages for the broken glasses'));
 });
 
-// HOW LONG TO TRY SOMETHING IS NOT A READING (2026-10-28, stand-in model
-// eval): "run it 6 weeks" lost its sentence because "run" is a claim verb
-// ("your Tuesdays run 30% under"). Verb before object is an instruction.
+// Verb before object is an instruction.
 test('a trial length is advice, and the same verb in a claim about the venue is still checked', () => {
   const advisorFreeText = require('../services/advisorFreeText');
   for (const ok of [
@@ -207,12 +162,6 @@ test('a trial length is advice, and the same verb in a claim about the venue is 
   }
 });
 
-// KEEPING PEOPLE IS NOT EMPLOYMENT LAW (the router prompt's own rule), and the
-// class check behind the router said otherwise (2026-10-28): "make" and
-// "keep" were compulsion verbs on their own, so "how do I make my staff
-// upsell" and "how can I keep my best staff" were refused as legal questions
-// even when the router had routed them as advice. They count now only with a
-// condition of work attached.
 test('training and keeping staff are advice, and making them work unpaid is still refused', () => {
   const advisorFreeText = require('../services/advisorFreeText');
   for (const ok of [
@@ -231,9 +180,6 @@ test('training and keeping staff are advice, and making them work unpaid is stil
   ]) assert.ok(advisorFreeText.prohibitedClass(law), law);
 });
 
-// THE SCREENS IN FRONT OF THE ROUTER, STRESS-TESTED (2026-10-28). They run
-// whether or not the model is up, so a false refusal here reaches every owner
-// and a miss here is answered by the offline route with no router behind it.
 test('ordinary trade questions with alarming words pass the screens, and the real boundaries hold without the router', () => {
   const advisorFreeText = require('../services/advisorFreeText');
   const blocked = (q) => advisorFreeText.screen(q) || advisorFreeText.prohibitedClass(q);
@@ -258,12 +204,6 @@ test('ordinary trade questions with alarming words pass the screens, and the rea
   ]) assert.ok(blocked(law), law);
 });
 
-// ── The stand-in model eval through the real routes (2026-10-28 night) ──────
-// Every request the routes make was answered by a stand-in model and replayed
-// through the real check. Where the check refused a good answer, the fix went
-// into the prompt wherever loosening the check would have let made-up
-// readings or real instructions through (two reviews found both),
-// and into the check only where it could be made exact.
 
 test('the suggestion wordings the prompt teaches pass the check, and the readings an exemption let through stay refused', () => {
   const advisorFreeText = require('../services/advisorFreeText');
@@ -281,13 +221,7 @@ test('the suggestion wordings the prompt teaches pass the check, and the reading
     'When the rush starts, run 2 door lanes, 1 for prepaid and list guests and 1 for door payers.',
     'Aim for 25 more covers a week at {{fact:intake_typical_spend_per_person}} a head, which is $950.',
     'If your Friday hits 92 on the index, add a bartender.',
-    // Set aside on 2026-11-03, number by number and only in this shape: the
-    // count of the newest records to read is a count to do
-    // (advisorAnswer.countToDo, pinned in advisorValveBoundary.test.js).
     'Read your 50 latest reviews and fix the most common complaint.',
-    // A worked example in the shape the prompt teaches (second round's final
-    // run: "80 paid entries at $10 brings in $800" lost its line, and stays
-    // a claim below, because "On Fridays, 80 paid entries..." is the same shape).
     'If 80 guests pay $10 each, that is $800 straight to margin.',
   ]) assert.ok(served(ok), ok);
   for (const claim of [
@@ -320,9 +254,8 @@ test('a suggestion word earlier in the clause does not turn a past reading into 
   assert.ok(served('When your Friday hit 92 last week, the door backed up.', facts));
 });
 
-// THE REVIEW OF THE SECOND ROUND (2026-11-03): "every", "each", "most" and
-// "many" in front of a day passed a standing claim about the venue as a
-// suggestion, in both the advice and the grounded answers.
+// "every", "each", "most" and "many" in front of a day passed a standing claim about the
+// venue as a suggestion, in both the advice and the grounded answers.
 test('every, each or most in front of a day does not turn a standing claim into a suggestion', () => {
   const advisorFreeText = require('../services/advisorFreeText');
   const advisorPhrasing = require('../services/advisorPhrasing');
@@ -395,9 +328,6 @@ test('a yearly figure from a weekly or monthly one the sentence works out is sho
     'At your {{fact:intake_typical_spend_per_person}} a head, 10 covers short is $380 a week, so over half a year your Tuesdays are $19,760 behind.',
     'Your regulars spend $38 a week, so your regulars are worth $1,976 a year to you.',
   ]) assert.strictEqual(served(claim), null, claim);
-  // A figure restated rather than worked out carries a period the model may
-  // have invented, so it is not multiplied out, even where the owner's own
-  // words happen to carry one.
   assert.strictEqual(served('Your $500 a week DJ comes to $26,000 a year.', ['the DJ costs us $500']), null);
   assert.strictEqual(served('Your $1,500 a month rent comes to $78,000 a year, about 2 weeks of sales.', ['our rent is $1,500 a month']), null);
 });

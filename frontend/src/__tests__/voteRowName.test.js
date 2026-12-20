@@ -1,10 +1,3 @@
-// THE VOTE ROW SHOWS THE VENUE'S NAME.
-//
-// The 21 Oct screenshot run found the host's vote row cutting names to "The
-// Coppe..." at 390px: the name was one line with an ellipsis, and the host's
-// Confirm button on the same row left it about 100px. It now takes two lines
-// before the ellipsis.
-
 import fs from 'fs';
 import path from 'path';
 

@@ -1,46 +1,6 @@
-// ---------------------------------------------------------------------------
-// ADD THE DEMAND WANT-LIST TO ml_venues
-// ---------------------------------------------------------------------------
-// The corpus was built by category search, so it holds the venues a query
-// generator thought of. This adds the venues REAL USERS proved they care
-// about and the corpus lacks: every distinct place a crowd score was served
-// for (served_predictions), voted on (venue_votes), or checked into
-// (venue_checkins) that has no ml_venues row. Measured 2026-08-28: 56.5% of
-// all serves were such venues, which is why they go in before any
-// breadth-by-category discovery spends another dollar.
-//
-// This script spends GOOGLE PLACES quota (one Details call per candidate),
-// never BestTime credits. The BestTime admission happens afterwards through
-// the normal collector, bounded and priced by its own guards:
-//
-//   node scripts/ml/addDemandVenues.js                (dry run: list only)
-//   node scripts/ml/addDemandVenues.js --commit       (write ml_venues rows)
-//   node scripts/ml/collectWeekly.js --skip-attempted --created-after=<when --commit ran> --max-new=N
-//
-// The last line is printed, filled in, at the end of a --commit run. It admits
-// exactly the rows this run staged: a --city/--limit run orders by id and would
-// spend the month's admissions on the oldest never-attempted venues instead.
-//
-// Dry run is the DEFAULT because the Package tier admits at most 100 new
-// venues a calendar month: the list gets eyeballed before anything is
-// written, and --max-new refuses a surprise pileup the same way the
-// collectors refuse a surprise bill.
-//
-// PA only, by geometry rather than trust: a candidate is assigned to philly
-// or lehigh by nearest centroid and skipped entirely when it is more than
-// MAX_KM from both. Demo serves and travel serves exist in
-// served_predictions, and a Tokyo venue would otherwise ride in carrying a
-// city label the collectors would then loyally spend credits on.
-//
-// A demanded venue that harvestVenueFilter.js already added is present but
-// inactive, so it is neither staged here nor refreshed by either collector.
-// Every run lists those separately as PROMOTION CANDIDATES (promotionReport);
-// promoting one is a hand-made UPDATE that puts it in the hourly live sweep.
-// ---------------------------------------------------------------------------
+// This script spends GOOGLE PLACES quota (one Details call per candidate), never BestTime
+// credits.
 
-// backend/.env only when this file is the command run: harvestVenueFilter.js
-// and train/importFilterCache.js require it for the market rule, and an
-// offline import must load no key.
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');
@@ -77,9 +37,8 @@ function kmBetween(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-// The market rule, in one place: the nearest centroid of `markets`, or no city
-// at all when the point is more than MAX_KM from every one. On a tie the
-// earlier key wins.
+// The market rule, in one place: the nearest centroid of `markets`, or no city at all
+// when the point is more than MAX_KM from every one.
 function nearestMarket(lat, lon, markets) {
   let cityKey = null;
   let best = Infinity;
@@ -90,17 +49,13 @@ function nearestMarket(lat, lon, markets) {
   return { cityKey: best > MAX_KM ? null : cityKey, km: best };
 }
 
-// This script's markets: the nearest PA centroid, or none past MAX_KM from
-// both. harvestVenueFilter.js places every venue with this same function
-// first, so the two ways a venue enters the corpus cannot disagree about where
-// philly ends; outside PA it asks nearestMarket of the cities it harvests.
+// This script's markets: the nearest PA centroid, or none past MAX_KM from both.
 function nearestPaCity(lat, lon) {
   return nearestMarket(lat, lon, PA_CITIES);
 }
 
 // Google types to the corpus's own category vocabulary (the GROUP BY of
-// ml_venues.venue_category). Order matters: the first match wins, and the
-// specific types outrank the generic ones Google attaches to everything.
+// ml_venues.venue_category).
 const TYPE_TO_CATEGORY = [
   ['night_club', 'nightclub'],
   ['movie_theater', 'movie_theater'],
@@ -125,9 +80,7 @@ const TYPE_TO_CATEGORY = [
   ['restaurant', 'restaurant'],
 ];
 
-// The first category TYPE_TO_CATEGORY names for these types, or null when it
-// names none. harvestVenueSearch.js files some search venues by it, where a
-// default would be a guess.
+// The first category TYPE_TO_CATEGORY names for these types, or null when it names none.
 function exactCategoryFor(types) {
   const set = new Set(types || []);
   for (const [gType, category] of TYPE_TO_CATEGORY) {
@@ -137,20 +90,10 @@ function exactCategoryFor(types) {
 }
 
 function categoryFor(types) {
-  // Google stamps meal_delivery/food/establishment on almost anything edible;
-  // a venue users met at is overwhelmingly likely a food-service place when
-  // nothing sharper matched.
   return exactCategoryFor(types) || 'restaurant';
 }
 
-// A place somebody goes OUT to. The demand list is every place a crowd score
-// was served for, and served_predictions also holds searches that resolved to
-// an auto shop, a property manager, an airline and a bare street address
-// (dry run, 2026-09-25): each would have spent one of the month's 100
-// admissions on a place nobody plans a night around, and most 404 anyway. So
-// a candidate needs a food, drink or going-out type of its own, and a
-// business type that is only ever an office, a garage, an airport or a farm
-// is refused unless it is also a restaurant or a bar.
+// A place somebody goes OUT to.
 const GOING_OUT_EXTRA = new Set([
   'food', 'meal_takeaway', 'meal_delivery', 'tea_house', 'juice_shop',
   'bar_and_grill', 'beer_garden', 'beer_hall', 'brewpub', 'gastropub', 'lounge', 'taproom', 'winery', 'distillery',
@@ -171,9 +114,6 @@ function isGoingOutPlace(types) {
   return list.some(isDrinkOrMeal) || !list.some((t) => NOT_A_NIGHT_OUT.has(t));
 }
 
-// Every demand signal, weighted by how much intent it carries: a check-in
-// is a person standing in the room, a vote is a plan considering it, a
-// serve is a card somebody looked at.
 const DEMAND_CTE = `
     WITH demand AS (
       SELECT venue_place_id AS place_id, COUNT(*)::int AS serves, 0 AS votes, 0 AS checkins
@@ -204,13 +144,6 @@ const MISSING_DEMAND_SQL = `${DEMAND_CTE}
      WHERE v.id IS NULL
      ORDER BY r.signal DESC, r.place_id`;
 
-// Demanded places whose only row is one harvestVenueFilter.js added: present,
-// so the query above rightly skips them, but inactive, so neither collector
-// ever reaches them, and a demanded venue would sit there unrefreshed with
-// nothing saying so. They are listed as promotion candidates instead. The
-// status literal is harvestVenueFilter.HARVEST_STATUS; it is not required from
-// there because that module loads the vendor client this script must never
-// load, and __tests__/harvestedIsolation.test.js pins the two equal.
 const HARVESTED_STATUS = 'harvested';
 const HARVESTED_DEMAND_SQL = `${DEMAND_CTE}
     SELECT r.*, v.id AS venue_row_id, v.name, v.city, v.venue_category
@@ -242,10 +175,6 @@ function promotionReport(rows) {
 }
 
 async function fetchDetails(placeId) {
-  // 429 is Google saying slow down, not Google saying this place is gone.
-  // The first dry run mislabeled live venues as unresolvable for exactly
-  // that reason, so rate limiting retries with backoff, and a still-429
-  // after the ladder is reported as rate limiting, never folded into gone.
   for (const backoff of [0, 2000, 5000]) {
     if (backoff) await sleep(backoff);
     const response = await fetch(
@@ -281,11 +210,7 @@ async function main() {
     process.exitCode = 1;
     return pool.end();
   }
-  // Two ceilings, deliberately separate (code review, 2026-09-01): maxNew
-  // counts VENUES ACTUALLY STAGED, so a skipped candidate (out of area,
-  // permanently closed, dead place id) cannot eat an admission slot and
-  // permanently shadow the valid venue ranked below it. maxProbe bounds the
-  // Places Details spend the walk itself costs.
+  // maxProbe bounds the Places Details spend the walk itself costs.
   const maxProbeArg = process.argv.find((a) => a.startsWith('--max-probe='));
   const maxProbe = maxProbeArg ? parseInt(maxProbeArg.split('=')[1], 10) : maxNew * 3;
   if (!Number.isInteger(maxProbe) || maxProbe <= 0) {
@@ -404,9 +329,8 @@ module.exports = {
   MISSING_DEMAND_SQL, HARVESTED_DEMAND_SQL, HARVESTED_STATUS, promotionReport, exactCategoryFor, categoryFor,
 };
 
-// Only when run directly. The market rule above is required by
-// harvestVenueFilter.js, and a require must not start a Places walk against
-// whatever database the environment names.
+// The market rule above is required by harvestVenueFilter.js, and a require must not
+// start a Places walk against whatever database the environment names.
 if (require.main === module) {
   main().catch((err) => {
     console.error('[ML:Demand] Fatal:', err);

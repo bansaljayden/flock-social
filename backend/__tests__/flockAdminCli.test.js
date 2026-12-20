@@ -1,14 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// tools/flock-admin/admin.mjs, THE ADMIN ROUTES FROM A TERMINAL.
-//
-// The tool holds an admin access key, so what it must never do matters as
-// much as what it does: print the key, send it anywhere but the API over
-// https (or plain http to this machine), reach a path outside /api/admin, or
-// write anything without --yes. Each command runs here against a fake API on
-// this machine that records every request, so "nothing was sent" is a list of
-// requests that is empty, not a claim.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -109,9 +100,6 @@ const BILL = {
   note: null, replacesLine: null, isCredit: false, endsOn: null, updatedAt: '2026-10-16T12:00:00.000Z',
 };
 
-// ---------------------------------------------------------------------------
-// The command line
-// ---------------------------------------------------------------------------
 
 test('arguments: positionals, --name value, --name=value, and the flags that take none', () => {
   assert.deepStrictEqual(cli.parseArgs(['expenses', 'stop', '5', '--yes']), { positionals: ['expenses', 'stop', '5'], flags: { yes: true } });
@@ -188,9 +176,6 @@ test('help, an unknown command and a missing key are answered without a request'
   assert.deepStrictEqual(requests, []);
 });
 
-// ---------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------
 
 test('status says who the key acts as and when it expires', async () => {
   routes['GET /api/admin/whoami'] = { json: WHOAMI };
@@ -271,9 +256,6 @@ test('a redirect is never followed with the key', async () => {
   assert.deepStrictEqual(sent(), ['GET /api/admin/whoami']);
 });
 
-// ---------------------------------------------------------------------------
-// Writing: nothing without --yes
-// ---------------------------------------------------------------------------
 
 test('expenses stop reads the bill, says what it would do, and changes nothing without --yes', async () => {
   routes['GET /api/admin/expenses'] = { json: { expenses: [BILL] } };
@@ -325,9 +307,6 @@ test('expenses add sends the bill only with --yes, and refuses an incomplete one
   assert.match(done.out, /Added bill 9/);
 });
 
-// The receipts the money hub's payload carries (services/receiptInbox.js
-// readForHub): a new bill under a vendor already on the list, a new bill from
-// a shop, and one the server could not read.
 const RECEIPTS = {
   status: 'ok',
   pending: [
@@ -456,9 +435,6 @@ test('--all sends batch after batch until nobody is left, and stops when the ser
   assert.match(stopped.out, /The server stopped the batch/);
 });
 
-// ---------------------------------------------------------------------------
-// The key itself
-// ---------------------------------------------------------------------------
 
 test('mint sends the piped session token, saves the key it gets back, and prints neither', async () => {
   routes['POST /api/admin/keys'] = (req) => ({

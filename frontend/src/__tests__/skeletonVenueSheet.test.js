@@ -1,15 +1,4 @@
-/**
- * THE VENUE CARD WAITS IN ITS OWN SHAPES.
- *
- * While Place Details answered, the card drew a ring and "Loading details..."
- * where the stat tiles, Hours, Contact, View Menu and the tags go, and
- * "Loading reviews..." where the reviews go; opened with no venue in hand (a
- * notification tap, the forecast's way back) it printed "Loading..." as the
- * venue's name. Rendered here with the real component.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonVenueSheet
- */
+/** Rendered here with the real component. */
 import React from 'react';
 import fs from 'fs';
 import path from 'path';

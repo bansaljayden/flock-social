@@ -1,10 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE MONDAY DIGEST'S "YOUR TABLES" SECTION (services/venueDigest.js
-// buildDigestCards, services/tableInsights.js buildDigestTableFacts). Only a
-// venue whose table unit recorded seatings in the week gets it, it renders
-// through the same template as every other card with its source named, and a
-// failed table read costs the section and never the email.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 

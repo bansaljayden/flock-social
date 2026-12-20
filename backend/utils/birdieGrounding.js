@@ -1,74 +1,14 @@
-// ---------------------------------------------------------------------------
-// WHAT BIRDIE MAY SAY ABOUT A VENUE (2026-11-03).
-//
 // Filming the LionCage demo, Birdie answered "Where's good tonight for 6 of
 // us?" with "Thistle & Crust. The booths in the back fit six easily and the
 // wood-fired pies are the whole reason to go." That venue's data said
 // pizza_restaurant, restaurant, rated 4.6 from 301 ratings, on Chestnut St.
-// Nothing said booths, a back room, how many it seats, or an oven. The system
-// prompt already told the model its reasons come from the tools, and it wrote
-// that sentence anyway, so this is the deterministic half, in the style of the
-// other valves in routes/ai.js (the plain no to underage drinking, the bar
-// filter for minors): it runs on what the model wrote, after the model is done,
-// and costs no further call.
-//
-// HOW IT WORKS. The tool loop records, per venue, everything its tools
-// returned for it this turn (createVenueFacts / noteToolResult / notePlan): a
-// search row's name, address and Google types, a crowd lookup's words, a staged
-// card's venue, the group's picks. Any field a tool adds later (an editorial
-// summary, review snippets, the venue's active deal) is read the same way,
-// because every string in the payload counts. The reply is then read for
-// claims from a fixed lexicon of venue features (CLAIMS: seating and booths,
-// the room, a patio or rooftop, how many it fits, dishes and drinks, the oven
-// and how food is made, decor and vibe, music, games and amenities, service,
-// reservations, deals and specials, the menu, a reputation). Each claim is
-// held to the venue it is about (the one its own clause names, else the one
-// named before it, else the one named after it, else the only venue the turn
-// knows), and it stands
-// when that venue's own data says it: the word itself, or a word the venue's
-// Google types make a fact ("pizza" or "pies" at a pizza_restaurant, "lanes"
-// at a bowling alley, "coffee" at a cafe). A deal-like claim ("happy hour",
-// "half-price pies", "$5 pints") stands only on a deal field in that venue's
-// payload that says it, object included.
-//
-// WHAT IS REMOVED. The clause the unsupported claim sits in, or its phrase
-// ("in a booth"), or the whole sentence when nothing else in it stands, and the
-// sentence is put back together as a plain sentence: a dangling "and" goes, a
-// list keeps its "and", the full stop comes back. The venue the answer leads
-// with, named only inside a removed clause, keeps its name as a sentence of its
-// own ("Thistle & Crust."), so the pick is never lost with the made-up reason
-// for it. An answer is never emptied: if nothing else stands, it is the
-// venue's name. And a cut never leaves a fragment (2026-11-04): a sentence
-// whose cut leaves it without a main clause ("If you want it quiet." once
-// "Thistle & Crust has a back room" went), ending on a clause that waited for
-// the one cut after it, or ending on "and" or "the", goes whole, and the
-// reply's other sentences stay.
-//
-// WHAT IS NOT. A sentence that asks ("want a booth?"), a clause that asks them
-// what they want ("tell me what vibe you want instead", "let me know what
-// music you're into", "do you want a patio"), and a clause that denies or does
-// not know ("no word on a patio", "can't tell if it has booths"), claim
-// nothing. A reply that names no venue the turn knows, about no venue the
-// turn knows, is left alone: there is nothing to hold it to. Words inside a
-// venue's own name are not claims ("Brick Oven Pie Co.", "Luna Rooftop
-// Lounge"), and a name can support its own detail.
-//
-// THE LEXICON IS DELIBERATELY NOT A QUALITY CHECK. "Great tacos" and "solid
-// slices" pass at a taco place and a pizza place: a rating stands behind a
-// good word, and the prompt governs the voice. What is removed is a fact about
-// the place itself that no tool said.
-//
-// Pure functions, no I/O: __tests__/birdieGrounding.test.js reads them one
-// rule at a time, and routes/ai.js calls them once per turn.
-// ---------------------------------------------------------------------------
 
 'use strict';
 
 // ── Text helpers ────────────────────────────────────────────────────────────
 
-// Lowercase words separated by single spaces, padded with a space at each end,
-// so " word " tests a whole word. Accents fold away, "&" reads "and", and an
-// apostrophe joins its word ("fennick's" is "fennicks").
+// Lowercase words separated by single spaces, padded with a space at each end, so " word
+// " tests a whole word.
 const norm = (s) => ` ${String(s == null ? '' : s)
   .toLowerCase()
   .normalize('NFKD')
@@ -79,9 +19,8 @@ const norm = (s) => ` ${String(s == null ? '' : s)
   .replace(/\s+/g, ' ')
   .trim()} `;
 
-// A word's stem for matching, cheap and predictable: "booths" -> "booth",
-// "couches" -> "couch", "pies" -> "pie". Matched as a word PREFIX, so the stem
-// of a plural still finds the singular and the plural.
+// A word's stem for matching, cheap and predictable: "booths" -> "booth", "couches" ->
+// "couch", "pies" -> "pie".
 function stem(word) {
   const w = String(word || '').toLowerCase();
   if (w.length > 4 && /(?:ches|shes|xes|zes|sses)$/.test(w)) return w.slice(0, -2);
@@ -99,19 +38,13 @@ function hasWords(hay, phrase) {
 
 // ── What the turn's tools returned, per venue ───────────────────────────────
 
-// Keys whose values are never about the venue: ids and links, and the notes
-// the route writes TO the model (a locked forecast, the UTC clock, a staged
-// card's button), whose words are instructions, not facts about a place.
 const SKIP_KEY = /^(?:place_id|photo_url|id|lat|lng|location|button|error|confidence|confidence_measurement)$|_note$/;
-// Where a venue's deal lives, whatever a branch names it: a deal, deals, an
-// active deal, specials, a promo, an offer. Its words are the only support a
-// deal-like claim has.
+// Where a venue's deal lives, whatever a branch names it: a deal, deals, an active deal,
+// specials, a promo, an offer.
 const DEAL_KEY = /deal|special|promo|offer/i;
 
-// The generic dishes, drinks and doings a Google type makes a fact about a
-// place: a pizza restaurant serves pizza, a bowling alley has lanes. Specific
-// dishes are not here ("birria" at a taco place, "wood-fired" anything): those
-// need their own words in the venue's data.
+// The generic dishes, drinks and doings a Google type makes a fact about a place: a pizza
+// restaurant serves pizza, a bowling alley has lanes.
 const TYPE_FAMILIES = [
   [/\bpizza/, ['pizza', 'pizzas', 'pie', 'pies', 'slice', 'slices']],
   [/\bmexican\b|\btaco|\btaqueria\b/, ['taco', 'tacos', 'burrito', 'burritos', 'quesadilla', 'quesadillas', 'nachos', 'mexican']],
@@ -144,8 +77,6 @@ const TYPE_FAMILIES = [
 ];
 
 // Every string a payload carries, and the ones under a deal key, as plain text.
-// Arrays and nested objects are walked; numbers and booleans say nothing a
-// claim could rest on.
 function collectStrings(value, key, into, deal, inDeal = false) {
   if (key && SKIP_KEY.test(key)) return;
   const dealHere = inDeal || (key ? DEAL_KEY.test(key) : false);
@@ -169,12 +100,7 @@ function impliedWords(typesText, priceLevel) {
   return out;
 }
 
-/**
- * The facts a turn's tools returned, per venue. `add(name, payload)` folds a
- * payload into the venue of that name (two tools answering about one place are
- * one venue); an empty payload makes a venue the reply can be held to with
- * nothing that supports a detail about it.
- */
+/** The facts a turn's tools returned, per venue. */
 function createVenueFacts() {
   const venues = [];
   const byKey = new Map();
@@ -203,10 +129,6 @@ function createVenueFacts() {
   };
 }
 
-// What one tool call adds. A search adds every row it returned (after the bar
-// filter for minors, so a row the model never saw supports nothing), a crowd
-// lookup its own result, a staged plan or vote card its venue, and a plan
-// list each plan's venue by name, with nothing behind it.
 function noteToolResult(facts, toolName, result) {
   if (!facts || !result || typeof result !== 'object' || result.error) return;
   if (toolName === 'search_venues' && Array.isArray(result.venues)) {
@@ -220,24 +142,6 @@ function noteToolResult(facts, toolName, result) {
   }
 }
 
-// THE CARDS ALREADY SHOWN (2026-11-03). A follow-up the model answers with no
-// tool ("why that one?", "is it cheap?") has nothing of this turn's to stand
-// on, so a true detail about a venue an earlier answer carded ("pizza" at a
-// pizza place, its deal, its price) was removed whenever the check knew any
-// venue at all. The history the app sends carries an answer's cards only as
-// names with a crowd word, so the app now sends, with the next question, the
-// venues its most recent carded answer showed (frontend App.js toAiCarded):
-// each card's place id, name, types, price, rating and deal, at most four,
-// bounded and validated by the route like the rest of the client's context.
-// They are read here as that venue's data, for that venue only.
-//
-// WHAT THE APP'S LIST CAN DO. It only ever stands behind a claim about one of
-// those venues, keeping it from being removed. It never adds a venue to the
-// reply, a card, or anything the model reads (the route hands it to this check
-// alone), so a forged value can only change the asker's own reply. A carded
-// venue is a venue this check knows, so a claim about it that its card does
-// not say ("wood-fired", "the booths in the back") still goes, the way it does
-// for a venue a tool returned.
 const CARDED_MAX = 4;
 function noteCarded(facts, carded) {
   if (!facts || !Array.isArray(carded)) return;
@@ -256,9 +160,8 @@ function noteCarded(facts, carded) {
   }
 }
 
-// The group's plan (services/birdiePlan.js): its picks and the venue it is
-// locked in at are venues the reply can be about. Their votes are a fact about
-// the group, not the place, so they support no detail.
+// The group's plan (services/birdiePlan.js): its picks and the venue it is locked in at
+// are venues the reply can be about.
 function notePlan(facts, plan) {
   if (!facts || !plan) return;
   for (const v of [plan.locked, plan.venueSoFar, ...(plan.picks || [])]) {
@@ -271,10 +174,7 @@ function notePlan(facts, plan) {
 const NUM = '(?:[3-9]|1\\d|[2-9]\\d|\\d{3}|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|a dozen)';
 const CROWD = '(?:everyone|everybody|y\'?all|all of (?:you|us)|the (?:whole )?(?:group|crew)|your (?:whole )?(?:group|crew|squad|flock|party)|a (?:big |large )?(?:group|crowd|party)|big groups|large groups|groups)';
 
-// Dishes and drinks a reply can claim. The generic ones a venue's types make a
-// fact (TYPE_FAMILIES) are in this list too; the support check reads both.
-// Idioms are left out on purpose: "piece of cake", "spill the tea", "your
-// best shot", "game" (tonight's game is a schedule fact).
+// Dishes and drinks a reply can claim.
 const DISH_WORDS = [
   'pizza', 'pizzas', 'pie', 'pies', 'slice', 'slices', 'calzone', 'calzones', 'stromboli', 'garlic knots',
   'taco', 'tacos', 'burrito', 'burritos', 'quesadilla', 'quesadillas', 'nachos', 'birria', 'al pastor', 'carnitas', 'elote', 'churros', 'guacamole', 'guac',
@@ -292,10 +192,7 @@ const DISH_WORDS = [
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const DISH_RE = new RegExp(`\\b(?:${[...DISH_WORDS].sort((a, b) => b.length - a.length).map((w) => escapeRe(w).replace(/ /g, '[\\s-]+')).join('|')})\\b`, 'gi');
 
-// The rest of the lexicon. `kind` names the claim in the log (fixed words,
-// never the reply's). `support` is how the venue's data stands behind it:
-// 'self' (the claim's own words are in the venue's data), a list of stems
-// (any one of them is), or 'deal' (the venue's deal says it).
+// `kind` names the claim in the log (fixed words, never the reply's).
 const CLAIMS = [
   { kind: 'seating', re: /\bbooths?\b/gi, support: ['booth'] },
   { kind: 'seating', re: /\b(?:couch|couches|sofas?|armchairs?|bean ?bags?|high[- ]?tops?|bar ?stools?)\b/gi, support: 'self' },
@@ -341,15 +238,8 @@ const DISH_WORD_SET = new Set(DISH_WORDS.map((w) => norm(w).trim()));
 const DENIES = /\b(?:no|not|never|without|unsure|unknown|whether|unclear)\b|n['’]t\b/i;
 // A comparison, after which a word can be about the other side of it.
 const COMPARED = /\b(?:than|unlike|instead of|compared to|versus|vs)\b/i;
-// A CLAUSE THAT ASKS THEM WHAT THEY WANT (2026-11-04) claims nothing about a
-// place: the feature words in it are theirs to pick. On a live run this valve
-// cut "tell me what vibe you want instead" out of "If you're looking to switch
-// it up, tell me what vibe you want instead." and sent "If you're looking to
-// switch it up." An ask to tell or let Birdie know what, which or whether; a
-// "what kind of", "what vibe are you", "do you want" with or without its
-// question mark; a clause that opens on "want". Read in the claim's own
-// clause, from before the claim, so "Thistle has a great vibe, tell me what
-// you want" still holds the vibe to Thistle.
+// Read in the claim's own clause, from before the claim, so "Thistle has a great vibe,
+// tell me what you want" still holds the vibe to Thistle.
 const ASKS_THEM = new RegExp([
   "\\b(?:tell|let|show|text|send|give|ask)\\s+(?:me|us|birdie)\\b(?:\\s+know)?[^.?!,;]{0,12}?\\b(?:what|which|how|if|whether)\\b",
   '\\blmk\\s+(?:what|which|if|how|whether)\\b',
@@ -420,11 +310,6 @@ function findClaims(s) {
 
 // ── Where the venues are named ──────────────────────────────────────────────
 
-// The shorter forms a reply calls a venue by: "Copper Kettle" for "Copper
-// Kettle Cafe", "Pinwheel" for "Pinwheel Lanes", "Galaxy Arcade" for "Galaxy
-// Arcade & Laser Tag". Generic last words go one at a time, then a leading
-// "The", down to four letters; and the part before an "&", an "and", a dash or
-// a full stop is a form of its own, trimmed the same way.
 const GENERIC_TAIL = /\s+(?:philly|philadelphia|restaurant|pizzeria|cafe|café|bar|grill|kitchen|bistro|tavern|co\.?|inc\.?|llc|tacos|taqueria|diner|lounge|pub|room|lanes|arcade|wings|house|tap|taproom|eatery|cantina|shop|pie)$/i;
 function nameForms(name) {
   const forms = [];
@@ -477,9 +362,8 @@ function findMentions(text, patterns) {
   return found.sort((a, b) => a.start - b.start);
 }
 
-// The text with every venue's name covered, so a word inside a name is never a
-// claim and a full stop inside one ("Brick Oven Pie Co.") never ends a
-// sentence. Same length, so every offset still points into the original.
+// The text with every venue's name covered, so a word inside a name is never a claim and
+// a full stop inside one ("Brick Oven Pie Co.") never ends a sentence.
 function mask(text, mentions) {
   let out = text;
   for (const m of mentions) out = out.slice(0, m.start) + '#'.repeat(m.end - m.start) + out.slice(m.end);
@@ -490,10 +374,7 @@ function mask(text, mentions) {
 
 const ABBREV = /(?:\b(?:st|ave|rd|blvd|dr|mt|ft|jr|sr|no|vs|approx|co|inc|ltd|ste)|\b[ap]\.m|\be\.g|\bi\.e)\.$/i;
 
-// Sentences as [start, end) offsets: a run ending in . ! or ? (and any closing
-// quote) followed by space, or a line break. Not after a short abbreviation.
-// A sentence starts at its first character and ends before a line break, so
-// the space or the break before the next one stays between the two.
+// (and any closing quote) followed by space, or a line break.
 function pushSentence(out, masked, start, end) {
   let from = start;
   while (from < end && /\s/.test(masked[from])) from += 1;
@@ -516,9 +397,6 @@ function splitSentences(masked) {
 }
 
 const OPENERS = "(?:the|it|it['’]s|its|they|they['’]re|their|there|there['’]s|that|that['’]s|this|these|those|you|you['’]ll|you['’]re|your|we|we['’]re|i|i['’]m|he|she|everyone|everybody|nobody|anyone|#)";
-// Where a sentence divides: a semicolon, a comma, a conjunction that starts a
-// new clause, and the start of a phrase that hangs off the clause before it
-// ("with booths", "in a booth", "on the patio").
 const SEPARATOR = new RegExp([
   ';\\s+',
   ',\\s+',
@@ -549,11 +427,7 @@ function segmentsOf(maskedSentence) {
 
 // ── The check ───────────────────────────────────────────────────────────────
 
-/**
- * The reply with every unsupported venue detail taken out (see the header).
- * Returns { text, removed: [{ kind, venue }] }. `text` is the original when
- * nothing was removed, and never empty when the original was not.
- */
+/** The reply with every unsupported venue detail taken out (see the header). */
 function groundVenueDetails(text, facts) {
   const original = typeof text === 'string' ? text : '';
   const venues = facts && typeof facts.list === 'function' ? facts.list() : [];
@@ -630,9 +504,7 @@ function groundVenueDetails(text, facts) {
       rebuilt = rebuild(sOrig, segs, drop);
       // What is left is a sentence or it goes whole (NEVER A FRAGMENT).
       if (leftHanging(sOrig, segs, drop, rebuilt)) rebuilt = '';
-      // The pick (the venue the answer leads with), named only in what went,
-      // keeps its name as a sentence of its own. Another venue named only in a
-      // removed clause goes with it.
+      // Another venue named only in a removed clause goes with it.
       const lead = firstNamed;
       const said = lead ? sMentions.find((m) => m.venue.key === lead.key) : null;
       const keptMentions = findMentions(rebuilt, patterns).map((m) => m.venue.key);
@@ -659,23 +531,12 @@ function groundVenueDetails(text, facts) {
 
 // ── Never a fragment ────────────────────────────────────────────────────────
 
-// NEVER A FRAGMENT (2026-11-04). A cut can leave what is not a sentence: a
-// clause opening on "if", "because", "although" and the like ("since",
-// "after", "before" and "until" only before a subject, since "after 9" is a
-// time) whose main clause went, or words that end on what needed more ("open
-// late and", "the"). On a live run "If you're looking to switch it up, tell
-// me what vibe you want instead." went out as "If you're looking to switch it
-// up." Such a sentence goes whole instead, and the reply's other sentences
-// stay. Read on the sentence's own clauses, as rebuild put them back.
+// Such a sentence goes whole instead, and the reply's other sentences stay.
 const SUBORDINATE_START = /^(?:if|when|whenever|because|'?cause|although|though|while|whilst|unless|once|whether|even if|even though|so that|in case|as long as|as soon as|whereas|given that|now that|(?:since|after|before|until|till)\s+(?:you|u|y'?all|we|they|it|i|he|she|there|everyone|everybody|people|you're|we're|they're|it's|there's)(?![\p{L}\p{N}]))/iu;
 const DANGLING_END = /\b(?:and|but|or|nor|plus|because|than|the|a|an|your|their|its|our|my)$/i;
 const COORDINATOR = /^(?:and|but|or|so|plus|yet|then|also)\s+/i;
 const subordinate = (clause) => SUBORDINATE_START.test(clause.replace(/^[\s,;:"'(“]+/, '').replace(COORDINATOR, ''));
 
-// Whether `rebuilt`, sentence `sOrig` with segments `drop` cut, is no longer a
-// sentence: it ends on a word that needs more, every clause left is a
-// subordinate one, or it ends on a subordinate clause whose main clause, after
-// it, was cut ("..., and if you go." once "bring ID" went).
 function leftHanging(sOrig, segs, drop, rebuilt) {
   if (!rebuilt) return false;
   const body = rebuilt.replace(/[.!?]+["'”’)]*\s*$/, '').replace(/[\s,;:]+$/, '');
@@ -696,18 +557,8 @@ function leftHanging(sOrig, segs, drop, rebuilt) {
 const BARE_OPENER = /^(?:heads up|fair warning|warning|fyi|btw|by the way|just so you know|just know|note|quick note|one thing|real talk|honestly|careful|also|but|and|so|plus|though|just)$/i;
 
 /**
- * THE REPLY WITH THE TALK `offLimits` NAMES TAKEN OUT (2026-11-04).
- * groundVenueDetails takes out a detail no tool stood behind; this takes out
- * talk that may not stand whatever stands behind it, read and put back
- * together the same way: venue names covered (a word inside a name is never
- * talk), the same sentences and clauses, every clause `offLimits` matches taken
- * out with the phrases that hang off it, and the sentence rebuilt as a plain
- * one. A sentence that still says it once rebuilt, or whose talk runs across
- * its clauses, goes whole. Unlike groundVenueDetails it can empty a reply:
- * what it removes may not stand, so the caller says what goes in its place.
- * routes/ai.js uses it for drinks, ID and the door in an answer about a plan
- * locked in at a bar, for someone under 21 (utils/birdieDoorTalk.js).
- * Returns { text, removed }, `removed` the number of sentences it changed.
+ * A sentence that still says it once rebuilt, or whose talk runs across its clauses, goes
+ * whole.
  */
 function withoutClauses(text, facts, offLimits) {
   const original = typeof text === 'string' ? text : '';
@@ -761,10 +612,7 @@ function rebuild(sOrig, segs, drop) {
   parts[0].sep = '';
   parts[0].body = parts[0].body.replace(/^\s+/, '').replace(LEADING_CONJ, '');
   if (startsUpper) parts[0].body = parts[0].body.replace(/^([^A-Za-z]*)([a-z])/, (m, pre, ch) => pre + ch.toUpperCase());
-  // The list repairs count clauses, not the phrases hanging off them. A
-  // condition and the clause it governs are not a list ("If you want it quiet,
-  // go now" never reads "If you want it quiet and go now"), so a sentence that
-  // opens on one is left with its commas (NEVER A FRAGMENT).
+  // The list repairs count clauses, not the phrases hanging off them.
   const clauses = parts.filter((p) => !p.modifier);
   const list = !(clauses.length && subordinate(clauses[0].body));
   // A clause that went from between two that stayed: "A, and B" reads "A and B".

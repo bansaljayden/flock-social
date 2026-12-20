@@ -26,10 +26,6 @@ test('the signature the minter writes is the one the verifier expects', () => {
 });
 
 test('the minter and the verifier take the secret from the one gate that refuses a short one', () => {
-  // A minter reading the variable raw would cut tags under a secret the
-  // verifier refuses, and a verifier reading it raw would trust a key short
-  // enough to be worked out from any tag. One read of the variable, behind
-  // tagSecret(), and both callers go through it.
   assert.strictEqual((checkin.match(/process\.env\.NFC_TAG_SECRET/g) || []).length, 1);
   assert.match(checkin, /function tagSecret\(\) \{\s*const raw = process\.env\.NFC_TAG_SECRET;/);
   assert.match(checkin, /function nfcSigValid\(placeId, sig\) \{\s*const secret = tagSecret\(\);/);

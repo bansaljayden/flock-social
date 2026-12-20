@@ -1,37 +1,4 @@
-/**
- * THE APP STORE BUILD SHOWS FLOCK PRO ONLY WHERE THE SERVER HAS THE PAYWALL ON.
- *
- * PAYWALL_ENABLED is off in production (2026-11-10). The build that sells Pro
- * through Apple (REACT_APP_PURCHASES=iap, lib/purchasesBuild.js) carries the
- * Pro sheet and the You tab's Flock Pro row, and they must not appear to
- * anybody before the paywall is turned on, except the App Review account,
- * which has to find the subscription and buy it in sandbox while the switch is
- * still off for everyone else.
- *
- * The flow, read end to end:
- *   - The server decides per account. GET /api/entitlements answers
- *     paywallEnabled from services/entitlements.js paywallEnabled(userId):
- *     true with PAYWALL_ENABLED=true, or for an account on
- *     PAYWALL_PREVIEW_USER_IDS, false for everybody else
- *     (backend/__tests__/entitlementGates.test.js, "the review list turns the
- *     paywall on for the listed accounts only" and "a review account is
- *     metered exactly like a free account will be, and nobody else is").
- *   - App.js keeps that answer as `entitlements` (null until it lands, and
- *     after a failed read).
- *   - Every way into the Pro sheet waits for it: the You tab's row and the
- *     crowd alerts button read entitlements.paywallEnabled; Birdie's spent
- *     day reads it too (outOfChirps); Birdie's 429 and the venue card's
- *     locked forecast come only from a server that meters this account, which
- *     it does only when paywallEnabled(userId) is true.
- *
- * So below: the real You tab, rendered as the App Store build inside the app,
- * for a normal account with the paywall off, for one whose entitlements have
- * not arrived, for the preview account, and for an account that already has
- * Pro; then the other openers, read as source.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test iapProWaitsForPaywall --watchAll=false
- */
+/** The flow, read end to end: - The server decides per account. */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
@@ -88,9 +55,6 @@ const readRepo = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replac
 const PROFILE_SRC = read('screens', 'ProfileSettings.js');
 const APP_SRC = read('App.js');
 
-// GET /api/entitlements, as services/entitlements.js getEntitlements answers
-// it with PAYWALL_ENABLED off: an ordinary account is unmetered, and the
-// account on PAYWALL_PREVIEW_USER_IDS is metered as a free account will be.
 const PAYWALL_OFF = {
   isPremium: false, paywallEnabled: false, graceEndsAt: null,
   birdie: { limit: 150, used: 0, remaining: 150, resetsAt: null },
@@ -218,9 +182,8 @@ describe('every other way into the Pro sheet waits for the same answer', () => {
   });
 
   test("Birdie's limit and a locked forecast come only from a server that meters this account", () => {
-    // The sheet opens on the 429 (App.js), which the server sends only past
-    // the free daily limit, a limit it applies only when the paywall is on
-    // for this account.
+    // The sheet opens on the 429 (App.js), which the server sends only past the free
+    // daily limit, a limit it applies only when the paywall is on for this account.
     expect(APP_SRC).toContain("if (err?.code === 'UPGRADE_REQUIRED') {");
     const ai = readRepo('backend', 'routes', 'ai.js');
     expect(ai).toContain('if (paywallEnabled(userId)) {');

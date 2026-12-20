@@ -1,14 +1,4 @@
-// ---------------------------------------------------------------------------
 // RULE (b) OF THE HARVEST-INCLUSIVE CANDIDATE (scripts/ml/train/compareCandidates.js).
-//
-// Two bandEval.js --gate runs, one per candidate, each on its own export,
-// each writing --rows-out. The comparison takes the gate's population from
-// both files (live_time_holdout, ml = 1, the gate's six cities), pairs the rows
-// by (venue_id, date, hour), and runs the gate's own date-paired bootstrap on
-// within-10. It refuses rather than compares when the two runs did not score
-// the same readings. Synthetic rows files under os.tmpdir(); no database, no
-// network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
 
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -181,9 +171,6 @@ test('rows outside the six cities, in other sections, or off the model path are 
   const reg = population();
   // The registered file also carries rule-engine rows of its own.
   const regExtra = DATES.map((date) => ({ section: 'live_time_holdout', venue_id: '7001', city: 'philly', date, hour: 9, y: 30, ml: 0, served: 45 }));
-  // The challenger carries rows that would change everything if counted: a
-  // fill city it scores perfectly, a legacy section from March in a gate city
-  // on the population's own venues, and rule-engine rows on new keys.
   const fill = DATES.map((date) => ({ section: 'live_time_holdout', venue_id: '8001', city: 'miami', date, hour: 19, y: 50, ml: 1, served: 50 }));
   const legacy = reg.slice(0, 40).map((r) => ({ ...r, section: 'legacy_reference_holdout_cities', date: '2026-03-15', served: r.y }));
   const ruleRows = DATES.map((date) => ({ section: 'live_time_holdout', venue_id: '9001', city: 'denver', date, hour: 13, y: 80, ml: 0, served: 10 }));
@@ -227,9 +214,6 @@ test('a slot held twice refuses: the corpus keeps one live reading per venue, da
 });
 
 test('an extra miss in one file\'s duplicate slot can never turn into a CLEARS', async () => {
-  // The review's case: each date, one slot is held twice in the registered
-  // file only (a miss beside the hit), which positional pairing met with the
-  // challenger's hit and read as a gain. Refused, never cleared.
   const reg = population();
   const extra = [...new Set(reg.map((r) => r.date))].map((date) => {
     const r0 = reg.find((r) => r.date === date);

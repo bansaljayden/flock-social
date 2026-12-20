@@ -1,19 +1,6 @@
 /**
- * A PLAN DELETED ELSEWHERE MOVES YOU ONLY IF YOU ARE LOOKING AT IT.
- *
- * App.js's flock_deleted handler sent the app to the plans list whenever the
- * deleted plan was selectedFlockId. That id is not cleared when you leave a
- * plan's chat by its back arrow (ChatDetail's leaveToList) or the tab bar, so
- * a plan you had looked at earlier and since left, deleted while you were in
- * a DM, threw you out of the DM, and the open-thread reset dropped what you
- * were writing there. Now the screen moves only from the plan's chat or the
- * plan screen; anywhere else the stale selection is cleared and the toast
- * still says what happened.
- *
- * This runs the handler as App.js writes it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test flockDeletedKeepsScreen --watchAll=false
+ * Now the screen moves only from the plan's chat or the plan screen; anywhere else the
+ * stale selection is cleared and the toast still says what happened.
  */
 
 const fs = require('fs');

@@ -1,14 +1,4 @@
-// Run: node --test __tests__/emailButtonContrast.test.js  (from backend/)
-//
-// THE BUTTONS IN OUR EMAILS CAN BE READ (2026-10-29).
-//
-// The emergency email's "View Location on Map" was white bold text on #ef4444
-// (3.76:1) and the shared-location email's on #0ea5e9 (2.77:1). WCAG AA asks
-// 4.5:1 of text that size: bold text is "large" only from 18.66px, and these
-// set no size, so a mail client draws them at its body size. Someone reading
-// an emergency email on a phone in the sun is who this is for. Every inline
-// style in the backend that sets both a background and a text colour has to
-// clear 4.5:1.
+// Run: node --test __tests__/emailButtonContrast.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

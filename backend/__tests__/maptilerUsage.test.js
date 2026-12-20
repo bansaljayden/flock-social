@@ -1,24 +1,5 @@
 'use strict';
-// Run: node --test __tests__/maptilerUsage.test.js  (from backend/)
-//
-// THE MAPTILER METER (services/maptilerUsage.js).
-//
-// What is pinned here:
-//   1. With no token MapTiler is not asked and the answer is 'unset'.
-//   2. A reading parses MapTiler's JSON timeline into the right pools: map and
-//      weather sessions together, search sessions apart, requests apart, and
-//      an export listed but in no pool.
-//   3. A refusal, an error status, a timeout, a body that is not JSON and a
-//      shape this reader does not know are each 'failed', never a zero.
-//   4. Under three days into the period no pace is worked out.
-//   5. The overage at the boundaries: 25,000 sessions is $0, 25,001 is
-//      $0.0025 and rounds to $0.00, 26,000 is $2.50; requests the same way.
-//   6. The token is in the Authorization header and nowhere else: not the URL,
-//      not the answer, not a log line, not a failure's words.
-//   7. The 30-minute hold, the shorter hold on a failure, and a forced refresh
-//      that still waits a minute.
-//
-// Every fetch here is a fake passed in; nothing leaves the process.
+// Run: node --test __tests__/maptilerUsage.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

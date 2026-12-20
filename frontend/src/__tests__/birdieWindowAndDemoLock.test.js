@@ -1,33 +1,4 @@
-/**
- * The client half of two server changes.
- *
- * WHAT THIS COVERS
- *   1. Birdie's context window. backend/routes/ai.js takes at most 24 messages
- *      and answers 400 CONVERSATION_TOO_LONG past that; App.js used to send the
- *      whole conversation, so the 25th turn of every chat was refused. The
- *      trimming, the marker that says where Birdie's memory starts, and the
- *      one-shot retry are pure functions and source wiring, both checked here.
- *   2. The cross-file invariant behind that cap. The message count and the
- *      per-message character ceiling are spelled in THREE files: this client,
- *      backend/routes/ai.js (the validator) and backend/server.js (which sizes
- *      the route's scoped JSON parser from them). If the client ever sends more
- *      than the parser accepts, the honest 400 becomes a 413 that body-parser
- *      raises before any route code runs, carrying no code and nothing to act
- *      on. Three literals that must agree is exactly the shape of bug this repo
- *      has shipped three times (migrations 003, 016 and 017).
- *   3. The live demo's locked forecast. backend/routes/publicCrowd.js marks the
- *      paid boundary with `forecast_locked` and empties best_time, peak_hours
- *      and hourly. LiveDemo.js degraded correctly and said NOTHING, so the
- *      section silently lost its chart and read as a broken product.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- * Neither App.js nor LiveDemo.js can be imported here (one is the whole app,
- * the other pulls maplibre), so the pure helpers are lifted out by name and
- * evaluated, the same technique contentTakedownWiring.test.js uses.
- */
+/** The client half of two server changes. */
 
 const fs = require('fs');
 const path = require('path');
@@ -39,37 +10,19 @@ const DEMO_PATH = path.resolve(__dirname, '../website/LiveDemo.js');
 const AI_ROUTE_PATH = path.resolve(__dirname, '../../../backend/routes/ai.js');
 const SERVER_PATH = path.resolve(__dirname, '../../../backend/server.js');
 
-// Normalised to LF: these files are CRLF on disk, and a multi-line assertion
-// written with \n would pass on one checkout convention and fail on the other,
-// which is a failure that says nothing about the code.
 const readSource = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
-// THE PANEL ITSELF LEFT App.js ON 2026-09-13 for
-// components/birdie/BirdiePanel.js: the header and its three controls, the
-// transcript with the memory marker, the suggestion chips and the composer are
-// all in that file now, while the handlers, the meter and the trimming stayed
-// in FlockAppInner. Nothing asserted below changed. appSource is the two files
-// in the order they used to be one, App.js FIRST because the slices below walk
-// forward from a marker in it and a file ahead of it would cut them short.
-// AND THE CARD A MAP PIN OPENS LEFT ON THE SAME DAY for
-// components/venue/ConsumerVenueCard.js, which is where the Busiest Hours tile
-// below is drawn, so it is the third file here. Appended for the same reason
-// the panel is: the slices walk forward from a marker, and only App.js may be
-// first.
+// Appended for the same reason the panel is: the slices walk forward from a marker, and
+// only App.js may be first.
 const appSource = readSource(APP_PATH) + readSource(BIRDIE_PANEL_PATH) + readSource(CARD_PATH);
 const demoSource = readSource(DEMO_PATH);
 const aiRouteSource = readSource(AI_ROUTE_PATH);
 const serverSource = readSource(SERVER_PATH);
 
-// ───────────────────────────────────────────────────────────────────────────
-// Source readers
-// ───────────────────────────────────────────────────────────────────────────
 
 /**
- * Walk `source` from `i`, returning the index just past any string, template
- * literal or comment that starts there, and `i` itself otherwise. Every scanner
- * below needs this: the declarations being lifted carry long prose comments
- * with apostrophes, braces and semicolons in them.
+ * Walk `source` from `i`, returning the index just past any string, template literal or
+ * comment that starts there, and `i` itself otherwise.
  */
 function skipInert(source, i) {
   const ch = source[i];
@@ -177,9 +130,6 @@ const turns = (n) => Array.from({ length: n }, (_, i) => ({
   text: `m${i}`,
 }));
 
-// ───────────────────────────────────────────────────────────────────────────
-// 1. trimAiHistory — what actually goes on the wire
-// ───────────────────────────────────────────────────────────────────────────
 describe('trimAiHistory', () => {
   test('the cap is the server\'s 24, not a number this file made up', () => {
     expect(AI_CHAT_MAX_MESSAGES).toBe(24);
@@ -221,10 +171,7 @@ describe('trimAiHistory', () => {
   });
 
   test('a nonsense max falls back to the cap instead of emptying the payload', () => {
-    // `maxMessages` arrives over the wire. A 0, a negative or a non-integer
-    // must not turn into a request with no messages in it, which the server
-    // refuses with "messages array is required" and the user reads as Birdie
-    // breaking for a second, unrelated reason.
+    // `maxMessages` arrives over the wire.
     for (const bad of [0, -1, 1.5, NaN, null, undefined, 'ten', {}]) {
       expect(trimAiHistory(turns(30), bad)).toHaveLength(AI_CHAT_MAX_MESSAGES);
     }
@@ -237,9 +184,6 @@ describe('trimAiHistory', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 2. aiMemoryCutIndex — the line drawn in the transcript
-// ───────────────────────────────────────────────────────────────────────────
 describe('aiMemoryCutIndex', () => {
   test('nothing is marked while the whole conversation still fits', () => {
     for (let n = 0; n < AI_CHAT_MAX_MESSAGES; n += 1) {
@@ -254,10 +198,7 @@ describe('aiMemoryCutIndex', () => {
   });
 
   test('THE INVARIANT: what is below the line is exactly what gets sent next', () => {
-    // This is the whole reason the marker is honest. Everything from the cut
-    // down, plus the message the visitor is about to type, is precisely the
-    // payload trimAiHistory will build. If these two ever disagree, the line
-    // is drawn in the wrong place and the UI is lying about what Birdie reads.
+    // This is the whole reason the marker is honest.
     for (let n = 0; n <= 60; n += 1) {
       const transcript = turns(n);
       const cut = aiMemoryCutIndex(n);
@@ -283,11 +224,8 @@ describe('aiMemoryCutIndex', () => {
   });
 
   test('a nonsense max falls back to the cap, exactly as the trimmer does', () => {
-    // Symmetry with trimAiHistory is the point: these two must agree about what
-    // "the window" is under every argument, or the line on screen and the
-    // payload on the wire are computed from different numbers. Today only the
-    // trimmer is handed a max off the wire, and this keeps the pair honest if
-    // the marker is ever handed one too.
+    // Today only the trimmer is handed a max off the wire, and this keeps the pair honest
+    // if the marker is ever handed one too.
     for (const bad of [0, -1, 1.5, NaN, null, undefined, 'ten', {}]) {
       expect(aiMemoryCutIndex(30, bad)).toBe(aiMemoryCutIndex(30));
       expect(aiMemoryCutIndex(10, bad)).toBe(0);
@@ -295,9 +233,6 @@ describe('aiMemoryCutIndex', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3. toAiWireMessages — the shape the route validates
-// ───────────────────────────────────────────────────────────────────────────
 describe('toAiWireMessages', () => {
   test('exactly {role, text} goes out, and nothing else on the message', () => {
     const out = toAiWireMessages([
@@ -324,9 +259,8 @@ describe('toAiWireMessages', () => {
   });
 
   test('a venue whose hours are unknown is not remembered as closed', () => {
-    // backend/routes/ai.js sends is_open null when Google has no hours for the
-    // place, and the card hides its badge then. The fold read null as false and
-    // told the model, in its own turn, that the place was closed.
+    // backend/routes/ai.js sends is_open null when Google has no hours for the place, and
+    // the card hides its badge then.
     const out = toAiWireMessages([{
       role: 'assistant',
       text: 'try these',
@@ -342,10 +276,7 @@ describe('toAiWireMessages', () => {
   });
 
   test('a venue name cannot end the bracketed line or start one of its own', () => {
-    // A business listing anyone can suggest edits to, written into the model's
-    // own turn. Escaped the way the server's context line escapes the names it
-    // carries (routes/ai.js buildContextDataLine): one line, brackets and
-    // quotes swapped for characters that cannot close it.
+    // A business listing anyone can suggest edits to, written into the model's own turn.
     const out = toAiWireMessages([{
       role: 'assistant',
       text: 'go',
@@ -400,22 +331,13 @@ describe('toAiWireMessages', () => {
   });
 
   test('a non-array is an empty payload rather than a throw', () => {
-    // `messages || []` covers null and undefined and NOT the interesting cases:
-    // a number or a string has no .map, and a throw here happens INSIDE the
-    // send, after the user's bubble is already on screen, so it reads as
-    // Birdie failing rather than as a bad argument.
     for (const bad of [null, undefined, 7, 'nope', {}, true]) {
       expect(toAiWireMessages(bad)).toEqual([]);
     }
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3b. toAiWireContext — the names go no wider than the prompt keeps them.
-// A flock's name and venue run to 255 characters, and the route refused any
-// context name past 120 with "Invalid value", which Birdie's bubble printed on
-// every turn while that flock was open.
-// ───────────────────────────────────────────────────────────────────────────
+// toAiWireContext — the names go no wider than the prompt keeps them.
 describe('toAiWireContext', () => {
   const lift = () => evaluate(
     ['AI_CONTEXT_NAME_CHARS', 'aiContextName', 'toAiWireContext'].map((n) => extractDeclaration(appSource, n)),
@@ -460,9 +382,7 @@ describe('toAiWireContext', () => {
     expect(toAiWireContext(null)).toEqual({ screen: undefined, tab: undefined });
   });
 
-  // THE GROUP'S PLAN (backend routes/ai.js, 2026-11-03): asked from inside a
-  // flock, the server reads that flock's plan for a member of it, so the app
-  // names which flock. A saved flock's id only; anything else goes without.
+  // A saved flock's id only; anything else goes without.
   test('the flock Birdie is asked from is named by its id, and only a saved one is', () => {
     const { toAiWireContext } = lift();
     expect(toAiWireContext({ currentScreen: 'chatDetail', currentTab: 'chat', flock: { id: 412, name: 'Friday night', venue: 'TBD', status: 'voting' } }))
@@ -481,12 +401,6 @@ describe('toAiWireContext', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3c. toAiCarded — the venues Birdie already carded go back with the next
-// question (backend utils/birdieGrounding.js THE CARDS ALREADY SHOWN), so a
-// follow-up no tool answers keeps a true detail about one of them. Only the
-// card's own fields, at most four, cut to the bounds the server refuses past.
-// ───────────────────────────────────────────────────────────────────────────
 describe('toAiCarded', () => {
   const groundingSource = readSource(path.resolve(__dirname, '../../../backend/utils/birdieGrounding.js'));
   const NAMES = ['AI_CONTEXT_NAME_CHARS', 'AI_CARDED_MAX', 'AI_CARDED_TYPES_MAX', 'AI_CARDED_TYPE_CHARS', 'AI_CARDED_DEAL_TITLE_CHARS',
@@ -558,9 +472,6 @@ describe('toAiCarded', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4. Client and server agree about the cap
-// ───────────────────────────────────────────────────────────────────────────
 describe('the message cap is the same number in all three files', () => {
   test('routes/ai.js names it and the validator spells the same literal', () => {
     expect(readNumber(aiRouteSource, 'AI_CHAT_MAX_MESSAGES')).toBe(AI_CHAT_MAX_MESSAGES);
@@ -576,9 +487,6 @@ describe('the message cap is the same number in all three files', () => {
   });
 
   test('server.js sizes the scoped body parser from those same two numbers', () => {
-    // This is the reason the cap may not simply be raised on either side: more
-    // messages than the parser was sized for turns an actionable 400 into a
-    // 413 that body-parser raises before any route code runs.
     expect(readNumber(serverSource, 'AI_CHAT_MAX_MESSAGES')).toBe(AI_CHAT_MAX_MESSAGES);
     expect(readNumber(serverSource, 'AI_CHAT_MAX_MESSAGE_CHARS')).toBe(AI_CHAT_MAX_MESSAGE_CHARS);
     expect(serverSource).toContain('AI_CHAT_MAX_MESSAGES * AI_CHAT_MAX_MESSAGE_CHARS * JSON_STRING_BYTES_PER_CHAR');
@@ -596,9 +504,6 @@ describe('the message cap is the same number in all three files', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 5. App.js wiring: the send path
-// ───────────────────────────────────────────────────────────────────────────
 describe('sendAiMessage wiring', () => {
   const sendAiMessageSource = (() => {
     const start = appSource.indexOf('const sendAiMessage = useCallback');
@@ -657,20 +562,12 @@ describe('sendAiMessage wiring', () => {
 
   test('sending clears the has-text REF as well as the state', () => {
     // They are compared in the input\'s onInput to decide whether to re-render.
-    // With the ref stuck true after the first send, typing the second message
-    // never lit the send button again for the rest of the conversation.
     expect(sendAiMessageSource).toContain('aiInputHasTextRef.current = false;');
     expect(sendAiMessageSource).toContain('setAiInputHasText(false);');
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 5b. The reply that spends the last free chirp. backend/routes/ai.js answers
-// the tenth free message with remaining: 0 and, since this change, the same
-// resetsAt its 429 carries. The box closes on that zero, and it used to learn
-// when to open again only from the 429, so a box a successful reply closed
-// stayed shut past the reset until a relaunch.
-// ───────────────────────────────────────────────────────────────────────────
+// The reply that spends the last free chirp.
 describe('a reply that spends the last chirp arms the unlock timer', () => {
   // Lifted per test rather than at load, so on a tree without the helper only
   // these tests fail and the rest of the file still runs.
@@ -701,13 +598,7 @@ describe('a reply that spends the last chirp arms the unlock timer', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 5c. The box a relaunch finds closed, and the timer that cleared itself.
-// The entitlements snapshot carried no reset time, so a relaunch with the day
-// spent closed the box with no timer to open it. And the timer set the reset
-// time to null before it re-read, so a read that still said zero (a phone
-// clock ahead of the server's, or a failed read) left it shut with no timer.
-// ───────────────────────────────────────────────────────────────────────────
+// The box a relaunch finds closed, and the timer that cleared itself.
 describe('the unlock timer survives a relaunch and a read that still says zero', () => {
   const NAMES = ['AI_RESET_RECHECK_MS', 'AI_RESET_MAX_WAIT_MS', 'aiResetWaitMs'];
   const lift = () => evaluate(NAMES.map((n) => extractDeclaration(appSource, n)), NAMES);
@@ -720,12 +611,7 @@ describe('the unlock timer survives a relaunch and a read that still says zero',
     expect(aiResetWaitMs(RESET, at - 1)).toBe(1001);
   });
 
-  // A FAR TIME IS NOT WAITED FOR. The timer slept until the time it was given,
-  // so a time later than the real reset kept the box shut until then with
-  // nothing read in between, while the day's chirps were already back: the
-  // snapshot read across midnight named the midnight after next, and a phone
-  // clock behind the server's makes every time look later than it is. Now the
-  // meter is read at least every AI_RESET_MAX_WAIT_MS, and that read decides.
+  // Now the meter is read at least every AI_RESET_MAX_WAIT_MS, and that read decides.
   test('a reset further off than the bound is read again within it', () => {
     const { aiResetWaitMs, AI_RESET_MAX_WAIT_MS } = lift();
     expect(AI_RESET_MAX_WAIT_MS).toBe(5 * 60000);
@@ -819,8 +705,6 @@ describe('the input box has one source of truth', () => {
   });
 
   test('the send button\'s look and its disabled state come off one value', () => {
-    // `!aiInputHasText && !aiTyping` left it ENABLED over an empty box for the
-    // whole time Birdie was answering, drawn at 0.4 opacity the entire time.
     // `&& !outOfChirps`: at zero chirps the box closes instead of re-hitting the 429.
     expect(appSource).toContain('const canSendAi = aiInputHasText && !aiTyping && !outOfChirps;');
     expect(appSource).toContain('onClick={sendAiMessage} disabled={!canSendAi}');
@@ -876,11 +760,6 @@ describe('the memory marker in the transcript', () => {
   });
 
   test('it says what is true and does not apologise for it', () => {
-    // FUTURE TENSE. The cut marks the oldest message that survives the NEXT
-    // send, so at exactly 24 messages the line appears while all 24 are still
-    // being read: a present-tense "is out of view" is false at that moment and
-    // true one message later, which is the wrong half of the boundary to be
-    // wrong about.
     expect(marker).toContain('drops out of view on your next question.');
     expect(marker).not.toContain('is out of view.');
     for (const word of ['sorry', 'error', 'failed', 'oops']) {
@@ -897,10 +776,9 @@ describe('the memory marker in the transcript', () => {
     expect(trimAiHistory([...atBoundary, { role: 'user', text: 'next' }])[0].text).toBe('m1');
   });
 
-  test('none of the new Birdie copy carries an em dash (DESIGN-STANDARD A2/H18)', () => {
-    // App.js as a whole cannot be swept: the admin-only moderation console uses
-    // '—' as an empty-value placeholder. These are the strings this change
-    // added, and they are the regression risk the audit names.
+  test('none of the new Birdie copy carries an em dash (house rules A2/H18)', () => {
+    // App.js as a whole cannot be swept: the admin-only moderation console uses '—' as an
+    // empty-value placeholder.
     const added = [
       marker,
       appSource.slice(appSource.indexOf('this thread got long for me'), appSource.indexOf('this thread got long for me') + 80),
@@ -918,16 +796,12 @@ describe('the memory marker in the transcript', () => {
       appSource.indexOf('{/* minWidth 0 and a one-line subtitle.'),
       appSource.indexOf('aria-label="Start a new chat"')
     );
-    // BOTH: the outer row and the text block inside it. A flex item's default
-    // min-width is auto, so one minWidth:0 without the other still refuses to
-    // shrink past its content.
+    // BOTH: the outer row and the text block inside it.
     expect(header.match(/minWidth: 0/g) || []).toHaveLength(2);
     expect(header).toContain("gap: '10px', minWidth: 0, flex: 1 }}");
     expect(header).toContain("whiteSpace: 'nowrap'");
     expect(header).toContain("textOverflow: 'ellipsis'");
-    // The avatar and the button row are the two that must NOT shrink. The
-    // avatar lost its wrapper with the green online dot (2026-11-06), so it
-    // holds flexShrink itself, and the buttons sit 8px apart.
+    // The avatar and the button row are the two that must NOT shrink.
     expect(header.match(/flexShrink: 0/g) || []).toHaveLength(2);
     expect(header).toMatch(/<div style=\{\{ width: isAiPanel \? '34px' : '40px', [^}]*flexShrink: 0 \}\}>/);
     expect(header).toContain("<div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>");
@@ -943,9 +817,6 @@ describe('the memory marker in the transcript', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 6. The live demo's locked forecast
-// ───────────────────────────────────────────────────────────────────────────
 describe('forecastIsLocked', () => {
   const lockedCard = () => ({
     place_id: 'p1', name: 'Good Dog Bar', score: 68, label: 'Busy', is_open: true,
@@ -992,7 +863,7 @@ describe('the locked-forecast copy', () => {
   });
 
   test('it promises nothing that does not exist', () => {
-    // No price, no trial, no "unlimited", no "forever". DESIGN-STANDARD rule 5.
+    // No price, no trial, no "unlimited", no "forever". house rule 5.
     for (const claim of ['free trial', 'trial', 'forever', '$', 'unlimited', '/mo', 'per month', 'sign up free']) {
       expect(LOCKED_FORECAST_COPY.toLowerCase()).not.toContain(claim);
     }
@@ -1004,7 +875,7 @@ describe('the locked-forecast copy', () => {
     }
   });
 
-  test('no em dash, anywhere in the new copy (DESIGN-STANDARD A2/H18)', () => {
+  test('no em dash, anywhere in the new copy (house rules A2/H18)', () => {
     expect(LOCKED_FORECAST_COPY).not.toMatch(/[—–]/);
   });
 
@@ -1020,10 +891,6 @@ describe('the locked-forecast copy', () => {
 });
 
 describe('the demo card says the boundary once, in its button', () => {
-  // The printed line under the best time went with the site's fine print on
-  // 2026-11-28. The card's one button says the same thing ("See the
-  // hour-by-hour forecast in Flock"), and a screen reader still hears the
-  // line when the card lands (cardSentence, below).
   test('no printed copy of the line in the ready card', () => {
     const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
     expect(ready).not.toContain('{LOCKED_FORECAST_COPY}');
@@ -1074,9 +941,6 @@ describe('cardSentence speaks the boundary too', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 7. The app-side forecast gate, which the demo is a mirror of
-// ───────────────────────────────────────────────────────────────────────────
 describe('the venue sheet under the same paywall', () => {
   // Exactly the one line: from its own label to the end of its row.
   const peakTile = () => {
@@ -1088,9 +952,6 @@ describe('the venue sheet under the same paywall', () => {
   };
 
   test('Busiest Hours stops printing a label over nothing when peak is withheld', () => {
-    // routes/crowd.js LOCKED_FORECAST_FIELDS sets `peak: null`, and the tile
-    // rendered `peakText` straight, so the paywall drew an empty box under the
-    // words BUSIEST HOURS: a card that reads as broken, not as a boundary.
     expect(appSource).not.toContain("{closedAllDay ? 'Closed Today' : peakText}");
     const tile = peakTile();
     expect(tile).toContain("cd?.forecastAccess?.locked && (process.env.REACT_APP_PURCHASES !== 'off') ? (");
@@ -1116,12 +977,8 @@ describe('the venue sheet under the same paywall', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// Past the three a day: the covered card and pin (backend/routes/publicCrowd.js,
-// THE LIVE LEVEL, THREE VENUES A DAY). A covered venue arrives with
-// `crowd_locked` and no score, and pct(null) is 0, so every place that prints a
-// number has to ask first or it prints a quiet 0% nobody measured.
-// ───────────────────────────────────────────────────────────────────────────
+// Past the three a day: the covered card and pin (backend/routes/publicCrowd.js, THE LIVE
+// LEVEL, THREE VENUES A DAY).
 describe('a covered demo venue shows no crowd level', () => {
   const covered = { name: 'Good Dog Bar', score: null, label: null, is_open: true, crowd_locked: true };
 
@@ -1133,9 +990,6 @@ describe('a covered demo venue shows no crowd level', () => {
   });
 
   test('the copy is the one sentence, with no em dash', () => {
-    // The first week is unmetered only for a confirmed email, and Birdie keeps
-    // a daily cap in it (backend/services/entitlements.js), so the copy
-    // promises no venue limit and never "no limits".
     expect(COVERED_COPY).toBe('Make a free account to see crowd levels. A new account with a confirmed email has no venue limit for its first week.');
     expect(COVERED_COPY).not.toMatch(/—/);
     expect(COVERED_COPY).not.toMatch(/no limits/i);

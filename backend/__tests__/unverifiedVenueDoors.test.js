@@ -1,6 +1,3 @@
-// The two venue-owner doors were single-gated (requireVerified in the route
-// only); every other gated door also sits on the middleware deny list, the
-// backstop for a refactor that drops the route's own gate.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

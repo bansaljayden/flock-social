@@ -61,8 +61,5 @@ module.exports = {
       },
     },
   },
-  // addVariablesForColors used to sit here and put all 266 palette colours
-  // on :root (var(--sky-500) and so on). Nothing reads one, and they shipped
-  // in main.css, the one stylesheet in front of first paint.
   plugins: [require("tailwindcss-animate")],
 };

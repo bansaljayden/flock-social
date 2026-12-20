@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Notifications the user cannot turn off, and the switch that turns nothing off.
-//
-// Three findings are closed here, and one is pinned open on purpose:
-//
-//   1. CROWD ALERTS HAD NO OPT-OUT. services/crowdAlerts.js sends an
-//      UNSOLICITED push ("The Pearl is filling up") to every accepted member of
-//      a confirmed flock. `user_settings` carried no notification preference of
-//      any kind and the sweep asked for none, so the only way to stop the
-//      notification was to revoke push permission for the whole app at the OS
-//      level. A notification a user cannot stop is a problem regardless of how
-//      good it is, and it is the kind of thing App Review asks about.
-//   2. PUSH BEFORE RESPONSE. routes/flocks.js awaited its whole Firebase
-//      fan-out before answering the request, in four handlers. routes/billing.js
-//      and routes/messages.js already answer first and notify after.
-//   3. EM DASHES IN PUSH COPY. Two user-visible strings in routes/flocks.js
-//      joined on ' — '. DESIGN-STANDARD rule 1 forbids it in anything a user reads,
-//      and a lock screen is about as user-visible as text gets.
-//   4. THE VENUE SWITCH THAT READS NOTHING (pinned, not fixed). The venue
-//      dashboard writes venue_profiles.notification_prefs and nothing anywhere
-//      reads it, because none of the three notifications those switches name
-//      exists as a send. See the last section: the guard here fires the moment
-//      somebody adds an owner-directed notification without wiring the column.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
@@ -68,9 +45,8 @@ pool.connect = async () => ({
 
 function on(re, fn) { handlers.push([re, fn]); }
 
-// Auth and the push helper are replaced BEFORE the router is required: the
-// router destructures pushIfOffline at module load, so a later swap is invisible
-// to it.
+// Auth and the push helper are replaced BEFORE the router is required: the router
+// destructures pushIfOffline at module load, so a later swap is invisible to it.
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
@@ -152,29 +128,12 @@ function deferred() {
   return { promise, resolve };
 }
 
-// ---------------------------------------------------------------------------
-// 1. The crowd-alert opt-out: storage shape
-//
-// The preference lives in user_settings.settings, the JSONB blob that
-// GET/PATCH /api/users/settings already reads and merges and that
-// frontend/src/services/userSettings.js already syncs. It needs no migration
-// and no new route.
-//
-// It has to tolerate a STRING, and that is not defensive padding. pullSettings
-// writes every synced value to localStorage with String(value), and
-// readLocalSettings pushes those raw strings back up on a first sync, so a
-// boolean `false` round-trips into the column as the JSON string "false". A
-// reader that only understood booleans would treat a switched-off account as
-// switched on, which is the exact failure this whole change exists to prevent.
-// ---------------------------------------------------------------------------
+// It has to tolerate a STRING, and that is not defensive padding.
 const { wantsCrowdAlerts } = require('../services/crowdAlerts').__testables;
 
 test('an account that never touched the setting still gets crowd alerts', () => {
-  // DEFAULT ON, deliberately. The alert is about a flock this user accepted, at
-  // a venue their group chose, inside a three-hour window before an event they
-  // committed to, at most once per flock. Defaulting it off would mean nobody
-  // who never opens settings ever receives it, which is indistinguishable from
-  // deleting the feature.
+  // The alert is about a flock this user accepted, at a venue their group chose, inside a
+  // three-hour window before an event they committed to, at most once per flock.
   assert.strictEqual(wantsCrowdAlerts(null), true, 'no user_settings row at all');
   assert.strictEqual(wantsCrowdAlerts({}), true, 'a settings blob with other keys only');
   assert.strictEqual(wantsCrowdAlerts({ theme: 'dark' }), true);
@@ -200,22 +159,13 @@ test('switching the setting on is honoured in the same shapes', () => {
 });
 
 test('a settings value we cannot read is not treated as consent to stop', () => {
-  // Junk in the blob must not silently disable a notification the user never
-  // asked to disable, and must not silently enable one they did. Unreadable
-  // means "unset", which is the documented default.
+  // Unreadable means "unset", which is the documented default.
   assert.strictEqual(wantsCrowdAlerts({ crowdAlerts: { nested: true } }), true);
   assert.strictEqual(wantsCrowdAlerts({ crowdAlerts: ['false'] }), true);
   assert.strictEqual(wantsCrowdAlerts('not an object'), true);
   assert.strictEqual(wantsCrowdAlerts([]), true);
 });
 
-// ---------------------------------------------------------------------------
-// 2. The crowd-alert opt-out: enforcement in the sweep
-//
-// Harness copied in shape from __tests__/pushDeliveryHardening.test.js: a
-// confirmed flock at a well-reviewed bar 90 minutes out on a Friday night, with
-// the clock pinned so the rule engine scores the same hour every run.
-// ---------------------------------------------------------------------------
 function scriptBusyFlock(memberRows) {
   on(/DELETE FROM crowd_alert_sends WHERE sent_at/i, () => ({ rowCount: 0 }));
   on(/FROM flocks f\s+WHERE f\.status/i, () => ({
@@ -264,11 +214,6 @@ async function runSweep(memberRows) {
 test('the sweep asks the database what each recipient wants before it pushes', async () => {
   const { memberQuery } = await runSweep([{ user_id: 1, user_settings: null }]);
   assert.ok(memberQuery, 'the sweep read flock_members at all');
-  // Both halves, because either one alone is satisfiable by a query that does
-  // not work: selecting us.settings without the join is a Postgres error the
-  // scripted pool here would never raise, and joining without selecting it
-  // leaves the filter reading undefined for everybody. (The join CONDITION
-  // itself was checked against a real Postgres 18.4 rather than a mock.)
   assert.match(
     memberQuery.sql, /LEFT JOIN\s+user_settings\s+us\s+ON\s+us\.user_id\s*=\s*fm\.user_id/i,
     'the sweep must join the table the preference lives in'
@@ -282,9 +227,6 @@ test('the sweep asks the database what each recipient wants before it pushes', a
 test('a member who switched crowd alerts off is not pushed', async () => {
   const { sent, claimed } = await runSweep([{ user_id: 1, user_settings: { crowdAlerts: false } }]);
   assert.strictEqual(sent.length, 0, 'an opted-out member must receive nothing');
-  // And the flock is never claimed, so the marker table does not fill up with
-  // rows for alerts that were never sent and the flock stays alertable for the
-  // members who did not opt out.
   assert.strictEqual(claimed, 0, 'no recipients means no claim to burn');
 });
 
@@ -311,13 +253,7 @@ test('a member with no settings row still receives the alert', async () => {
   assert.strictEqual(sent[0].data.type, 'crowd_alert');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Answer first, notify after
-//
-// pushBehaviour is a promise that never settles. If the handler awaits the
-// fan-out before res.json, the request never comes back and callWithin reports
-// TIMED_OUT.
-// ---------------------------------------------------------------------------
+// pushBehaviour is a promise that never settles.
 function scriptConfirmUpdate() {
   on(/SELECT creator_id FROM flocks WHERE id/i, () => ({ rows: [{ creator_id: 1 }] }));
   // The update and join routes read the plan's status first (lifecycle audit,
@@ -363,14 +299,8 @@ test('a push failure never turns a committed flock update into a 500', async () 
 });
 
 test('a push that throws SYNCHRONOUSLY after the response never tries to answer twice', async () => {
-  // Promise.allSettled absorbs a REJECTED promise, so an `async` throw proves
-  // nothing about the guards around this block. A synchronous throw from inside
-  // .map() escapes allSettled entirely — the case routes/billing.js documents
-  // ("pushIfOffline is not guaranteed to hand back a promise") — and lands in
-  // the handler's catch, which at that point has already sent a 200. Without
-  // both the local try/catch and the headersSent check, res.status(500) then
-  // raises ERR_HTTP_HEADERS_SENT out of an async handler: an unhandled
-  // rejection, on a request the client was told succeeded.
+  // Promise.allSettled absorbs a REJECTED promise, so an `async` throw proves nothing
+  // about the guards around this block.
   reset();
   scriptConfirmUpdate();
   const rejections = [];
@@ -392,10 +322,6 @@ function scriptAttendance() {
   on(/UPDATE flock_members SET attendance/i, () => ({ rowCount: 1 }));
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'$/i, () => ({ rows: [{ user_id: 2 }] }));
   on(/FROM flock_members fm\s+JOIN flocks f/i, () => ({ rows: [{ cnt: '2' }] }));
-  // The reliability tally used to run three queries PER MEMBER inside the open
-  // transaction; it is now one batched read over an id array. Same counts as
-  // the per-member branch above returned, so every score these tests assert is
-  // unchanged: this models the new statement, it does not relax anything.
   on(/FROM UNNEST\(\$1::int\[\]\) AS t\(uid\)/i, (p) => ({
     rows: (p[0] || []).map((uid) => ({ uid, joined: 2, attended: 2 })),
   }));
@@ -468,11 +394,6 @@ function scriptInvite() {
     () => ({ rows: [{ id: 42, name: 'Taco Night', status: 'planning' }] }));
   on(/SELECT status FROM flocks WHERE id = \$1/i, () => ({ rows: [{ status: 'planning' }] }));
   on(/COUNT\(\*\)::int AS n FROM flock_members/i, () => ({ rows: [{ n: 2 }] }));
-  // The invite path reads the roster, the directory and the block set one SET at
-  // a time (2026-08-14), not one row at a time. These two branches answer what
-  // the per-row branches they replace answered — nobody has a row yet, and every
-  // id asked for is a real user called Bo — so the push ordering this section
-  // tests sees exactly the same invite it always did.
   on(/SELECT user_id, status FROM flock_members WHERE flock_id = \$1 AND user_id = ANY\(\$2::int\[\]\)/i, () => ({ rows: [] }));
   on(/SELECT id, name FROM users WHERE id = ANY\(\$1::int\[\]\)/i, (p) => ({
     rows: (p[0] || []).map((id) => ({ id: Number(id), name: 'Bo' })),
@@ -494,13 +415,6 @@ test('inviting answers the client before the invite pushes settle', async () => 
   assert.strictEqual(res.status, 200);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Em dashes in copy a user actually reads
-//
-// The two known offenders were the flock-confirmed body and the attendance
-// body. The scan below covers every string literal in the three files this
-// change owns so the next one is caught by the suite rather than by review.
-// ---------------------------------------------------------------------------
 test('the confirmation push body contains no em dash and still says what it needs to', async () => {
   reset();
   scriptConfirmUpdate();
@@ -520,10 +434,6 @@ test('the attendance push body contains no em dash', async () => {
   assert.match(body, /Taco Night/);
 });
 
-// Strip the parts of a source line that no user will ever read: a `//` comment,
-// a SQL `--` comment inside a template literal, and anything a console.* call
-// prints to a server log. What is left is code, and an em dash in a string
-// literal there is copy.
 function codeOnly(line) {
   let s = line;
   const slash = s.indexOf('//');
@@ -542,82 +452,12 @@ for (const rel of ['routes/flocks.js', 'routes/venueProfile.js', 'services/crowd
       .filter(({ code }) => /[—–]/.test(code));
     assert.deepStrictEqual(
       offenders.map((o) => `${rel}:${o.n}:${o.code.trim()}`), [],
-      'DESIGN-STANDARD rule 1: no em dash in user-visible text. Use a period, a comma, or restructure.'
+      'house rule 1: no em dash in user-visible text. Use a period, a comma, or restructure.'
     );
   });
 }
 
-// ---------------------------------------------------------------------------
-// 5. The venue switch that reads nothing (PINNED OPEN, deliberately)
-//
-// routes/venueProfile.js writes venue_profiles.notification_prefs from three
-// dashboard switches: "New bookings / Get notified when a flock books", "New
-// reviews / Alerts for customer reviews", "Weekly reports / Performance summary
-// emails". Nothing in this backend reads the column, and the reason is worse
-// than an oversight: NONE OF THE THREE SENDS EXISTS. No push in the codebase is
-// ever addressed to a venue owner (every pushIfOffline/pushAlways/pushHelper
-// call targets a flock member, a DM recipient, a flock creator or an admin),
-// and services/emailService.js sends exactly two kinds of mail, verification and
-// password reset. There is no booking notification, no review notification and
-// no weekly report to switch off.
-//
-// So the column is not a control that was forgotten; it is a control for a
-// feature that was never built, which DESIGN-STANDARD rule 5 forbids. Wiring it here
-// would mean INVENTING three notifications days before submission, which is not
-// a fix. The fix is to remove the panel from the venue dashboard (it lives in
-// frontend/src/App.js, which this change does not own) or to build the sends.
-//
-// The guard below is conditional rather than an assertion that the bug exists:
-// it passes today, and it fails the moment a file grows both a venue-owner
-// lookup and a send without also reading the preference column. That is the
-// exact drift migrations/017 was written about, in the direction it always goes.
-// ---------------------------------------------------------------------------
-// ONE NARROW EXCEPTION, and it is checked rather than trusted.
-//
-// The heuristic above is file-level: it reads "mentions venue_profiles" plus
-// "sends something" as "notifies a venue owner". routes/admin.js is the first
-// file to be both without being that. It touches venue_profiles for the verify
-// and tier routes, and its one send is the moderation WARNING, addressed to a
-// reported user and to nobody else. That send must not be behind a preference
-// switch: a warning a user can mute is not a warning, and the switches this
-// column stores are about bookings, reviews and weekly reports.
-//
-// The exception is conditional on admin.js's sends being EXACTLY the two named
-// below, so a third one, or a different second one, puts the file straight back
-// in the offenders list.
-//
-// The second send arrived on 2026-08-26 and it broke this guard, which is what
-// the guard is for. It is the venue verification decision: the owner asked to
-// be verified and is told what was decided, because a silent decline is
-// indistinguishable from a queue nobody has read and the owner simply asks
-// again.
-//
-// It is exempt for the same reason the warning is, not for convenience. The
-// three switches this column stores are "New bookings", "New reviews" and
-// "Weekly reports". A verification decision is none of those. It is the answer
-// to a request the owner themselves made, in the same class as a password
-// reset, and putting the answer to your own request behind a preference switch
-// is how somebody waits forever for a reply that was muted. Wiring
-// notification_prefs here would also be wiring a column whose three real
-// features still do not exist, which is the thing the note above refuses to do.
-//
-// The third and fourth sends arrived on 2026-09-04, from the trace that found
-// the moderation loop never closed for two of its three parties. The BAN
-// notice is addressed to the banned account, the answer to a report about
-// them, in the same class as the warning: a ban a user can mute is not a
-// ban. The reporter FOLLOW-UP is addressed to whoever filed the report, the
-// answer to a request they themselves made, in the same class as the
-// verification decision. Neither is a booking, a review or a weekly report,
-// and neither recipient is being reached as a venue owner. Same conditional
-// shape: exactly these four subjects, or the file is an offender again.
-//
-// The fifth arrived on 2026-09-24: the Roost notice (services/roostNotice.js),
-// the email Terms 9.6 promises a venue that signed up while venues paid
-// nothing, at least 30 days before it can be charged anything. It is not a
-// booking, a review or a weekly report. It is notice of a change to what the
-// account itself costs, and a notice the owner can switch off is a charge made
-// without notice. Same shape again: one send, with that subject, or the file
-// is an offender.
+// The venue switch that reads nothing (PINNED OPEN, deliberately)
 function exemptSend(file, code) {
   if (file === 'roostNotice.js') {
     const one = code.match(/sendEmail\s*\(/g) || [];

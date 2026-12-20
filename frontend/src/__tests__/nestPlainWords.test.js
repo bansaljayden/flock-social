@@ -1,19 +1,6 @@
 /**
- * THE NEST SAYS A THING ONCE, AS A FACT (2026-11-06).
- *
- * Two lines a newcomer or a worried person reads on the Nest:
- *
- *   - A list that failed to load. The note said "Nothing has been cancelled.
- *     This is the list failing to load, not the list being empty.": three
- *     clauses spent on what the screen was not, the "not X, it's Y" turn that
- *     reads as generated. Now the title is the read's own sentence (why, when
- *     it is known) and the body is the one fact a person fears, said once.
- *   - "No flocks yet", over a body that used the brand word without saying it
- *     means a plan with friends. The body now says so first, in the same
- *     breath as how to start one.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestPlainWords --watchAll=false
+ * Now the title is the read's own sentence (why, when it is known) and the body is the
+ * one fact a person fears, said once.
  */
 const fs = require('fs');
 const path = require('path');

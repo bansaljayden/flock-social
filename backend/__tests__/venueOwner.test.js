@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Venue-owner audit (2026-08-14). The venue side is the B2B revenue path, so a
-// tier a venue can grant itself is the product given away, and a claim on a
-// business you do not own is a stranger speaking as that business.
-//
-// Everything here drives the real Express routers against a scripted pg fake,
-// so the assertions are about what the route actually sends and writes.
-//
-// Covers:
-//   1. Tier — never accepted from the client on either venue-profile route,
-//      never written outside routes/admin.js, and fail-closed in the gate.
-//   2. Claim — a place id another account has already had VERIFIED is a 409,
-//      not a silent duplicate claim; `verified` is never client-settable.
-//   3. Input bounds — the PUT's validators are actually read (they were dead
-//      code), and every JSON/array column the owner writes is bounded.
-//   4. Votes — the flock tally counts accepted members only, and a flock id
-//      outside INTEGER range is a 400 rather than a Postgres 500.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -109,9 +92,6 @@ const noClaimConflict = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, (
 const roleUpdate = [/UPDATE users SET role/, () => ({ rows: [], rowCount: 1 })];
 const profileRow = { id: 7, user_id: 1, business_name: 'Bar', tier: 'free', verified: false };
 
-// ---------------------------------------------------------------------------
-// 1. Tier is never client-writable
-// ---------------------------------------------------------------------------
 
 test('POST /venue-profile ignores a client-supplied tier', async () => {
   handlers = [
@@ -140,11 +120,8 @@ test('the venue-profile routes are not a writer of tier at all', () => {
   const src = require('fs').readFileSync(require.resolve('../routes/venueProfile'), 'utf8');
   // Comments may mention it; SQL must not assign it.
   assert.ok(!/tier\s*=\s*\$/.test(src), 'venueProfile.js assigns tier in SQL');
-  // The word itself is no longer forbidden: since migration 040 the GET REPORTS
-  // the resolved tier and its end date, because a comped venue is owed a plain
-  // statement of what it holds and until when. Reporting is not writing, so what
-  // this pins now is the sharper thing — no SQL in this file may so much as name
-  // the column. Every query is a template literal, so that is a checkable claim.
+  // Reporting is not writing, so what this pins now is the sharper thing — no SQL in this
+  // file may so much as name the column.
   const statements = src.match(/`[^`]*`/g) || [];
   assert.ok(statements.length > 3, 'the SQL sweep stopped finding statements in venueProfile.js');
   for (const sql of statements) {
@@ -152,9 +129,6 @@ test('the venue-profile routes are not a writer of tier at all', () => {
     assert.ok(!/\btier\b/i.test(sql),
       `venueProfile.js has SQL that names the tier column: ${sql.slice(0, 120)}`);
   }
-  // And the resolved tier it reports comes from the entitlement service, which
-  // only ever reads (pinned in __tests__/entitlementGates.test.js), never from a
-  // second copy of the rule living here.
   assert.match(src, /getVenueEntitlement/,
     'the profile GET stopped reading the entitlement service and is deciding the tier itself');
 });
@@ -196,11 +170,6 @@ test('a database failure on the paid boundary fails closed', async () => {
 });
 
 test('the same failure on the profile GET is not a downgrade', async () => {
-  // The profile GET is a state read, not a gate, and its own comment says a
-  // failed lookup must not read as a downgrade. It did anyway: the raw
-  // venue_profiles.tier column ('free' by default) fell through the spread
-  // when the entitlement was null, and the dashboard locked three tabs that
-  // every gated route would have served with billing off.
   const profileThenDbDown = () => [
     [/SELECT \* FROM venue_profiles WHERE user_id/, () => ({ rows: [profileRow] })],
     [/FROM venue_profiles vp LEFT JOIN venue_subscriptions/, () => { throw new Error('db down'); }],
@@ -259,9 +228,6 @@ test('requireVenueTier refuses to build a gate for an unknown tier name', () => 
   assert.throws(() => requireVenueTier(undefined), /unknown tier/);
 });
 
-// ---------------------------------------------------------------------------
-// 2. Claim integrity
-// ---------------------------------------------------------------------------
 
 test('claiming a place another account has already had verified is a 409', async () => {
   handlers = [
@@ -316,9 +282,8 @@ test('verified is never settable by the client on either route', async () => {
 
 test('changing the place id resets verification on the create path as well', async () => {
   handlers = [noClaimConflict, roleUpdate, [/INSERT INTO venue_profiles/, () => ({ rows: [profileRow] })]];
-  // 'place_p2', not 'p2': the write path now requires a shaped place id, and the
-  // sibling tests above already use 'place_x'. Assert the status first so a
-  // rejected body fails here rather than as an undefined read on the next line.
+  // 'place_p2', not 'p2': the write path now requires a shaped place id, and the sibling
+  // tests above already use 'place_x'.
   const res = await call('POST', '/api/venue-profile', { businessName: 'Bar', googlePlaceId: 'place_p2' });
   assert.strictEqual(res.status, 201, 'the create body was rejected before the insert ran');
   const insert = ran(/INSERT INTO venue_profiles/)[0];
@@ -327,9 +292,6 @@ test('changing the place id resets verification on the create path as well', asy
 
 test('venue onboarding never demotes an admin', async () => {
   CURRENT_USER = { id: 1, name: 'Root', role: 'admin' };
-  // A place-id-backed claim, because that is now the only shape that reaches
-  // the role write at all (the self-promotion gate below) — and the saved row
-  // must carry the place id, since the gate reads the CLAIM, not the body.
   handlers = [noClaimConflict, roleUpdate,
     [/INSERT INTO venue_profiles/, () => ({ rows: [{ ...profileRow, google_place_id: 'place_admin1' }] })]];
   await call('POST', '/api/venue-profile', { businessName: 'Bar', googlePlaceId: 'place_admin1' });
@@ -338,16 +300,7 @@ test('venue onboarding never demotes an admin', async () => {
   assert.ok(/role NOT IN \('admin', 'venue_owner'\)/.test(roleQ.sql), 'the role write is unguarded');
 });
 
-// ---------------------------------------------------------------------------
-// 2b. The venue_owner self-promotion gate (VENUE-BILLING Phase 0, last piece)
-//
-// The role write used to run unconditionally, before the claim was even
-// stored: any authenticated account could POST a bare business name and hold
-// venue_owner forever. The gate has two halves — requireVerified on the route
-// (an unverified email must not accumulate a business claim) and a role write
-// that only fires for a claim that names a real place and survived the
-// claimed-by-another check. These pin both halves and the ordering.
-// ---------------------------------------------------------------------------
+// The venue_owner self-promotion gate (VENUE-BILLING Phase 0, last piece)
 
 test('an unverified email cannot claim a venue or take the role at all', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user', email_verified: false };
@@ -398,14 +351,8 @@ test('the route mounts requireVerified — the real middleware, not a copy', () 
   assert.match(src, /require\('\.\.\/middleware\/auth'\)/, 'and it must come from middleware/auth');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Bounded, validated writes
-// ---------------------------------------------------------------------------
 
 test('PUT /venue-profile actually reads its validators', async () => {
-  // Before this audit the handler never called validationResult, so every
-  // validator on the route was decoration. `goals` is a TEXT[] column: a
-  // string here used to be a Postgres error surfaced as a 500.
   handlers = [];
   const res = await call('PUT', '/api/venue-profile', { goals: 'free drinks' });
   assert.strictEqual(res.status, 400);
@@ -439,9 +386,6 @@ test('goals, operating hours and notification prefs are all bounded', async () =
     { photoUrl: 'javascript:alert(1)' },
     { photoUrl: '//evil.example.com/logo.png' },
     { photoUrl: `data:image/png;base64,${'A'.repeat(50)}` },
-    // Image-trust audit: /uploads/ died with the disk store (routes/users.js
-    // an earlier change) and an arbitrary https host was never something this app
-    // minted. Only our own photo proxy path is vouched for now.
     { photoUrl: 'https://evil.example.com/logo.png' },
     { photoUrl: '/uploads/logo.png' },
   ];
@@ -480,16 +424,10 @@ test('a legitimate profile save still goes through untouched', async () => {
   assert.strictEqual(ran(/UPDATE venue_profiles SET/).length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Vote tallies
-// ---------------------------------------------------------------------------
 
 const isMember = () => ({ rows: [{ id: 9 }] });
 
 test('the vote tally counts accepted members only', async () => {
-  // Leaving a flock deletes the flock_members row and nothing else, so without
-  // this join a departed member keeps a permanent vote in a tally they can no
-  // longer retract.
   handlers = [
     [/SELECT id FROM flock_members/, isMember],
     [/FROM user_blocks WHERE blocker_id/, () => ({ rows: [] })],

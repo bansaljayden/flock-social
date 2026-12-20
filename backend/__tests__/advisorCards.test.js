@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE ADVISOR ONLY SAYS TRUE THINGS, AND REFUSING IS ITS DEFAULT.
-//
-// T0 of ADVISOR-GROUNDING.md: Layer B (services/advisorFacts.js) plus the
-// card route (routes/advisor.js). Deterministic, zero LLM. Pinned here:
-//
-//   1. The fact-source invariant. A fact without a source, an id, a value or
-//      an asOf is UNCONSTRUCTIBLE, and an owner assertion cannot be dressed
-//      as a measurement. This is the structural guard that keeps the
-//      fabricated Pro Tips box (deleted 2026-08-14) from being rebuilt.
-//   2. Corpus gating, both ways: 'baselines' unlocks model-backed facts;
-//      'venue_only', 'absent', 'unknown' and NULL all refuse WITH A PATH, and
-//      no model call is spent discovering it. Absent is the MODAL case, so
-//      the refusal screen is a designed screen.
-//   3. The hard refusal classes: causal whys, competitor comparisons, flock
-//      budgets, owner-belief-as-measurement, and strip orderings inside the
-//      minimum gap (the 43.1%-backwards finding).
-//   4. The four MVP cards compose as specced, in order, with the exact route
-//      shape the frontend consumes: { cards: [{id, title, facts, status}] }.
-//   5. Plan gates: the route and every card are Roost ('pro'); a stored
-//      'premium' is Roost too, and sees every card built.
-//   6. DESIGN-STANDARD: no em dashes anywhere in owner-visible strings, and the
-//      advisor has no write path at all.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -36,13 +11,7 @@ process.env.JWT_SECRET = 'advisor-cards-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 process.env.TICKETMASTER_API_KEY = 'test-tm-key';
 
-// ── Google Places: the dashboard card's one lookup ───────────────────────────
-// For a venue with no crowd history, the Week ahead card shows the dashboard's
-// Week Ahead when that card has numbers (GET /cards, 2026-11-03), and the
-// dashboard card reads the listing first. Nothing in this file is meant to
-// reach Google, so that lookup answers as a listing that could not be read: no
-// card, and the refusal these tests expect. The card with numbers on it is
-// covered in roostForecastMove.test.js.
+// The card with numbers on it is covered in roostForecastMove.test.js.
 const realFetch = global.fetch;
 let placesLookups = 0;
 global.fetch = (url, opts) => {
@@ -89,8 +58,6 @@ mlPredictor.predictBusyness = async (_venue, _weather, ts) => {
 
 let eventCalls = [];
 // `observed: true` is the stub saying the listing call REACHED Ticketmaster.
-// advisorFacts reads that flag fail-closed, so a stub without it is a stub for
-// an outage, not for a quiet street.
 let eventAnswer = () => ({ hasEvent: false, observed: true, nearestDistance: 0, nearestName: null, nearestType: null });
 mlPredictor._internals.getNearbyEvents = async (lat, lng, instant, userId) => {
   eventCalls.push({ lat, lng, instant: new Date(instant), userId });
@@ -154,9 +121,8 @@ const ML_VENUE = {
   rating: 4.4, review_count: 120, timezone: 'America/New_York',
 };
 
-// The venue's Google curve: open 18:00-22:00 every day (5 hours), hour 21 the
-// in-day maximum, Thursday (4) and Friday (5) the strong days. Roost scans the
-// venue's OWN hours, so this fixture decides exactly which hours are scored.
+// The venue's Google curve: open 18:00-22:00 every day (5 hours), hour 21 the in-day
+// maximum, Thursday (4) and Friday (5) the strong days.
 const SCAN_HOURS = [18, 19, 20, 21, 22];
 function curveRows({ hours = SCAN_HOURS, bases = { 4: 80, 5: 82, 6: 60 } } = {}) {
   const rows = [];
@@ -195,14 +161,6 @@ test.beforeEach(() => {
 // ── 1. The fact-source invariant ─────────────────────────────────────────────
 
 test('a venue with no review count reaches the predictor as null, not as zero reviews', () => {
-  // mlPredictor fills a missing review count the way the loaded model was
-  // trained to expect: the zero the shipped v2.6.0-starling learned on today,
-  // the metadata median once a median-trained artifact ships. It can only do
-  // that if the venue object does not answer "zero reviews" first. This
-  // builder used to write `user_ratings_total: 0` for a NULL review_count,
-  // which was a measured value as far as the fill chain could tell, so the one
-  // production path that scores a venue straight out of ml_venues would have
-  // disagreed with training on every venue nobody had asked Google about.
   const { venueForScoring } = advisorFacts.__test;
   const base = {
     profile: { google_place_id: 'ChIJ_advisor_null_reviews', business_name: 'Corner Bar' },
@@ -305,9 +263,7 @@ test('a baselines venue gets model-backed peak facts carrying method, gate and s
 });
 
 test('a morning venue peaks in the morning: the scan is never an evening window', async () => {
-  // A breakfast cafe: open 06:00-11:00, curve maximum at 08:00. Roost serves
-  // any venue type, so the peak must surface at 8 AM, not be missed by a
-  // hardcoded evening scan.
+  // A breakfast cafe: open 06:00-11:00, curve maximum at 08:00.
   handlers = [[/FROM ml_venue_baselines/, () => ({
     rows: (() => {
       const rows = [];
@@ -354,10 +310,6 @@ test('a day the curve shows dark refuses instead of projecting a peak for a clos
   assert.strictEqual(facts.filter((f) => !advisorFacts.isRefusal(f)).length, 6);
 });
 
-// A NIGHT THAT RUNS PAST MIDNIGHT IS ONE NIGHT (2026-11-03). A club in the
-// live eval read "Your busiest time this week is Saturday night into Nov 7
-// around 1 AM": the scan walked calendar days, so Friday night's 1 AM was
-// "Saturday" and Saturday night's own 1 AM was "Sunday".
 function clubCurve() {
   // Open Thursday, Friday and Saturday nights, 9 PM to 3 AM.
   const rows = [];
@@ -426,9 +378,7 @@ test('a night that runs past midnight is one night: its small hours are its own,
 });
 
 test('the kitchen line reads the minutes: a 9 PM peak is before 9:30 PM last orders, and at 9 PM ones', async () => {
-  // The peak is an hour, and it starts on the hour. Read on hours alone,
-  // '21:30' was 21, so a 9 PM peak landed "at or after your last orders at
-  // 9:30 PM" and the Monday email lifted it into its anomaly block.
+  // The peak is an hour, and it starts on the hour.
   const peak = {
     id: 'peak_2026-08-28', source: 'model_holdout', asOf: '2026-08-24T12:00:00Z',
     value: { date: '2026-08-28', weekday: 'Friday', peakHour: 21, peakScore: 80 },
@@ -559,13 +509,6 @@ test('rule-engine days are refused, never dressed as the venue forecast', async 
   }
 });
 
-// ── 2a. A switched number is never credited to the model ────────────────────
-//
-// With CROWD_SERVE_MODE=curve_offset the predictor keeps predictionMethod
-// 'ml' for a number made from the venue's own weekly curve with no model
-// run, and the peak fact's source is then worded "model estimate" by the
-// template and "Flock's model estimating" by the phrasing contract. The fact
-// says what made it instead, and nothing changes with both switches off.
 
 const advisorPhrasing = require('../services/advisorPhrasing');
 
@@ -590,9 +533,6 @@ test('a peak a serving switch made from the venue\'s pattern says so, on the fac
       assert.strictEqual(f.note, "Made from your venue's usual weekly pattern and its recent live readings. The crowd model did not make this number.");
       assert.doesNotMatch(f.note, /—/);
     }
-    // The twin prints no chip per line since 2026-10-28; the sources ride
-    // beside the answer and the client names them once at the end, from
-    // numberSource (VenueAdvisorChat answerSourceLabel).
     const rendered = advisorPhrasing.renderTemplate({ facts: advisorPhrasing.flattenFacts(peaks) });
     assert.ok(rendered.sources.length > 0);
     assert.ok(rendered.sources.every((s) => s.numberSource === 'venue_pattern_live'));
@@ -652,13 +592,8 @@ test('with both switches off a peak fact gains no key, and the template keeps it
     'a model-made peak is sourced to the model, with no served arithmetic beside it');
 });
 
-// ── 2a'. The answer's sources list carries the served arithmetic ────────────
-//
-// The chat footer is built from the answer's `sources`, and each entry kept
-// only the fact's source, 'model_holdout' for every week-ahead peak, so a
-// pattern-made peak was footed "From model estimate". Every builder (the
-// template, the generated answer's valve, and the advice valve) now carries
-// numberSource beside the source, and only when the fact has one.
+// Every builder (the template, the generated answer's valve, and the advice valve) now
+// carries numberSource beside the source, and only when the fact has one.
 
 const advisorFreeText = require('../services/advisorFreeText');
 
@@ -684,9 +619,6 @@ test('every answer builder carries a pattern-made peak\'s served arithmetic to t
   const peaks = await patternPeaks();
   assert.strictEqual(peaks.length, 7);
 
-  // The template answer. It is held to the answer and four points
-  // (2026-10-28), so five of the seven days speak, and each one that does
-  // carries its served arithmetic.
   const template = advisorPhrasing.renderTemplate({ facts: peaks });
   assert.strictEqual(template.sources.length, 5);
   for (const s of template.sources) {
@@ -727,14 +659,6 @@ test('with both switches off every answer builder\'s sources keep exactly their 
   for (const s of advice.sources) assert.deepStrictEqual(Object.keys(s).sort(), ['asOf', 'id', 'source']);
 });
 
-// ── 2b. A null result may not wear a fact's clothes ─────────────────────────
-//
-// The strongest-days band had a floor (85% of the best day) and no ceiling, so
-// a venue whose week is level cleared it on every day and the card published
-// all seven as "your Google profile's strongest days". That sentence is
-// unfalsifiable, it is identical to the one a venue with a real Friday spike
-// gets, and the agreement line under it then congratulated the owner for
-// matching a curve that matched everything.
 
 test('a flat curve says no day stands out, and the agreement line is not computed at all', async () => {
   // Every day and hour the same baseline: there is no strongest day here.
@@ -780,9 +704,7 @@ test('causal whys, competitor comparisons, flock budgets and belief-as-measureme
 });
 
 test('strip orderings inside the minimum gap refuse; a clear gap yields a fact', () => {
-  // The hedge is defined ONCE, on the dashboard router (a parallel change). In
-  // a tree where it has not landed yet, the advisor must fail CLOSED: every
-  // ordering refuses. Both halves are pinned here.
+  // The hedge is defined ONCE, on the dashboard router (a parallel change).
   const hedge = require('../routes/venueDashboard').__test || {};
   const you = { name: 'Mine', peakScore: 60, method: 'ml' };
   const ruled = { name: 'Theirs', peakScore: 99, method: 'rule_engine' };
@@ -818,15 +740,7 @@ test('GET /cards leads with the verdict, then the four MVP cards, in the pinned 
   const { status, body } = await getCards();
   assert.strictEqual(status, 200);
   assert.strictEqual(body.available, true);
-  // Card order is a product decision, pinned here. The verdict is FIRST:
-  // "how did we just do" is the question operators actually open a tool to ask
-  // (Toast prompt telemetry, 125,000+ locations; explicit forecasting was one
-  // percent, the least asked category measured), and everything under it is a
-  // forecast or a read-back.
-  // The cohort card sits last because it is the only one that can be empty for
-  // a reason nothing on the owner's side fixes: it needs five OTHER venues
-  // reporting before its same-night half says anything (services/
-  // advisorCohort.js). Its typicals half answers from the frozen corpus today.
+  // Card order is a product decision, pinned here.
   assert.deepStrictEqual(body.cards.map((c) => c.id),
     ['last_night_verdict', 'week_ahead', 'around_you', 'listing_read_back', 'readings_vs_estimates', 'cohort']);
   for (const card of body.cards) {
@@ -872,13 +786,6 @@ test('GET /cards leads with the verdict, then the four MVP cards, in the pinned 
   assert.ok(kitchen.from.includes('intake_kitchen_last_order'));
   assert.ok(kitchen.from.some((id) => id.startsWith('peak_')));
   assert.strictEqual(kitchen.value.peakAtOrAfterLastOrder, true, '21:00 kitchen, 21:00 peak: they touch');
-  // THE VALUE IS THE COLUMN, THE LABEL IS THE SENTENCE. A stored time printed
-  // straight into prose put "your last orders at 21:00" in the same breath as
-  // "around 9 PM", which is one room described in two vocabularies, and the
-  // vocabulary that leaked is the database's. advisorPhrasing.clock12 had
-  // already fixed this for the phrased answer; the fact labels it phrases from
-  // were still carrying the raw column, so every card and the template twin
-  // printed it.
   assert.strictEqual(kitchen.value.kitchenLastOrder, '21:00', 'the value keeps the column exactly as stored');
   assert.doesNotMatch(kitchen.label, /\d{1,2}:\d{2}/, 'no database clock reaches the sentence');
   assert.match(kitchen.label, /9 PM/);
@@ -917,9 +824,6 @@ test('the modal case: an absent-corpus venue gets refusal cards that name the mi
   assert.strictEqual(status, 200);
   assert.strictEqual(placesLookups - lookupsBefore, 1, 'the dashboard card is read once, and here it has nothing to show');
   assert.strictEqual(body.cards.length, 6, 'the refusal screen is the main screen, every card renders');
-  // The cohort card refuses twice over for this venue and both refusals carry
-  // a path: no row on the measured map means no city and category group to
-  // place it in, and the corpus gate answers the typicals half.
   const cohort = body.cards.find((c) => c.id === 'cohort');
   assert.strictEqual(cohort.status, 'refused');
   assert.ok(cohort.facts.every((f) => f.status === 'refused' && f.whatWouldUnlock.length > 0));
@@ -1002,7 +906,7 @@ test('billing on: pro sees all four cards built; billing off behaves like pro', 
   assert.ok(body.cards.every((c) => c.status !== 'locked'));
 });
 
-// ── 6. DESIGN-STANDARD and the no-write pin ───────────────────────────────────────
+// ── 6. house rules and the no-write pin ───────────────────────────────────────
 
 function everyString(value, out = []) {
   if (typeof value === 'string') out.push(value);
@@ -1018,19 +922,15 @@ test('no owner-visible string carries an em dash or class words, and the guard i
     assert.ok(!s.includes('—'), `em dash in owner-visible copy: "${s}"`);
     assert.ok(!/seamless|effortless|unlock deeper/i.test(s), `class word in copy: "${s}"`);
   }
-  assert.throws(() => advisorFacts.assertCleanCopy('busy — tonight', 'test'), /DESIGN-STANDARD/);
-  assert.throws(() => advisorFacts.assertCleanCopy('a seamless evening', 'test'), /DESIGN-STANDARD/);
+  assert.throws(() => advisorFacts.assertCleanCopy('busy — tonight', 'test'), /house rules/);
+  assert.throws(() => advisorFacts.assertCleanCopy('a seamless evening', 'test'), /house rules/);
 });
 
 const factsSrc = fs.readFileSync(path.join(__dirname, '..', 'services', 'advisorFacts.js'), 'utf8');
 const routeSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'advisor.js'), 'utf8');
 
 test('the fact engine has no write path, and the cards surface is GET', () => {
-  // Two POSTs, and both of them only read. /ask takes a closed intent id;
-  // /question takes one typed question and answers it from the same fact
-  // engine. Neither writes to a product table, and everything else must be
-  // GET. Mutating verbs would make the advisor a surface that can act, which
-  // is a different and unapproved product.
+  // Two POSTs, and both of them only read.
   assert.ok(!/router\.(put|patch|delete)\(/.test(routeSrc),
     'routes/advisor.js declares a mutating route');
   const posts = [...routeSrc.matchAll(/router\.post\('([^']+)'/g)].map((m) => m[1]);
@@ -1056,12 +956,7 @@ test('the route shape is pinned: /cards under the Roost floor, cards array prese
   assert.doesNotMatch(routeSrc, /requireVenueTier\('premium'\)/, 'a gate on the retired middle plan came back');
 });
 
-// ── Ordering claims, and the two plans that refuse to make one ──────────────
-//
-// These drive the route plans directly. A plan is a pure function from the
-// memoised builder to the entries a chip answers with, so a fake builder is a
-// complete fixture, and reaching them through the endpoint would mean standing
-// up a whole database to test a sort.
+// These drive the route plans directly.
 
 const { __INTENT_PLANS: PLANS } = require('../routes/advisor');
 const { HOUR_ORDERING_MIN_GAP } = require('../services/crowdEngine');
@@ -1087,11 +982,6 @@ const planBuilder = ({ week = [], readings = [], around = [] }) => ({
 });
 
 test('a level week has no quiet night, and quiet_nights says so instead of naming the lowest number', async () => {
-  // The live preview projected 90, 88, 85, 89, 89, 90, 89 and this chip called
-  // Saturday the quietest at 85: five points off the busiest day of the same
-  // week, which is inside the noise. Commit 3782777 refused to name a strongest
-  // day when the Google curve was level, and 1d1b92b's HOUR_ORDERING_MIN_GAP is
-  // the measured floor for the same claim on the same 0 to 100 index.
   const flat = [
     peakFact('2026-08-20', 'Thursday', 90), peakFact('2026-08-21', 'Friday', 88),
     peakFact('2026-08-22', 'Saturday', 85), peakFact('2026-08-23', 'Sunday', 89),
@@ -1132,10 +1022,6 @@ test('a week that actually separates is still ranked, and the facts still say wh
 });
 
 test('slow_night answers about the slow day, not about the whole week and next weekend', async () => {
-  // It used to hand over both builders whole and the template twin printed
-  // fourteen lines: seven readings, a served estimate, three weather days and
-  // the street facts. Most of it was about the wrong day, because the weather
-  // feed starts at tomorrow and a slow day is in the past.
   const readings = [
     readingFact('2026-08-20', 82), readingFact('2026-08-19', 58), readingFact('2026-08-18', 81),
     readingFact('2026-08-17', 66), readingFact('2026-08-16', 49), readingFact('2026-08-15', 88),

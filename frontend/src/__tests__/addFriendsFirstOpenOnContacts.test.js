@@ -1,25 +1,6 @@
 /**
- * A NEW ACCOUNT'S FIRST TRIP FROM THE NEST TO ADD FRIENDS LANDS ON CONTACTS,
- * WHERE THERE IS AN ADDRESS BOOK TO READ.
- *
- * Add friends opens on Search, and on a new app a name search finds almost
- * nobody a new account knows. Where the phone's contacts can be read, the
- * Contacts tab can find them in one tap, and its invite card covers the rest.
- *
- * What is pinned:
- *   1. openAddFriendsFromNest, lifted out of App.js and executed: it picks
- *      Contacts only for a friend count that came back zero, only where the
- *      tab exists, only before a refusal this session, and only once.
- *   2. Every Add friends door on the Nest goes through it.
- *   3. Nothing else moved: the screen's own default is still Search, and the
- *      other ways in (Settings, Explore's See All) still open where they did.
- *
- * HomeScreen is declared inside FlockAppInner and cannot be rendered on its
- * own, so the handler is lifted by exact anchors, which break loudly if it
- * changes shape rather than testing a stale copy.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test addFriendsFirstOpenOnContacts --watchAll=false
+ * Add friends opens on Search, and on a new app a name search finds almost nobody a new
+ * account knows.
  */
 const fs = require('fs');
 const path = require('path');
@@ -120,14 +101,8 @@ describe('where it is used, and where it is not', () => {
     expect(homeEnd).toBeGreaterThan(0);
     const body = home.slice(0, homeEnd);
     expect(body).toContain("'No flocks yet'");
-    // Exactly three buttons and one band link, so a door removed (or one
-    // added around the opener) is noticed:
-    //   1. the empty state's Add friends button (no plans yet);
-    //   2. the row an account with plans but no friends gets in Out
-    //      tonight?'s place;
-    //   3. the footer's link, drawn when neither the row nor Out tonight?'s
-    //      link is;
-    //   and Out tonight?'s heading link, for a person known to have friends.
+    // Exactly three buttons and one band link, so a door removed (or one added around the
+    // opener) is noticed: 1.
     expect((body.match(/onClick=\{openAddFriendsFromNest\}/g) || []).length).toBe(3);
     expect((body.match(/onAddFriends=\{friendCount > 0 \? openAddFriendsFromNest : undefined\}/g) || []).length).toBe(1);
     expect((body.match(/openAddFriendsFromNest/g) || []).length).toBe(4);

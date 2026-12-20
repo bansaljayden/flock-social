@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE EVENTS THAT SHOULD HAVE PUSHED AND DID NOT, AND THE ONE THAT PUSHED TOO
-// MUCH.
-//
-// The audit that produced this file found push built well in the middle and
-// broken at both ends. `__tests__/pushDelivery.test.js` covers the destination
-// half (where a tap LANDS). This file covers the other half: which events are
-// allowed to reach a phone at all, and how often.
-//
-// What it pins:
-//
-//   1. A PLAN THAT MOVES REACHES PEOPLE WHO ARE NOT LOOKING. PUT /api/flocks/:id
-//      pushed on exactly one transition, status -> confirmed. A time, venue or
-//      name change emitted a socket event and stopped, so a plan moving from 8pm
-//      to 10pm reached only whoever had the app open. The people it missed are
-//      the ones who turn up at 8.
-//   2. A CANCELLED OR DELETED PLAN SAYS SO. Socket only, same consequence.
-//      The deleted case carries NO flockId, because the row is gone: the
-//      visibility gate in pushHelper would find no flock and suppress every
-//      send, and there is no screen left to open either.
-//   3. THE PAYER LEARNS THEY WERE PAID. bill_created told you that you OWE;
-//      nothing told the person who fronted the money that the debt cleared.
-//   4. THE YES TRAVELS AS WELL AS THE ASK. A friend request pushed; accepting
-//      one did not.
-//   5. "I AM FREE TONIGHT" LEAVES THE APP, under four rations, because it is
-//      the only push here that is not about a row the recipient already owns.
-//   6. THE RSVP FAN-OUT COLLAPSES. A ten-person flock was nine separate
-//      "X is going" pushes to one host, each collapsing the last on the lock
-//      screen. First one immediate, the rest batched.
-//
-// And the negative space, which matters as much: a confirm does not ALSO send
-// "plan updated", a venue photo does not notify anybody, a maybe never buzzes a
-// phone, and no individual departure interrupts a host.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -46,9 +13,7 @@ let handlers = [];
 let log = [];
 
 function dispatch(sql, params) {
-  // The join and update routes read the plan's status first, and the update and
-  // delete fan-outs reach invitees (lifecycle audit, 2026-09-05). Every plan in
-  // this file is open and nobody holds an invite, so both default quietly.
+  // Every plan in this file is open and nobody holds an invite, so both default quietly.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(String(sql).trim())) {
     // Logged, and a test may script it: the join re-reads the status under
     // the flock lock, and one test answers the second read differently.
@@ -104,9 +69,8 @@ const record = (kind) => (io, userId, title, body, data) => {
 };
 pushMod.pushIfOffline = record('pushIfOffline');
 pushMod.pushIfOfflineDebounced = record('pushIfOfflineDebounced');
-// The routes ask this BEFORE doing the database work that builds a
-// notification, so a deployment with no delivery pays for none of it. Every
-// test here is about a deployment that DOES deliver.
+// The routes ask this BEFORE doing the database work that builds a notification, so a
+// deployment with no delivery pays for none of it.
 pushMod.isPushConfigured = () => true;
 
 const flocksRouter = require('../routes/flocks');
@@ -147,9 +111,6 @@ test.beforeEach(() => {
   pushCalls = [];
   pushBehaviour = async () => ({ sent: 1, failed: 0 });
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
-  // The invite debounce and the RSVP digest windows are process-wide in-memory
-  // state, so one test's suppression window would otherwise decide the next
-  // test's expectations.
   flocksRouter.__resetBudgets();
   availabilityRouter.__resetPulseWindows();
 });
@@ -200,9 +161,6 @@ function scriptFlockUpdate(overrides = {}) {
   return row;
 }
 
-// ---------------------------------------------------------------------------
-// 1. A plan that moves
-// ---------------------------------------------------------------------------
 test('moving the time notifies the members who are not looking at the app', async () => {
   scriptFlockUpdate({ event_time: '2026-09-04T02:00:00.000Z' });
 
@@ -218,10 +176,6 @@ test('moving the time notifies the members who are not looking at the app', asyn
     // dragging a time control must be one notification, not six.
     assert.strictEqual(p.kind, 'pushIfOfflineDebounced');
     assert.strictEqual(p.title, 'Plan updated');
-    // The body deliberately does NOT carry the new time: event_time is a
-    // naive TIMESTAMP and the server runs in UTC, so the old "moved to
-    // Fri, 2:00 AM" string was the UTC wall clock, wrong hour and often
-    // wrong weekday, on the one notification whose whole job is the time.
     // The app shows the correct client-local time on open.
     assert.strictEqual(p.body, 'Dinner has a new time. Open it to see when.');
     assert.doesNotMatch(p.body, /\d:\d\d/, 'no wall-clock time in a UTC process');
@@ -255,9 +209,7 @@ test('an edit that changes nothing anybody has to act on notifies nobody', async
 
 test('confirming a plan is one announcement, not two', async () => {
   scriptFlockUpdate({ status: 'confirmed' });
-  // The client sends the final time WITH the confirm. "It's happening!" already
-  // carries the venue and the time, so a "Plan updated" behind it would be the
-  // same news twice on one lock screen.
+  // The client sends the final time WITH the confirm.
   const res = await call('PUT', '/api/flocks/42', { status: 'confirmed', event_time: '2026-09-04T02:00:00.000Z' });
   assert.strictEqual(res.status, 200);
   await settle();
@@ -266,10 +218,8 @@ test('confirming a plan is one announcement, not two', async () => {
   assert.strictEqual(pushCalls.filter((p) => p.data.type === 'flock_confirmed').length, 2);
 });
 
-// A retry, or a client resending the whole row, repeats status: 'confirmed'
-// on a plan already locked in. That pushed "It's happening!" to everybody
-// again every time (backend audit 2026-10-03). A repeat is not news; an edit
-// riding along with it is announced as the edit it is.
+// A retry, or a client resending the whole row, repeats status: 'confirmed' on a plan
+// already locked in.
 test('a plan already confirmed is not announced as happening again', async () => {
   scriptFlockUpdate({ status: 'confirmed' });
   on(/^SELECT status FROM flocks WHERE id = \$1$/, () => ({ rows: [{ status: 'confirmed' }] }));
@@ -297,9 +247,6 @@ test('a plan already cancelled is not announced as cancelled again', async () =>
   assert.strictEqual(pushCalls.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 2. A plan that is off
-// ---------------------------------------------------------------------------
 test('cancelling a plan tells the people who were going', async () => {
   scriptFlockUpdate({ status: 'cancelled' });
   const res = await call('PUT', '/api/flocks/42', { status: 'cancelled' });
@@ -320,13 +267,7 @@ test('deleting a plan notifies its members, and carries no id because there is n
   on(/SELECT name FROM flocks WHERE id = \$1/, () => ({ rows: [{ name: 'Dinner' }] }));
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted' AND user_id != \$2/, () => ({ rows: [{ user_id: 2 }, { user_id: 3 }] }));
   on(/FROM user_blocks/, () => ({ rows: [] }));
-  // Both delete paths refuse while anyone still owes money on the plan: the
-  // bill and every share row are ON DELETE CASCADE, so a delete used to take
-  // them with it and nothing could recreate any of it. Nothing is owed here.
   on(/FROM bill_split_shares bss/, () => ({ rows: [{ owed: false }] }));
-  // Both delete paths run under the flock row lock now, in one transaction
-  // with the outstanding-bill guard, so a /create cannot commit a bill into
-  // the gap between the guard and the DELETE.
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] }));
   on(/DELETE FROM flocks WHERE id = \$1/, () => ({ rows: [], rowCount: 1 }));
 
@@ -342,11 +283,6 @@ test('deleting a plan notifies its members, and carries no id because there is n
 });
 
 test('deleting a plan takes the flock lock before it checks for money owed', async () => {
-  // The outstanding-bill guard and the DELETE used to be two autocommit
-  // statements with awaited work between them, so a /create could commit a
-  // bill into the gap and the cascade would take it. Both now run in one
-  // transaction under the same row lock /create holds, and the ORDER is the
-  // property: lock, then guard, then delete, on one connection.
   const order = [];
   on(/^SELECT creator_id FROM flocks WHERE id = \$1$/, () => ({ rows: [{ creator_id: 1 }] }));
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => { order.push('lock'); return { rows: [{ id: 42 }] }; });
@@ -385,35 +321,22 @@ test('the recipient list for a deleted plan is read before the cascade removes i
     return { rows: [{ user_id: 2 }] };
   });
   on(/FROM user_blocks/, () => ({ rows: [] }));
-  // Both delete paths refuse while anyone still owes money on the plan: the
-  // bill and every share row are ON DELETE CASCADE, so a delete used to take
-  // them with it and nothing could recreate any of it. Nothing is owed here.
   on(/FROM bill_split_shares bss/, () => ({ rows: [{ owed: false }] }));
-  // Both delete paths run under the flock row lock now, in one transaction
-  // with the outstanding-bill guard, so a /create cannot commit a bill into
-  // the gap between the guard and the DELETE.
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] }));
   on(/DELETE FROM flocks WHERE id = \$1/, () => { order.push('delete'); return { rows: [], rowCount: 1 }; });
 
   await call('DELETE', '/api/flocks/42');
   await settle();
-  // The socket fan-out reads the same roster for the same reason, so there is
-  // more than one read here. What must hold is that NONE of them is after the
-  // DELETE: flock_members cascades away with the flock, so a read on the other
-  // side of it finds nobody to notify.
+  // The socket fan-out reads the same roster for the same reason, so there is more than
+  // one read here.
   assert.ok(order.length >= 2);
   assert.strictEqual(order[order.length - 1], 'delete');
   assert.ok(order.slice(0, -1).every((step) => step === 'read-members'));
 });
 
 test('a member leaving takes the flock lock before the membership statement', async () => {
-  // POST /api/billing/:flockId/create reads the accepted roster and the
-  // payer's eligibility under `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`.
-  // The leave used to run its one atomic statement on the pool, outside any
-  // lock, so it could commit between billing's read and billing's COMMIT: Bob
-  // names himself payer, leaves in that window, and a bill is committed that
-  // is payable to someone who can no longer open billing. The ORDER is the
-  // property: lock first, then the statement, on one transaction.
+  // POST /api/billing/:flockId/create reads the accepted roster and the payer's
+  // eligibility under `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`.
   CURRENT_USER = { id: 2, name: 'Bo', role: 'user' };
   const order = [];
   on(/SELECT id, name, creator_id, status FROM flocks WHERE id = \$1/, () => ({ rows: [{ id: 42, name: 'Dinner', creator_id: 9, status: 'planning' }] }));
@@ -426,9 +349,6 @@ test('a member leaving takes the flock lock before the membership statement', as
 
   const res = await call('POST', '/api/flocks/42/leave');
   assert.strictEqual(res.status, 200, res.text);
-  // The bill check runs UNDER the lock, between BEGIN and the delete: a read
-  // on the pool before the transaction could not see a bill committed in the
-  // window, and billing's own create takes this same lock.
   const beginAt = log.findIndex((q) => /^BEGIN/.test(q.sql));
   const billAt = log.findIndex((q) => /FROM bill_split_shares bss/.test(q.sql));
   const deleteAt = log.findIndex((q) => /WITH gone AS/.test(q.sql));
@@ -444,14 +364,7 @@ test('a member leaving takes the flock lock before the membership statement', as
 });
 
 test('an invitee accepting takes the flock lock before the membership statement', async () => {
-  // The leave pin above, from the other direction. POST /api/billing/:flockId/
-  // create divides the bill across the accepted roster it reads under
-  // `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`. The accept used to run
-  // its UPDATE on the pool, outside any lock, so it could commit between
-  // billing's read and billing's COMMIT: Cara accepts in that window and a
-  // bill is committed that is split across everybody but her, on a plan whose
-  // roster now has her in it. The ORDER is the property: lock first, then the
-  // statement, on one transaction.
+  // The leave pin above, from the other direction.
   CURRENT_USER = { id: 7, name: 'Cara', role: 'user' };
   const order = [];
   on(/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ status: 'invited' }] }));
@@ -470,9 +383,6 @@ test('an invitee accepting takes the flock lock before the membership statement'
   const acceptAt = log.findIndex((q) => /UPDATE flock_members SET status = 'accepted'/.test(q.sql));
   assert.ok(begin > -1 && commit > -1 && begin < acceptAt && acceptAt < commit,
     'the accept statement must sit inside the transaction, not before or after it');
-  // And the plan's status is read again UNDER that lock, between BEGIN and
-  // the accept: the read before the transaction cannot see a cancel that
-  // lands after it, and a cancel is an UPDATE on the row this lock holds.
   const statusReads = log
     .map((q, i) => [i, String(q.sql).trim()])
     .filter(([, sql]) => /^SELECT status FROM flocks WHERE id = \$1$/.test(sql))
@@ -504,11 +414,8 @@ test('the host is told when the last member leaves, and never told about the one
   on(/FROM bill_split_shares bss/, () => ({ rows: [{ owes: false, owed: false }] })); // the leaver is tied to no bill
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted' AND user_id != \$2/, () => ({ rows: [] }));
   on(/FROM user_blocks/, () => ({ rows: [] }));
-  // The leave is one statement now: membership out and, with nobody accepted
-  // left, the flock too. The RETURNING row is how the route learns the plan
-  // is gone, which is what tells the host.
-  // A non-creator leave runs under the flock row lock now, in one
-  // transaction with the CTE, so it serialises against billing's roster read.
+  // A non-creator leave runs under the flock row lock now, in one transaction with the
+  // CTE, so it serialises against billing's roster read.
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] }));
   on(/WITH gone AS/, () => ({ rows: [{ id: 42 }], rowCount: 1 }));
 
@@ -516,18 +423,13 @@ test('the host is told when the last member leaves, and never told about the one
   assert.strictEqual(res.status, 200);
   await settle();
 
-  // ONE push, to the host, at the moment the plan actually ends. A push per
-  // departure would be the noisiest and least actionable notification in the
-  // app: the host cannot make anybody come back, and the roster already says
-  // who is in.
+  // ONE push, to the host, at the moment the plan actually ends.
   assert.strictEqual(pushCalls.length, 1);
   assert.strictEqual(pushCalls[0].userId, 9);
   assert.strictEqual(pushCalls[0].data.type, 'flock_cancelled');
   assert.match(pushCalls[0].body, /Everybody left Dinner/);
 
-  // And the same news in-app, live. The push stays quiet for a host who is
-  // online, and the plans list only refetches on mount, so without this event
-  // an online host kept a dead plan on the list for the rest of the session.
+  // And the same news in-app, live.
   const gone = emits.filter((e) => e.event === 'flock_deleted');
   assert.strictEqual(gone.length, 1);
   assert.strictEqual(gone[0].room, 'user:9');
@@ -545,10 +447,8 @@ test('a member leaving a plan that survives does not interrupt the host', async 
   on(/FROM bill_split_shares bss/, () => ({ rows: [{ owes: false, owed: false }] })); // the leaver is tied to no bill
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted' AND user_id != \$2/, () => ({ rows: [{ user_id: 3 }] }));
   on(/FROM user_blocks/, () => ({ rows: [] }));
-  // Somebody accepted remains, so the statement removes the membership and
-  // returns no flock row: the plan survives and the host hears nothing.
-  // A non-creator leave runs under the flock row lock now, in one
-  // transaction with the CTE, so it serialises against billing's roster read.
+  // Somebody accepted remains, so the statement removes the membership and returns no
+  // flock row: the plan survives and the host hears nothing.
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] }));
   on(/WITH gone AS/, () => ({ rows: [], rowCount: 0 }));
 
@@ -559,9 +459,6 @@ test('a member leaving a plan that survives does not interrupt the host', async 
     'a plan that survives is not announced as gone');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Somebody paid you back
-// ---------------------------------------------------------------------------
 function scriptSettle(paidBy) {
   // /settle takes the same flock-row lock /create holds, so a settle cannot
   // land inside /create's read-then-rewrite and be erased by it.
@@ -584,13 +481,6 @@ test('settling a share tells the person who fronted the money', async () => {
   const paid = pushCalls.filter((p) => p.data.type === 'bill_settled');
   assert.strictEqual(paid.length, 1, 'one push, to one person, not a fan-out to the table');
   assert.strictEqual(paid[0].userId, 2);
-  // FLOCK DID NOT SEE THIS MONEY (honesty pass 2026-08-26). This used to read
-  // "You got paid back" / "Ava settled up $12.50 for Dinner." Both state a
-  // transfer as fact. Nothing in this app processes, holds, guarantees or
-  // observes a payment: the debtor is handed off to Venmo, Cash App or Zelle
-  // and comes back and taps a button, so all the server knows is that somebody
-  // SAID they paid. A payer who reads "You got paid back" and stops checking
-  // their own payment app is out of pocket on Flock's word.
   assert.strictEqual(paid[0].title, 'Marked as paid back');
   assert.strictEqual(paid[0].body, 'Ava says they paid you $12.50 for Dinner. Check your payment app.');
   assert.ok(
@@ -616,9 +506,6 @@ test('a push failure never turns a settled debt into a 500', async () => {
   assert.strictEqual(res.status, 200, 'the share IS settled; telling the user otherwise makes them pay twice');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Friend request accepted
-// ---------------------------------------------------------------------------
 test('accepting a friend request tells the person who sent it', async () => {
   on(/FROM user_blocks/, () => ({ rows: [] }));
   on(/UPDATE friendships SET status = 'accepted'/, () => ({ rows: [{ id: 3 }], rowCount: 1 }));
@@ -636,9 +523,6 @@ test('accepting a friend request tells the person who sent it', async () => {
   assert.strictEqual(yes[0].data.fromUserId, '1');
 });
 
-// ---------------------------------------------------------------------------
-// 5. "I am free tonight"
-// ---------------------------------------------------------------------------
 function scriptPulse(priorStatus) {
   on(/SELECT status FROM availability_pulses WHERE user_id = \$1 AND expires_at > NOW\(\)/,
     () => ({ rows: priorStatus ? [{ status: priorStatus }] : [] }));
@@ -693,10 +577,7 @@ test('a recipient already told tonight is not told again by the next friend', as
   await settle();
   assert.deepStrictEqual(pushCalls.map((p) => p.userId).sort(), [2, 3]);
 
-  // A DIFFERENT friend going free. The sender window does not apply, so this is
-  // the rule that actually bounds an evening: the first friend to say they are
-  // free buzzes you and the next nine do not. They are all still on the friends
-  // list when you look.
+  // A DIFFERENT friend going free.
   pushCalls = [];
   CURRENT_USER = { id: 5, name: 'Cy', role: 'user' };
   handlers = [];
@@ -707,9 +588,6 @@ test('a recipient already told tonight is not told again by the next friend', as
   assert.strictEqual(pushCalls.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 6. The RSVP fan-out, collapsed
-// ---------------------------------------------------------------------------
 function scriptJoin(joiner) {
   CURRENT_USER = { id: joiner, name: `User${joiner}`, role: 'user' };
   handlers = [];
@@ -733,9 +611,7 @@ test('the first RSVP is immediate and every one behind it is folded into a diges
   assert.strictEqual(pushCalls[0].title, 'User7 is going!');
   assert.strictEqual(pushCalls[0].data.type, 'flock_rsvp');
 
-  // Eight more inside the window. This used to be eight more notifications, each
-  // one destroying the last on the lock screen (they share an apns-collapse-id),
-  // so the host was interrupted nine times to be told one thing.
+  // Eight more inside the window.
   pushCalls = [];
   for (const uid of [8, 9, 10, 11, 12, 13, 14, 15]) {
     scriptJoin(uid);
@@ -780,18 +656,8 @@ test('a single late joiner is still named rather than counted', async () => {
   assert.strictEqual(pushCalls[0].title, 'User8 is going!', 'one person is a person, not "1 more people"');
 });
 
-// ---------------------------------------------------------------------------
-// 6b. The digest names a person, so the block gate has to be able to run
-//
-// services/pushHelper.js canNotify() only performs the block and ban lookup
-// when the payload names somebody, through senderId / fromUserId / actorId. The
-// immediate RSVP push has always carried fromUserId. The DIGEST printed the
-// same sentence about the same person and carried nothing, so the one push in
-// this app that a blocked joiner could still land on their blocker's lock
-// screen was the batched one. Everything else in the RSVP path was already
-// block-aware: the socket fan-out excludes blocks, and the immediate push is
-// gated.
-// ---------------------------------------------------------------------------
+// services/pushHelper.js canNotify() only performs the block and ban lookup when the
+// payload names somebody, through senderId / fromUserId / actorId.
 test('a one-person digest carries the joiner id, so a blocked or banned name cannot reach the host', async () => {
   const { flushRsvpWindow } = flocksRouter.__testables;
   scriptJoin(7);

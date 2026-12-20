@@ -1,21 +1,6 @@
 /**
- * THE RADIUS SCALE (2026-11-07).
- *
- * Inline styles held 905 literal radii in 25 different values, so no two
- * screens agreed on what a card or a chip looked like. index.css now names
- * six steps and a bezel, and every inline radius in the app reads one of
- * them. This pins the tokens and fails on a new literal.
- *
- * What may still be written as a literal, and why:
- *   - 0, and 4px or less: bar geometry (a progress track, a tick, a chart
- *     bar's cap), where the radius is part of the drawing, not the surface.
- *   - 50%: a circle.
- *   - var(--chat-composer-pill-radius), the composer's own token, which
- *     chatInput.css sets to var(--r-xl).
- * The website pages (src/website) are outside the app and keep their own.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test radiusScale --watchAll=false
+ * Inline styles held 905 literal radii in 25 different values, so no two screens agreed
+ * on what a card or a chip looked like.
  */
 const fs = require('fs');
 const path = require('path');

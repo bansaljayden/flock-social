@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A VENUE'S DEAL ON BIRDIE'S SEARCH RESULTS (routes/ai.js withVenueDeals,
-// 2026-11-03).
-//
-// A deal used to show only on the venue's own page. Birdie's search results now
-// carry the one that page would lead with for the person asking, read through
-// utils/venueDeals.js, so the model can mention a real deal and the card shows
-// it under the venue's name. The rules are the page's: a drink deal reaches only
-// an account we know is 21, so a minor, someone 18 to 20 and an account with no
-// date of birth never get one, in what the model reads or on a card; and the
-// bars rule stays as it was (no bar at all for anyone treated as under 18).
-//
-// Driven through the real route with Gemini, Places and the database faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

@@ -1,27 +1,6 @@
 /**
- * WHEN A LIVE PIN COMES OFF, AND WHEN A SHARE STOPS.
- *
- * App.js keeps one map of member positions for the session and used to drop
- * an entry on member_stopped_sharing alone. A block, a departure, a deleted
- * plan, a cancelled or finished one, and a stop missed while offline all left
- * the pin on the map, live dot and all, until a reload. The sharer's side had
- * the matching hole: the app went on sending a position every ten seconds into
- * a plan that had been deleted, left from another device or called off, and
- * the server refused every one of them at its membership check.
- *
- * The backend half (sockets/handlers.js: who each pin was handed to, and a
- * stop for every way a share ends) is pinned in the backend suites. This file
- * pins the app half: lib/livePins.js's three rules, the handlers that use
- * them, the staleness beat, and the share's auto-stop, which is lifted out of
- * App.js and run. So are the two position listeners, which drop a position
- * from somebody blocked, and the stop, which ends this device's share and no
- * one else's pin. The auto-stop ends a share when its plan LEAVES confirmed,
- * never because a plan still being decided is not confirmed yet. A share
- * moved from one plan to another ends in the first through that same stop,
- * before anything goes to the second.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * The auto-stop ends a share when its plan LEAVES confirmed, never because a plan still
+ * being decided is not confirmed yet.
  */
 
 const fs = require('fs');
@@ -36,8 +15,8 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replac
 const pin = (flockId, receivedAt = 1000, extra = {}) => ({ lat: 1, lng: 2, name: 'Sam', flockId, receivedAt, timestamp: receivedAt, ...extra });
 
 /**
- * The index just past the brace that closes the one at `open`, skipping
- * strings and comments, so a lifted body can hold either.
+ * The index just past the brace that closes the one at `open`, skipping strings and
+ * comments, so a lifted body can hold either.
  */
 function closeOf(source, open) {
   let i = open;
@@ -175,9 +154,8 @@ describe('App.js drops the pin on every event that ends it', () => {
   });
 
   test('a position already on its way when a block landed is dropped, flock and DM alike', () => {
-    // The server stops sending at the block, but a position it read the
-    // roster for just before can arrive just after. The flock pin came back
-    // until the staleness sweep; the DM pin has no sweep and stayed.
+    // The server stops sending at the block, but a position it read the roster for just
+    // before can arrive just after.
     const blockedIdsRef = { current: new Set(['9']) };
     const state = { pins: {}, dm: null };
     const flockListener = runLifted(`return ${liftListener('const unsubLocation = onLocationUpdate(')};`, {
@@ -237,11 +215,8 @@ describe("stopping this device's share leaves everyone else's pin", () => {
 });
 
 describe('a share moved to another plan ends in the first one the way a stop does', () => {
-  // startSharingLocation and the stop it calls, both lifted out of App.js and
-  // run over one log of what went on the wire and into state. The stop is the
-  // real stopLocationSharing, closed over the share that is running, so this
-  // holds only if the move takes the ordinary stop's path. Plan 4 is sharing;
-  // plan 5's chat is on screen, where Share location was tapped.
+  // The stop is the real stopLocationSharing, closed over the share that is running, so
+  // this holds only if the move takes the ordinary stop's path.
   function startWith({
     sharing = 4,
     chatOnScreen = 5,
@@ -310,10 +285,6 @@ describe('a share moved to another plan ends in the first one the way a stop doe
     expect(calls).toEqual([['travel', null], ['position sent', 5, null], ['sharing', 5]]);
   });
 
-  // The map's position can be where the phone was in a previous session
-  // (restored from localStorage) or a launch fix from hours ago, and Share
-  // used to send it straight away, home included (app audit 2026-10-03). A
-  // fix older than a minute, or none, is asked for again before anything goes.
   test('a stale fix is not sent: a new one is asked for first', () => {
     const { calls, start } = startWith({ sharing: null, fix: { lat: 1, lng: 2, at: Date.now() - 5 * 60 * 1000 } });
     start(5);
@@ -409,11 +380,8 @@ describe('the share stops for a plan that is over or no longer this person\'s', 
   });
 
   test('a share started while the plan is still being decided survives every update', () => {
-    // The chat offers a share wherever somebody else is in the flock, so it
-    // can start at 'voting' (the client's word for the server's 'planning').
-    // A chat message, a roster refresh and a return from the background are
-    // each a new flocks array, and the first of them used to stop the share
-    // because 'voting' is not 'confirmed'.
+    // The chat offers a share wherever somebody else is in the flock, so it can start at
+    // 'voting' (the client's word for the server's 'planning').
     const h = harness();
     h.step([{ id: 4, status: 'voting' }], 4);
     h.step([{ id: 4, status: 'voting', messages: [{ id: 1 }] }], 4);
@@ -452,10 +420,8 @@ describe('the share stops for a plan that is over or no longer this person\'s', 
   });
 
   test('a share moved to a second plan is judged by that plan, not the first one', () => {
-    // Sharing in confirmed plan 4, then Share location in the chat of plan 5,
-    // still being decided. The share moves straight from 4 to 5, and used to
-    // carry 4's 'confirmed' with it: 5's 'voting' read as a step out of
-    // confirmed, and the new share stopped after its first position.
+    // Sharing in confirmed plan 4, then Share location in the chat of plan 5, still being
+    // decided.
     const plans = [{ id: 4, status: 'confirmed' }, { id: 5, status: 'voting' }];
     const h = harness();
     h.step(plans, 4);

@@ -1,20 +1,4 @@
-// Run: node --test __tests__/flockEventTimeInstant.test.js  (from backend/)
-//
-// A PLAN'S TIME IS A REAL INSTANT, AND IT IS STORED AS UTC.
-//
-// flocks.event_time is a naive TIMESTAMP holding UTC wall time. The three
-// routes that write it from a request (POST /, PUT /:id, POST /:id/rerun)
-// checked it with a bare isISO8601(), which tests the shape of a string and not
-// the instant it names:
-//
-//   * `2027-02-30T20:00:00Z`, a day that does not exist, and the week, ordinal
-//     and truncated forms (`2027-W05-3`, `2027-036`, `2027`) all passed it and
-//     reached Postgres, which refused them: a 500 for a value the caller picks.
-//   * `2027-03-05T21:00:00-05:00` passed it too, and a TIMESTAMP column drops an
-//     offset without converting, so the plan was stored five hours early.
-//
-// This runs the chains the router really mounts against a request, the way
-// validatorMessagesNamed.test.js does, and reads what the handler would get.
+// Run: node --test __tests__/flockEventTimeInstant.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

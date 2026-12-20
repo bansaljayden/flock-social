@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// PINNED MESSAGES (migration 068).
-//
-// components/chat/sheets/PinnedMessageBar.js was built, tested and exported
-// and nothing imported it, because the table it reads did not exist. Its own
-// header said "migration 066 adds the pinned_messages table"; 066 became the
-// flock reply, and nothing tracked that the table had never been written.
-//
-// SHARED pins, not the reference app's private save: anyone in the thread can
-// pin, up to three, and everyone sees them. That shape is what most of the
-// assertions below are about, because "shared" is exactly what makes the
-// authorisation questions interesting. Who may pin, who may unpin somebody
-// else's pin, and whose copy of the list is whose.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -40,16 +27,12 @@ async function dispatch(sql, params) {
 }
 
 pool.query = (sql, params) => dispatch(sql, params);
-/* The pin insert runs in a transaction under the flock row lock, so the fake
-   client has to answer BEGIN/COMMIT/ROLLBACK the way the real one does.
-   Everything else still goes through dispatch, and an unscripted statement is
-   still a loud failure. */
+/* The pin insert runs in a transaction under the flock row lock, so the fake client has
+   to answer BEGIN/COMMIT/ROLLBACK the way the real one does. */
 pool.connect = async () => ({
   query: (sql, params) => {
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(String(sql))) {
-      // LOGGED as well as answered. The order of BEGIN, the lock, the count
-      // and the insert is the whole assertion below, and a statement the log
-      // never sees cannot be ordered against the ones it does.
+      // LOGGED as well as answered.
       log.push({ sql: String(sql).trim(), params: params || [] });
       return Promise.resolve({ rows: [], rowCount: 0 });
     }
@@ -104,10 +87,7 @@ async function call(method, url, body) {
   return { status: res.status, body: parsed, text };
 }
 
-/** Membership, the target lookup, the count, the insert and the read back.
- *  `seats` is what the refusal's wording read answers: one row per counted
- *  pin, saying which side of a block hides it from this reader. By default
- *  every counted pin is in plain sight. */
+/** Membership, the target lookup, the count, the insert and the read back. */
 function scriptPin({ member = true, target = true, count = 0, pins = [], seats = null } = {}) {
   const seatRows = seats || Array.from({ length: count }, () => ({ hidden_by_me: false, hidden_by_them: false }));
   on(/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: member ? [{ id: 1 }] : [] }));
@@ -131,20 +111,14 @@ const PIN_ROW = {
   message_text: 'Venmo @maya', message_type: 'text', sender_id: 2, sender_name: 'Maya',
 };
 
-// ---------------------------------------------------------------------------
-// 1. Pinning
-// ---------------------------------------------------------------------------
 
 test('a pin stores the row and answers with the whole list', async () => {
   scriptPin({ pins: [PIN_ROW] });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
 
   assert.strictEqual(res.status, 201, res.text);
-  // The WHOLE list, not the one row: the server is the only thing that knows
-  // what this reader is allowed to see, so a client splicing one row into a
-  // list it already had would be guessing. The sender's id rides so a
-  // client can take a blocked person's pins down with them, including a pin
-  // of a message it never loaded.
+  // The sender's id rides so a client can take a blocked person's pins down with them,
+  // including a pin of a message it never loaded.
   assert.deepStrictEqual(res.body.pins, [{
     id: 5, messageId: 5, text: 'Venmo @maya', messageType: 'text', senderId: 2, senderName: 'Maya', pinnedBy: 2,
   }]);
@@ -160,9 +134,8 @@ test('pinning something already pinned is a no-op, not a 500', async () => {
   assert.match(insert.sql, /ON CONFLICT \(flock_id, message_id\) DO NOTHING/);
 });
 
-// Pinning a message that is already pinned is a no-op, so its own pin is not
-// a seat it competes for. Counted against itself, a second tap on Pin with it
-// and two others up answered "Only 3" (backend audit 2026-10-03).
+// Pinning a message that is already pinned is a no-op, so its own pin is not a seat it
+// competes for.
 test('the ceiling leaves out the pin of the message being pinned', async () => {
   scriptPin({ count: 2, pins: [PIN_ROW] });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
@@ -173,16 +146,7 @@ test('the ceiling leaves out the pin of the message being pinned', async () => {
 });
 
 test('the count and the insert run under the flock row lock', async () => {
-  /* THE COMMENT THAT USED TO STAND HERE WAS WRONG, and this test exists
-     because of it. It claimed the unique index made the count safe under a
-     race. The index is on (flock_id, message_id): it stops the SAME message
-     being pinned twice and says nothing about how many pins a flock has. Two
-     people pinning two DIFFERENT messages with two already pinned both read 2,
-     both pass the check, both insert, and the flock ends up with four.
-
-     The lock is the fix, and it is the same lock DELETE /api/flocks/:id and
-     POST /:id/leave take for the same reason. Asserted as an ORDER, because a
-     lock taken after the count is not a lock. */
+  /* The comment that used to stand here was wrong, and this test exists because of it. */
   scriptPin({ pins: [PIN_ROW] });
   await call('POST', '/api/flocks/7/pins', { message_id: 5 });
 
@@ -211,9 +175,8 @@ test('a refused fourth pin rolls back rather than leaving the transaction open',
 });
 
 test('a fourth pin is REFUSED, and the refusal says what to do', async () => {
-  /* Evicting the oldest would let one person silently remove something
-     another person put there, on a surface whose whole point is that it is
-     shared. */
+  /* Evicting the oldest would let one person silently remove something another person put
+     there, on a surface whose whole point is that it is shared. */
   scriptPin({ count: 3 });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
 
@@ -223,11 +186,7 @@ test('a fourth pin is REFUSED, and the refusal says what to do', async () => {
 });
 
 test('a full bar with a pin this reader blocked says so, instead of "Unpin one first"', async () => {
-  /* The seats are the flock's and the bar is the reader's. A pin of somebody
-     this reader blocked holds a seat everyone else can see and free, so the
-     count stays whole; but telling this reader to unpin one over a bar with
-     two pins on it was an instruction they could not follow. They know whom
-     they blocked, so saying one is out of sight tells them nothing new. */
+  /* The seats are the flock's and the bar is the reader's. */
   scriptPin({ count: 3, seats: [SEEN, SEEN, MY_BLOCK] });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
 
@@ -248,11 +207,8 @@ test('when every pin is hidden by the reader\'s own blocks, the refusal asks som
 });
 
 test('a pin hidden because its author blocked the reader is never named', async () => {
-  /* Banned authors hold no seat, so a counted pin the reader cannot see is a
-     block one way or the other. Said out loud for a block the reader did not
-     make, "including one you can't see" is the server telling them somebody in
-     the plan blocked them. So those pins are left out of the words, and a bar
-     short only for that reason gets the plain sentence. */
+  /* Banned authors hold no seat, so a counted pin the reader cannot see is a block one
+     way or the other. */
   scriptPin({ count: 3, seats: [SEEN, SEEN, THEIR_BLOCK] });
   let res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
   assert.strictEqual(res.status, 409, res.text);
@@ -266,9 +222,7 @@ test('a pin hidden because its author blocked the reader is never named', async 
 });
 
 test('only the reader\'s own blocks are counted in the words, and a two-way block is one of them', async () => {
-  // One pin hidden by the reader's block, two by blocks of the reader. The
-  // sentence names the one, and nobody else's pin is left for this reader to
-  // unpin, so it points at the rest of the plan.
+  // One pin hidden by the reader's block, two by blocks of the reader.
   scriptPin({ count: 3, seats: [MY_BLOCK, THEIR_BLOCK, THEIR_BLOCK] });
   let res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
   assert.strictEqual(res.status, 409, res.text);
@@ -302,9 +256,6 @@ test('the wording read counts the seats the way the ceiling does and asks both b
 });
 
 test('the refusal is worded after the transaction client is released', async () => {
-  /* Worded inside the transaction, the refusal held its client while its own
-     read waited on a second one from the same pool, and a burst of refusals on
-     a saturated pool could each hold one and wait forever on another. */
   scriptPin({ count: 3, seats: [SEEN, SEEN, MY_BLOCK] });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
   assert.strictEqual(res.status, 409, res.text);
@@ -329,9 +280,6 @@ test('a read that fails while wording the refusal still refuses, in plain words'
   assert.strictEqual(res.body.error, 'Only 3 messages can be pinned. Unpin one first.');
 });
 
-// ---------------------------------------------------------------------------
-// 2. What may be pinned, and by whom
-// ---------------------------------------------------------------------------
 
 test('a non-member cannot pin', async () => {
   scriptPin({ member: false });
@@ -373,9 +321,6 @@ test('a non-member cannot unpin either', async () => {
   assert.strictEqual(log.filter((q) => /DELETE FROM pinned_messages/.test(q.sql)).length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 3. Whose list is whose
-// ---------------------------------------------------------------------------
 
 test('the pin read carries the same three filters the reply quote does', async () => {
   scriptPin({ pins: [PIN_ROW] });
@@ -383,10 +328,6 @@ test('the pin read carries the same three filters the reply quote does', async (
 
   const read = log.find((q) => /FROM pinned_messages p/.test(q.sql));
   assert.ok(read, 'the list is read back');
-  // A pin is another path to a message's words: scoped to the flock, hidden
-  // and unsent dropped so a pin cannot outlive what it points at, and blocked
-  // senders dropped so a pin is not how a blocked member's line reaches the
-  // person who blocked them.
   assert.match(read.sql, /p\.flock_id = \$1/);
   assert.match(read.sql, /m\.is_hidden IS NOT TRUE/);
   assert.match(read.sql, /m\.sender_deleted_at IS NULL/);
@@ -396,9 +337,6 @@ test('the pin read carries the same three filters the reply quote does', async (
   assert.match(read.sql, /m\.sender_id IS NULL OR/);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The migration
-// ---------------------------------------------------------------------------
 
 const MIGRATION = fs.readFileSync(
   path.join(__dirname, '..', 'migrations', '068_pinned_messages.sql'), 'utf8'
@@ -420,12 +358,10 @@ test('one pin per message, enforced by the database', () => {
 });
 
 test('the THREE is not a check constraint', () => {
-  /* A CHECK cannot count rows in a sibling group and a trigger would put the
-     rule where nobody reading the route would find it. Same reasoning as 067
-     leaving system_kind unconstrained. */
-  // COMMENTS STRIPPED FIRST. This file explains at length why there is no
-  // CHECK here, so a whole-file grep matches the prose arguing against the
-  // very thing it is looking for. The assertion is about the SQL.
+  /* A CHECK cannot count rows in a sibling group and a trigger would put the rule where
+     nobody reading the route would find it. */
+  // This file explains at length why there is no CHECK here, so a whole-file grep matches
+  // the prose arguing against the very thing it is looking for.
   const sqlOnly = MIGRATION.replace(/^\s*--.*$/gm, '');
   assert.ok(!/CHECK/i.test(sqlOnly), 'the ceiling belongs in the route, which counts and refuses');
 });

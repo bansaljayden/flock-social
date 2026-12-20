@@ -1,35 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE INVITE SHARE CARD IS DRAWN HERE (routes/ogCard.js)
-//
-//   * it is the website's card: the same code as frontend/api/_og-card.js, and
-//     the same PNG bytes the library draws for the website, emoji and other
-//     scripts included, given the same downloads;
-//   * a signed URL draws a 1200x630 PNG; one the bundled font draws alone may
-//     be kept for a year, one drawn with downloads for an hour;
-//   * an unsigned, tampered or malformed URL is a 403 that never reaches the
-//     renderer, and so is every card while OG_CARD_SECRET is unset or shorter
-//     than 32 characters, which production names in its deploy log;
-//   * memory: the renderer and its font load once, the font's list is shared
-//     only for text the font draws by itself, one card is drawn at a time per
-//     kind with a short line behind it, a card being drawn is drawn once for
-//     everybody asking, recently drawn cards are kept, and the fallback loader
-//     keeps nothing that grows with card text;
-//   * a download that fails, refuses or stalls is a 503 that keeps nothing,
-//     the deadline frees the line, and no log line carries card text;
-//   * server.js mounts it where a request without a session reaches it;
-//   * the card shows nothing the invite preview page does not already publish.
-//
-// The secret is generated per run. No test here reaches the network: every
-// download goes to a stand-in for the three hosts, and where the library
-// itself is drawn for comparison, global fetch is replaced for that draw and
-// hands data: URLs straight through (the library's own layout engine loads
-// through one on its first render). Every wait is bounded, so a regression
-// fails its test instead of hanging the file: requests time out, the server
-// drops its connections, and a test that fails with renders held lets them go
-// before the next one starts. Each test sets up what it needs, so any one of
-// them passes run alone.
-// ---------------------------------------------------------------------------
+// The invite share card is drawn here (routes/ogCard.js)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -55,10 +25,6 @@ process.env.OG_CARD_SECRET = SECRET;
 const BASIC = { n: 'Friday Tacos', w: 'Fri, Oct 9 at 9:00 PM EDT', g: '4' };
 const EMOJI = { n: 'Birthday dinner 🎉', w: 'Sat, Oct 10 at 8:30 PM EDT', g: '6' };
 const KANJI = { n: '東京の夜', w: BASIC.w, g: '3' };
-// Two emoji whose Twemoji names turn on the emoji presentation selector
-// (U+FE0F), built from code points so nothing invisible sits in this file: a
-// heart, named without the selector, and a rainbow flag, a zero-width-joiner
-// sequence and so named with it.
 const HEART = String.fromCodePoint(0x2764, 0xfe0f);
 const RAINBOW_FLAG = String.fromCodePoint(0x1f3f3, 0xfe0f, 0x200d, 0x1f308);
 const SELECTORS = { n: `Movie night ${HEART} ${RAINBOW_FLAG}`, w: BASIC.w, g: '2' };
@@ -109,9 +75,7 @@ function withServer(fn) {
   return serve(app, fn);
 }
 
-// The same, counting the requests that have reached the route. The handler
-// runs synchronously up to the point where it waits on a render, so once the
-// count is reached and a tick has passed, every one of them is waiting.
+// The same, counting the requests that have reached the route.
 function withCountingServer(fn) {
   let arrived = 0;
   const app = express();
@@ -119,9 +83,6 @@ function withCountingServer(fn) {
   return serve(app, (base) => fn(base, () => arrived));
 }
 
-// Every request is handled from the moment it starts and settled by
-// cleanup(), so one a failed test leaves behind cannot surface later as an
-// unhandled rejection inside some other test.
 const inFlight = new Set();
 
 function get(base, urlPath, ms = 10000) {
@@ -169,13 +130,8 @@ async function websitePng(fields) {
   return Buffer.from(await response.arrayBuffer());
 }
 
-// ── A stand-in for the three hosts ──────────────────────────────────────────
-// It answers the requests the loader makes the way the real hosts answer them:
-// a ranges stylesheet listing unicode-range lines per family, a font
-// stylesheet linking a TrueType file on fonts.gstatic.com, the file itself (the
-// library's own font, standing in for a Google subset) and a Twemoji SVG.
-// `twist(url, init)` may answer first: a Response, a throw, or undefined for
-// the ordinary answer.
+// `twist(url, init)` may answer first: a Response, a throw, or undefined for the ordinary
+// answer.
 const EMOJI_PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#f4900c"/><path d="M10 20h16v3H10z" fill="#292f33"/></svg>';
 const EVERY_RANGE = 'U+0000-024F, U+0370-03FF, U+0400-04FF, U+0600-06FF, U+1E00-1EFF, U+2000-2BFF, U+3000-30FF, U+4E00-9FFF';
 
@@ -225,9 +181,8 @@ async function until(predicate, what) {
   }
 }
 
-// A renderer the test holds: a draw waits until the test lets it go, unless
-// `holds` says otherwise for that card. Its "PNG" names all three fields, so
-// two cards that differ in any one of them never look alike.
+// A renderer the test holds: a draw waits until the test lets it go, unless `holds` says
+// otherwise for that card.
 function heldRenderer(holds = () => true) {
   const r = { calls: [], held: [], running: 0, most: 0, holding: true };
   r.draw = async (params, shared, signal) => {
@@ -274,10 +229,7 @@ function captureErrors() {
   return { lines, restore() { console.error = original; } };
 }
 
-// Before and after every test, passed or failed: let held draws go, settle
-// its requests, give the lines a moment to empty, then the real renderer, the
-// real downloads, the real timings and an empty memory. A line that stays
-// occupied fails the next test's assertIdle, which is where it belongs.
+// A line that stays occupied fails the next test's assertIdle, which is where it belongs.
 async function cleanup(r) {
   if (r) r.letGo();
   await Promise.allSettled([...inFlight]);
@@ -338,12 +290,7 @@ test('a signed URL draws the website card as a PNG any cache may keep for a year
 });
 
 test('an emoji or another script draws the website card too: the same requests and the same bytes', async () => {
-  // The library draws these through its own loader, and the route through
-  // one of its own. Fed one stand-in web, the two must ask for exactly the
-  // same files with the same User-Agent strings, and draw identical PNGs. The
-  // library's language detector remembers families for the life of the
-  // process, so this test is the only one that draws non-Latin text through
-  // it, and the route's own memory of families starts empty here too.
+  // The library draws these through its own loader, and the route through one of its own.
   await cleanup();
   const asked = (calls) => calls
     .map((c) => `${c.url} ${(c.init && c.init.headers && c.init.headers['User-Agent']) || '-'}`).sort();
@@ -818,11 +765,6 @@ test('the renderer and its font load once, and the font list is the library\'s o
 });
 
 test('a shared card is drawn on the one shared font list, and a fallback card on a list of its own', async () => {
-  // satori parses a font once per list it is handed, so this choice is the
-  // memory story: the shared list for every shared card (one parse), a new
-  // list for every fallback card (its downloads never land on the shared
-  // one), and always a list (with none, satori would parse the library's
-  // default every render).
   await cleanup();
   const fontData = Buffer.from('a stand-in font');
   const sharedFonts = [{ name: 'sans serif', data: fontData, weight: 700, style: 'normal' }];
@@ -881,9 +823,7 @@ test('a shared card is drawn on the one shared font list, and a fallback card on
 });
 
 test('text the bundled font draws by itself never asks for a fallback', async () => {
-  // Every character the shared list is allowed to draw, rendered for real. The
-  // shared list refuses any fallback, so a single ask would fail the render,
-  // and nothing may be downloaded.
+  // Every character the shared list is allowed to draw, rendered for real.
   await cleanup();
   const allowed = [];
   for (let code = 0; code <= 0xffff; code++) {
@@ -958,9 +898,7 @@ test('a fallback card is drawn from the three hosts, with the deadline on every 
 });
 
 test('every download carries a deadline: the render\'s own, or a fresh one of the same length', async () => {
-  // The real download function this time, with global fetch standing in for
-  // the hosts. The length is the one utils/upstream.js records for these
-  // downloads, and it has to sit inside the 4 s the website's proxy waits.
+  // The real download function this time, with global fetch standing in for the hosts.
   await cleanup();
   const { UPSTREAM_TIMEOUT_MS } = require('../utils/upstream');
   assert.strictEqual(og.FALLBACK_DEADLINE_MS, UPSTREAM_TIMEOUT_MS.cardAssets);
@@ -1085,10 +1023,8 @@ test('a card still waiting for the fallback line when its wait runs out gives up
 });
 
 test('hundreds of distinct fallback cards leave nothing behind that grows with their text', async () => {
-  // The library's own loader keeps every font and emoji it downloads for the
-  // life of the process. This one keeps only the unicode ranges, one entry per
-  // family in its fixed table, and none of the downloads: the same emoji card
-  // drawn twice downloads its emoji twice.
+  // The library's own loader keeps every font and emoji it downloads for the life of the
+  // process.
   await cleanup();
   const web = standIn();
   og.setDownloadForTests(web.fetch);
@@ -1122,11 +1058,7 @@ test('hundreds of distinct fallback cards leave nothing behind that grows with t
 // ── 5. Mounted where a request without a session reaches it ─────────────────
 
 test('server.js mounts the route ahead of every mount that could answer for it', async () => {
-  // Every literal-path mount in server.js, replayed in source order. Each one
-  // but the card's answers anything that reaches it with a marker, so an
-  // unsigned card request gets the route's own 403 only if no earlier mount,
-  // a catch-all that demands a session above all, can take it first. Deleting
-  // the mount or moving it below the catch-alls fails here.
+  // Every literal-path mount in server.js, replayed in source order.
   await cleanup();
   const src = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
   const mounts = [...src.matchAll(/^app\.(use|get|post|put|patch|delete|all)\('([^']+)',(.*)$/gm)];
@@ -1161,9 +1093,6 @@ test('server.js mounts the route ahead of every mount that could answer for it',
 // ── 6. The renderer is the website's ────────────────────────────────────────
 
 test('satori and resvg here are the versions the website\'s @vercel/og draws with', () => {
-  // The route calls satori and resvg itself, so this service's copies have to
-  // be the ones @vercel/og 0.8.6 pins, and that has to be the version the
-  // website's lockfile resolves.
   const backendPkg = JSON.parse(fs.readFileSync(path.join(BACKEND, 'package.json'), 'utf8'));
   const ogPkg = JSON.parse(fs.readFileSync(require.resolve('@vercel/og/package.json'), 'utf8'));
   const installed = (name) => JSON.parse(fs.readFileSync(path.join(BACKEND, 'node_modules', name, 'package.json'), 'utf8')).version;
@@ -1204,9 +1133,6 @@ test('the card shows nothing the invite preview page does not already publish', 
   assert.ok(!ogImage.includes(token), 'the invite token is in the card URL');
 
   const fields = { n: url.searchParams.get('n'), w: url.searchParams.get('w'), g: url.searchParams.get('g') };
-  // Once the preview signs (OG_CARD_SECRET set on the website), its signature
-  // has to be the one this route accepts; a preview that does not sign yet is
-  // signed here, by the contract above.
   const s = url.searchParams.get('s') || sign(fields.n, fields.w, fields.g);
   try {
     await withServer(async (base) => {

@@ -1,14 +1,3 @@
-/**
- * A CROWD NUMBER IS ATTRIBUTED TO THE ARITHMETIC THAT MADE IT.
- *
- * The server keeps predictionMethod 'ml' for every number the model path
- * answered, including one a serving switch made from the venue's own weekly
- * pattern and its recent live readings with no model run at all. Those
- * responses carry `numberSource` (`number_source` on the public demo), and
- * every surface that says "the Flock crowd model" must read it first. With
- * both switches off the key is absent and each surface keeps the words it
- * already had.
- */
 const fs = require('fs');
 const path = require('path');
 const {
@@ -64,14 +53,8 @@ test('a number visitor reports adjusted is never worded as the reading itself, n
   }
 });
 
-// Collection ended on 2026-11-25, and with a serving switch on the served
-// offset keeps reading a venue's readings for 28 days
-// (backend/services/mlPredictor.js OFFSET_WINDOW_HOURS, trailingOffsetBefore).
-// A number they moved can rest on readings weeks old, so the words say how far
-// back the readings reach and never call them recent. If the window changes,
-// these words change with it. And they are never called live: from 23 October
-// every reading the provider sent as live was generated from its own weekly
-// forecast, so no reading inside that window is a live one (2026-11-27).
+// A number they moved can rest on readings weeks old, so the words say how far back the
+// readings reach and never call them recent.
 test('the four-week readings are said to be from the offset window, never recent and never live', () => {
   const predictor = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'services', 'mlPredictor.js'), 'utf8');
   expect(predictor).toMatch(/const OFFSET_WINDOW_HOURS = 28 \* 24;/);
@@ -129,9 +112,6 @@ describe('the hourly chart caption comes from the bars drawn', () => {
 
   test('live readings come from each bar\'s own yes or no, never from a missing source', () => {
     const on = (numberSource, liveReadings) => ({ predictionMethod: 'ml', ...(numberSource ? { numberSource } : {}), liveReadings });
-    // The server names no source for an hour whose live offset landed on the
-    // stored offset's score, and says yes to live readings for it. Read from
-    // absence, this strip was "in some hours"; every bar used live readings.
     expect(hourlySourcePhrase([on(null, true), on(null, true), on('live_reading_1h', true)]))
       .toBe("the Flock crowd model and this venue's readings from the last four weeks");
     expect(hourlySourcePhrase([on('model_live', true), on(null, true)]))
@@ -166,11 +146,8 @@ describe('the hourly chart caption comes from the bars drawn', () => {
 
 test('every surface that credits the crowd model reads the number source first', () => {
   const card = read('components/venue/ConsumerVenueCard.js');
-  // The source line under the dial went with the app's fine print
-  // (2026-11-28). The card credits no engine at all now: the label beside the
-  // dial says "Flock estimate" for every number that is not the owner's, which
-  // is true whatever made it. lib/crowd cardSourceLine is still exercised with
-  // real payloads below, for any surface that takes it up again.
+  // lib/crowd cardSourceLine is still exercised with real payloads below, for any surface
+  // that takes it up again.
   expect(card).not.toMatch(/cardSourceLine/);
   expect(card).not.toMatch(/crowd model/i);
   expect(card).toMatch(/\{label\}\{!ownersNumber && <span style=\{\{ fontWeight: '500' \}\}> · Flock estimate<\/span>\}/);
@@ -184,13 +161,6 @@ test('every surface that credits the crowd model reads the number source first',
 
   const insights = read('components/VenueInsightCards.js');
   const dashboard = read('screens/VenueDashboard.js');
-  // The hourly charts read the bars they draw FIRST, before the current
-  // score's model version: a rule-engine current hour must not title pattern
-  // bars as the rule engine's. The caption under each chart went with the fine
-  // print (2026-11-28); its one qualifier, whether the bars are this venue's
-  // or what is typical for its category, is in the chart's title, worded by
-  // hourlyTypicalWords (one copy in each file: the dashboard imports the
-  // cards, so they cannot share one).
   const HELPER = /const hourlyTypicalWords = \(bars, modelVersion\) => \{\s*const phrase = hourlySourcePhrase\(bars\);\s*if \(phrase === null\) return modelVersion \? null : 'typical for your category';\s*if \(hourlyTypicalOnly\(bars\)\) return 'typical for your category';\s*return \/what is typical\/\.test\(phrase\) \? 'some hours typical for your category' : null;/;
   expect(insights).toMatch(HELPER);
   expect(dashboard).toMatch(HELPER);
@@ -203,17 +173,11 @@ test('every surface that credits the crowd model reads the number source first',
   expect(dashboard).not.toMatch(/venueIntel\.numberSource/);
 
   const demo = read('website/LiveDemo.js');
-  // The note under the chart reads the bars drawn as a crowd first, and the
-  // headline only when no chart is drawn; lib/crowd demoNoteLead, run with
-  // payloads below, words it.
   expect(demo).toMatch(/const crowdBars = hourly\.filter\(\(h\) => h && h\.open !== false\);/);
   expect(demo).toMatch(/const note = demoNoteLead\(crowdBars, selected\);/);
   // No live dot beside it (2026-11-06).
   expect(demo).not.toMatch(/note\?\.live|lpd-live-dot/);
   // A covered card's note is null (below): no lead, no "updated", no line.
-  // The "Tap another pin to compare." hint that shared it went with the
-  // site's fine print on 2026-11-28; the source words stay, because they are
-  // what keeps the number from reading as something it is not.
   expect(demo).toMatch(/\{note && \(\s*<p className="lpd-note">/);
   expect(demo).toMatch(/\{note\.text\}\{ageMs != null/);
   expect(demo).not.toMatch(/Tap another pin to compare/);
@@ -222,10 +186,6 @@ test('every surface that credits the crowd model reads the number source first',
   expect(demo).not.toMatch(/'Live from the model inside Flock'/);
   expect(demo).not.toMatch(/`Live from \$\{/);
 
-  // The strip's caption went with the fine print (2026-11-28), so no line
-  // under it can credit the crowd model with peaks it did not make. What
-  // keeps a row honest is its own label, which reads what made its peak, not
-  // its current hour.
   expect(dashboard).not.toMatch(/stripPeaksFrom|from Flock's crowd model\./);
   expect(dashboard).toMatch(/\{stripRowMethod\(v\) && stripRowMethod\(v\) !== 'ml' && \(/);
   expect(dashboard).toMatch(/>typical for its category<\/span>/);
@@ -234,13 +194,6 @@ test('every surface that credits the crowd model reads the number source first',
   // stripWindowWords.test.js holds that part.)
 });
 
-// THE PUBLIC DEMO'S NOTE. With a serving switch on, a venue with no weekly
-// curve (any place outside the corpus, and the demo takes coordinates from
-// anywhere) is scored by the rule engine every hour, so no bar names a source.
-// The note then fell back to "Live from the model inside Flock" over a
-// category estimate no model and no live reading touched. Since 2026-11-06 no
-// note says "Live" at all, and the demo draws no green dot beside one: the
-// words say what made the number and the "updated" tail says how old it is.
 describe("the public demo's note names what made its numbers, and never calls itself live", () => {
   const rule = () => ({ predictionMethod: 'rule_engine_no_baseline', liveReadings: false });
   const on = (numberSource, liveReadings) => ({ predictionMethod: 'ml', numberSource, liveReadings });
@@ -297,11 +250,6 @@ describe("the public demo's note names what made its numbers, and never calls it
     expect(demoNoteLead(null, null)).toEqual({ text: DEMO_RULE_ENGINE_NOTE });
   });
 
-  // Past three venues a day with the paywall on, the demo covers the card
-  // (backend routes/publicCrowd.js coverDemoCard): venue facts only, no score,
-  // no basis, no bars, crowd_locked. No number is on screen, so a note naming
-  // where one came from would describe a number the visitor was not given,
-  // and for a venue Flock has a weekly pattern for, name the wrong source too.
   test('a covered card gets no note, and a card that keeps its number keeps one', () => {
     const covered = {
       place_id: 'PLACE_COVERED', name: 'Good Dog Bar', address: '1 Main St', is_open: true, age_ms: 1200,
@@ -479,10 +427,8 @@ describe("a carried reading's age is said in words, and it is never called live"
   const rule = { predictionMethod: 'rule_engine_no_baseline', liveReadings: false };
   const row = (numberSource, liveReadings) => ({ predictionMethod: 'ml', ...(numberSource ? { numberSource } : {}), liveReadings });
   test('a reading carried forward from an earlier hour is never called live', () => {
-    // The chart caption, the strip caption and the website demo's note all
-    // said "live readings from earlier hours" of readings an hour or more
-    // old. They say "readings taken in earlier hours" now, as the single-source
-    // line says "this venue's reading taken an hour ago".
+    // The chart caption, the strip caption and the website demo's note all said "live
+    // readings from earlier hours" of readings an hour or more old.
     const CARRIED_LIVE = /live readings?[^,]*earlier hours?/i;
     const carried = [
       hourlySourcePhrase([ml('live_reading_1h'), ml('live_reading_2h')]),
@@ -502,14 +448,8 @@ describe("a carried reading's age is said in words, and it is never called live"
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE NO-CURVE FALLBACK. With CROWD_NO_CURVE_FALLBACK on, the server gives a
-// venue with no curve of its own the artifact's typical level for its
-// category at that weekday and hour: predictionMethod
-// 'rule_engine_category_table', numberSource 'category_typical'. Every
-// surface says what that is, typical for this kind of place at that hour, and
-// never this venue's pattern, the model or a live reading.
-// ---------------------------------------------------------------------------
+// Every surface says what that is, typical for this kind of place at that hour, and never
+// this venue's pattern, the model or a live reading.
 describe('the category table\'s number is typical for this kind of place, never this venue, the model or live', () => {
   const R = REPORTS_ADJUSTED_WORDS;
   const NOT_THIS_VENUE = /this venue|crowd model|\blive\b|usual pattern/;
@@ -539,9 +479,6 @@ describe('the category table\'s number is typical for this kind of place, never 
     expect(cardSourceLine(card)).toBe('From what is typical for this kind of place at this hour of the week.');
     const blended = { predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'user_reports', numberSource: 'category_typical_adjusted' };
     expect(cardSourceLine(blended)).toBe(`From what is typical for this kind of place at this hour of the week, ${R}.`);
-    // A payload that carries the method and no source (a surface that does
-    // not forward numberSource) is still not the model's, and keeps the
-    // category words it always had.
     expect(cardSourceLine({ predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'category_pattern' }))
       .toBe('An estimate from typical patterns for this kind of place.');
     expect(cardSourceLine({ predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'user_reports' }))

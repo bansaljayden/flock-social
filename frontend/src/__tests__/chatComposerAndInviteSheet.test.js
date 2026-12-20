@@ -1,71 +1,10 @@
-// ---------------------------------------------------------------------------
-// THE CHAT SCREEN'S COMPOSER, ITS EXITS AND ITS INVITE SHEET, RENDERED AND
-// EXECUTED.
-//
-// TEST-EFFECTIVENESS-FRONTEND.md left three rows of the chat send path green
-// after the mutation audit, and said why: `chatSurface.test.js` covers the send
-// path with SOURCE PINS, because `transmitFlockMessage` is a `useCallback`
-// closed over eight refs and "reaching it for real means rendering the whole
-// app". A pin refuses one spelling of one edit. It does not establish the
-// property. The three that were left:
-//
-//   the send button loses `disabled={!chatInputHasText}`
-//   the invite sheet fires with nothing selected
-//   an invite failure is swallowed
-//
-// "Rendering the whole app" turns out not to be what the first two need. The
-// flock chat screen left `App.js` on 2026-08-26 as a function of 146 props,
-// and it mounts on its own with a hand-built props object and no App.js
-// anywhere near it. So the two button facts above become things this file
-// watches happen rather than things it reads about in the source. A click on
-// the disabled send button is dispatched here for real, and the assertion is
-// that `sendChatMessage` was not called.
-//
-// It arrived with no hooks at all and has two now, both added on 2026-08-26
-// with the three fixes below. That changes nothing about this harness: it is
-// mounted as a component, not called as a function, so hooks run normally.
-//
-// WHAT THE BROWSER SUITE FOUND, AND WHAT IS PINNED HERE BECAUSE OF IT.
-// tools/e2e/chat.spec.js drove the real screen in a real browser and proved
-// three defects. Playwright is not run in CI, so each one is pinned here too:
-//
-//   1. A half-written flock message followed the user into a private DM.
-//      Every exit but the back arrow left `chatInputRef` and
-//      `chatInputHasText` loaded, and the DM composer reads both.
-//   2. Send was armed for a message of only whitespace, and the tap died in
-//      silence: `!!value` armed it, `.trim()` refused to send it.
-//   3. The header said "online" beside a green dot as a hardcoded literal,
-//      with the socket dead, on the screen where somebody would look to find
-//      out why nothing was arriving.
-//
-// Back to the three rows at the top of this comment. The last of them, the
-// swallowed invite failure, is genuinely in `App.js`: `handleSendFlockInvites` is a
-// `useCallback` inside `FlockAppInner` and arrives at the screen as a prop, so
-// no amount of rendering the screen reaches it. It is not pinned here either.
-// Its body is LIFTED out of App.js as source text and executed against stand-in
-// collaborators, which is the same move `contentTakedownWiring` and
-// `chatSurface` already use for module-scope helpers, extended to a closure by
-// naming the free variables and passing them in. What that buys over a pin: the
-// guard is executed, so deleting it lets a real call through to a real spy, and
-// the catch is executed, so a rejected invite either reaches `showToast` or it
-// does not. What it does not buy: proof that App.js passes these particular
-// collaborators. The extraction is anchored on the exact dependency array, so
-// an edit that changes the closure's inputs breaks the lift loudly instead of
-// testing a stale copy.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test chatComposerAndInviteSheet --watchAll=false
-// ---------------------------------------------------------------------------
+// A pin refuses one spelling of one edit.
 
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { act, render, screen, fireEvent, waitFor } = require('@testing-library/react');
-// Not direct dependencies of frontend/. They arrive with react-scripts, which
-// is, and which cannot run without them, and `extractionEquivalence.test.js`
-// already reads them the same way and says so at length. Required without a
-// fallback on purpose: if an install ever moves them this suite goes red and
-// somebody looks, rather than quietly scanning nothing.
+// Not direct dependencies of frontend/.
 const parser = require('@babel/parser');
 const traverse = require('@babel/traverse').default;
 
@@ -86,9 +25,7 @@ jest.mock('../services/api', () => ({
   settleShare: jest.fn(),
   submitBudget: jest.fn(),
 }));
-// getSocket is what the header's connection dot reads. It is a jest.fn here so
-// each test can decide whether the connection is up, which is the only way to
-// tell a dot wired to the socket from a dot wired to nothing.
+// getSocket is what the header's connection dot reads.
 jest.mock('../services/socket', () => ({
   leaveFlock: jest.fn(),
   getSocket: jest.fn(() => ({ connected: true })),
@@ -110,12 +47,7 @@ const FLOCK = {
   memberCount: 2,
 };
 
-/**
- * A full props object for the screen. Every name below is a parameter the
- * screen destructures, and the test that follows this comment block proves the
- * list is still complete: a prop added to the screen and forgotten here would
- * otherwise arrive as undefined and quietly take a different branch.
- */
+/** A full props object for the screen. */
 function chatProps(over = {}) {
   const fn = () => jest.fn();
   return {
@@ -162,10 +94,7 @@ function chatProps(over = {}) {
     // App.js so a takedown arriving over the socket can close the quote bar.
     flockReplyingTo: null,
     setFlockReplyingTo: () => {},
-    // The numeric haversine, for the who-is-here card. These harnesses carry
-    // no member positions, so a large constant reads as "nobody is near" and
-    // the card does not draw. A test that wants the card overrides this with
-    // a real distance rather than relying on the stub.
+    // The numeric haversine, for the who-is-here card.
     distanceKm: () => 9999,
     // Pin and unpin (migration 068). No-ops here: these harnesses assert
     // what the screen draws, and the pin list they hand it is empty.
@@ -225,9 +154,8 @@ function chatProps(over = {}) {
     votesLoaded: true,
     pendingImage: null,
     popularVenues: [],
-    // Null means "a real location produced this list", which is the state a
-    // chat harness should be in; the fallback wording is exercised where the
-    // fallback itself is.
+    // Null means "a real location produced this list", which is the state a chat harness
+    // should be in; the fallback wording is exercised where the fallback itself is.
     venuesFromLabel: null,
     profilePic: null,
     renderFlockInviteRow: () => null,
@@ -296,9 +224,7 @@ function chatProps(over = {}) {
     // Changes the mode or seats on a running share; a fresh share arrives
     // through startSharingLocation with its intent.
     updateTravel: fn(),
-    // "I'm still in" on the night-of strip. App.js's, async, and it
-    // toasts its own result, so a stub that resolves to nothing is the
-    // whole contract here.
+    // "I'm still in" on the night-of strip.
     reconfirmFlock: fn(),
     userLocation: null,
     handleUnsendFlockMessage: fn(),
@@ -315,11 +241,8 @@ const APP_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
 
 describe('the harness is handed the same screen App.js hands it', () => {
   test('every prop the screen destructures has a value here', () => {
-    // The screen has no hooks and no defaults, so a missing prop is `undefined`
-    // and `undefined` takes the falsy branch of every conditional in the file.
-    // A harness that quietly stops covering half the screen looks exactly like
-    // a harness that passes, which is why the parameter list is read back out
-    // of the source rather than trusted.
+    // The screen has no hooks and no defaults, so a missing prop is `undefined` and
+    // `undefined` takes the falsy branch of every conditional in the file.
     const params = SCREEN_SOURCE
       .slice(
         SCREEN_SOURCE.indexOf('export default function ChatDetail({'),
@@ -340,25 +263,9 @@ describe('the harness is handed the same screen App.js hands it', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The most-used control in the product.
-// ---------------------------------------------------------------------------
 describe('the send button', () => {
-  /* THE MECHANISM CHANGED, THE DEFECT DID NOT.
-     This screen draws its composer with the shared ChatInputBar now, and that
-     bar holds ONE slot on the right: the plus until there is something to send,
-     the send control after that. There is no disabled send button any more,
-     which is why these read for the control's absence rather than its
-     `disabled` attribute.
-
-     That is a stronger guarantee than the one they used to make, not a weaker
-     one. A disabled button still had to be given the attribute, and the whole
-     reason this block exists is that deleting the attribute left a control that
-     LOOKED unavailable, took the tap, and posted an empty message. A control
-     that is not rendered cannot be clicked at all.
-
-     The plus assertion is what stops a permanently-absent send button passing:
-     the slot has to hold something, and it has to be the other one. */
+  /* A control that is not rendered cannot be clicked at all. */
   const noSendOffered = () => {
     expect(screen.queryByLabelText('Send message')).toBeNull();
     expect(screen.getByLabelText('More to send')).toBeTruthy();
@@ -373,14 +280,8 @@ describe('the send button', () => {
   });
 
   test('a composer with text fires it exactly once', () => {
-    // The other half, and the one that keeps a permanently disabled button
-    // from passing the test above. Without this, `disabled` hard-coded to true
-    // would be green and nobody in the app could send a message.
-    //
-    // The typing is not decoration. The screen now arms this button on an AND
-    // of what App.js says (the box was not cleared) and what its own change
-    // event saw (the box holds more than whitespace), so a message has to be
-    // typed for real rather than declared in a prop.
+    // The other half, and the one that keeps a permanently disabled button from passing
+    // the test above.
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
 
@@ -393,20 +294,8 @@ describe('the send button', () => {
   });
 
   test('a boxful of spaces is not a message, and the button says so', () => {
-    // THE DEFECT, proved from the screen by tools/e2e/chat.spec.js ("the Send
-    // button is never offered for a message with nothing in it").
-    //
-    // App.js computes chatInputHasText as `!!e.target.value` and sendChatMessage
-    // guards on `currentInput.trim()`. Those two disagree about exactly one
-    // input: a box holding only whitespace. The button lit up, took the tap,
-    // and the guard dropped it without a word or a toast. A control that looks
-    // available, accepts the press and does nothing is the dead control
-    // DESIGN-STANDARD rule C1 bans, and this is the most-pressed control in the
-    // product.
-    //
-    // chatInputHasText is passed TRUE here on purpose. That is what App.js
-    // really reports for a string of spaces, so a screen that trusts it alone
-    // fails this test, which is the point.
+    // The defect, proved from the screen by tools/e2e/chat.spec.js ("the Send button is
+    // never offered for a message with nothing in it").
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
 
@@ -420,10 +309,7 @@ describe('the send button', () => {
   });
 
   test('it disarms again when the text is rubbed out down to spaces', () => {
-    // The state has to track the box, not just its first keystroke. Typing a
-    // real message and then deleting it back to a space leaves App.js still
-    // saying "has text", so this is the same defect arrived at from the other
-    // side.
+    // The state has to track the box, not just its first keystroke.
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
     const input = screen.getByLabelText('Message Friday');
@@ -435,12 +321,8 @@ describe('the send button', () => {
   });
 
   test('a clear from App.js disarms it, whatever this screen last saw typed', () => {
-    // The other half of the AND, and the only test that fails if the screen
-    // stops reading chatInputHasText at all. Sending a message, sending a photo
-    // with a caption and every exit on this screen clear the composer through
-    // App.js, and none of those is a change event this screen can see. Without
-    // chatInputHasText in the condition, the button stays lit over a box that
-    // was emptied out from under it.
+    // The other half of the AND, and the only test that fails if the screen stops reading
+    // chatInputHasText at all.
     const p = chatProps({ chatInputHasText: true });
     const { rerender } = render(React.createElement(ChatDetail, p));
     fireEvent.change(screen.getByLabelText('Message Friday'), { target: { value: 'sent already' } });
@@ -451,9 +333,7 @@ describe('the send button', () => {
   });
 
   test('the Enter key agrees with the button about what is sendable', () => {
-    // Enter is the send path on a laptop and the second one on a phone
-    // keyboard. It read nothing at all before, so it walked straight into
-    // sendChatMessage's silent trim guard on a boxful of spaces.
+    // Enter is the send path on a laptop and the second one on a phone keyboard.
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
     const input = screen.getByLabelText('Message Friday');
@@ -469,9 +349,6 @@ describe('the send button', () => {
 
   test('every keystroke still reaches App.js', () => {
     // The screen wraps handleChatInputChange to measure the trimmed length.
-    // A wrapper that forgets to call through kills the typing indicator, the
-    // send guard and the draft ref in one go, and every assertion above would
-    // still pass.
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
 
@@ -481,9 +358,7 @@ describe('the send button', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The invite sheet, first half: what the screen renders.
-// ---------------------------------------------------------------------------
 describe('the invite sheet offers no send until somebody is picked', () => {
   const openSheet = (over) => chatProps({ showFlockInviteModal: true, ...over });
 
@@ -502,10 +377,6 @@ describe('the invite sheet offers no send until somebody is picked', () => {
   });
 
   test('the count on the button is the count that was picked, pluralised', () => {
-    // It used to be the only number the user saw, and it is still the number
-    // they read before tapping. Two selected reading "Invite 1 Friend" is the
-    // same class of lie as the "Invited 5 friends" toast that App.js was fixed
-    // for.
     render(React.createElement(ChatDetail, openSheet({
       flockInviteSelected: [
         { id: 3, name: 'Sam Diaz' }, { id: 4, name: 'Ali Khan' }, { id: 5, name: 'Jo Reed' },
@@ -528,15 +399,7 @@ describe('the invite sheet offers no send until somebody is picked', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The Share a Venue sheet is never a blank dead end (ledger B3).
-//
-// When venue search is down, budgetFilteredVenues comes back empty. The sheet
-// used to render its "Or select a different venue" heading over nothing, which
-// is the blank panel tools/e2e/venue.spec.js forbids: a sheet that says "pick
-// one below" and then lists nothing, with no reason and no exit. The empty
-// state now says why and carries a real way out.
-// ---------------------------------------------------------------------------
 describe('the Share a venue sheet when nothing loaded', () => {
   const openShare = (over) => chatProps({ showVenueShareModal: true, ...over });
 
@@ -550,9 +413,6 @@ describe('the Share a venue sheet when nothing loaded', () => {
   });
 
   test('with no location, the panel names the real reason instead of blaming search', () => {
-    // The 2026-08-27 onboarding audit: a fresh account that never granted
-    // location saw "venue search is unavailable", which was false, and the
-    // actual next step (Discover, location prompt) was never named.
     render(React.createElement(ChatDetail, openShare({ budgetFilteredVenues: [] })));
     expect(screen.getByText(/doesn't have your location/i)).toBeTruthy();
     expect(screen.getByText(/Discover tab/i)).toBeTruthy();
@@ -560,9 +420,8 @@ describe('the Share a venue sheet when nothing loaded', () => {
   });
 
   test('the empty state offers a way out beyond the corner close', () => {
-    // venue.spec.js accepts the sheet only if it offers more than one control OR
-    // explains itself. The empty state does both: the sentence above and a
-    // second, labelled exit here.
+    // venue.spec.js accepts the sheet only if it offers more than one control OR explains
+    // itself.
     render(React.createElement(ChatDetail, openShare({ budgetFilteredVenues: [] })));
     const sheet = screen.getByText(/share a venue/i).closest('.modal-content');
     const buttons = sheet.querySelectorAll('button');
@@ -581,16 +440,7 @@ describe('the Share a venue sheet when nothing loaded', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The invite sheet, second half: what App.js does when the button is pressed.
-//
-// `handleSendFlockInvites` is a useCallback inside FlockAppInner. It is not
-// reachable from the screen and not liftable as a declaration, so its BODY is
-// cut out of App.js and run as a function of its free variables. The two
-// anchors below (the opening line and the exact dependency array) are what
-// makes that safe: either one moving throws here rather than silently testing
-// an older copy of the code.
-// ---------------------------------------------------------------------------
 const inviteHandlerBody = (() => {
   const OPEN = 'const handleSendFlockInvites = useCallback(async () => {';
   const CLOSE = '}, [flockInviteSelected, selectedFlockId, showToast, needsEmailVerification]);';
@@ -651,9 +501,6 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
   });
 
   test('nothing selected means nothing is sent', async () => {
-    // The guard the mutation audit removed. Without it the sheet POSTs an empty
-    // userIds array, and the screen level check above is cosmetic: this handler
-    // is also what a keyboard activation and any future caller reach.
     const s = inviteScope({ flockInviteSelected: [] });
     await runInviteHandler(s);
 
@@ -669,10 +516,8 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
   });
 
   test('a failure is shown, not swallowed, and the button comes back', async () => {
-    // This one survived the audit. A swallowed rejection leaves the sheet open
-    // with the picks still highlighted and no message: the user taps again, and
-    // again, and every tap is another POST.
-    // The network failure as api.js builds it: its own sentence, marked as one.
+    // A swallowed rejection leaves the sheet open with the picks still highlighted and no
+    // message: the user taps again, and again, and every tap is another POST.
     const s = inviteScope({
       inviteToFlock: jest.fn().mockRejectedValue(Object.assign(new Error("Couldn't reach Flock. Give it a second and try again."), { isNetworkError: true })),
     });
@@ -699,9 +544,8 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
   });
 
   test('a partial success reports what actually went out, not what was picked', async () => {
-    // The server answers 200 with a shorter `invited` list when the flock is
-    // full or the inviter is throttled. Reading the local selection length here
-    // is what used to make it say "Invited 5 friends" after sending two.
+    // The server answers 200 with a shorter `invited` list when the flock is full or the
+    // inviter is throttled.
     const s = inviteScope({
       flockInviteSelected: [{ id: 3 }, { id: 4 }, { id: 5 }],
       inviteToFlock: jest.fn().mockResolvedValue({ invited: [3], full: true }),
@@ -714,23 +558,8 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE DRAFT LEAK.
-//
-// The worst thing tools/e2e/chat.spec.js found ("a half-written flock message
-// cannot follow you into a private thread"). The composer is an uncontrolled
-// input whose text lives in `chatInputRef` in App.js, and `chatInputHasText`
-// is the boolean that arms BOTH send buttons in the product, this screen's and
-// the one-to-one DM thread's. Only the back arrow ever cleared them. Ada wrote
-// a sentence to a flock, tapped "Add a Venue" because that is what the screen
-// itself offers, opened a DM with one member, and the send button there was
-// armed over a box that looked empty.
-//
-// Two halves, and both are needed. The clicks below prove that the exits a
-// person actually presses clear the composer. The AST walk under them proves
-// no OTHER exit escaped, including one added next year, which is the half a
-// list of hand-written clicks can never cover.
-// ---------------------------------------------------------------------------
+// The worst thing tools/e2e/chat.spec.js found ("a half-written flock message cannot
+// follow you into a private thread").
 const FLOCK_WITH_VENUE = { ...FLOCK, venue: 'Kome', venueId: 'p1', venueAddress: '1 Main St' };
 
 /* The real VenueCard is App.js's and arrives as a prop. All this test needs of
@@ -747,12 +576,6 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
   };
 
   test('a photo picked and then abandoned does not ride into the next flock', () => {
-    /* The flock twin of the DM defect found on 2026-09-05, and here it is
-       OLDER than the rebuild. `shareImageToChat` reads its caption from the
-       shared chatInputRef, so a photo picked in one flock and left unsent was
-       offered in the next flock opened, armed Send by itself, and went out
-       with whatever was typed there. Nobody had looked at this one; it turned
-       up only because the DM rewrite was reviewed adversarially. */
     const p = clicked('Back');
     expect(p.setPendingImage).toHaveBeenCalledWith(null);
     expect(p.setShowImagePreview).toHaveBeenCalledWith(false);
@@ -764,22 +587,7 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
     expect(p.setCurrentScreen).toHaveBeenCalledWith('main');
   });
 
-  /* THE THREE VENUE EXITS MOVED ON 2026-09-05, and what this block is about
-     did not: every way OUT of the flock chat has to go through
-     leaveChatScreen, because the composer's ref and its armed flag are shared
-     with the DM side, so a draft left behind here rides into the next thread
-     anybody opens.
-
-     The 72pt pinned-venue banner became a 36pt PinStrip, and with it went the
-     two empty bands ("Add a Venue" for the creator, "No venue yet" for
-     everybody else). So:
-       "Map"          is the strip itself, whose accessible name is the venue.
-       "Change"       is behind the strip's options menu.
-       "Add a Venue"  has no button on this screen at all any more. Its job,
-                      picking a first venue, lives on the plan screen and
-                      behind the plus, so the exit tested in its place is the
-                      header, which is the new door to the plan and is a
-                      navigation this file had never covered. */
+  /* "Change" is behind the strip's options menu. */
 
   test('the pinned venue strip, which is where "Map" went', () => {
     // Anchored at the start, because the strip's own options button is named
@@ -808,9 +616,8 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
   });
 
   test('opening a venue card somebody shared into the thread', () => {
-    // There is no "View details" button any more. The shared venue card draws
-    // one action (Vote), and the CARD ITSELF is what opens the place, so the
-    // way in is the card's own accessible name.
+    // The shared venue card draws one action (Vote), and the CARD ITSELF is what opens
+    // the place, so the way in is the card's own accessible name.
     const p = clicked('Kome. Open the place.', {
       VenueCard: VenueCardStub,
       getSelectedFlock: () => ({
@@ -832,17 +639,10 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
     expect(p.setCurrentTab).toHaveBeenCalledWith('home');
   });
 
-  // The two reply-target-exit tests that sat here left 2026-08-27 with the
-  // flock reply feature itself: the affordance was wired to nothing (no
-  // column, no transport, no quote render) and was removed rather than kept
-  // lying. The DM side's real reply keeps its own coverage.
+  // The DM side's real reply keeps its own coverage.
 });
 
-// ---------------------------------------------------------------------------
-// The other half: nothing navigates away without going through that one
-// function. Read off the parsed screen, so a comment that says
-// `setCurrentScreen` is a comment and a call is a call.
-// ---------------------------------------------------------------------------
+// The other half: nothing navigates away without going through that one function.
 const SCREEN_AST = parser.parse(SCREEN_SOURCE, {
   sourceType: 'module',
   plugins: ['jsx', 'classProperties', 'optionalChaining', 'nullishCoalescingOperator', 'objectRestSpread', 'dynamicImport'],
@@ -897,11 +697,8 @@ const clearCallsMade = (() => {
 
 describe('no exit from the flock chat can skip the clear', () => {
   test('the walk found the exits it is meant to be checking', () => {
-    // Vacuity, and the reason this is an AST walk rather than a regex: a scan
-    // that matches nothing passes every assertion under it in silence. Six
-    // distinct handlers navigate away as of 2026-08-26 (back, Add a Venue,
-    // Change, Map, View details, Leave) and they make eleven calls between
-    // them. Losing an exit later is fine. Losing the ability to see them is not.
+    // Vacuity, and the reason this is an AST walk rather than a regex: a scan that
+    // matches nothing passes every assertion under it in silence.
     expect(navigatingFunctions.size).toBeGreaterThanOrEqual(6);
     const totalCalls = [...navigatingFunctions.values()].reduce((n, r) => n + r.calls.length, 0);
     expect(totalCalls).toBeGreaterThanOrEqual(10);
@@ -929,15 +726,6 @@ describe('no exit from the flock chat can skip the clear', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE CONNECTION DOT.
-//
-// It was the string 'online' beside a hardcoded green dot, wired to nothing at
-// all. It said online with the socket dead, on the one screen somebody opens
-// to work out why nothing is arriving, which is the "claims a state it never
-// measured" failure DESIGN-STANDARD H13 is about, applied to connectivity rather
-// than to a number.
-// ---------------------------------------------------------------------------
 describe('the header says whether the connection is actually up', () => {
   const socketModule = require('../services/socket');
   const apiModule = require('../services/api');
@@ -966,10 +754,6 @@ describe('the header says whether the connection is actually up', () => {
 
   test('with the device itself offline the header says offline, not reconnecting', () => {
     // The rule: "reconnecting" only while something really is trying.
-    // With the device offline no retry can succeed, and printing
-    // "reconnecting" over airplane mode is the hardcoded "online" lie again,
-    // wearing amber. "The device is offline" is api.js isOffline(), the same
-    // answer request() refuses on.
     setConnection(false);
     apiModule.isOffline.mockImplementation(() => true);
     render(React.createElement(ChatDetail, chatProps()));
@@ -979,11 +763,7 @@ describe('the header says whether the connection is actually up', () => {
   });
 
   test('a navigator.onLine stuck at false that the offline gate has disproved does not read offline', () => {
-    // A WebView can hold onLine at false on a network that works. The gate's
-    // Try again gets an answer and tells api.js, and from then on requests go
-    // out; a header reading onLine itself went on saying offline over a chat
-    // that was sending. With the socket not back yet, the honest word is
-    // reconnecting.
+    // A WebView can hold onLine at false on a network that works.
     setConnection(false);
     apiModule.isOffline.mockImplementation(() => false);
     const spy = jest.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
@@ -1005,10 +785,8 @@ describe('the header says whether the connection is actually up', () => {
   });
 
   test('it keeps reading, so a drop while the chat is open shows up', () => {
-    // The mutation this kills is the one that leaves the read in place and
-    // takes the sampling out. A dot that is right once at mount and frozen
-    // afterwards is the same lie with a longer fuse: the connection goes down
-    // mid-conversation, which is exactly when somebody looks at it.
+    // The mutation this kills is the one that leaves the read in place and takes the
+    // sampling out.
     jest.useFakeTimers();
     render(React.createElement(ChatDetail, chatProps()));
     expect(screen.getByText('online')).toBeTruthy();

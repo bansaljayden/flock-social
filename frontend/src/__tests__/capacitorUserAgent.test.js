@@ -1,20 +1,6 @@
 /**
- * The word the iPhone build appends to its WebView User-Agent, for the MapTiler
- * key limited to it.
- *
- * MapTiler matches a key's User-Agent rule as one exact, case-sensitive
- * substring, with no wildcards. So the word has to be stable across builds
- * (no version number, no space inside it, which would make it two words a
- * future edit could reorder), it has to sit in the ios block, where Capacitor's
- * iOS shell reads it (CAPInstanceDescriptor reads ios.appendUserAgent, then the
- * top-level one), and it must append, never replace: overrideUserAgent would
- * drop WebKit's own User-Agent, which the app and its vendors read.
- *
- * Read from capacitor.config.ts as text, the way iosShellConfigMatchesCode
- * reads it, because the file is TypeScript and the suite does not compile it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false capacitorUserAgent
+ * The word the iPhone build appends to its WebView User-Agent, for the MapTiler key
+ * limited to it.
  */
 
 const fs = require('fs');

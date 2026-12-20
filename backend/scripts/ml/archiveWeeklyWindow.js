@@ -1,24 +1,5 @@
-// ---------------------------------------------------------------------------
-// ARCHIVE THE CURRENT WEEKLY WINDOW BEFORE ANY REFRESH
-// ---------------------------------------------------------------------------
-// collectWeekly.js upserts ON CONFLICT (venue, day, hour) DO UPDATE, newest
-// wins. That is the right behavior for serving and the WRONG behavior for the
-// drift features a second collection window exists to unlock: without a copy
-// of window 1, a refresh leaves nothing to diff against and the whole reason
-// for buying the second window is destroyed silently.
-//
-// So this runs FIRST, once, before the first refresh call spends a credit:
-//
-//   node scripts/ml/archiveWeeklyWindow.js            (from backend/)
-//
-// It copies every weekly-mode row into ml_training_data_weekly_w1 and refuses
-// to run if that table already exists, so it cannot overwrite an archive with
-// post-refresh rows if it is run twice by accident. A second refresh in a
-// later season archives into _w2 via --suffix=w2, and so on.
-//
-// Read-only against the live table, additive against the archive name, no
-// DELETE and no UPDATE anywhere in this file.
-// ---------------------------------------------------------------------------
+// Archive the current weekly window before any refresh collectWeekly.js upserts ON
+// CONFLICT (venue, day, hour) DO UPDATE, newest wins.
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 

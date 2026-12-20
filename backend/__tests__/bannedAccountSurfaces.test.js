@@ -1,10 +1,4 @@
-// Run: node --test __tests__/bannedAccountSurfaces.test.js  (from backend/)
-//
-// A BANNED ACCOUNT IS GONE FROM EVERY SURFACE (UGC-loop audit, 2026-09-05).
-// The profile card, stories, the push gate and the promotions read already
-// treated a ban as a removal; the review reads, the roster previews, the DM
-// inbox and the DM send door did not. Source pins for each, plus the one
-// behavioural check: getInvisibleUserIds now answers banned ids too.
+// Run: node --test __tests__/bannedAccountSurfaces.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

@@ -1,26 +1,4 @@
-/**
- * BIRDIE NEVER RESTS UNDER SOS.
- *
- * 2026-11-04: SOS docks in a bottom corner and Birdie's disc could be dragged
- * to any of the four. Both were 52px discs 12px in from the side, so Birdie in
- * SOS's corner sat exactly under it (2,704 px2 of overlap on the rig, no tap
- * reached Birdie), and the fix rested it beside SOS.
- *
- * 2026-11-06: Birdie's disc left the Nest. Birdie is a section of the page,
- * and its way in from anywhere down the page is an "Ask Birdie" pill in the
- * strip above the tabs (components/nest/NestDock.js), on the side OPPOSITE
- * SOS, level with it. The page's scroll ends at the strip's top, so nothing on
- * the page passes under either. What stays true, and is run here at 320, 390
- * and 430 wide with SOS on each side: SOS is whole, on screen and inside the
- * strip; the pill is whole, on screen, never under SOS, and on the other side.
- *
- * jsdom lays nothing out, so this runs App.js's own code, lifted from the
- * source (cornerStyle, the drop's corner, the stored-corner reads), and lays
- * the two out on the frames by hand, the way the rig measured them: SOS's box
- * is its px from the side and the Nest's dock bottom (the tab bar plus the
- * 12px gap); the pill's is NestDock's own numbers.
- * FRONTEND test (jest via react-scripts).
- */
+/** The page's scroll ends at the strip's top, so nothing on the page passes under either. */
 const fs = require('fs');
 const path = require('path');
 
@@ -80,10 +58,6 @@ const FRAMES = [[320, 693], [390, 844], [430, 932]];
 const SOS_CORNERS = ['bottom-left', 'bottom-right'];
 const sosBox = (sosCorner, vw, vh) => box(cornerStyle(sosCorner, FAB_EDGE), vw, vh);
 
-// The pill, from NestDock: 44 tall, `bottom` px up from the strip's bottom
-// (which sits on the tab bar), the gutter in from its side, and at most this
-// wide: a 28px face, 8px, "Ask Birdie" at 15px and 8 + 16 padding measured
-// 139 on the rig; 150 is the bound.
 const PILL_W = 150;
 const PILL_H = Number(DOCK.match(/height: '(\d+)px',\n\s+padding: '0 16px 0 8px'/)[1]);
 const PILL_BOTTOM = Number(DOCK.match(/bottom: '(\d+)px',\n\s+\[left \? 'left' : 'right'\]: 'var\(--nest-gutter\)'/)[1]);

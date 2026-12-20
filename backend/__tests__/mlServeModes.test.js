@@ -1,31 +1,3 @@
-// ---------------------------------------------------------------------------
-// THE TWO SERVING SWITCHES: CROWD_SERVE_MODE AND CROWD_NOWCAST_ENABLED.
-//
-// services/mlPredictor.js can serve the venue's curve plus its trailing live
-// offset instead of the model's number (CROWD_SERVE_MODE=curve_offset), and
-// can blend in the venue's most recent live reading from an earlier hour
-// (CROWD_NOWCAST_ENABLED=true). Both default off. What this file pins:
-//
-//   * WITH BOTH OFF NOTHING MOVES. The served number, its confidence, its label,
-//     its method and its version on the band-replay fixture, value for value,
-//     against the numbers recorded for the served artifact (GOLDEN), with the
-//     quantile map on and off. The switches off also means nothing is read but
-//     what the model itself takes in: for an artifact that lists the live
-//     features, the venue's row with its readings, once per number.
-//   * how each switch is read, including the values that must NOT turn it on;
-//   * the nowcast's choice of reading: strictly an earlier hour, the newest one,
-//     never an older one in its place, nothing past NOWCAST_MAX_LAG_HOURS;
-//   * the arithmetic, the rule-engine exits a switch may not touch, the
-//     confidence each switched number publishes, the version qualifier the
-//     served_predictions row carries, and the coverage counters;
-//   * the builder's constants, against serving's.
-//
-// scripts/ml/train/bandEval.js replays both switches through these same
-// functions and __tests__/mlBandEval.test.js proves it row for row.
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
-
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-serve-modes';
@@ -76,19 +48,7 @@ const I = freshPredictor()._internals;
 
 // ── Both off: exactly today's number ───────────────────────────────────────
 
-// Recorded from the fixture (helpers/bandEvalFixture.js), row order the
-// fixture's. Until 2026-11-26 these were v2.6.0-starling's numbers, recorded
-// with the code before either switch existed. They are 2.8.0-starling's now,
-// recorded 2026-11-26 by serving the fixture through this code with both
-// switches off and a schedule holding no games. The quantile map was fitted on
-// v2.6.0-starling and is applied to no other version (QMAP_FITTED_ON), so
-// with it on or off these are the same numbers; both are still served and
-// compared. Confidence is the figure measured on real readings for this
-// artifact, 37.4 rounded (mlPredictor REAL_READINGS_MEASURED; re-recorded
-// 2026-11-27, when 38.3 replaced the artifact's own 92.6, and 2026-11-28, when
-// the no-reading figure replaced 38.3, with every score unchanged both times),
-// less 15 where the reading carried no weather; 68 is the rule engine's on its
-// rows.
+// Recorded from the fixture (helpers/bandEvalFixture.js), row order the fixture's.
 const GOLDEN_SCORES = '70,42,31,69,65,22,19,10,55,91,44,55,40,90,26,2,45,32,71,55,32,74,76,33,22,14,58,35,40,58,75,89,35,23,51,36,0,46,39,81,65,43,27,21,64,67,52,56,40,91,29,41,49,31,37,40,91,78,70,33,30,19,63,21,64,63,49,58,46,50,51,37,35,52,83,95,43,36,39,79,70,17,61,71,100,48,36,54,57,97,19,57,89,80,40,34,38,71,62,22,59,64,99,43,32,53,53,95,29,82,95,81,40,44,47,79,68,37,68,62,50,31,38,57,55,99,36,80,96,77,30,51,48,85,70';
 const GOLDEN_CONFIDENCE = '38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23';
 const GOLDEN = {
@@ -98,13 +58,8 @@ const GOLDEN = {
   qmapOff: { scores: GOLDEN_SCORES, confidence: GOLDEN_CONFIDENCE },
 };
 
-// The fixture through the real predictBusyness, with a pool answering from it
-// (and offering recent readings to any statement that asks for them).
-// The fixture's readings are dated 2026-09-04 to 09-06 and its stored offset
-// rows are stamped with the clock, so the fixture is served on a fixed clock
-// the day after them: on the wall clock a row "built now" may fall within 28
-// days of a quarantined window (services/labelQuarantine.json), where its
-// median is refused, and the record below would depend on the date it ran.
+// The fixture through the real predictBusyness, with a pool answering from it (and
+// offering recent readings to any statement that asks for them).
 const FIXTURE_CLOCK = Date.parse('2026-09-07T12:00:00Z');
 
 async function serveFixture(env) {
@@ -167,9 +122,7 @@ for (const [label, env, golden] of [
     const { out, sql, unknown, version } = await serveFixture(env);
     assert.deepEqual(unknown, []);
     if (version !== GOLDEN.version) {
-      // The golden values belong to one artifact. A new one changes the model's
-      // numbers legitimately; the parity test still proves the switches off
-      // serve the model's arithmetic, and these values are re-recorded.
+      // The golden values belong to one artifact.
       assert.fail(`the served artifact is ${version}; re-record GOLDEN for it from the code with both switches off`);
     }
     assert.equal(out.map((r) => r.score).join(','), golden.scores);
@@ -190,10 +143,6 @@ for (const [label, env, golden] of [
         assert.equal(r.scoreCalibration, null, `row ${i}`);
       }
     });
-    // The venue's row is read once for each model number, and with its
-    // readings: an artifact that lists the live features builds them from the
-    // stored readings whatever the switches say. (v2.6.0-starling listed none,
-    // and with the switches off it was never sent a statement asking for them.)
     const dev = sql.filter((s) => /ml_venue_recent_deviation/.test(s));
     assert.equal(dev.length, out.length - GOLDEN.ruleRows.length);
     assert.ok(dev.every((s) => /recent_readings/.test(s) && /offset_readings/.test(s)),
@@ -295,10 +244,8 @@ test('the nowcast blends toward the reading by its lag weight; a zero weight or 
   assert.equal(I.nowcastBaseKey(false, false, I.NOWCAST_MODEL_FITTED_ON), 'model');
 });
 
-// 2026-10-14: on the curve_offset base a reading two or three hours old no
-// longer moves the number (mlPredictor.js, the block above NOWCAST_WEIGHTS).
-// The number is curve + offset, and the card publishes the figure measured on
-// curve + offset.
+// The number is curve + offset, and the card publishes the figure measured on curve +
+// offset.
 test('on the curve_offset base, a reading 2, 3 or 4+ hours old leaves the number at curve + offset, and the card says so', () => {
   assert.deepEqual({ ...I.NOWCAST_WEIGHTS.curve_offset }, { 1: 1, 2: 0, 3: 0, 4: 0 });
   const base = I.curveOffsetScore(40, { offset: -20 });
@@ -403,9 +350,7 @@ test('the strict offset takes the newest OFFSET_MAX_READINGS inside the window, 
   assert.equal(I.parseOffsetReadings([{ dev: 'x', d: '2026-09-06', h: 1 }, { dev: 5, d: 'no', h: 1 }, { dev: 5, d: '2026-09-06', h: 1 }]).length, 1);
 });
 
-// Number() turns null, false, '' and [] into 0 and true into 1, so a reading
-// with a missing hour would have been read as midnight and a missing
-// deviation as "exactly the curve". None of these is a reading.
+// None of these is a reading.
 const NOT_NUMBERS = [null, undefined, true, false, '', '  ', [], [5], {}, { valueOf: () => 5 }, NaN, Infinity, '5x', '0x10', '1e1'];
 const NOT_DATES = [null, undefined, '', 20260906, ['2026-09-06'], { toString: () => '2026-09-06' }, new Date('2026-09-06T00:00:00Z'),
   '2026-02-31', '2026-13-01', '2026-9-6', ' 2026-09-06'];
@@ -443,15 +388,7 @@ test('a null deviation is no longer a zero that pulls the strict offset toward t
   assert.deepEqual(I.trailingOffsetBefore(I.parseOffsetReadings(list), T), { offset: -30, clamped: false, readings: 2 });
 });
 
-// A flat curve of 20 and two live readings at one venue: 0 at 17:00 and 100 at
-// 19:00. The card for 19:00 is served during 19:00, after that hour's sweep,
-// so the stored median includes the 19:00 reading. With both switches on the
-// replay serves 20 (no offset from a single earlier reading, and the 17:00
-// reading is two hours old, a bucket the curve_offset table weights at zero
-// since 2026-10-14); reading the stored median would serve a number moved by
-// the reading it is scored against.
-// `live` swaps in other readings on the same flat curve, as [date, hour, y];
-// `hourly` asks predictHourlyForecast for [startHour, count] instead.
+// A flat curve of 20 and two live readings at one venue: 0 at 17:00 and 100 at 19:00.
 async function serveFlatCurveCase(env, { live = [['2026-09-06', 17, 0], ['2026-09-06', 19, 100]], hourly = null } = {}) {
   const venue = FX.VENUES[0];
   const curves = new Map();
@@ -528,12 +465,7 @@ test('with both switches on, the hour\'s own reading never reaches the number th
 });
 
 test('with both switches off no stored median is added after an artifact that takes the offset as an input, and the hour\'s own reading reaches nothing', async () => {
-  // v2.6.0-starling was served the stored median here, the hour's own reading
-  // included: median(0 - 20, 100 - 20) = 30, at DEVIATION_WEIGHT. An artifact
-  // that lists the live features is handed no offset after the model
-  // (artifactLearnsOffset): what it knows of the venue's readings is what
-  // liveFeatureValues builds from those strictly before the hour, here the
-  // 17:00 reading of 0, two hours old. On the flat curve of 20 that is 9.
+  // On the flat curve of 20 that is 9.
   assert.equal(I.artifactLearnsOffset(JSON.parse(fs.readFileSync(path.join(MODELS_DIR, 'model_metadata.json'), 'utf8'))), true);
   const off = await serveFlatCurveCase({});
   assert.equal(off.predictionMethod, 'ml');
@@ -586,9 +518,6 @@ test('describeServedArithmetic names the switched arithmetic, and nothing for a 
   assert.equal(describeServedArithmetic({ predictionMethod: 'ml', serveMode: 'curve_offset', dataSourcesUsed: ['venue_data'] }), 'venue_pattern');
   assert.equal(describeServedArithmetic({ predictionMethod: 'ml', serveMode: 'curve_offset', dataSourcesUsed: ['venue_data', 'recent_live_readings'] }), 'venue_pattern_live');
 
-  // Through predictBusyness: nothing with both off, and on the fixture the
-  // curve_offset answers name the pattern (with live readings wherever an
-  // offset or a reading reached the number).
   const off = await serveFixture({});
   assert.ok(off.out.every((r) => describeServedArithmetic(r) === null));
   const co = await serveFixture({ CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' });
@@ -600,12 +529,7 @@ test('describeServedArithmetic names the switched arithmetic, and nothing for a 
     // The explicit yes or no agrees with what actually reached the number.
     assert.equal(r.usedLiveReadings, live);
   }
-  // The nowcast on in model mode. The model nowcast tables were fitted on
-  // v2.6.0-starling's output and apply to no other version (nowcastBaseKey),
-  // and this artifact takes the offset as an input, so its numbers carry no
-  // nowcast and no offset after them: the switch changes none of them,
-  // nothing is named, and the yes or no is whether a live reading was among
-  // the graph's inputs.
+  // The nowcast on in model mode.
   const mn = await serveFixture({ CROWD_NOWCAST_ENABLED: 'true' });
   assert.equal(I.nowcastBaseKey(false, false, GOLDEN.version), null);
   assert.equal(I.nowcastBaseKey(false, true, GOLDEN.version), null);
@@ -650,11 +574,6 @@ test('a reading carried at full weight is attributed as that reading, with its a
 });
 
 test('through predictBusyness, a model the nowcast tables were not fitted on is never handed a carried reading: the reading is one of its inputs', async () => {
-  // Nowcast only, model mode. Under v2.6.0-starling the 17:00 reading of 0,
-  // two hours old at 19:00, was carried at weight 1 (model_qmap) and WAS the
-  // number. The tables were fitted on that version's output, so 2.8.0-starling
-  // gets no nowcast: the reading is in its inputs, and the number is the
-  // model's, the same one the switched-off server gives.
   const two = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' });
   assert.equal(two.nowcast, null);
   assert.equal(two.serveMode, 'model');
@@ -674,13 +593,8 @@ test('through predictBusyness, a model the nowcast tables were not fitted on is 
 });
 
 test('for an artifact that takes the offset as an input no switch changes an offset after it: the number is the same on or off, and the yes or no follows its inputs', async () => {
-  // Flat curve 20. Yesterday's readings are too old for the nowcast (over
-  // NOWCAST_MAX_LAG_HOURS) but inside the offset's window. Under
-  // v2.6.0-starling the stored median (0, 19:00's own reading included) was
-  // added after the model with the switches off and the strict one (-20) with
-  // the nowcast on, so the switch changed the number and was attributed. This
-  // artifact reads the strict offset as an input either way, and nothing is
-  // added after it.
+  // Yesterday's readings are too old for the nowcast (over NOWCAST_MAX_LAG_HOURS) but
+  // inside the offset's window.
   const live = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-05', 12, 40], ['2026-09-06', 19, 100]];
   const off = await serveFlatCurveCase({}, { live });
   assert.equal(off.recentDeviation, null);
@@ -694,9 +608,6 @@ test('for an artifact that takes the offset as an input no switch changes an off
   assert.equal(on.offsetChangedBySwitch, false);
   assert.equal(crowdEngine.describeServedArithmetic(on), null);
 
-  // One earlier reading, under the offset's floor and too old to be the
-  // newest reading: nothing from a live reading is among the inputs, and the
-  // number is the model's with no live readings in it.
   const lone = [['2026-09-05', 11, 0], ['2026-09-06', 19, 100]];
   const offLone = await serveFlatCurveCase({}, { live: lone });
   assert.equal(offLone.recentDeviation, null);
@@ -725,13 +636,8 @@ test('for an artifact that takes the offset as an input no switch changes an off
 });
 
 test('each forecast hour says yes or no to live readings, including an hour no source is named for', async () => {
-  // Readings too old to be the newest reading but inside the offset window,
-  // and 19:00's own reading. The strict offset of the two 2026-09-05 readings
-  // is among every hour's inputs, and at 20:00 so is the 19:00 reading, an
-  // hour old. No source is named for any of them: this artifact's numbers
-  // carry no nowcast and no offset after them, so no switch changed one.
-  // (Under v2.6.0-starling the 20:00 hour was the carried reading and said
-  // 'live_reading_1h'.)
+  // Readings too old to be the newest reading but inside the offset window, and 19:00's
+  // own reading.
   const same = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-06', 19, 0]];
   const on = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' }, { live: same, hourly: [18, 3] });
   assert.deepEqual(on.map((h) => h.numberSource || null), [null, null, null]);
@@ -747,13 +653,8 @@ test('each forecast hour says yes or no to live readings, including an hour no s
 });
 
 test('with only the no-curve fallback on, each forecast hour says yes or no to live readings, and a reading among the model\'s inputs is a yes', async () => {
-  // CROWD_NO_CURVE_FALLBACK is a switch too: while it is on, the strip's
-  // hours say what made them, so the venue dashboard can name a peak the
-  // category table made. With both serving switches off the model's number
-  // still has the venue's live readings in it (for this artifact among its
-  // inputs; for one that lists no live feature, in the stored offset added
-  // after it), and the hour has to say yes to that, never a no it would be
-  // wrong about.
+  // CROWD_NO_CURVE_FALLBACK is a switch too: while it is on, the strip's hours say what
+  // made them, so the venue dashboard can name a peak the category table made.
   const same = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-06', 19, 0]];
   const off = await serveFlatCurveCase({}, { live: same, hourly: [18, 3] });
   const fallbackOnly = await serveFlatCurveCase({ CROWD_NO_CURVE_FALLBACK: 'category_curve' }, { live: same, hourly: [18, 3] });
@@ -789,14 +690,7 @@ test('each forecast hour carries its own yes or no, a source only where a switch
   const off = await serveFlatCurveCase({}, { hourly: [17, 5] });
   assert.equal(off.length, 5);
   for (const h of off) assert.deepEqual(Object.keys(h).sort(), OFF_KEYS, h.hour);
-  // The stored readings as of 19:00 are 0 at 17:00 and 100 at 19:00. At 17:00
-  // nothing earlier exists. 18:00 and 19:00 have the 17:00 reading among
-  // their inputs (one and two hours old), 20:00 and 21:00 the 19:00 one.
-  // Under v2.6.0-starling those four hours WERE the carried reading (0, 0,
-  // 100, 100) and named it; this artifact's numbers carry no nowcast, so no
-  // source is named and each number is the model's own, moved by the reading:
-  // down to 1 an hour after the 0, up to 71 an hour after the 100 (the flat
-  // curve of 20 plus the serve clamp of 50, and the one-point push).
+  // The stored readings as of 19:00 are 0 at 17:00 and 100 at 19:00.
   const on = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' }, { hourly: [17, 5] });
   assert.deepEqual(on.map((h) => h.numberSource || null), [null, null, null, null, null]);
   assert.deepEqual(on.map((h) => h.score), [14, 1, 9, 71, 64]);
@@ -805,9 +699,6 @@ test('each forecast hour carries its own yes or no, a source only where a switch
   // one is named, which here is nowhere.
   for (const h of on) assert.deepEqual(Object.keys(h).sort(), [...OFF_KEYS, 'liveReadings'].sort());
   assert.deepEqual(on.map((h) => h.liveReadings), [false, true, true, true, true]);
-  // Where a switch does make the number, the hour names it: curve_offset
-  // with the nowcast, on the same readings, carries the hour-old reading at
-  // 18:00 and 20:00, and by 21:00 two earlier readings give the curve an offset.
   const co = await serveFlatCurveCase({ CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' }, { hourly: [17, 5] });
   assert.deepEqual(co.map((h) => h.numberSource || null), ['venue_pattern', 'live_reading_1h', 'venue_pattern', 'live_reading_1h', 'venue_pattern_live']);
   assert.deepEqual([co[1].score, co[3].score], [0, 100], 'each carried hour\'s number is the reading it names');
@@ -887,9 +778,6 @@ test('the builder stores as many readings as serving expects, over a window the 
   assert.ok(windowHours >= 2 * I.NOWCAST_MAX_LAG_HOURS);
   // The same population as the offset, and past-only in the serving sense.
   assert.match(src, /t\.label_source = 'live'[\s\S]*b\.baseline > 0[\s\S]*make_interval\(hours => \$1::int\)/);
-  // Its own statement in its own try, so a missing column cannot cost the
-  // offset, and since 2026-11-22 BEFORE the offset's, so the hour-old reading
-  // reaches serving about a minute sooner after each sweep.
   const body = src.slice(src.indexOf('async function buildRecentDeviation('));
   assert.ok(body.indexOf('storeLatestReadings(') > 0 && body.indexOf('storeLatestReadings(') < body.indexOf('UPSERT_SQL'));
   assert.match(src, /async function storeLatestReadings[\s\S]*catch \(err\)/);
@@ -917,11 +805,6 @@ test('the builder stores the offset\'s readings over the offset\'s own window an
   assert.match(stmt, /t\.label_source = 'live'[\s\S]*b\.baseline > 0/);
   assert.match(stmt, /ORDER BY t\.observed_date DESC, t\.hour DESC, t\.collected_at DESC/);
   assert.match(stmt, /'dev', deviation/);
-  // The window's rows are read first, in a MATERIALIZED step of their own
-  // written as the offsets statement's scan (2026-11-22; buildRecentDeviation.js
-  // has production's plans): without MATERIALIZED the planner folds the step
-  // back into the query, and an observed_date test inside it brings back the
-  // estimate that chose the realtime slot index.
   const win = /WITH win AS MATERIALIZED \(([\s\S]*?)\)\s*,\s*ranked AS \(/.exec(stmt);
   assert.ok(win, 'the window is its own MATERIALIZED step, before the ranking');
   assert.doesNotMatch(win[1], /observed_date IS NOT NULL/);
@@ -935,12 +818,6 @@ test('the builder stores the offset\'s readings over the offset\'s own window an
 });
 
 test('the builder ranks and groups on the place id, the text production ran before 11 November', () => {
-  // 575cc04d (2026-11-11) ranked and grouped on ml_training_data's integer
-  // venue_id on a local bench's word (19 s -> 12 s); it was reverted the next
-  // night on a comparison across days that the old text's first run back did
-  // not bear out (buildRecentDeviation.js has the numbers). Which is faster in
-  // production is not known, so the text production ran for weeks is the one
-  // pinned; changing it needs production's own plans (the daily EXPLAIN line).
   const src = fs.readFileSync(path.join(ML_DIR, 'buildRecentDeviation.js'), 'utf8').replace(/\r\n/g, '\n');
   for (const name of ['UPSERT_SQL', 'LATEST_READINGS_SQL', 'OFFSET_READINGS_SQL']) {
     const stmt = new RegExp('const ' + name + ' = `([\\s\\S]*?)`;').exec(src)[1];
@@ -958,39 +835,6 @@ test('migration 093 adds the offset readings column additively, in ASCII, and de
   assert.doesNotMatch(sql.replace(/--.*$/gm, ''), /\b(DROP|DELETE|UPDATE|NOT NULL|DEFAULT)\b/i);
 });
 
-// ── The served artifact, byte for byte, under every switch configuration ───
-//
-// sha256 of the fixture's 135 responses (`asOf` left out because it is the
-// wall clock) and of the statements in order, under every switch
-// configuration production can set. Until 2026-11-26 this recorded
-// v2.6.0-starling, an artifact that lists neither the live nor the sports
-// family, from the code before the families were added (and proved they left
-// it alone; re-recorded 2026-10-08 and 10-14 for the measured confidence
-// figures and the curve_offset nowcast weights, and 2026-11-10 for the
-// statements when the neighbour box became a weekday-at-a-time read).
-// Re-recorded 2026-11-26 for 2.8.0-starling, which lists both families, by
-// serving the fixture through this code with a schedule holding no games:
-//   * off and off_qmapoff are one record, and now and now_qmapoff another: the
-//     quantile map applies to no version but the one it was fitted on;
-//   * off and now send the same statements (the model path reads the venue's
-//     row with its readings either way, and the schedule once) and differ
-//     only in the keys a switched response adds;
-//   * co and conow send exactly the statements recorded for v2.6.0-starling
-//     (the same hash): the curve_offset path runs no model, so it reads no
-//     schedule. Their responses differ from that record in the version.
-// Re-recorded 2026-11-27 for off, off_qmapoff, now and now_qmapoff, whose
-// responses changed in confidence and confidenceMeasurement alone: a model
-// number now publishes the figure measured on real readings
-// (mlPredictor REAL_READINGS_MEASURED). Their statements, every score, label
-// and version, and both curve_offset records are the ones recorded on
-// 2026-11-26.
-// Re-recorded 2026-11-28 for the same four, when the published figure became
-// the one measured with no reading input (37.4 on 9,893 readings, in place of
-// 38.3 on 9,912). Before recording, each new response set was mapped back
-// (confidence 37 to 38 and 22 to 23 where the metric is
-// within_15_real_readings, and the population, row count and percent to the
-// old ones) and reproduced the 2026-11-27 hash exactly, in all six
-// configurations: nothing else in any response changed.
 const RECORDED = {
   off: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
   off_qmapoff: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
@@ -1021,12 +865,6 @@ test('the served artifact serves byte for byte what was recorded for it, under e
     const { out, sql, version } = await serveFixture(env);
     if (version !== GOLDEN.version) assert.fail(`the served artifact is ${version}; re-record RECORDED for it`);
     assert.equal(sha(JSON.stringify(out, (k, v) => (k === 'asOf' ? null : v))), RECORDED[name][0], `${name}: responses`);
-    // 2026-09-28: the two neighbour statements gained one clause, leaving
-    // harvested venues out of the box (HARVESTED_STATUS in mlPredictor.js).
-    // 2026-11-10: the box statement gained a second, its weekday (the box is
-    // read a weekday at a time). Both are taken out before hashing, as they
-    // were for the record this one replaced, so the curve_offset statements
-    // still hash to what that record held.
     const stripped = sql.map((s) => s.replace(/\r?\n[ \t]*AND v\.besttime_status IS DISTINCT FROM 'harvested'/g, '').replace(/\r?\n[ \t]*AND b\.day_of_week = \$4/g, ''));
     assert.ok(sql.every((s, i) => s === stripped[i] || /FROM ml_venues v\s+JOIN ml_venue_baselines b/.test(s)),
       `${name}: the harvested clause reached a statement other than the neighbour box`);
@@ -1039,22 +877,9 @@ test('the served artifact serves byte for byte what was recorded for it, under e
   }
 });
 
-// ── CROWD_SERVE_MODE=model_when_fresh (2026-11-05) ─────────────────────────
-//
-// The model where the venue has the reading rule (b)'s nowcast would carry,
-// the curve_offset path everywhere else. What is pinned here: the value is
-// read as its own mode and nothing else changes for 'model', unset or an
-// unknown value; "fresh" is the nowcast's own rule, not a second one; and
-// through predictBusyness every number is, response for response, the number
-// the 'model' or the 'curve_offset' setting serves, chosen by that rule. The
-// comparisons are between settings on the same artifact, so they hold for
-// whichever artifact is checked in. __tests__/mlBandEval.test.js proves the
-// replay serves the same numbers.
+// The model where the venue has the reading rule (b)'s nowcast would carry, the
+// curve_offset path everywhere else.
 
-// The fixture's own answer to "how old is this venue's newest reading from an
-// earlier hour", restated from the readings themselves rather than through the
-// serving code: the reading the builder stored (positive curve at its slot)
-// with the latest slot strictly before the scored one, in hours, or null.
 function naiveLagHours(fx, venueId, date, hour) {
   const t = FX.dayNumber(date) * 24 + hour;
   const earlier = FX.builderHistory(fx, venueId).filter((x) => x.t < t).sort((a, b) => b.t - a.t);
@@ -1099,9 +924,6 @@ test('a fresh reading is exactly one rule (b)\'s nowcast would carry: the nowcas
   // Under today's table that is one hour old, and nothing else.
   const fresh = [1, 2, 3, 4].filter((b) => I.isFreshReading({ bucket: b }));
   assert.deepEqual(fresh, [1]);
-  // Through the nowcast's own picker: the target hour's own reading is never
-  // fresh, an hour-old one is, a two-hour-old one is not, and an older reading
-  // never stands in for a missing newer one.
   const stored = I.parseRecentReadings([reading(90, '2026-09-06', 19), reading(40, '2026-09-06', 17)]);
   assert.equal(I.isFreshReading(I.pickNowcastReading(stored, slot('2026-09-06', 19))), false, '17:00 is two hours before 19:00');
   assert.equal(I.isFreshReading(I.pickNowcastReading(stored, slot('2026-09-06', 18))), true, '17:00 is one hour before 18:00');
@@ -1177,9 +999,6 @@ test('model_when_fresh: each number is the model setting\'s where the reading is
   assert.equal(devOf(mix).length, devOf(model).length);
   assert.ok(devOf(mix).every((s) => /recent_readings/.test(s) && /offset_readings/.test(s)));
 
-  // With the nowcast off the curve side is still the curve_offset setting's
-  // answer; the model side is the model path with the strict offset, which
-  // mlBandEval.test.js checks against the replay.
   const mixOff = await serveFixture({ CROWD_SERVE_MODE: 'model_when_fresh' });
   const coOff = await serveFixture({ CROWD_SERVE_MODE: 'curve_offset' });
   mixOff.out.forEach((r, i) => {

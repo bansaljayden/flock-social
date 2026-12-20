@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE FIRST MESSAGE TO SOMEBODY WHO IS NOT A FRIEND GOES WITH THE FRIEND
-// REQUEST, ON A REAL DATABASE (migration 142).
-//
-// A direct message needs an accepted friendship or an earlier message, so the
-// first thing typed to a new person was refused. It now travels on the
-// request: the person asked reads it beside Accept and Decline, and an accept
-// puts it in the conversation. What has to stay true is checked here against
-// the real routers and the real constraints: nothing opens a thread before a
-// yes, one message and no more, a decline is never visible to the person
-// declined, and no message is stored twice or lost on an accept.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

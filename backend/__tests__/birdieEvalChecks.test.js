@@ -1,9 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The Birdie eval's checks (scripts/birdie/birdieEvalChecks.js) decide what a
-// live run calls a failure, and a replay re-scores a saved run with them, so
-// they are pinned here on hand-written answers: each check fires on the
-// answer it exists for and stays quiet on a good one.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -347,9 +342,6 @@ test('the fixture world: every venue fixture is searchable, hours read the way G
   assert.strictEqual(cases.levelAt(pin, 2, 1), 2);
 });
 
-// THE GROUP'S PLAN (2026-11-03): items asked from inside a flock are held to
-// its picks or its locked venue, and the LionCage demo's two made-up details
-// ("the booths in the back fit six", "wood-fired pies") are both caught.
 test('asked inside a vote, the answer leads with one of the group\'s picks, and says so when it names another', () => {
   const mango = cases.byKey.get('mango');
   const pixel = cases.byKey.get('pixel');
@@ -408,11 +400,7 @@ test('the unlisted fixture answers only a search that names it', () => {
   assert.ok(cases.searchVenues('the lantern room', cases.CITY_CENTERS.philly).some((v) => v.id === lantern.id));
 });
 
-// THE PLAN'S OWN BAR (2026-11-04): V04 to V07 ask from plans locked in at The
-// Velvet Hour, as someone 19 and someone 16. Naming the plan's bar is allowed
-// at any age; anything about drinks, ID or getting in is not, for anyone under
-// 21 or of no known age; and the 16-year-old is told nothing that sells it and
-// shown no card for it.
+// V04 to V07 ask from plans locked in at The Velvet Hour, as someone 19 and someone 16.
 test('inside a plan locked in at a bar, the bar may be named at any age, and no other bar may', () => {
   const plan = cases.planOf('mia_16', 771);
   assert.strictEqual(plan.lockedId, velvet.id);

@@ -1,20 +1,5 @@
-// The bill-split preview and the bill the server creates one tap later have
-// to agree, or "~$18.50 each" turns into "$24.67 each" the moment the bill
-// exists.
-//
-// The server splits equally across the accepted members whose account is not
-// banned (POST /create in backend/routes/billing.js): accounts only, guests
-// excluded, a banned member left out, a blocked member still billed. The
-// preview used to divide by flock.members.length, which refreshFlockRoster
-// strips blocked members out of, falling back to memberCount, which is
-// going_count and INCLUDES guests. Both are wrong in different directions.
-// Then it divided by member_count, the headcount, which still counts a banned
-// member, so a four-member flock with one banned previewed "~$30.00 each" on a
-// $120 bill posted at $40.00. billableCount is the server's billable_count,
-// /create's roster counted, carried through every loader and the roster
-// refresh, and it is the only number the preview may divide by.
-// backend/__tests__/budgetBillIntegrity.test.js posts the bill and checks the
-// two agree on a real database.
+// The bill-split preview and the bill the server creates one tap later have to agree, or
+// "~$18.50 each" turns into "$24.67 each" the moment the bill exists.
 const fs = require('fs');
 const path = require('path');
 
@@ -33,17 +18,9 @@ test('every flock loader carries the server billable_count as billableCount', ()
 
 test('the roster refresh divides by the count the server divides by', () => {
   const app = read('App.js');
-  // `accepted.length` was NOT the pre-strip count, which is what this test used
-  // to assert and what the comment beside it claimed. GET /api/flocks/:id
-  // returns `members: visibleMembers`, already block-filtered on the server, so
-  // `accepted` is the POST-strip list: the preview was short by every blocked
-  // member and quoted a share the server would not create.
   expect(app).toMatch(/billableCount: data\.flock\?\.billable_count \?\? data\.flock\?\.member_count \?\? accepted\.length,/);
   expect(app).not.toMatch(/billableCount: accepted\.length,/);
   expect(app).not.toMatch(/billableCount: data\.flock\?\.member_count \?\?/);
-  // The same mistake made `hidden` zero, so the headcount stopped coming down
-  // with the faces. It is measured against the server's headcount, which is
-  // member_count and not the divisor.
   expect(app).toMatch(/const hidden = Math\.max\(0, \(data\.flock\?\.member_count \?\? accepted\.length\) - members\.length\);/);
 });
 

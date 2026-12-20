@@ -1,32 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// SOURCE-LEVEL PINS FOR scripts/ml/train/within_city_eval.py
-//
-// within_city_eval.py is the only measurement of the crowd model on the
-// population it actually serves in cities it has already seen (see
-// scripts/ml/WITHIN-CITY-EVAL.md). Its whole claim rests on three properties
-// that a reader cannot verify and a future edit can break silently:
-//
-//   1. It REFITS with the shipped recipe. The script cannot import
-//      train_model.FIXED_PARAMS, because importing train_model runs a
-//      module-level CUDA probe, so the params are copied. A copy drifts. If
-//      someone tunes train_model.py and this file is not updated, the eval
-//      keeps reporting confident numbers about a model nobody ships.
-//
-//   2. It uses prepare_features.serving_population_mask, imported, not a second
-//      local definition of who gets served. That is audit finding 6's whole
-//      point and quick_eval.py already obeys it.
-//
-//   3. It writes NOTHING into train/ or models/. The retrain artifacts were
-//      being read by other processes while this ran, and an eval script that
-//      can overwrite best_model.pkl is one typo from destroying a 21-minute
-//      training run.
-//
-// These are static-source assertions on purpose. Running the eval needs the
-// 632MB training CSV and four XGBoost fits; that is not a unit test. What IS
-// checkable in a second is that the script still describes the shipped model.
-// ZERO paid API calls, no database, no model load.
-// ---------------------------------------------------------------------------
+// The script cannot import train_model.FIXED_PARAMS, because importing train_model runs a
+// module-level CUDA probe, so the params are copied.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -41,10 +15,6 @@ const METADATA_PATH = path.join(__dirname, '..', 'scripts', 'ml', 'models',
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 
-// Pull a `NAME = { ... }` python dict literal out of a source file and parse the
-// scalar key/value pairs. Deliberately dumb: it only has to handle the two
-// literals below, and anything it cannot parse fails loudly rather than
-// returning a partial dict that would compare equal by accident.
 function pythonDict(source, name) {
   const start = source.indexOf(`${name} = {`);
   assert.ok(start >= 0, `${name} not found`);
@@ -104,9 +74,7 @@ test('within_city_eval imports the serving population rather than redefining it'
 
 test('within_city_eval never writes into train/ or models/', () => {
   const src = read(EVAL_PATH);
-  // Every write in the script must be addressed at SCRATCH. Any open(...,'w'/'wb')
-  // whose path expression mentions SCRIPT_DIR or MODELS is a write into the
-  // live retrain artifacts.
+  // Every write in the script must be addressed at SCRATCH.
   const writes = src.match(/open\([^)]*,\s*'w[b]?'\)/g) || [];
   assert.ok(writes.length > 0, 'expected the script to write its results file');
   for (const w of writes) {
@@ -149,13 +117,7 @@ test('within_city_eval proves its splits are disjoint before scoring them', () =
     + 'about whether buying more observations per venue helps.');
 });
 
-// THE REBUILD WEIGHS ROWS AS prepare_features DOES. verify_rebuild refuses to
-// measure unless the rebuilt sample_weight equals features_train.pkl's, and the
-// rebuild once wrote a fixed ladder of its own (live 1.0, forecast 0.3, weekly
-// 0.05) after prepare_features began dividing live weights by run length, so
-// every rebuild was refused. test_within_city_rebuild.py pins the rebuild's
-// filter-and-weight step to main()'s order on a small frame. Skipped, not
-// failed, where Python with pandas is absent (the mlTrainingContracts rule).
+// The rebuild weighs rows as prepare_features DOES.
 const { spawnSync } = require('node:child_process');
 
 const PY = (() => {

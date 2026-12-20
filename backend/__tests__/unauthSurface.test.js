@@ -1,11 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The security audit — the UNAUTHENTICATED attack surface (guest share
-// links, NFC check-in) plus the safety-critical paths (SOS, trusted contacts,
-// report/block, takedown).
-//
-// Every test below pins a specific exploit that worked before this round. The
-// comment on each one is the attack, not the assertion.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -16,9 +9,6 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
 const pool = require('../config/database');
 
-// ---------------------------------------------------------------------------
-// checkin.js
-// ---------------------------------------------------------------------------
 const { __test: checkin } = require('../routes/checkin');
 
 // Stand in for the users row middleware/auth.js and tryAuth both read.
@@ -29,11 +19,8 @@ function stubUserRow(row) {
 }
 
 test('NFC tryAuth: a token revoked by a token_version bump is NOT accepted', async () => {
-  // Migration 009's whole purpose: bumping users.token_version evicts a
-  // squatter after the verified owner claims the account. tryAuth only asked
-  // "does this id still exist", so the evicted party kept writing check-ins AS
-  // THE VICTIM and kept marking the victim's flock attendance for the rest of
-  // the token's 24h life.
+  // Migration 009's whole purpose: bumping users.token_version evicts a squatter after
+  // the verified owner claims the account.
   const token = jwt.sign({ userId: 7, tv: 1 }, process.env.JWT_SECRET);
   const restore = stubUserRow({ id: 7, is_banned: false, token_version: 2 });
   try {
@@ -73,10 +60,6 @@ test('NFC tryAuth: garbage and missing tokens are anonymous, never a throw', asy
 });
 
 test('check-in dedupe binds to the ACCOUNT, so rotating IPs buys nothing', () => {
-  // An earlier change deduped anonymous taps on ip|place only; authenticated taps had no
-  // ceiling at all. One logged-in account could hold down the NFC URL and write
-  // unbounded venue_checkins rows while every viewer's live "recent check-ins"
-  // number climbed once per request.
   checkin.tapCache.clear();
   assert.strictEqual(checkin.tapIsDuplicate(7, 'PLACE_A', '1.1.1.1'), false, 'first tap counts');
   assert.strictEqual(checkin.tapIsDuplicate(7, 'PLACE_A', '1.1.1.1'), true, 'immediate re-tap is a duplicate');
@@ -87,11 +70,6 @@ test('check-in dedupe binds to the ACCOUNT, so rotating IPs buys nothing', () =>
 });
 
 test('venue_checkin broadcast does not reveal WHO checked in', () => {
-  // `venue:{placeId}` is not a private room: sockets/handlers.js `join_venue`
-  // takes any place id from any authenticated socket with no membership and no
-  // block check, 25 at a time. Carrying user_id turned that into a live feed of
-  // which accounts walked into which venues — a stalking primitive on a teen
-  // app, and one that ignored user_blocks completely.
   const emitted = [];
   const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
 
@@ -112,19 +90,9 @@ test('NFC place ids are shape-checked before they reach a VARCHAR(255) column', 
   assert.strictEqual(checkin.validPlaceId(null), false);
 });
 
-// ---------------------------------------------------------------------------
-// guest.js — the only unauthenticated INSERT in the app
-// ---------------------------------------------------------------------------
 const guest = require('../routes/guest');
 
 test('a share link cannot be flooded with fresh guest identities', () => {
-  // Creating a guest identity is the expensive unauthenticated operation:
-  // each one may cast a guest vote that routes/venues.js folds into the
-  // MEMBER-facing venue tally, each "in" pushes the host a notification, and
-  // each consumes one of 50 per-flock slots that a takedown deliberately never
-  // frees. 50 identities was 50 requests — comfortably inside the 300/15min
-  // general limiter — so one script could outvote a five-person flock 10:1 and
-  // permanently brick the invite link for real guests.
   guest.newGuestLog.clear();
   // The budget is the exported constant (12 since 2026-09-04: a table on one
   // wifi), not a literal, so this pins the SHAPE of the guard.
@@ -140,11 +108,6 @@ test('a share link cannot be flooded with fresh guest identities', () => {
 });
 
 test('guest name normalization is what makes a takedown stick', () => {
-  // The bypass was one request: a hidden guest simply omits their guestToken,
-  // falls through to the INSERT, and gets a fresh row broadcasting the SAME
-  // abusive name to every member. Case and spacing must not defeat the replay
-  // guard, and profanity screening does not help here — reported guest names
-  // are targeted at a person, not obscene, and pass the filter cleanly.
   const n = guest.normalizeGuestName;
   assert.strictEqual(n('  Abusive   Name '), 'abusive name');
   assert.strictEqual(n('ABUSIVE NAME'), n('abusive name'));
@@ -154,11 +117,8 @@ test('guest name normalization is what makes a takedown stick', () => {
 });
 
 test('guest link tokens are not enumerable', () => {
-  // ~55^24 (≈139 bits — the 2026-08-14 sweep raised it from 12 chars, which
-  // was ~69). Also checks the alphabet excludes the look-alike characters,
-  // since these get read aloud and retyped. The deeper entropy properties
-  // (>=128-bit floor, unbiased sampling, column fit) are pinned in
-  // __tests__/guestInviteHardening.test.js.
+  // The deeper entropy properties (>=128-bit floor, unbiased sampling, column fit) are
+  // pinned in __tests__/guestInviteHardening.test.js.
   const seen = new Set();
   for (let i = 0; i < 500; i++) {
     const t = guest.newLinkToken();
@@ -169,17 +129,9 @@ test('guest link tokens are not enumerable', () => {
   assert.strictEqual(seen.size, 500, 'tokens must not repeat');
 });
 
-// ---------------------------------------------------------------------------
-// safety.js — SOS
-// ---------------------------------------------------------------------------
 const { __test: safety } = require('../routes/safety');
 
 test('SOS coordinates: string coords no longer kill the alert', () => {
-  // `latitude.toFixed(6)` ran on the raw body AFTER the emergency_alerts row
-  // was committed. A client sending coordinates as JSON strings threw a
-  // TypeError that the outer catch turned into `500 Failed to send alert` with
-  // ZERO emails sent to ANY trusted contact — and the claimed row then blocked
-  // the retry for another 60 seconds.
   assert.deepStrictEqual(safety.readCoords('40.7128', '-74.0060'), { lat: 40.7128, lng: -74.006 });
   assert.deepStrictEqual(safety.readCoords(40.7128, -74.006), { lat: 40.7128, lng: -74.006 });
 });
@@ -217,11 +169,6 @@ test('trusted-contact email validation rejects the shapes that would bounce', ()
   assert.strictEqual(safety.MAX_TRUSTED_CONTACTS, 5);
 });
 
-// ---------------------------------------------------------------------------
-// moderation.js — block route, driven over real HTTP through the real
-// authenticate middleware, because the bug was a validator whose result was
-// never read.
-// ---------------------------------------------------------------------------
 const moderationRoutes = require('../routes/moderation');
 
 const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
@@ -262,10 +209,6 @@ async function callRoute(method, path) {
 }
 
 test('blocking a non-numeric user id is a 400, not a 500', async () => {
-  // `param('userId').isInt()` was declared on both block routes and its result
-  // was never read, so the validator did nothing: the value reached Postgres as
-  // NaN and came back "invalid input syntax for type integer" — a 500 on the
-  // App Review 1.2 safety control.
   const { restore } = stubModerationQueries();
   try {
     const res = await callRoute('POST', '/api/blocks/abc');

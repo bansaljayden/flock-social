@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE EVENING, FOR SOMEONE UNDER 18 (routes/ai.js; crowdEngine
-// recommendBestTime's `latestHour`). The crowd engine's best time can be
-// midnight or 1 AM, and on the Birdie eval a 16-year-old asking about bowling
-// was told "midnight is your best shot". For an account whose stored date of
-// birth makes it under 18, and only that one (an account with no date of birth
-// is not: the iPhone app asks none and many of those accounts are adults):
-//   1. the best time is chosen from the same forecast among the hours from
-//      6 AM to 10 PM, and "now" is not offered once it is past 10 PM;
-//   2. a caller that sets no latest hour gets exactly the old answer;
-//   3. the crowd tool says so when that moved the answer, and its hour-by-hour
-//      list stops before the first hour after 10 PM;
-//   4. the route asks for it for a known minor and for nobody else;
-//   5. the minor's prompt says it, and no other prompt does.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

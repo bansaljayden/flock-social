@@ -1,21 +1,4 @@
-// Run: node --test __tests__/roostConsent.test.js  (from backend/)
-//
-// ROOST ASKS BEFORE A TYPED QUESTION GOES TO GEMINI.
-//
-// A venue owner's typed question goes to Google's Gemini with the venue's name,
-// its numbers and the details the owner filled in. App Store Guideline 5.1.2(i)
-// asks for explicit permission first, so the app asks before the first typed
-// question (frontend components/VenueAdvisorChat.js) and the answer is
-// users.roost_ai_consent_at (migration 127). POST /api/venue/advisor/question
-// refuses without it; advisorFreeText.test.js pins that half. This file pins
-// where the answer is recorded and withdrawn: /api/ai/roost-consent, beside
-// Birdie's own answer, because routes/advisor.js has no write path by design.
-//
-//   1. Allow records a time, and a repeated Allow keeps the first one
-//   2. withdraw clears it
-//   3. Roost's answer and Birdie's are separate columns: neither statement
-//      touches the other
-//   4. routes/advisor.js still has no write path of its own
+// Run: node --test __tests__/roostConsent.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

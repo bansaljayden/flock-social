@@ -1,22 +1,8 @@
-// BIRDIE'S HANDS ARE CONFIRM-GATED, AND THE CONFIRM IS THE PERSON'S.
-//
-// The model can stage two cards (routes/ai.js draft_flock and
-// add_venue_to_vote, validation only, no INSERT anywhere in the turn; the
-// backend half is pinned in backend/__tests__/birdiePromptInjection.test.js
-// section 5). These pins hold the client half together: the staged intent
-// rides the assistant message, the card renders with an honest body, and the
-// tap calls the same authenticated client calls every other button uses.
-
 import fs from 'fs';
 import path from 'path';
 
-// THE CARDS THEMSELVES LEFT App.js ON 2026-09-13 for
-// components/birdie/BirdiePanel.js, with the rest of the panel, so that the
-// assistant surface is fetched when somebody asks for Birdie instead of riding
-// the boot chunk. The confirms stayed behind, in FlockAppInner, because they
-// are reachable from more than the card. Nothing asserted below changed: the
-// app source is simply in two files now and both are read, App.js first
-// because the slices below walk forward from a marker in it.
+// The confirms stayed behind, in FlockAppInner, because they are reachable from more than
+// the card.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'birdie', 'BirdiePanel.js'), 'utf8');
 
@@ -41,9 +27,6 @@ describe('the draft card creates only on tap, through the normal create call', (
     expect(fn).toContain("setAiChatMode('bubble');");
   });
 
-  // The guard reads a ref, not the state: two taps landing before React
-  // re-renders both read the state from their own render, saw false, and
-  // created two plans (app audit 2026-10-03).
   test('the double-tap guard wraps the create, and reads a ref the second tap can see', () => {
     expect(fn).toContain('if (birdieBusyRef.current || !draft?.name || draft.startedFlockId) return;');
     expect(fn).toContain('birdieBusyRef.current = true;');

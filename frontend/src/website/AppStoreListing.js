@@ -1,28 +1,8 @@
 import React from 'react';
 import { APP_STORE_URL } from './AppStoreBadge';
 
-/* Flock's listing on the App Store, as a picture: the top of Apple's own page
-   for the app, linked to it. It sits in the home page's #get band beside
-   Apple's badge, and /about's November 4, 2026 milestone links here (#listing).
-
-   THE PICTURE IS APPLE'S PAGE, CROPPED, NOT REDRAWN. scripts/capture-app-store-listing.mjs
-   takes it from apps.apple.com, signed out, at a desktop width and a phone
-   width, and this serves each layout where it reads: Apple's phone layout
-   under 600px, its desktop layout from there up. The crop is the listing's
-   header band: Flock's icon, the name, the subtitle and Apple's two lines
-   under them. Three things on that page stay out of it, by where the crop
-   stops, never by covering anything:
-     - the chip row under the band, whose developer chip names the account
-       holder until Apple moves the account to Flock Social LLC;
-     - the screenshot carousel, which shows Google Maps photos of real venues;
-     - Apple's navigation and its App Store mark.
-   The script refuses a crop that paints any other text, and
-   appStoreLive.test.js pins the crop sizes and these words.
-
-   Not Apple's badge, so none of the badge's rules are needed here, and it
-   never stands in for the badge: the badge comes first in #get. Nothing moves:
-   a hover only lightens the edge. Below the fold, so it loads lazily and
-   never competes with the hero for the first paint. */
+/* Flock's listing on the App Store, as a picture: the top of Apple's own page for the
+   app, linked to it. */
 // The listing changes (ratings, the developer once the account moves), so
 // the alt text dates what the picture shows: the day it was taken.
 export const LISTING_ALT = 'Flock Social App on the App Store, as of November 5, 2026';

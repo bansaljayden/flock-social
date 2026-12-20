@@ -1,18 +1,11 @@
 // Budget and timeout machinery: utils/placesBudget.js, utils/probeBudget.js,
 // utils/upstream.js, services/weatherService.js.
-//
-// These four files are the chokepoint between Flock and every paid third party.
-// A bug here is an invoice, not a UX regression, so the assertions below are
-// written about money and about the enumeration oracle rather than about shapes.
 
 const test = require('node:test');
 const assert = require('node:assert');
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the ledgers load. utils/placesBudget.js and the weather budget count
-// per UTC day, so from the real clock a test that filled a day and read it
-// back across 00:00 UTC found it empty. The tests that step a clock of their
-// own still do.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// ledgers load.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -96,9 +89,8 @@ test('the global daily ceiling stops everyone, not just the heavy user', () => {
 
 test('the unauthenticated surfaces charge the same global ceiling', () => {
   __resetPlacesBudget();
-  // The badge, the public demo and the photo proxy are paid Places calls with no
-  // user to charge. Without this the "global" daily cap only saw the logged-in
-  // slice of the Google invoice.
+  // The badge, the public demo and the photo proxy are paid Places calls with no user to
+  // charge.
   assert.strictEqual(allowGlobalPlacesCall(2), true);
   assert.strictEqual(placesBudgetStatus(1).globalUsed, 2);
   assert.strictEqual(allowPlacesSearch(1), true);
@@ -107,17 +99,11 @@ test('the unauthenticated surfaces charge the same global ceiling', () => {
 
 test('flooding the tracked-user map does not refund the flooder', () => {
   __resetPlacesBudget();
-  // The old implementation called userHits.clear() at 5000 entries, so whoever
-  // pushed it over the edge wiped their own spent counter — and the caller who
-  // trips the threshold is the one who just spent a unit.
   const attacker = 1;
   for (let i = 0; i < PER_USER_HOURLY; i++) assert.strictEqual(allowPlacesSearch(attacker), true);
   assert.strictEqual(allowPlacesSearch(attacker), false);
 
-  // Flood past the tracked-user ceiling. The global day counter is rolled
-  // between batches because otherwise the 3000/day ceiling stops the flood long
-  // before the map fills — the flood has to be spread over days in production
-  // too, which is itself part of why this attack is not worth mounting.
+  // Flood past the tracked-user ceiling.
   let id = 1000;
   for (let day = 0; day < 12; day++) {
     __resetPlacesBudget({ keepUsers: true });
@@ -142,9 +128,6 @@ test('the stated limits are the enforced limits', () => {
 
 test('the day rollover does not hand back a fresh hourly allowance', () => {
   // The rolling hour must survive the fixed day window resetting under it.
-  // Rebuilding the entry on rollover discarded `hits`, so a prober who spent
-  // their hour in the last minutes of the day window got a second full hourly
-  // allowance seconds later — at a moment they can compute exactly.
   const realNow = Date.now;
   let clock = 1_000_000_000_000;
   Date.now = () => clock;
@@ -184,10 +167,6 @@ test('spending the hour just before the day boundary does not double it', () => 
 });
 
 test('the five-minute prune does not wipe a live hour either', () => {
-  // prune() deleted any entry past dayResetAt outright, which reached the same
-  // hourly-history wipe through a different door: prune is triggered by ANY
-  // user's call once the interval has passed, so a user whose day had just
-  // rolled lost their live timestamps without ever calling allow() themselves.
   const realNow = Date.now;
   let clock = 1_000_000_000_000;
   Date.now = () => clock;
@@ -212,10 +191,7 @@ test('the five-minute prune does not wipe a live hour either', () => {
 });
 
 test('exhaustion is not distinguishable from a miss by the budget itself', () => {
-  // The routes answer both with the same 404 body. The primitive's contribution
-  // is that a refusal costs the same work as an approval: no extra query, no
-  // extra allocation proportional to the target, and a plain boolean that
-  // carries no reason a caller could accidentally leak.
+  // The routes answer both with the same 404 body.
   const b = createUserBudget({ name: 't', hourly: 2, daily: 2 });
   assert.strictEqual(b.allow(3), true);
   assert.strictEqual(b.allow(3), true);
@@ -289,20 +265,8 @@ test('an unknown upstream fails closed instead of silently having no deadline', 
   assert.throws(() => upstreamSignal(undefined), /unknown upstream/);
 });
 
-// THE ONE DEADLINE ALLOWED PAST THE CEILING, and why it is a named exception
-// rather than a raised ceiling. "Longer than any client will wait" is true of
-// every surface a person browses. It is not true of Roost, where the owner has
-// typed a question into a box and is watching for the answer, and where the
-// model is a reasoning one: measured 2026-08-20, an ordinary advice question
-// spends about nine hundred thinking tokens before it writes a word and a hard
-// one nearly two thousand, which put real questions past twelve seconds and
-// returned a refusal that blamed itself for being busy.
-//
-// Listing it here rather than relaxing the rule keeps the cost visible: this
-// key parks an Express connection and a pg pool slot for up to half a minute,
-// it is affordable only because the surface is Pro-gated and metered at ten
-// questions an hour per account, and adding a second entry to this set should
-// be as uncomfortable as adding the first.
+// The one deadline allowed past the ceiling, and why it is a named exception rather than
+// a raised ceiling.
 const LONG_DEADLINE_EXCEPTIONS = new Set(['geminiAdvisor']);
 const LONG_DEADLINE_CEILING_MS = 30000;
 
@@ -589,9 +553,6 @@ test('weather: the daily and per-minute ceilings are both real', async () => {
   const restore = stubFetch(async () => ({ ok: true, status: 200, json: async () => OWM_OK }));
   try {
     const limits = weatherService.weatherBudgetStatus().limits;
-    // Must stay under OpenWeatherMap's 60/min: at or above it, a caller we
-    // refuse is one the vendor would have 429'd anyway, so the cap can never
-    // cost a reading the ML collection scripts would otherwise have recorded.
     assert.ok(limits.perMinute < 60, 'per-minute cap must sit under the vendor limit');
     assert.ok(limits.perMinute >= 50, 'but not so low it throttles a legitimate batch run');
     // Burn the minute with unique coordinates.
@@ -650,13 +611,8 @@ test('places: an impossible charge is a loud programming error, not silent throt
 
 test('places: eviction leaves headroom instead of sorting the whole map every call', () => {
   __resetPlacesBudget();
-  // Holding the map exactly at its ceiling used to force a full scan + sort of
-  // 20,000 entries on every single charge. Once eviction has run, the tracked
-  // set must sit BELOW the ceiling so the next charge is cheap.
-  //
-  // The map outlives the day counter, so reaching the ceiling takes several
-  // days' worth of distinct users — that is exactly how it happens in
-  // production, where the 3000/day ceiling caps a single day at ~3000 entries.
+  // Once eviction has run, the tracked set must sit BELOW the ceiling so the next charge
+  // is cheap.
   let id = 1000;
   for (let day = 0; day < 10; day++) {
     __resetPlacesBudget({ keepUsers: true });

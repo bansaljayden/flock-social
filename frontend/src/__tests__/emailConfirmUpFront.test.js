@@ -1,28 +1,4 @@
-/**
- * AN UNCONFIRMED ADDRESS IS SAID BEFORE IT IS NEEDED, AND NOTICED WHEN IT IS
- * DONE.
- *
- * Signup offers "Continue for now, confirm later". That door led to a Nest
- * whose two buttons, Start a flock and Add friends, are both refused by the
- * server until the link is opened (UNVERIFIED_DENY, backend/middleware/auth.js),
- * and nothing on the Nest or the create screen read authUser.email_verified.
- * The first anybody heard of it was the sheet a 403 raised, after a whole plan
- * had been filled in. And on iOS the link opens in Safari, so nothing in the
- * app noticed it had been opened: the sheet had a new link and Not now, and
- * no way to say "done".
- *
- * What is pinned:
- *   1. EmailConfirmLine, rendered: what it says, what it does not claim, and
- *      its two controls in each of their states.
- *   2. VerifyEmailSheet, rendered: it has the re-check now.
- *   3. App.js's checkEmailConfirmed, patchSessionUser and the foreground
- *      re-read, lifted out and executed against stand-ins.
- *   4. Where the line is drawn: the Nest, and the create screen above its
- *      form, from one element App.js builds only for an unconfirmed account.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test emailConfirmUpFront --watchAll=false
- */
+/** Signup offers "Continue for now, confirm later". */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -35,9 +11,6 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8')
 const APP = read('App.js');
 const CREATE = read('screens', 'CreateScreen.js');
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The line
-// ═══════════════════════════════════════════════════════════════════════════
 
 const lineProps = (over = {}) => ({
   email: 'maya@example.com',
@@ -104,9 +77,6 @@ describe('the confirm line', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. The sheet a refusal raises
-// ═══════════════════════════════════════════════════════════════════════════
 
 const sheetProps = (over = {}) => ({
   DialogBehavior: () => null,
@@ -150,10 +120,6 @@ describe('the verify sheet can be told the link was opened', () => {
   });
 });
 
-/* The sheet opened with "We sent a link to <address> when you signed up" and
-   offered "Send the link again", on a local stack whose signup screen had just
-   said "The link to <address> did not go out". The sheet cannot know whether
-   the signup mail left; only a link it asked for itself and was told left. */
 describe('the verify sheet says where the link goes, not that it was sent', () => {
   test('no claim about the signup mail, and the address it goes to', () => {
     render(React.createElement(VerifyEmailSheet, sheetProps()));
@@ -185,9 +151,6 @@ describe('the verify sheet says where the link goes, not that it was sent', () =
   });
 });
 
-/* App.js's resendVerification, lifted out and run against stand-ins: the
-   flag behind "again" is set by a send the server says went out, and by
-   nothing else. */
 describe('the flag behind "again" is set by a real send only', () => {
   const RESEND_BODY = (() => {
     const open = 'const resendVerification = useCallback(';
@@ -262,9 +225,6 @@ describe('the flag behind "again" is set by a real send only', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. App.js, lifted out and executed
-// ═══════════════════════════════════════════════════════════════════════════
 
 /* Both anchors are exact, so an edit that changes a handler's inputs breaks
    the lift loudly instead of testing a stale copy. */
@@ -539,9 +499,6 @@ describe('coming back to the app re-reads an unconfirmed account', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Where it is drawn
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the line is drawn on the Nest and above the create form', () => {
   test('App.js builds it only for an account the server calls unconfirmed', () => {

@@ -1,20 +1,4 @@
-// ---------------------------------------------------------------------------
-// WHAT TO ASK NEXT, offered under an answer.
-//
-// An answer that ends leaves the owner holding a number and no next step.
-// "Tuesday projects as your quietest day" begs "so how do I fill it", and the
-// owner who would most benefit from asking is the one least likely to type
-// it. So every answer comes back with up to two suggestions: a money question
-// (typed, answered as advice) and one of the venue's own chips. Both are
-// written here, by us, never by a model, and never with anything the owner
-// typed in them.
-//
-// The client draws them only when it can take them: a chip suggestion only
-// if that chip is on the venue's own list (the server offers each venue the
-// chips its data can answer, routes/advisor.js availableIntents), and a
-// typed suggestion only when typed questions are on and the owner has said
-// yes to them. Anything else would be a button that declines.
-// ---------------------------------------------------------------------------
+// What to ask next, offered under an answer.
 
 const { ADVISOR_INTENTS, isKnownIntent } = require('./advisorPhrasing');
 const { restates } = require('./roostPlaybook');
@@ -63,14 +47,7 @@ const TOPIC_INTENT = Object.freeze({
 
 const WEEKDAY = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/;
 
-// The quiet-days answer names the day, so the question can too. A busy today,
-// asked about on the quiet-days chip, is not one to fill: its answer ends on
-// the busy-day move (roostPlaybook.moveFor), and the question after it is the
-// peaks chip's (review, 2026-11-06).
-// The same holds for any day the route marks as away from the quiet end of
-// its week (routes/advisor.js quietEnds, second recheck 2026-11-06): when
-// every day the answer says is busy, the question is the peaks chip's, and a
-// quiet day beside a busy one is the one named.
+// The quiet-days answer names the day, so the question can too.
 function quietDayQuestion(block) {
   const facts = block && Array.isArray(block.facts) ? block.facts : [];
   const days = facts.filter((f) => f && f.value && typeof f.value.weekday === 'string' && WEEKDAY.test(f.value.weekday));
@@ -83,12 +60,7 @@ function quietDayQuestion(block) {
 // lift the check.
 const LEVEL_WEEK_QUESTION = 'How do I get people to spend more per visit?';
 
-// What an answer from the playbook alone offers next. A move's own follow-up
-// ("What should go on a happy hour menu?") asks for detail only the model can
-// write; with the model out, tapping it answered with the same move again, or
-// with nothing (2026-10-28 audit: 158 repeats and 22 dead ends across 316
-// taps). This one is answered without the model: the last question again,
-// with the moves already given set aside (services/advisorFollowOn.js).
+// What an answer from the playbook alone offers next.
 const ANOTHER_MOVE = 'What else could we try?';
 function moneyMoveQuestion(block) {
   const facts = block && Array.isArray(block.facts) ? block.facts : [];
@@ -96,12 +68,8 @@ function moneyMoveQuestion(block) {
   return quietDayQuestion(block);
 }
 
-// A SHUT DAY HAS NO RUSH TO STAFF (final review, 2026-11-06). "Your Google
-// listing has you closed today." was followed by "How should I staff today?",
-// and a weekend shut by "How do I get more out of a busy weekend?". After an
-// answer that opens on the venue being shut, today or for a weekend, no money
+// After an answer that opens on the venue being shut, today or for a weekend, no money
 // question is offered, and the chip is the week ahead, the days it is open.
-// advisorFacts is read when asked for, and once, as advisorPhrasing reads it.
 let advisorFactsModule = null;
 const shutMarks = () => (advisorFactsModule = advisorFactsModule || require('./advisorFacts'));
 function opensShut(block) {
@@ -115,18 +83,7 @@ function same(a, b) {
   return norm(a) === norm(b);
 }
 
-/**
- * Up to two suggestions, money question first.
- *
- * After a reading of the venue's numbers (mode 'grounded', the default) the
- * question is the money move those numbers raise and the chip is the next
- * reading. After advice it is the other way round: the question is the
- * playbook's natural next step, and the chip is the venue's own numbers on
- * what the advice was about.
- *
- * @param {{mode?: 'grounded'|'advice', intentId?: string|null, block?: object, question?: string, followUp?: string|null, topic?: string|null}} opts
- * @returns {Array<{kind: 'question', text: string}|{kind: 'intent', id: string, label: string}>}
- */
+/** Up to two suggestions, money question first. */
 function followUpsFor({ mode = 'grounded', intentId = null, block = null, question = '', followUp = null, topic = null } = {}) {
   const out = [];
   const advice = mode === 'advice';
@@ -153,7 +110,7 @@ function followUpsFor({ mode = 'grounded', intentId = null, block = null, questi
   return out;
 }
 
-// Every user-visible string this module can emit, for the standing design review.
+// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   const out = ['How do I fill a quiet day?', 'How do I fill Tuesdays?', LEVEL_WEEK_QUESTION, ANOTHER_MOVE];
   for (const n of Object.values(NEXT)) if (n.question) out.push(n.question);

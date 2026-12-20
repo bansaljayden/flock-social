@@ -1,21 +1,7 @@
-/* Preflight only. The components and utilities layers generated classes
-   from words in the source that happen to look like utilities (static,
-   table, fixed, container) and nothing carries one; sr-only, the one class
-   in use, is defined in full further down this file. */
 @tailwind base;
 
-/* ═══════════════════════════════════════════════════════════════════
-   FRAUNCES (display) + HANKEN GROTESK (body) — self-hosted so they
-   render offline in the Capacitor WebView. Both variable, both OFL 1.1.
-   Replaced Satoshi 2026-08-12: Satoshi/Inter became the recognizable
-   AI-default look (DESIGN-STANDARD.md A15). Hanken was chosen over the
-   researched first pick (Schibsted Grotesk) because its x-height is
-   +1.9% vs Satoshi (Schibsted is +9%), which preserves the device-
-   tested App.js layouts at 10-12px. Hanken's digits are natively
-   monospaced, so tabular-nums alignment still holds. Fraunces is
-   display ONLY (site h1/h2): it has no tnum — never set live counts,
-   prices-in-columns, or anything that animates in Fraunces.
-   ═══════════════════════════════════════════════════════════════════ */
+/* FRAUNCES (display) + HANKEN GROTESK (body) — self-hosted so they render offline in the
+   Capacitor WebView. */
 @font-face {
   font-family: 'Fraunces';
   src: url('./fonts/Fraunces-var.woff2') format('woff2');
@@ -89,43 +75,18 @@
   --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
-  /* THE KEYBOARD, as a fifth inset. hooks/useKeyboardInset.js writes
-     --kb-height onto <html> from the native plugin's keyboardWillShow and
-     keyboardWillHide; nothing writes it in a browser, so both of these are 0px
-     there. --kb-inset is what a sheet has to rise by: the keyboard's height
-     from the bottom of the screen already covers the home indicator strip, and
-     rule 1 above already put var(--safe-bottom) under the sheet's content, so
-     the strip is taken off once here rather than counted twice. */
+  /* The keyboard, as a fifth inset. */
   --kb-inset: max(0px, calc(var(--kb-height, 0px) - var(--safe-bottom)));
 }
 
-/* A bottom-anchored backdrop (flex, align-items: flex-end) whose sheet has a
-   field in it. The padding shrinks the box the sheet sits in, so the sheet
-   rises to end at the top of the keys and a percentage max-height shrinks with
-   it. The curve and duration are the composer dock's (KEYBOARD_EASE and
-   KEYBOARD_SHOW_MS in useKeyboardComposer.js), so a sheet over the chat moves
-   with the bar behind it. The global reduced-motion rule collapses it.
-   Do not put a `padding` shorthand in the same element's inline style: an
-   inline shorthand beats this class and deletes the lift (rule 4, again). */
+/* A bottom-anchored backdrop (flex, align-items: flex-end) whose sheet has a field in it. */
 .kb-lift {
   padding-bottom: var(--kb-inset, 0px);
   transition: padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1);
 }
 
-/* A BOTTOM SHEET RISES FROM THE BOTTOM EDGE, and its grabber can pull it back
-   down (hooks/useSheetDrag.js).
-
-   The shared .modal-content entry is a scale and fade from 50px below
-   (modalSlideIn in App.js), which is right for a centred dialog and wrong for
-   a sheet: a native sheet comes up from the edge it is attached to, at full
-   size. The three sheets that named `fadeInUp` were naming keyframes that do
-   not exist anywhere, so they had no entry at all. `.modal-content.sheet-rise`
-   is two classes deep so it wins over App.js's .modal-content, whose style tag
-   comes later in the document. The global reduced-motion rule collapses it.
-
-   `.sheet-grab` goes on the handle, the grabber and the header row beside it.
-   Without touch-action: none, iOS reads the pull as a scroll and cancels the
-   pointer before the sheet has moved. */
+/* A bottom sheet rises from the bottom edge, and its grabber can pull it back down
+   (hooks/useSheetDrag.js). */
 @keyframes sheetRise {
   from { transform: translate3d(0, 100%, 0); }
   to { transform: translate3d(0, 0, 0); }
@@ -151,10 +112,8 @@
   --bg-elevated: #ffffff;
   --text-primary: #1e293b;
   --text-secondary: #556274;
-  /* WCAG 1.4.3: this token carries most secondary/meta text and is also the
-     placeholder colour, so it has to clear 4.5:1 on every surface it lands on.
-     Was #78859a — 3.19:1 on paper, 3.74:1 on white, 2.86:1 on --bg-tertiary.
-     #586376 keeps the same hue/saturation and measures 5.18 / 6.07 / 4.64. */
+  /* WCAG 1.4.3: this token carries most secondary/meta text and is also the placeholder
+     colour, so it has to clear 4.5:1 on every surface it lands on. */
   --text-tertiary: #586376;
   /* Google's "Google Maps" text attribution may only be white, #1F1F1F or
      #5E5E5E (components/ui/GoogleCredit.js). #5E5E5E is 5.5:1 on paper. */
@@ -174,9 +133,6 @@
   --icon-bg: #f1ede0;
   --modal-backdrop: rgba(0,0,0,0.5);
   --badge-bg: #f1ede0;
-  /* The switch's on fill. It used to be the JS palette's `steel`, read by a
-     component at module scope, where that palette is always the light one, so
-     in dark mode "on" drew #2d5a87 over an "off" that is also #2d5a87. */
   --toggle-on: #2d5a87;
   --toggle-off: #d1d5db;
   --toggle-knob: #ffffff;
@@ -191,9 +147,6 @@
   --msg-received-text: #1e293b;
   --reaction-bg: #ffffff;
   --search-highlight: #fde047;
-  /* Warm, the --bg-inset step of the cream, where it was Tailwind's cool
-     gray-200 (#e5e7eb): every loading bar on the warm ground read as a grey
-     placeholder dropped in from another app (2026-11-06). */
   --skeleton-bg: #e7e2d3;
   --locked-overlay: rgba(255,255,255,0.9);
   --star-empty: #d1d5db;
@@ -208,41 +161,12 @@
   /* Keyboard focus ring. See the :focus-visible rule for the measurements. */
   --focus-ring: rgba(45,90,135,0.9);
 
-  /* Font tokens — theme-independent, so they live here on :root only.
-     Body serves the whole app; display carries the name of the thing you
-     are looking at (screen titles, flock names, venue names). */
+  /* Font tokens — theme-independent, so they live here on :root only. */
   --font-body: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'Roboto', 'Helvetica Neue', sans-serif;
   --font-display: 'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
 
-  /* ═════════════════════════════════════════════════════════════════
-     TYPE SCALE — six roles, and nothing else.
-
-     Before this existed App.js held 1,122 literal font sizes, 731 of them
-     12px, and leaned on weight (74 uses of 900) to fake a hierarchy that
-     the sizes never provided. Every screen read as a form. These six roles
-     replace every literal. If a new piece of text does not fit one of
-     them, the answer is to pick the closest role, NOT to add a seventh.
-
-       --t-display  26 / Fraunces 600  the name of the thing you are on
-       --t-title    19 / 700           card and section headings
-       --t-body     15 / 400           running text
-       --t-label    13 / 600           form labels, section labels
-       --t-meta     12 / 500           secondary/supporting text
-       --t-micro    11 / 700 UPPERCASE eyebrows — max twice per screen
-
-     Weights: the size does the work now, so nothing goes above 700 and
-     900 is gone entirely.
-
-     TEXT CONTROLS ARE THE ONE EXCEPTION, and it is no longer per-field.
-     Four of these roles are under 16px, which is the size below which iOS
-     zooms the viewport when a field takes focus. Rather than ask every
-     author to remember a literal 16px, the four sub-16 roles are redefined
-     to 16px ON input/textarea/select only — see the 16px FLOOR block lower
-     in this file. So `fontSize: 'var(--t-meta)'` is 12px on a <span> and
-     16px on an <input>, by design. Do not "fix" that by hardcoding a
-     smaller literal on a field.
-     ═════════════════════════════════════════════════════════════════ */
+  /* Type scale — six roles, and nothing else. */
   --t-display: 26px;
   --t-title: 19px;
   --t-body: 15px;
@@ -281,45 +205,7 @@
   --r-pill: 999px;
   --r-frame: 44px;
 
-  /* ═════════════════════════════════════════════════════════════════
-     THE NEST'S SURFACES (2026-11-06). New tokens only: nothing above is
-     redefined. Each one has a single job on the home tab.
-
-       --bg-inset          a well sunk into the ground: the segmented
-                           track, a neutral chip, the strip's Birdie pill
-       --face-bg           the disc behind an initial when a person has no
-                           picture
-       --btn-primary-*     the one filled button a screen state gets,
-                           navy on cream and cream on navy, where four
-                           isDark ternaries used to pick the same pair
-       --nest-hero-*       the hero card: the next plan, the only filled
-                           surface on the page. Ink on navy measures
-                           12.5:1 in light and 9.9:1 in dark; the meta
-                           line 7.5:1 and 6.7:1. --nest-hero-skel is its
-                           placeholder while the list is read: navy at 14%
-                           over the cream, warm like the page and darker
-                           than a card, so the swap to the navy card is a
-                           step in the same direction rather than a grey
-                           slab turning blue
-       --nest-edge         the 1px line where the page scrolls under the
-                           top of its box and under the strip above the
-                           tabs: navy at 14% over the cream, 1.30:1, where
-                           --divider (#eeeeee) is lighter than the cream
-                           and drew nothing
-       --pulse-*-bg/-ink   the chosen Tonight answer when it is Maybe or
-                           Not: its hue at 14% over the track with ink of
-                           the same hue (light), 22% with light ink (dark).
-                           Each ink clears 4.5:1 on its tint (5.91 to
-                           10.25) and each tint stands 1.1:1 or more apart
-                           from the track. A chosen Down is blush, the
-                           second accent (--accent-blush, below), where it
-                           was a green tint and before that solid green
-                           under white
-
-     Theme-free: --nest-gutter widens the side margin on bigger phones the
-     way iOS lists do (16 at 320, 20 from 385 up), and --ease-out is the
-     one curve the Nest moves on. It eases into place and never runs past
-     it. */
+  /* New tokens only: nothing above is redefined. */
   --bg-inset: #e7e2d3;
   --face-bg: #e7e2d3;
   --btn-primary-bg: #1e293b;
@@ -377,10 +263,8 @@
   --bg-elevated: #1e293b;
   --text-primary: #f1ede0;
   --text-secondary: #c8c3b2;   /* warm cream-gray (2026-08: cream more prominent in dark) */
-  /* Was #98937f: 3.75:1 on --bg-hover/--bg-tertiary #1e3a5c, which is where most
-     of the app's tertiary text sits in dark mode. #a9a594 is the same warm cream
-     hue lightened until it clears 4.5:1 everywhere: 7.22 on #0f172a, 5.92 on
-     #1e293b, 4.68 on #1e3a5c. Still clearly dimmer than --text-secondary. */
+  /* Was #98937f: 3.75:1 on --bg-hover/--bg-tertiary #1e3a5c, which is where most of the
+     app's tertiary text sits in dark mode. */
   --text-tertiary: #a9a594;    /* warm muted cream */
   --google-maps-attribution: #FFFFFF;
   --text-on-primary: #f1ede0;
@@ -398,17 +282,13 @@
   --icon-bg: #1e3a5c;
   --modal-backdrop: rgba(0,0,0,0.7);
   --badge-bg: #1e3a5c;
-  /* Dark `steel`. 2.41:1 against --toggle-off and 4.92:1 on a card, where the
-     old on state was 1.00:1 against off. The knob also moves, so the fill is
-     not the only thing carrying the state. */
+  /* The knob also moves, so the fill is not the only thing carrying the state. */
   --toggle-on: #6d9ac3;
   --toggle-off: #2d5a87;
   --toggle-knob: #1e293b;
   --accent-amber-bg: rgba(245,158,11,0.15);
   --accent-amber-text: #fbbf24;
-  /* The 15% amber wash over a dark card, made opaque, for a chip drawn on a
-     photo. Through the wash, a white patch of photo left #fbbf24 at 1.49:1;
-     on this plate it reads 6.69:1 whatever is underneath. */
+  /* The 15% amber wash over a dark card, made opaque, for a chip drawn on a photo. */
   --accent-amber-plate: #3e3b34;
   --accent-red-bg: rgba(239,68,68,0.15);
   --accent-green-bg: rgba(16,185,129,0.15);
@@ -498,18 +378,9 @@ video::-webkit-media-controls {
   -webkit-appearance: none;
 }
 
-/* Phone ergonomics (Web Interface Guidelines pass, 2026-07-18):
-   - touch-action kills double-tap-zoom delay on interactive elements
-   - overscroll containment stops rubber-band scroll-chaining in the WebView
-   - color-scheme gives native widgets/scrollbars the right palette per theme */
 html {
   color-scheme: light;
-  /* Paint the app colour on the root element too, not just <body>. With
-     viewport-fit=cover the WebView reaches the physical screen edge, and
-     any pixel the web content leaves unpainted (the rounded corners, the
-     strip behind the home indicator, an overscroll gap) falls through to
-     the native view underneath. Painting html + body edge-to-edge is what
-     makes the corners look like a native app instead of a framed page. */
+  /* Paint the app colour on the root element too, not just <body>. */
   background: var(--bg-primary);
 }
 [data-theme="dark"] {
@@ -598,10 +469,7 @@ html.flock-app a[href^="mailto:"] {
   -webkit-touch-callout: default;
 }
 
-/* Visible to assistive tech, invisible on screen. Used for screen titles that
-   the visual design carries some other way (the Discover screen's identity is
-   the map itself, but a screen with no h1 gives a screen-reader user nothing
-   to orient on). Not `display:none` — that would hide it from AT too. */
+/* Visible to assistive tech, invisible on screen. */
 .sr-only {
   position: absolute !important;
   width: 1px;
@@ -614,22 +482,7 @@ html.flock-app a[href^="mailto:"] {
   border: 0;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   44pt HIT AREA (.hit44) — Apple HIG / WCAG 2.5.5.
-
-   Most of App.js's controls are drawn small on purpose (36px header icons,
-   32px calendar arrows, 24px-tall switches) and growing the VISUAL box would
-   reflow layouts that are already device-tested. This class leaves the paint
-   alone and lays a transparent, centred 44x44 minimum hit box over the button
-   with a pseudo-element, so the finger target measures 44+ even when the
-   button does not. `max()` means it is a no-op on anything already >= 44.
-
-   Two rules when adding it by hand:
-   1. The host must not clip its own overflow. A button with
-      `overflow: hidden` (ripple containers) clips the pseudo-element and the
-      hit area is lost — give those the real 44px box instead.
-   2. Never put competing ::after content on a .hit44 button.
-   ═══════════════════════════════════════════════════════════════════ */
+/* `max()` means it is a no-op on anything already >= 44. */
 .hit44 {
   position: relative;
 }
@@ -645,11 +498,8 @@ html.flock-app a[href^="mailto:"] {
   z-index: 0;
 }
 
-/* THE TAB BAR IN A WINDOW NARROWER THAN A PHONE. Five tabs with 14 px side
-   padding ran 3 px off a 320 px window ("You", measured 2026-10-07). No phone
-   that runs iOS 18 is that narrow, but iPadOS 27 makes iPhone-only apps freely
-   resizable, so the app can be opened in one. Below 360 px the side padding
-   drops to 8 px. !important because the buttons set their padding inline. */
+/* No phone that runs iOS 18 is that narrow, but iPadOS 27 makes iPhone-only apps freely
+   resizable, so the app can be opened in one. */
 @media (max-width: 359px) {
   .main-nav-tab {
     padding-left: 8px !important;
@@ -657,20 +507,13 @@ html.flock-app a[href^="mailto:"] {
   }
 }
 
-/* THE CROWD FORECAST'S HOUR LABELS IN THE SAME WINDOW. Twelve bars leave each
-   label about 20 px there, and even "10p" (components/venue/ConsumerVenueCard.js,
-   compactHourLabel) needs that much, so every other hour is left blank on
-   screen and the ones shown can use the blank slot beside them. Only the
-   visible text goes: each bar's full hour stays in its screen-reader text. */
 @media (max-width: 359px) {
   .crowd-hour-alt .crowd-hour-text {
     visibility: hidden;
   }
 }
 
-/* Film-grain texture — fixed, non-interactive, barely-there. Gives surfaces a
-   physical, editorial feel instead of flat digital vectors (high-end technique).
-   Self-contained SVG so it works offline inside the Capacitor WebView. */
+/* Film-grain texture — fixed, non-interactive, barely-there. */
 body::after {
   content: '';
   position: fixed;
@@ -681,81 +524,48 @@ body::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Keyboard-only focus ring. :focus-visible never fires on touch/mouse, so this
-   is invisible on the phone and only aids keyboard a11y.
-
-   The ring is a non-text contrast surface, so WCAG 1.4.11 asks for 3:1 against
-   whatever it is drawn on. The steel navy below clears that on paper (6.13:1)
-   and on a white card (7.18:1), which is every light-mode surface. In DARK mode
-   it was drawn on navy and measured 2.49:1 on --bg-primary, 2.04:1 on a card
-   and 1.61:1 on --bg-hover, so a keyboard user tabbing through the app in dark
-   mode could not see where they were at all. Dark gets the cream instead: the
-   same colour --text-primary already uses there, 15.24 / 12.49 / 9.88 on those
-   three surfaces. Token, not a literal, so a palette change carries. */
+/* :focus-visible never fires on touch/mouse, so this is invisible on the phone and only
+   aids keyboard a11y. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
 
-/* The plan screen's venue photo (FlockDetail.js) is a 72px button that clips
-   its picture to rounded corners. Its ring straddles that edge: the outline
-   2px inside, on the photo, and a shadow ring of the same colour 2px outside,
-   on the card, where it keeps the contrast measured above whatever the photo
-   shows. */
+/* The plan screen's venue photo (FlockDetail.js) is a 72px button that clips its picture
+   to rounded corners. */
 .plan-venue-photo:focus-visible {
   outline-offset: -2px;
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
-/* The map that heads the same card is flush with the card's top and sides,
-   and the card has overflow: hidden, so the :focus-visible ring, drawn 2px
-   outside it, was cut on three sides and showed only as a line under the map. It
-   draws the ring 3px inside the map instead, on the map's own pale or dark
-   ground. The corners match the card's inner curve (its --r-lg radius, 16,
-   less its 1px border, App.js styles.card) so the ring is not cut at the top
-   corners either. */
+/* The corners match the card's inner curve (its --r-lg radius, 16, less its 1px border,
+   App.js styles.card) so the ring is not cut at the top corners either. */
 .plan-venue-map:focus-visible {
   outline-offset: -3px;
   border-radius: 15px 15px 0 0;
 }
 
-/* The plan screen's header is navy in both themes, and in light mode the
-   steel ring above measures 1.9:1 on it, under the 3:1 WCAG 1.4.11 asks
-   for. Its two controls (the back arrow and the host's time pill) draw the
-   ring in near-white: 12.1:1 on the light navy, 9.7:1 on the dark. */
+/* The plan screen's header is navy in both themes, and in light mode the steel ring above
+   measures 1.9:1 on it, under the 3:1 WCAG 1.4.11 asks for. */
 .plan-head-control:focus-visible {
   outline-color: rgba(255,255,255,0.9);
 }
 
-/* Roost's composer (VenueAdvisorChat.js) draws its focus treatment on the BOX
-   around the field: the border lights up and takes a one pixel ring, the way
-   Birdie's does. App.js carries an app-wide `input:focus, textarea:focus` rule
-   with `!important` on its box-shadow, which then lands a second, four pixel
-   ring inside the first, and a composer big enough to write two lines in reads
-   as a box inside a box. The field itself is transparent chrome inside a
-   control that is already showing focus, so it gives up its own ring. This
-   turns off exactly one element's, and `:focus-visible` above still draws the
-   keyboard-only outline for anyone tabbing to it. */
+/* Roost's composer (VenueAdvisorChat.js) draws its focus treatment on the BOX around the
+   field: the border lights up and takes a one pixel ring, the way Birdie's does. */
 textarea.roost-composer:focus {
   box-shadow: none !important;
   border-color: transparent !important;
 }
 
-/* The chat composer's field, for the same reason. It sits inside a rounded
-   pill that IS the box, and the app-wide rule drew a square four pixel ring
-   and a drop shadow inside that pill every time the field had focus, which
-   on the phone is every moment someone is typing. The keyboard-only
-   :focus-visible outline above is untouched. */
+/* The chat composer's field, for the same reason. */
 textarea.chat-composer-field:focus {
   box-shadow: none !important;
   border-color: transparent !important;
   transition: none !important;
 }
 
-/* Respect the OS "reduce motion" setting (a11y requirement both impeccable and
-   the Web Interface Guidelines mandate). Kills the infinite orb/shimmer/pulse
-   loops and collapses transitions to crossfades. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
@@ -882,29 +692,10 @@ code {
     monospace;
 }
 
-/* GLASS BUTTON SYSTEM - refined (2026-07 redesign).
-   One material for every button: 1px hairline, a single inner highlight,
-   whisper outer shadow. No glow stacks, no teal.
-   Primary = navy glass (light) / cream glass (dark) - login language.
+/* Primary = navy glass (light) / cream glass (dark) - login language. */
 
-   NO backdrop-filter HERE, AND IT IS NOT AN OVERSIGHT. This class is written
-   at roughly 180 call sites, several of them inside list renders, so the live
-   count on a busy screen is higher than that. Every one of the four faces
-   below is between 62% and 100% opaque, and each one sits on an app surface
-   that is a flat token colour; a blur behind a flat colour returns that same
-   flat colour, so the pixels were identical with it and without. The cost was
-   not identical: each one promoted its own compositing layer and asked WebKit
-   to re-read and re-blur the region behind it whenever anything in front of or
-   behind it moved, which on the Capacitor shell is every scroll frame and
-   every keyboard open. The controls that really do float on a photograph or a
-   map carry their own opaque face at the call site instead (the results chip on
-   Discover and the footer action on the venue sheet are the two to look at).
-   If a future button genuinely needs frosting, give THAT button the property.
-   Do not put it back on the shared class. */
-
-/* The glass press is the shared one (the PRESS block at the end of this
-   file): down at once, back on --press-out, never past full size, no press at
-   all while disabled. A glass list row (.press-row) fills instead of shrinking. */
+/* The glass press is the shared one (the PRESS block at the end of this file): down at
+   once, back on --press-out, never past full size, no press at all while disabled. */
 .glass-btn {
   transition: transform var(--press-out) var(--press-ease), opacity var(--press-out) var(--press-ease), filter var(--press-out) var(--press-ease) !important;
   cursor: pointer;
@@ -920,9 +711,7 @@ code {
   transition-duration: var(--press-in) !important;
 }
 
-/* Opaque: at 0.88 the navy let the cream through and read as slate grey
-   beside the solid navy of Directions, Invite and Open Chat. Every filled
-   primary button is one colour, --btn-primary-bg; steel is for a selected
+/* Every filled primary button is one colour, --btn-primary-bg; steel is for a selected
    state only. */
 .glass-primary {
   background: var(--btn-primary-bg) !important;
@@ -951,14 +740,7 @@ code {
   color: var(--text-primary) !important;
 }
 
-/* A pressed glass-secondary toggle shows that it is pressed. The rules above
-   set background, border and color with !important, which silently overrode
-   the steel border, steel tint and steel text that the budget presets, the
-   bill's "paid by" row and the tip row ask for inline, so the chosen chip
-   looked like the rest. Steel is colors.steel in each theme; the tint is the
-   inline `${colors.steel}12` (0x12 of 255, 7%). Light text reads 6.45:1 on
-   its tint. Dark steel text would read 4.41:1 on its tint over a card, so the
-   text is one step lighter (#78a4cb, 4.98:1) and the border stays steel. */
+/* A pressed glass-secondary toggle shows that it is pressed. */
 .glass-secondary[aria-pressed="true"],
 [data-theme="light"] .glass-secondary[aria-pressed="true"] {
   background: rgba(45, 90, 135, 0.07) !important;
@@ -971,9 +753,8 @@ code {
   color: #78a4cb !important;
 }
 
-/* Was rgba(220,38,38,0.88): white on it composited to 4.21-4.29:1 (Log Out,
-   destructive confirms). #b91c1c at full opacity measures 6.47:1 with white on
-   every surface, and stays unambiguously "destructive red". */
+/* Was rgba(220,38,38,0.88): white on it composited to 4.21-4.29:1 (Log Out, destructive
+   confirms). */
 .glass-danger {
   background: #b91c1c !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
@@ -993,16 +774,8 @@ code {
   cursor: not-allowed;
 }
 
-/* The .scroll-fade reveal system was deleted 2026-08-13. It wrapped the Nest
-   feed with a staggered delay, so every return to the Nest tab replayed a
-   fade and the flock list was briefly empty. Scroll-triggered fade/slide-in
-   reveals are on the absolute-ban list (DESIGN-STANDARD A10 / H6). Content just
-   is. If a screen needs motion on first paint, animate the header once —
-   never the list. */
+/* If a screen needs motion on first paint, animate the header once — never the list. */
 
-/* Birdie AI background - flat since the 2026-07 redesign.
-   Orb/grid decoration removed; classes kept harmless because App.js
-   still renders the divs (stripped in a later phase). */
 .birdie-bg {
   position: relative;
   overflow: hidden;
@@ -1028,11 +801,6 @@ code {
   box-shadow: 0 1px 2px rgba(30,41,59,0.05);
 }
 
-/* THE LOCK-IN MOMENT on the Nest's hero card (components/nest/NestHero.js),
-   played once per plan per device: the status fades in over 200 ms and the
-   plan's name settles from 0.6 and 4px below over 300 ms. Under Reduce Motion
-   the global rule above stops every animation, and this one fade comes back
-   on its own: a fade is not motion, and the moment keeps a trace of itself. */
 @keyframes nestLockFade {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1044,22 +812,8 @@ code {
 .nest-lock-fade { animation: nestLockFade 200ms var(--ease-out) both; }
 .nest-lock-settle { animation: nestLockSettle 300ms var(--ease-out) both; }
 
-/* A NEST PLAN'S NAME IS A HEADING, AND ITS CARD IS ONE TAP
-   (components/nest/NestHero.js, NestComingUp.js). The button that opens a
-   plan sits inside the plan's heading and holds the name alone; this lays its
-   tap area over the whole card, from the card's own box (the nearest
-   positioned ancestor, which isolates itself so the layer stays inside it and
-   never paints over the page's scroll edge). The button takes the heading's
-   type. Anything else on a card that is its own control rides above the
-   layer (.nest-raise).
-
-   The keyboard ring is drawn on the layer, around the card, since the button
-   is only as wide as the name: outside a card on the ground, inside a row of
-   a group (the group clips its corners), and inside the hero in near-white,
-   where the steel ring is 1.89:1 on the navy in light mode and the ring
-   needs 3:1 (12.5:1 here, as .plan-head-control does on the plan screen).
-   The hero's own action button gets the same near-white ring (.nest-on-navy),
-   drawn on the navy around it. */
+/* A nest plan's name is a heading, and its card is one tap (components/nest/NestHero.js,
+   NestComingUp.js). */
 .nest-stretch {
   display: inline;
   margin: 0;
@@ -1073,10 +827,7 @@ code {
   text-align: inherit;
   cursor: pointer;
 }
-/* Whatever sits inside the button keeps the heading's face too. The app's
-   `*` rule sets the body face on every element, not by inheritance, so the
-   span the hero's lock-in settle moves (NestHero.js) drew the plan's name in
-   Hanken Grotesk under a Fraunces heading. */
+/* Whatever sits inside the button keeps the heading's face too. */
 .nest-stretch * { font-family: inherit; }
 .nest-stretch::after {
   content: '';
@@ -1089,15 +840,8 @@ code {
   position: relative;
   z-index: 2;
 }
-/* NEVER A TRANSFORM ON THE BUTTON ITSELF. The app presses every button with
-   `button:active { transform: scale(0.96) }` (below), and a transformed
-   element becomes the box its absolutely placed children are laid out in: on
-   the press the layer shrank from the card to the name, the finger came up
-   over the heading beside it, and the click went to the heading, not the
-   button, so a tap anywhere but on the name's letters opened nothing (the
-   browser suite's "Going (2)" waits all timed out on it). The card takes the
-   press instead; the card is already the layer's box, so nothing moves out
-   from under the finger. */
+/* The card takes the press instead; the card is already the layer's box, so nothing moves
+   out from under the finger. */
 .nest-stretch:active { transform: none; }
 [data-nest-plan]:has(.nest-stretch:active) {
   transform: scale(0.985);
@@ -1120,16 +864,8 @@ code {
 .nest-on-navy:focus-visible {
   outline-color: rgba(241, 237, 224, 0.9);
 }
-/* NEEDS YOU's rows and its Show N more (components/nest/NestRows.js) draw
-   the keyboard ring inside themselves. Each row sits in a box with
-   overflow: hidden (its fold when the loop closes) inside a group that clips
-   its own corners, so the app's ring, 2px outside the button, was cut away on
-   every side and a keyboard user saw no focus at all. 3px inside, on the
-   inner curve of the group's corners, as a same-night row's is
-   (.nest-stretch--row). Birdie's suggestion rows on the Nest
-   (components/nest/NestBirdieSection.js) are full-width rows of a card with
-   overflow: hidden too, where the ring lost its sides (and the last row its
-   bottom, so in dark mode it showed as one line), and take the same class. */
+/* NEEDS YOU's rows and its Show N more (components/nest/NestRows.js) draw the keyboard
+   ring inside themselves. */
 .nest-row-btn:focus-visible {
   outline-offset: -3px;
   border-radius: 10px;
@@ -1151,11 +887,8 @@ code {
 .nest-birdie-input:focus {
   box-shadow: none !important;
 }
-/* Birdie's composer box (components/birdie/BirdiePanel.js): Ask a follow-up
-   under an answer in the Nest's page, and the box in the sheets. Its field
-   sets no outline either, inside a box with no border, so the same faint
-   shadow was all it had. The box rings its own edge, on the inside, where
-   nothing around it can cut it. */
+/* Birdie's composer box (components/birdie/BirdiePanel.js): Ask a follow-up under an
+   answer in the Nest's page, and the box in the sheets. */
 .birdie-compose-box:has(input:focus-visible) {
   box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
@@ -1177,31 +910,15 @@ code {
   opacity: 1;
 }
 
-/* While the Nest's Birdie field has focus (lib/nestKeyboard.js), the page's
-   scroll box gets room at its end the height of the keyboard, so the field can
-   be brought up above the keys. The WebView does not resize for them. A block
-   after the page's own content rather than a calc() on its padding: the build's
-   CSS minifier cannot parse a calc() around --kb-inset, and in a browser the
-   block is 0px tall, so a focus moves nothing. */
+/* The WebView does not resize for them. */
 .nest-kb-open::after {
   content: '';
   display: block;
   height: var(--kb-inset, 0px);
 }
 
-/* ADD FRIENDS' HEADER (screens/AddFriends.js, 2026-11-23). It is navy in both
-   themes, and two things on it need a selector rather than an inline style.
-
-   The segmented control. The chosen segment is the thumb of an iOS segmented
-   control on a navy bar: white in light and cream in dark, with navy words
-   (14.6:1 and 12.5:1). The others are white words at 86% on the bar's 14%
-   white track, 7.5:1 in light and 6.1:1 in dark. The theme switches it here,
-   so the inline style never names a colour per state.
-
-   The keyboard ring. The steel ring of the light theme measures 1.9:1 on the
-   navy, under the 3:1 WCAG 1.4.11 asks of a focus indicator, so the header's
-   controls draw it in near-white, as the plan header's do
-   (.plan-head-control). */
+/* The chosen segment is the thumb of an iOS segmented control on a navy bar: white in
+   light and cream in dark, with navy words (14.6:1 and 12.5:1). */
 .af-seg-tab {
   background: transparent;
   color: rgba(255, 255, 255, 0.86);
@@ -1223,11 +940,7 @@ code {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* FAB corner snap: a smooth move between corners. It eases into the corner
-   and stops there. Its old curve had control points above 1, so a disc dropped
-   in a corner flew past it and came back: a bounce on the emergency button.
-   lib/fabGlide.js FAB_GLIDE_EASE is the same curve for the release glide, and
-   fabGlide.test.js keeps the two equal. */
+/* FAB corner snap: a smooth move between corners. */
 .fab-corner {
   transition: top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
               bottom 0.4s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1235,9 +948,8 @@ code {
               right 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Birdie's sheet arriving: a short rise and a fade, at full size almost from
-   the first frame. It grew from 85% and overshot into place. A sheet opened by
-   a tap carries no velocity to spend, so it has nothing to bounce with. */
+/* Birdie's sheet arriving: a short rise and a fade, at full size almost from the first
+   frame. */
 @keyframes birdieExpand {
   from {
     opacity: 0;
@@ -1249,26 +961,8 @@ code {
   }
 }
 
-/* Roost chat: Birdie arrives beside the answer the moment a question is sent
-   and bobs while the server is working (VenueAdvisorChat.js). Both classes
-   come off when the turn resolves, so the motion says exactly one thing, an
-   answer in flight, and says nothing whatever about what the answer turned
-   out to be. That matters on this surface more than on any other: Roost is
-   fact-gated and refuses questions its data cannot reach, and a bird still
-   labouring away over a declined question would be the interface implying
-   knowledge the server just said it does not have.
-
-   Transform and opacity only, so neither keyframe touches layout, and the
-   global prefers-reduced-motion rule above already collapses both (duration
-   0.001ms, one iteration) down to the still photograph.
-
-   EASE OUT, NEVER BACK OUT. The obvious curve here is the overshoot one the
-   FAB below uses, and it is wrong for this: BirdieBird.js says it in its own
-   comments, "a photographed bird that overshoots looks like a glitch." A
-   drawn mascot can squash. A photograph of a bird cannot.
-
-   The whisper token is the opacity of the bird standing behind the thread.
-   The same photograph needs a little more presence on the dark surface. */
+/* Roost chat: Birdie arrives beside the answer the moment a question is sent and bobs
+   while the server is working (VenueAdvisorChat.js). */
 @keyframes roostPop {
   from { opacity: 0; transform: translateY(10px) scale(0.7); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
@@ -1282,9 +976,7 @@ code {
 :root { --roost-whisper: 0.05; }
 [data-theme="dark"] { --roost-whisper: 0.13; }
 
-/* FAB press: down on the press and back, on the Nest's own ease-out. The
-   hover growth (1.08) is for a pointer that can hover; on a phone a tap left
-   it stuck grown until the next tap somewhere else. */
+/* FAB press: down on the press and back, on the Nest's own ease-out. */
 .fab-press {
   transition: transform 0.15s var(--ease-out), box-shadow 0.3s ease;
   will-change: transform;
@@ -1311,12 +1003,7 @@ code {
   filter: brightness(1.04);
 }
 
-/* shadcn HSL tokens - visually inert (zero component usages). They were
-   LOAD-BEARING while tailwind.config.js ran addVariablesForColors, which wrote
-   self-referencing tokens (--border: hsl(var(--border))) onto :root: removing
-   these definitions then sent the prod CSS optimizer into infinite recursion
-   (verified 2026-07-18: "Maximum call stack size exceeded"). That plugin is
-   gone, so the cycle is too; verify the build before removing them anyway. */
+/* shadcn HSL tokens - visually inert (zero component usages). */
 :root {
   --background: 0 0% 100%;
   --foreground: 222.2 84% 4.9%;
@@ -1374,25 +1061,8 @@ code {
   color: inherit;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   OWNER BUSY SLIDER (.busy-range) — the venue dashboard's "How full are
-   you right now?" control. A bare <input type="range"> paints the
-   platform's default 4px track and mini thumb, which reads as unstyled
-   next to the glass buttons under it. This redraws it in the card's own
-   language: hairline track, ink fill up to the thumb, a thumb big
-   enough to look grabbable, and a 44px-tall hit box around all of it.
-
-   The two-stop hard gradient on the WebKit track is the FILL — state,
-   not decoration (DESIGN-STANDARD A1/A9 ban decorative color washes, not a
-   progress fill; the two stops sit at the same position, so nothing
-   blends). The fill percentage arrives from React as the inline custom
-   property --busy-fill because WebKit has no ::-moz-range-progress
-   equivalent. Fill color is var(--text-primary), the same ink as the
-   big % readout above the control (navy in light, cream in dark), so
-   the number and the slider read as one object.
-
-   The font-floor :not() chain further up already excludes range inputs,
-   so nothing here fights it. */
+/* A bare <input type="range"> paints the platform's default 4px track and mini thumb,
+   which reads as unstyled next to the glass buttons under it. */
 .busy-range {
   -webkit-appearance: none;
   appearance: none;
@@ -1496,11 +1166,7 @@ code {
   .skeleton::after { animation: none; opacity: 0.5; transform: none; }
 }
 
-/* The venue sheet's height (components/overlays/VenueDetailSheet.js). The
-   room is the screen less the status bar, the home indicator and 16px, so the
-   photo and the close button never sit under the clock or the Dynamic Island.
-   100vh first for a WebView without dynamic viewport units; 100dvh where it
-   has them, which follows Safari's toolbar as it shows and hides. */
+/* The venue sheet's height (components/overlays/VenueDetailSheet.js). */
 .venue-sheet {
   --venue-sheet-room: calc(100vh - var(--safe-top) - var(--safe-bottom) - 16px);
   max-height: var(--venue-sheet-room);
@@ -1515,10 +1181,8 @@ code {
   .venue-sheet { --venue-sheet-room: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px); }
 }
 
-/* The Discover search's progress line: 2px at the top of the dropdown while a
-   newer query is asked over rows that answer an older one (ExploreScreen
-   rowsStale). Sticky, so it stays in view if the list was scrolled. Under
-   Reduce Motion it is a still line at half strength. */
+/* The Discover search's progress line: 2px at the top of the dropdown while a newer query
+   is asked over rows that answer an older one (ExploreScreen rowsStale). */
 .search-progress {
   position: sticky;
   top: 0;

@@ -1,12 +1,5 @@
 /**
- * THE TABLES TAB ON THE OWNER DASHBOARD.
- *
- * A venue's Flux sensor can count people per table zone and keep a state for
- * every table. The verified owner reads it through
- * GET /api/sensors/:placeId/tables (the tables now) and
- * GET /api/sensors/:placeId/tables/hours (tables in use by hour, last 7 days),
- * and the dashboard gives it a tab of its own. This file pins what that tab
- * says and does:
+ * A venue's Flux sensor can count people per table zone and keep a state for every table.
  *
  *   - the tab is in the bar, right after Analytics, once a read has returned a
  *     table, this visit or on a visit this device remembers (then from the
@@ -40,9 +33,6 @@
  *   - the read loop never has two reads out at once and stops cleanly, and
  *     App.js wires it, the tab's flag and the reopen rule as described;
  *   - the two api.js calls ask the paths the server serves.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false venueTablesPanel
  */
 import fs from 'fs';
 import path from 'path';
@@ -128,9 +118,6 @@ const UPGRADE_BODY = (hasTables) => ({ error: 'This feature needs a venue plan u
 const upgradeRequired = (hasTables) => Object.assign(new Error('This feature needs a venue plan upgrade.'), {
   status: 403, code: 'UPGRADE_REQUIRED', data: UPGRADE_BODY(hasTables),
 });
-// The gate's answer when the plan lookup itself failed (tierUnavailableRefusal
-// in backend/services/venueEntitlements.js): the same code, no has_tables, and
-// the two fields that say it is temporary.
 const PLAN_CHECK_FAILED_BODY = { error: 'Could not check your venue plan just now. Try again.', code: 'UPGRADE_REQUIRED', reason: 'ENTITLEMENT_UNAVAILABLE', retryable: true };
 const planCheckFailedErr = () => Object.assign(new Error(PLAN_CHECK_FAILED_BODY.error), {
   status: 403, code: 'UPGRADE_REQUIRED', data: PLAN_CHECK_FAILED_BODY,
@@ -220,9 +207,6 @@ describe('each tile says its table and its state in words', () => {
   });
 
   test('the seats line: the unit\'s own count as seats, else the largest party seen as only that, nothing with neither', () => {
-    // `seats` is the unit's count and `party_max` the largest party the box
-    // has seen lately, which is not a seat count: a six-top that has only
-    // seated couples is not a two-top.
     expect(seatsLine({ seats: 4, party_max: 2 })).toEqual({ text: '4 seats', seen: false });
     expect(seatsLine({ seats: 1 })).toEqual({ text: '1 seat', seen: false });
     expect(seatsLine({ seats: null, party_max: 4 })).toEqual({ text: 'seats 4 so far', seen: true });
@@ -432,9 +416,8 @@ describe('next likely free', () => {
   });
 
   test('a party nobody has served is never named over a served one, however long it has sat', () => {
-    // The server's own rule, the seated or waiting table seated longest, picks
-    // the waiting Table 3 here. The board said "Table 3 needs a server" and
-    // "Table 3 likely free next" in the same breath.
+    // The server's own rule, the seated or waiting table seated longest, picks the
+    // waiting Table 3 here.
     renderTab({
       data: {
         ...LIVE,
@@ -668,9 +651,8 @@ describe('tables in use by hour', () => {
   });
 
   describe('the venue\'s clock', () => {
-    // 11 PM UTC on October 19: 7 PM in New York, 4 PM in Los Angeles, 8 AM the
-    // next morning in Tokyo. The Analytics hourly chart is labelled in the
-    // venue's zone, so the same instant must land on the same hour here.
+    // The Analytics hourly chart is labelled in the venue's zone, so the same instant
+    // must land on the same hour here.
     const AT = '2026-10-19T23:00:00.000Z';
 
     test('an hour row is folded on the venue\'s clock when its zone is known', () => {
@@ -746,9 +728,8 @@ describe('tables in use by hour', () => {
     expect(tableHoursChart(rows, (h) => h).bars.map((b) => b.hour)).toEqual(Array.from({ length: 24 }, (_, h) => h));
   });
 
-  // A box that stays on reports the closed hours as zero tables in use, so
-  // every hour has a row and there is no gap to trim. The day then starts at
-  // the quietest hour, and the night is one run instead of two ends.
+  // A box that stays on reports the closed hours as zero tables in use, so every hour has
+  // a row and there is no gap to trim.
   describe('a box that stays on all night', () => {
     const EVENING = [18, 19, 20, 21, 22, 23, 0, 1];
     const allNight = (occupiedAt) => Array.from({ length: 24 }, (_, h) => ({ hour: h, occupied: occupiedAt(h), total: 10 }));
@@ -1079,9 +1060,6 @@ describe('the read loop', () => {
       await flush();
       expect(onHours).toHaveBeenCalledWith(HOURS, 'America/New_York');
       reading.stop();
-      // UTC itself is no zone: it is what the server folds a venue without
-      // one in, and kept as the venue's clock it would label UTC hours as
-      // the venue's on every section that prints a time.
       for (const bad of [{ ...WEEK, timeZone: '' }, { ...WEEK, timeZone: 7 }, { ...WEEK, timeZone: { id: 'America/New_York' } }, { ...WEEK, timeZone: 'UTC' }, { ...WEEK, timeZone: 'Etc/UTC' }]) {
         const on = jest.fn();
         const r = startTableHoursReading(() => Promise.resolve(bad), on);
@@ -1191,11 +1169,8 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
   });
 
   test('only while the owner\'s dashboard is open, starting each visit from the memory and nothing else, before the first paint', () => {
-    // The reset is a layout effect: the bar is drawn from the memory once,
-    // never six tabs and then seven. Both reads are undefined until they
-    // answer, which the tab draws as skeletons.
-    // Phase 2's four reads and the stats memory reset in the same block
-    // (venueTablesPhase2.test.js pins them); the two below are phase 1's.
+    // The reset is a layout effect: the bar is drawn from the memory once, never six tabs
+    // and then seven.
     expect(effect).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*setOwnerTables\(undefined\);\s*setOwnerTableHours\(undefined\);\s*(?:setOwnerTable\w+\(undefined\);\s*|ownerTableStatsReadFor\.current = null;\s*)*setOwnerTablesLocked\(false\);\s*setOwnerTablesSeen\(currentScreen === 'venueDashboard' && tablesRemembered\(ownerVenuePlaceId\)\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTier\]\);/);
     expect(effect).toMatch(/React\.useEffect\(\(\) => \{\s*const pid = ownerVenuePlaceId;\s*if \(!pid \|\| currentScreen !== 'venueDashboard'\) return undefined;/);
   });
@@ -1218,9 +1193,8 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
     // Every answer goes through nextTablesState, so a failed read keeps the
     // last good one and a refusal clears it.
     expect(effect).toMatch(/setOwnerTables\(\(prev\) => nextTablesState\(prev, data, refused\)\);\s*if \(planLocked\) setOwnerTablesLocked\(true\);\s*if \(planLocked \|\| \(data && data\.tables\.length > 0\)\) \{\s*seenThisVisit = true;\s*setOwnerTablesSeen\(true\);\s*rememberTables\(pid\);\s*\} else if \(data \|\| refused\) \{\s*forgetTables\(pid\);\s*if \(!seenThisVisit\) setOwnerTablesSeen\(false\);\s*\}/);
-    // A failure that will be asked again (data null, not refused) touches
-    // neither the memory nor the tab. The only other writes are the resets
-    // when the visit, the place or the plan changes.
+    // A failure that will be asked again (data null, not refused) touches neither the
+    // memory nor the tab.
     expect(APP.match(/setOwnerTablesSeen\(/g)).toHaveLength(3);
     expect(APP.match(/setOwnerTablesLocked\(/g)).toHaveLength(2);
     expect(APP.match(/rememberTables\(/g)).toHaveLength(1);
@@ -1242,9 +1216,6 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
     // Read for the place on screen only, so a re-pointed listing never keeps
     // the old zone, and null, this device's clock, until a read carries one.
     expect(APP).toMatch(/const ownerVenueTimeZone = ownerVenueZone && ownerVenuePlaceId && ownerVenueZone\.placeId === ownerVenuePlaceId\s*\? ownerVenueZone\.timeZone\s*: null;/);
-    // The Map tab's load of the owner's venue, the profile effect's Google
-    // fill-in, and the hours answer: three writers, no read of its own, so no
-    // Places spend is added for a clock.
     expect(APP.match(/setOwnerVenueZone\(\{/g)).toHaveLength(3);
     expect(APP).toContain("if (typeof v.timeZone === 'string' && v.timeZone) setOwnerVenueZone({ placeId, timeZone: v.timeZone });");
     expect(APP).toMatch(/if \(verifiedVenue && typeof verifiedVenue\.timeZone === 'string' && verifiedVenue\.timeZone\) \{\s*setOwnerVenueZone\(\{ placeId: savedPlaceId, timeZone: verifiedVenue\.timeZone \}\);/);
@@ -1395,9 +1366,6 @@ describe('the tab bar', () => {
     const { container } = dashboard({ ownerSensorData: SENSOR, ...overrides });
     await settle();
     expect(tabBar()).toEqual(['Analytics', 'Map', 'Promotions', 'Events', 'Reviews', 'Settings']);
-    // The tables board's "Right now" is a section heading; the dashboard's own
-    // live tile reads "Right now" too since its labels went sentence case
-    // (2026-11-07), so the board is looked for by its heading.
     expect([...container.querySelectorAll('h3')].map((h) => h.textContent)).not.toContain('Right now');
     expect(container.textContent).not.toMatch(/Tables in use by hour|Needs a server/);
     expect(container.textContent).not.toMatch(/coming soon/i);
@@ -1511,11 +1479,6 @@ describe('the Tables tab', () => {
 });
 
 // ── The Table alerts switch, on Settings ───────────────────────────────────
-//
-// backend/services/sensorTables.js pushes the verified owner a table_alert
-// when a table has waited for a server or needs clearing, and reads
-// notification_prefs.tables before each one, absent meaning on. The switch is
-// the one writer of that key.
 describe('the Table alerts switch', () => {
   const { updateVenueProfile: updateVenueProfileMock } = jest.requireMock('../services/api');
   // The switch's visible name; the help line under it went with the fine
@@ -1679,9 +1642,6 @@ describe('the two api.js calls', () => {
   });
 
   test.each([[true, true], [false, false]])('the plan refusal with has_tables %s reaches the loop as the plan lock: %s', async (hasTables, locked) => {
-    // The body the server's requirePro sends below Roost, through the real
-    // request(): the code lands on err.code and the body on err.data, which is
-    // all planLockedWithTables reads.
     global.fetch = jest.fn(() => reply(403, UPGRADE_BODY(hasTables)));
     const err = await api.getSensorTables('place_1').catch((e) => e);
     expect(err.status).toBe(403);

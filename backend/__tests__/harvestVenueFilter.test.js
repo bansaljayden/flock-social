@@ -1,50 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// scripts/ml/harvestVenueFilter.js against a REAL migrated Postgres and a fake
-// BestTime.
-//
-// The harvester's claims are about rows and identities, so they are checked
-// where rows and identities live: this file boots the repo's embedded-postgres
-// dev dependency, applies the real migration chain with db/migrate.js (so
-// migration 023's axis CHECK, 024's weekly key and 060's BestTime-id index are
-// all present and judging), and replaces fetch with a fake Venue Filter that
-// answers from a fixture by bounding box, day and page. Nothing here reaches
-// BestTime: the key is fake and set before the require, and dotenv never
-// overwrites a variable that is already set.
-//
-// What is pinned, and why:
-//   * the slot -> (venue-local day, hour) mapping is collectWeekly's, for every
-//     slot of every day, in the pure function AND in the rows that land;
-//   * no request other than GET /venues/filter and GET /keys/<key> is ever
-//     made, and the in-process guard refuses the admitting endpoints before a
-//     byte leaves;
-//   * identity: an existing row by BestTime id, an existing row by Google place
-//     id (curves filed, no id stamped), an existing row within 40 m under a
-//     similar name (the same), a new row only with a real place id inside
-//     --radius-km, outside-market venues skipped, and never a second identity
-//     for one place;
-//   * the axis proof: 24 known venues whose stored weeks match at rotation 0
-//     let --commit through; 24 whose stored weeks put slot 0 at midnight are
-//     found at +6 and refused, as is a run with too few venues to compare;
-//   * a refreshed row keeps its stored besttime_epoch;
-//   * a dry run writes nothing (xmin snapshot), a commit upserts, a rerun
-//     changes nothing but collected_at;
-//   * an empty run, an aborted run and a refused key all exit nonzero;
-//   * paging stops at the cap and a capped box is split, down to a minimum;
-//   * every training city (2026-11-17): any CITIES key is asked about around
-//     its own centroid, the holdout cities and beijing are refused, --city=all
-//     is the rest, and a PA run's boxes are the ones it always asked;
-//   * --new-only writes nothing for a venue already held, by either id or as
-//     a near-duplicate, and a new venue's row carries its own city and zone;
-//   * the result budget stops a run before it could pass, and no venue is
-//     written with part of its week;
-//   * a request that may have been billed without an answer holds a page
-//     against the budget and no retry is sent past it (2026-11-18), and a
-//     record naming another day refuses the run, budget stop or not.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/harvestVenueFilter.test.js
-// ---------------------------------------------------------------------------
+// scripts/ml/harvestVenueFilter.js against a REAL migrated Postgres and a fake BestTime.
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -83,11 +38,8 @@ let pg;
 let pool;
 let dataDir;
 
-// ---------------------------------------------------------------------------
-// The fixture: one week per venue, BestTime day d slot s reading
-// (seed + 24d + s) % 101, so neighbouring cells differ and a shifted row
-// cannot pass by coincidence.
-// ---------------------------------------------------------------------------
+// The fixture: one week per venue, BestTime day d slot s reading (seed + 24d + s) % 101,
+// so neighbouring cells differ and a shifted row cannot pass by coincidence.
 const weekFor = (seed) => Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, s) => (seed + 24 * d + s) % 101));
 const ZERO_WEEK = Array.from({ length: 7 }, () => Array(24).fill(0));
 
@@ -95,9 +47,6 @@ function fx(venueId, lat, lng, type, placeId, seed, extra = {}) {
   return { venueId, lat, lng, type, placeId, week: seed === null ? ZERO_WEEK : weekFor(seed), rating: 4.4, reviews: 120, ...extra };
 }
 
-// A tile corner the harvester will ask about (both markets, `radiusKm`) that
-// satisfies `ok`, derived from the tiling itself so the fixture cannot drift
-// out of the area the harvester covers.
 function tileCorner(radiusKm, ok, what) {
   for (const t of harvester.buildTiles(['philly', 'lehigh'], 20, radiusKm)) {
     for (const [lat, lng] of [[t.s + 0.5, t.w + 0.5], [t.s + 0.5, t.e - 0.5], [t.n - 0.5, t.w + 0.5], [t.n - 0.5, t.e - 0.5]]) {
@@ -111,18 +60,14 @@ const OUT = tileCorner(80, (w) => !w.cityKey, 'lies outside both markets');
 // Philadelphia's market, past the default 20 km, still inside a default tile.
 const FAR = tileCorner(20, (w) => w.cityKey === 'philly' && w.km > 21, 'lies past 20 km in a default tile');
 
-// Twenty-four venues the corpus already holds by BestTime id, with the weekly
-// rows collectWeekly would have stored for them: the evidence the axis proof
-// compares against. Four of them come back from the filter under a place id
-// other than the one stored.
+// Four of them come back from the filter under a place id other than the one stored.
 const AXIS = Array.from({ length: 24 }, (_, i) => fx(
   `ven_axis_${String(i).padStart(2, '0')}`, 39.9200 + i * 0.001, -75.2000, 'BAR',
   i < 20 ? `ChIJharvestAxisPl${String(i).padStart(3, '0')}` : `ChIJharvestAxisNw${String(i).padStart(3, '0')}`,
   100 + i * 7
 ));
-// Twenty-four more whose stored rows put slot 0 at MIDNIGHT: what the corpus
-// would hold if the filter's origin differed from the transform's by six
-// hours. Only the gate test asks the fake for them.
+// Twenty-four more whose stored rows put slot 0 at MIDNIGHT: what the corpus would hold
+// if the filter's origin differed from the transform's by six hours.
 const SHIFTED = Array.from({ length: 24 }, (_, i) => fx(
   `ven_shift_${String(i).padStart(2, '0')}`, 40.0000 + i * 0.001, -75.2500, 'BAR',
   `ChIJharvestShiftP${String(i).padStart(3, '0')}`, 300 + i * 5
@@ -175,13 +120,8 @@ function toRecord(v, day, { sayDay = true } = {}) {
   return rec;
 }
 
-// A fake BestTime. The filter answers by inclusive bounding box, day and
-// page; `reportTotal` makes venues_n the box total rather than the page count
-// (the documentation does not say which it is, and the harvester must be right
-// under both). `noDayInt(v, day)` true leaves day_int out of that venue's
-// record for that day, and `dayFor(v, day)` is the day_int that venue's record
-// names when `day` is asked. `echoKey` puts the private key in every filter
-// answer, as an API that echoes its request might. Every request is recorded.
+// `echoKey` puts the private key in every filter answer, as an API that echoes its
+// request might.
 function fakeBestTime(fixture, {
   reportTotal = false, failDay = null, failStatus = 402, ignoreDay = false, noDayInt = () => false, echoKey = false,
   dayFor = (v, day) => day,
@@ -271,9 +211,6 @@ async function insertVenue(tag, placeId, btId, category, extra = {}) {
   seeded[tag] = rows[0].id;
 }
 
-// The week collectWeekly would have stored for fixture venue `v`: each
-// BestTime slot through the transform, or, with `midnight`, as if slot 0
-// were midnight (the origin the axis proof must catch).
 async function storeWeek(venueRowId, v, { midnight = false } = {}) {
   const values = [];
   const params = [];
@@ -298,11 +235,7 @@ test.before(async () => {
   dataDir = path.join(os.tmpdir(), 'flock-harvest-pg-' + Date.now());
   pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'harvestVenueFilter', port: PG_PORT, databaseDir: dataDir });
   await startEmbeddedPostgres(pg);
-  // UTF8, as Railway's Postgres is. embedded-postgres runs initdb under the
-  // machine's locale, WIN1252 on this Windows box, where a Hangul, Thai or
-  // Arabic venue name cannot be stored at all (dumpLiteralRestore.test.js has
-  // the same note). template0 because template1 cannot be copied into another
-  // encoding.
+  // UTF8, as Railway's Postgres is.
   const boot = new Pool({ connectionString: CONN.replace(/\/flock_harvest_test$/, '/postgres'), max: 1 });
   try {
     await boot.query("CREATE DATABASE flock_harvest_test ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'");
@@ -348,9 +281,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'harvestVenueFilter');
 });
 
-// ---------------------------------------------------------------------------
-// The slot transform.
-// ---------------------------------------------------------------------------
 test('weekCells maps every slot of every day exactly as collectWeekly does', () => {
   const days = [0, 1, 2, 3, 4, 5, 6].map((d) => [d, Array.from({ length: 24 }, (_, s) => (d * 24 + s) % 101)]);
   const cells = harvester.weekCells(days);
@@ -384,9 +314,6 @@ test('the harvester imports the transform and the axis rather than keeping copie
   assert.match(src, /HOUR_AXIS_VENUE_LOCAL/);
 });
 
-// ---------------------------------------------------------------------------
-// The request guard.
-// ---------------------------------------------------------------------------
 test('the guard admits the venue filter and the key endpoint, and refuses every admitting call', () => {
   const ok = [
     ['https://besttime.app/api/v1/venues/filter?api_key_private=x&lat_min=1&day_int=0', 'GET'],
@@ -441,9 +368,6 @@ test('the harvester source never names an admitting endpoint in code', () => {
   assert.ok(!/fetchWeeklyForecast|fetchLiveBusyness/.test(code), 'an admitting fetcher imported');
 });
 
-// ---------------------------------------------------------------------------
-// Identity and writes.
-// ---------------------------------------------------------------------------
 test('a dry run reports the plan and writes nothing', async () => {
   const before = await snapshot();
   const { summary, out } = await runHarvest([], fakeBestTime(FIXTURE));
@@ -649,9 +573,7 @@ test('a rerun changes nothing but the refresh time', async () => {
   assert.ok(refreshed.every((r) => !shifted.has(r.venue_id)), 'a row nobody asked about was stamped');
 });
 
-// ---------------------------------------------------------------------------
 // The axis proof and its gate.
-// ---------------------------------------------------------------------------
 test('a six-hour origin error is caught: --commit refuses and writes nothing, the dry run exits nonzero', async () => {
   const before = await snapshot();
   const fixture = SHIFTED;
@@ -714,9 +636,6 @@ function proofTable({ venues, bestShift, rows, counts = {} }) {
 const allCount = (n, aligned) => ({ hourAligned: aligned, dayInformative: n, dayAligned: aligned });
 
 test('--new-only judges the hour origin alone: drifted stored curves pass, a real shift does not', () => {
-  // Denver, 2026-11-18: rotation 0 best by every measure, 528 of 540 venues
-  // best there, r 0.972 against 0.884 one hour off, and refused only because
-  // its stored curves are months old (88.1% of cells within five points).
   const denverRows = {
     0: { mae: 2.49, exact: 0.78, within5: 0.881, r: 0.972, venuesBestHere: 528 },
     1: { mae: 6.1, exact: 0.3, within5: 0.55, r: 0.884, venuesBestHere: 2 },
@@ -770,11 +689,7 @@ test('--new-only judges the hour origin alone: drifted stored curves pass, a rea
 });
 
 test('--new-only: a venue best a whole day off counts by hour, and by day only when rotation 0 fits it within a point (NYC, 2026-11-18)', () => {
-  // NYC's stored curves are months old. Its commit was refused counting
-  // rotation 0 alone (404 of 454, 89.0%); the dry rerun from its cache: 411 of
-  // 462 best at 0, 452 at 0 or a whole number of days, 459 with whole weeks
-  // whose days differ by at least 3 points and 441 of those within a point at
-  // 0, r 0.939 against 0.854 at +1.
+  // NYC's stored curves are months old.
   const nyc = proofTable({
     venues: 462, bestShift: 0, counts: { hourAligned: 452, dayInformative: 459, dayAligned: 441 },
     rows: {
@@ -843,18 +758,11 @@ test('axisProof: a partial day error is refused, and a venue that cannot tell it
   const rotate = (c, k) => { const o = new Int16Array(168); for (let i = 0; i < 168; i++) o[(i + k + 168) % 168] = c[i]; return o; };
   const mix = (shifts) => shifts.map((k, i) => { const c = week(i * 11); return { planned: rotate(c, k), stored: c }; });
   const at = (k, n) => Array(n).fill(k);
-  // A real one-day error on three of twenty. These weeks differ day to day, so
-  // rotation 0 fits a shifted one far worse than +24 does: the day share is
-  // 85%, though every venue lines up by hour and the pooled tests pass.
+  // A real one-day error on three of twenty.
   const dayErr = harvester.axisProof(mix([...at(0, 17), ...at(24, 3)]));
   assert.strictEqual(dayErr.bestShift, 0);
   assert.deepStrictEqual([dayErr.hourAligned, dayErr.dayInformative, dayErr.dayAligned], [20, 20, 17]);
   assert.match(harvester.axisVerdict(dayErr, { newOnly: true }).reason, /by day, only 17 of 20 venues \(85\.0%\) hold whole weeks/);
-  // A day error on seventeen venues whose days differ by one spike (a day on,
-  // 140 of 168 cells' worth: 0.83 points), beside three correct ones (found in
-  // review, 2026-11-18). Rotation 0 fits each within a point, so a tolerance
-  // alone would pass it; they cannot tell their days apart, so they do not
-  // vote on the day, and three venues cannot prove it.
   const spike = Int16Array.from({ length: 168 }, (_, i) => ((i % 24) * 7) % 50);
   spike[0] += 70;
   const spiked = harvester.axisProof([
@@ -863,9 +771,6 @@ test('axisProof: a partial day error is refused, and a venue that cannot tell it
   ]);
   assert.strictEqual(spiked.bestShift, 0);
   assert.deepStrictEqual([spiked.hourAligned, spiked.dayInformative], [20, 3]);
-  // Nor can enough correct venues beside them carry the day (round three of the
-  // same review): twenty correct venues and eighty spiked ones a day off, or
-  // eighty whose harvested week holds one day only, filed a day late.
   const correct = Array.from({ length: 20 }, (_, j) => { const c = Int16Array.from({ length: 168 }, (_, i) => (11 * j + i) % 101); return { stored: c, planned: c }; });
   const manySpiked = harvester.axisProof([...correct, ...Array.from({ length: 80 }, () => ({ stored: spike, planned: rotate(spike, 24) }))]);
   assert.deepStrictEqual([manySpiked.bestShift, manySpiked.hourAligned, manySpiked.dayInformative], [0, 100, 20]);
@@ -876,10 +781,8 @@ test('axisProof: a partial day error is refused, and a venue that cannot tell it
   const partial = harvester.axisProof([...correct, ...Array.from({ length: 80 }, () => ({ stored: stepped, planned: oneDayLate }))]);
   assert.deepStrictEqual([partial.venues, partial.dayInformative], [100, 20]);
   assert.match(harvester.axisVerdict(partial, { newOnly: true }).reason, /by day, only 20 of 100 venues \(20\.0%\) hold whole weeks/);
-  // Non-voters and voters a day off share one allowance (round four): 81
-  // correct, 9 that vote and sit exactly a day off, 10 spiked a day off that
-  // cannot vote. Two separate 90% floors passed this; one share over every
-  // venue reads 81%.
+  // Non-voters and voters a day off share one allowance (round four): 81 correct, 9 that
+  // vote and sit exactly a day off, 10 spiked a day off that cannot vote.
   const curveJ = (j) => Int16Array.from({ length: 168 }, (_, i) => (11 * j + i) % 101);
   const shared = harvester.axisProof([
     ...Array.from({ length: 81 }, (_, j) => ({ stored: curveJ(j), planned: curveJ(j) })),
@@ -890,9 +793,8 @@ test('axisProof: a partial day error is refused, and a venue that cannot tell it
   assert.match(harvester.axisVerdict(shared, { newOnly: true }).reason, /by day, only 81 of 100 venues \(81\.0%\) hold whole weeks/);
   assert.match(harvester.axisVerdict(spiked, { newOnly: true }).reason,
     /only 3 compared venues hold whole weeks on both sides whose days differ by at least 3 points \(at least 20 are needed to prove the day\)/);
-  // Drift that tips a venue whose days do differ (each day 4 points above the
-  // last) to a day off, with rotation 0 within 0.29 points of it, still lines
-  // up by day.
+  // Drift that tips a venue whose days do differ (each day 4 points above the last) to a
+  // day off, with rotation 0 within 0.29 points of it, still lines up by day.
   const hr = (i) => ((i % 24) * 7) % 50;
   const dayLift = [12, 2, 6, 10, 14, 18, 21];
   const base = Int16Array.from({ length: 168 }, (_, i) => hr(i) + 4 * Math.floor(i / 24));
@@ -928,9 +830,6 @@ test('place ids are Google shapes, names are compared as names', () => {
   for (const [a, b] of different) assert.ok(!harvester.namesSimilar(a, b), `${a} / ${b}`);
 });
 
-// ---------------------------------------------------------------------------
-// Exit codes.
-// ---------------------------------------------------------------------------
 test('an empty run exits nonzero, dry or committed, through main() as well', async () => {
   const dry = await runHarvest([], fakeBestTime([]));
   assert.strictEqual(dry.summary.aborted, false);
@@ -983,9 +882,6 @@ test('bad arguments refuse before any request', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// Paging and tiling.
-// ---------------------------------------------------------------------------
 function cluster(count, lat, lng, spread) {
   return Array.from({ length: count }, (_, i) => fx(
     `ven_cluster_${i}`,
@@ -1050,9 +946,6 @@ test('the request ceiling ends a runaway run nonzero', async () => {
   assert.match(out, /--max-requests=20/);
 });
 
-// ---------------------------------------------------------------------------
-// Every training city, --new-only and the result budget (2026-11-17).
-// ---------------------------------------------------------------------------
 const boxOf = (r) => ({
   s: Math.round(Number(r.params.lat_min) * 1000), w: Math.round(Number(r.params.lng_min) * 1000),
   n: Math.round(Number(r.params.lat_max) * 1000), e: Math.round(Number(r.params.lng_max) * 1000),
@@ -1342,9 +1235,7 @@ test('--new-only still refuses a --commit the axis proof fails', async () => {
 });
 
 test('the result budget stops the run before it could pass, and keeps every written week whole', async () => {
-  // Philly's boxes in run order. The 24 known axis venues sit in an early box;
-  // three clusters of ten new venues go in three later ones, A and B to be
-  // finished, and C to be cut short by the budget two days into its week.
+  // Philly's boxes in run order.
   const order = harvester.planTiles(['philly', 'lehigh'], 20, 20).filter((p) => p.city === 'philly').map((p) => p.tile);
   const lastAxis = Math.max(...order.map((t, i) => (AXIS.some((v) => inBox(t, v)) ? i : -1)));
   const c0 = harvester.CENTROIDS.philly;
@@ -1414,14 +1305,8 @@ test('across every run, only the venue filter and the key endpoint were called, 
   assert.ok(filters.every((r) => /^\d+\.\d{3}$/.test(r.params.lat_min.replace('-', ''))), 'more than three decimals sent');
 });
 
-// ---------------------------------------------------------------------------
-// A review of the harvester after its first real runs, 2026-09-29.
-// ---------------------------------------------------------------------------
 
 test('an exact place id claims its row before a similar name nearby can', () => {
-  // "Cafe Lift Annex" (lower BestTime id, 20 m away, a different place id) used
-  // to take the row first; "Cafe Lift", whose place id IS that row, was skipped
-  // as placeClaimedTwice and the Annex's curves were filed under Cafe Lift.
   const lat = tileCenter.lat;
   const lng = tileCenter.lng;
   const days = new Map([[0, new Array(24).fill(10)]]);
@@ -1494,9 +1379,6 @@ test('a new venue re-checks the near-duplicate rule under the write lock', async
 });
 
 test('the key-status read does not follow redirects either', async () => {
-  // Every request the harvest makes passes the admission guard as the address
-  // it asked for; the key endpoint's read is one of them, and before and after
-  // an abort it runs twice.
   const { fetchKeyStatus } = require('../services/besttimeAccount');
   const saved = globalThis.fetch;
   const modes = [];
@@ -1518,14 +1400,8 @@ test('the demand list inserts under the same corpus lock the harvest writes unde
   assert.doesNotMatch(src, /await pool\.query\(\s*`INSERT INTO ml_venues/);
 });
 
-// ---------------------------------------------------------------------------
-// A review of the every-city harvest, 2026-11-18.
-// ---------------------------------------------------------------------------
 
 test('names in any script are compared, and the city a listing appends is not part of its name', () => {
-  // The old key kept only a-z and 0-9, so every Hangul, Thai or Arabic name
-  // came out empty and "not similar" to itself, and only the PA city words were
-  // dropped, so "The Ivy London" was not "The Ivy".
   const same = [
     ['달빛 포차', '달빛 포차'], ['달빛포차', '달빛 포차'],
     ['ร้านกาแฟ ดอยช้าง', 'ร้านกาแฟ ดอยช้าง'], ['ร้านกาแฟดอยช้าง', 'ร้านกาแฟ ดอยช้าง'],
@@ -1745,13 +1621,7 @@ test('--cache-dir keeps what an aborted run fetched, and a rerun answers from it
   }
 });
 
-// ---------------------------------------------------------------------------
-// An independent review, 2026-11-18.
-// ---------------------------------------------------------------------------
 
-// The fake, with its first filter request handed to `fail(send)` instead:
-// `send()` delivers it to the fake and gives back the answer, so a request can
-// be lost after BestTime saw it, answered by a failure, or never sent at all.
 function failFirstFilter(fake, fail) {
   const inner = fake.fetchImpl;
   let failed = false;
@@ -1768,9 +1638,7 @@ function failFirstFilter(fake, fail) {
 test('a request that may have been billed without an answer keeps a page reserved, and no retry passes the budget', async () => {
   const filterCalls = (fake) => fake.requests.filter((r) => r.path === '/api/v1/venues/filter').length;
 
-  // --page-size=100 --result-budget=100: BestTime answered the first page and
-  // its body was lost on the way back, so up to a hundred results may have
-  // been billed. A retry could bill a hundred more, and is not made.
+  // A retry could bill a hundred more, and is not made.
   const lost = failFirstFilter(fakeBestTime(AXIS), async (send) => {
     const res = await send();
     return { ...res, json: async () => { throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }); } };
@@ -1835,10 +1703,8 @@ test('a request that may have been billed without an answer keeps a page reserve
 });
 
 test('a day mismatch seen before a budget stop still refuses the run, and nothing is written', async () => {
-  // Monday's answer in the box after a finished one names Sunday for one
-  // venue; the budget then stops Tuesday's request inside that box's leaf.
-  // The stop skipped the mismatch check, and the finished box's new venue was
-  // committed.
+  // Monday's answer in the box after a finished one names Sunday for one venue; the
+  // budget then stops Tuesday's request inside that box's leaf.
   const order = harvester.planTiles(['philly'], 20, 20).filter((p) => p.city === 'philly').map((p) => p.tile);
   const lastAxis = Math.max(...order.map((t, i) => (AXIS.some((v) => inBox(t, v)) ? i : -1)));
   const c0 = harvester.CENTROIDS.philly;

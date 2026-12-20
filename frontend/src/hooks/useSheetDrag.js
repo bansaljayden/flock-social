@@ -1,38 +1,4 @@
-/**
- * useSheetDrag - pull a bottom sheet down by its grabber to close it.
- *
- * WHY. Five sheets drew an iOS grabber bar and none of them answered a pull:
- * a person who reached for it got nothing and had to go and find the X.
- * DESIGN-STANDARD.md lists swipe-down dismissal as convention 14. This makes the
- * grabber, and the header row next to it where a sheet has one, a real handle.
- *
- * WHAT IT DOES. Press on the handle and move down: the sheet follows the
- * finger with a transform only. Let go past DISMISS_PX, or flick down faster
- * than DISMISS_PX_PER_MS, and the sheet slides the rest of the way off and
- * then the sheet's own close runs, the same one its X and Escape call.
- * Anything less springs back. Moving up does nothing; a sheet does not open
- * further than it is.
- *
- * THE DECISIONS THAT ARE NOT OBVIOUS.
- *
- * 1. Pointer events, captured only once the drag has started. Capturing on
- *    press would retarget the release, and the click that follows it, to the
- *    handle, so the X in a header row would stop answering taps. Below
- *    DRAG_START_PX nothing is captured and a tap is a tap.
- *
- * 2. The handle needs `touch-action: none` (the `sheet-grab` class in
- *    index.css), or iOS treats the vertical move as a scroll and sends
- *    pointercancel before the sheet has moved.
- *
- * 3. `enabled` is read at the moment of the press. A sheet that refuses to
- *    close mid-request (the report sheet while it sends, the Pro sheet during
- *    a purchase) passes false and the handle is inert, the same rule its
- *    backdrop tap keeps.
- *
- * 4. The close runs after the slide, and the transform is only cleared if the
- *    sheet is still mounted a couple of frames later, so it never jumps back
- *    into view for a frame before React removes it.
- */
+/** useSheetDrag - pull a bottom sheet down by its grabber to close it. */
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 

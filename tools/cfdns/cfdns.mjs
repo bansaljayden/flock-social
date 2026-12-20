@@ -1,32 +1,7 @@
 #!/usr/bin/env node
 /**
- * tools/cfdns/cfdns.mjs: the flockcorp.com DNS records on Cloudflare, from the
- * command line.
- *
- *   node tools/cfdns/cfdns.mjs verify
- *   node tools/cfdns/cfdns.mjs list [--type MX] [--name receipts]
- *   node tools/cfdns/cfdns.mjs add --type MX --name receipts --content route1.mx.cloudflare.net --priority 10 [--yes]
- *   node tools/cfdns/cfdns.mjs remove <record id> [--yes]
- *
- * Plain Node 18 or later: the global fetch, no packages. README.md beside this
- * file has the commands and the one-time token setup; in short:
- *
- *  - Cloudflare's v4 API, https://api.cloudflare.com/client/v4, with an API
- *    token that reaches the flockcorp.com zone only: Zone DNS Edit, and Zone
- *    Read so the zone can be found by name.
- *  - The token comes from --token-file, else CF_DNS_TOKEN, else the file
- *    ~/.secrets/flock/cloudflare-dns-token. It is sent to api.cloudflare.com
- *    only, and no line this prints carries it: it would show as {token}.
- *  - add and remove are the writes. Each prints its exact call first;
- *    --dry-run stops there and exits 0, and without --yes it stops there and
- *    exits 4. Nothing is ever asked interactively.
- *  - The live records refuse both writes unless --i-know-this-is-live is given
- *    as well: every record at flockcorp.com itself (the site, and the MX
- *    records route1, route2 and route3.mx.cloudflare.net that carry the
- *    domain's mail), at www.flockcorp.com and at api.flockcorp.com.
- *  - Exit codes: 0 done, 1 an API call failed, 2 usage or configuration (a
- *    missing token file too), 3 refused before any write (a live record
- *    without --i-know-this-is-live, or a check failed), 4 not confirmed.
+ * tools/cfdns/cfdns.mjs: the flockcorp.com DNS records on Cloudflare, from the command
+ * line.
  */
 import fs from 'node:fs';
 import net from 'node:net';
@@ -82,9 +57,6 @@ Token: --token-file, else CF_DNS_TOKEN, else ${path.join('~', '.secrets', 'flock
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before any write, 4 not confirmed (add --yes).`;
 
-// ---------------------------------------------------------------------------
-// Names, values and the live records
-// ---------------------------------------------------------------------------
 
 const LABEL_RE = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
 
@@ -128,11 +100,7 @@ export function checkContent(type, raw) {
   return v; // TXT, exactly as given
 }
 
-/**
- * Why a record is live, or null. Every record at the zone's own name, at www
- * and at api counts, whatever its type: adding one there changes what is
- * served as surely as removing one.
- */
+/** Why a record is live, or null. */
 export function protectionFor(name, record = null, zone = ZONE) {
   const n = String(name || '').toLowerCase().replace(/\.$/, '');
   if (n === zone) {
@@ -146,9 +114,6 @@ export function protectionFor(name, record = null, zone = ZONE) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
 
 const VALUE_OPTIONS = new Set(['type', 'name', 'content', 'priority', 'ttl', 'proxied', 'token-file']);
 const FLAG_OPTIONS = new Set(['yes', 'dry-run', 'help', LIVE_FLAG]);
@@ -237,9 +202,6 @@ export function parseArgs(argv) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// The token
-// ---------------------------------------------------------------------------
 
 export function defaultTokenPath(home = os.homedir()) {
   return path.join(home, '.secrets', 'flock', 'cloudflare-dns-token');
@@ -248,9 +210,8 @@ export function defaultTokenPath(home = os.homedir()) {
 const stripBom = (s) => String(s).replace(/^\uFEFF/, '');
 
 /**
- * The token, from --token-file, else CF_DNS_TOKEN, else the default file (or
- * the same name with .txt, which is what Notepad saves). The value is checked
- * for shape and never put in a message.
+ * The token, from --token-file, else CF_DNS_TOKEN, else the default file (or the same
+ * name with .txt, which is what Notepad saves).
  */
 export function loadToken({ env = process.env, tokenFile, home, readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
   if (!tokenFile && env.CF_DNS_TOKEN && env.CF_DNS_TOKEN.trim()) {
@@ -288,9 +249,6 @@ export function makeRedactor(secrets) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The API
-// ---------------------------------------------------------------------------
 
 const timeoutSignal = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 const enc = encodeURIComponent;
@@ -381,9 +339,6 @@ async function getRecord(api, zone, id) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Printing and comparing
-// ---------------------------------------------------------------------------
 
 export function recordLine(r) {
   const extra = [
@@ -409,9 +364,6 @@ export function sameRecord(a, b) {
     && (a.type !== 'MX' || Number(a.priority) === Number(b.priority));
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
 
 function finishPlan(ctx, args, problems, what) {
   if (problems.length) {
@@ -590,10 +542,7 @@ async function runRemove(api, args, ctx) {
 
 const RUNNERS = { verify: runVerify, list: runList, add: runAdd, remove: runRemove };
 
-/**
- * deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs }.
- * Returns the exit code.
- */
+/** deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs }. */
 export async function main(argv, deps = {}) {
   const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));
   const errOut = deps.stderr || ((s) => process.stderr.write(`${s}\n`));

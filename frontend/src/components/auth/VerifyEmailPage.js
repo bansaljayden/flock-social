@@ -2,42 +2,12 @@ import React, { useEffect, useState } from 'react';
 import request from '../../services/api';
 import AuthShell, { AuthError } from './AuthShell';
 
-/* ═══════════════════════════════════════════════════════════════════
-   CONFIRM YOUR EMAIL — where the link in the signup email lands.
-
-   WHY THIS IS A PAGE WITH A BUTTON AND NOT A LINK THAT JUST WORKS.
-
-   The link used to point at the API, and opening it confirmed the
-   address on the spot. Opening it is not the same as a person opening
-   it. School and work mail gateways (Defender Safe Links, Proofpoint,
-   Mimecast) fetch every link in a message the moment it arrives, so the
-   gateway was confirming addresses nobody had clicked. That is all an
-   address squat needs: sign up with a password on somebody's school
-   address and the gateway proves the address for you, after which the
-   owner's first Google or Apple sign-in is handed the squat's row, and a
-   ban of the squat locks the owner's address out for a year.
-   backend/routes/auth.js (GET and POST /verify-email) has the rest.
-
-   So the token rides in the URL FRAGMENT, which no server, proxy log or
-   scanner request ever carries, and nothing is spent until somebody
-   presses the button. A scanner that renders the page does not press it.
-
-   The outcome is not shown here. The page goes to /?email_verified=<it>,
-   which App.js already turns into one sentence whether or not this
-   browser is signed in (EMAIL_VERIFIED_COPY), so there is one place that
-   says what happened to a confirmation link.
-   ═══════════════════════════════════════════════════════════════════ */
+/* Confirm your email — where the link in the signup email lands. */
 
 export const VERIFY_PATH = '/verify-email';
 
-// The same shape the server parses (parseVerificationToken in
-// backend/routes/auth.js, and TOKEN_RE in PasswordReset.js, which mints from
-// the same function): a 32-char hex selector, a dot, the base64url verifier.
 const TOKEN_RE = /^[0-9a-f]{32}\.[A-Za-z0-9_-]{20,128}$/;
 
-// Fragment first, query second, for the reason readResetToken gives: some
-// mail clients rewrite links, and the person holding one is not the one to
-// lecture about which half of the URL their provider moved the token to.
 export function readVerifyToken() {
   if (typeof window === 'undefined') return '';
   const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');

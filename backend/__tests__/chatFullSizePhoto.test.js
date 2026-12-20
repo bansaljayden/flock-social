@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE FULL-SIZE PHOTO READS — routes/messages.js
-//
-// History deliberately ships only the thumbnail for image messages (the CASE
-// in both history SELECTs, chatImageThumbs round), and the full image stays in
-// the row "for a future full-size viewer". That viewer exists now
-// (2026-08-27: images are wanted in full, the bandwidth saving stays), and
-// these two endpoints are the only door to the stored original. What is
-// pinned: the flock read is membership-gated, the DM read answers 404 to a
-// stranger (not 403, which would confirm the id exists), and a hidden
-// (taken down) message serves nothing on either path. The DM read also answers
-// 404 across a block, either way, and for a banned counterpart, which it did
-// not until the pair rules every other DM read applies were added to it. It
-// asks both in one statement (isBlockedOrBannedBetween), one round trip.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -143,9 +129,8 @@ test('a stranger gets 404, not 403, so the message id is not confirmed to exist'
 });
 
 test('after a block, either way, neither side can pull a DM original by id', async () => {
-  // Alice (5) blocked Bob (8), or Bob blocked Alice: the thread read answers
-  // an empty conversation, so the originals in it are gone too, whoever sent
-  // them.
+  // Alice (5) blocked Bob (8), or Bob blocked Alice: the thread read answers an empty
+  // conversation, so the originals in it are gone too, whoever sent them.
   blockedPair = [5, 8];
   bannedIds = [];
   try {

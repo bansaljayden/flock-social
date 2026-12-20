@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// §P of DESIGN-STANDARD.md is a twenty-item security checklist. Most of it was
-// already true when this file was written, and most of it was already pinned
-// somewhere else in __tests__ — parameterised queries, hashed passwords, login
-// throttling, input validation, the sanitizer. This file covers the items that
-// nothing was watching, and it covers them the way the rest of this suite
-// covers server.js: by lifting the real declarations out of the source and
-// EXECUTING them, rather than restating what they ought to do.
-//
-// WHY LIFTING, AND NOT `require('../server')`. server.js calls boot() on
-// require (scripts/e2e-local.js depends on that), so importing it runs
-// migrations, opens a port, and process.exit(1)s when Postgres is absent.
-// __tests__/imageSpendLimits.test.js established the workaround and this file
-// uses the same one: slice the block out of the source text, evaluate it with
-// the bindings it expects, and drive it with real HTTP.
-//
-// ONE TRAP THIS FILE HAS TO AVOID, WRITTEN DOWN BECAUSE IT HAS BITTEN PEOPLE
-// HERE. Every file in this repo is CRLF. A find-string written with a bare
-// "\n" therefore matches nothing, and an assertion built on it passes
-// vacuously — it reports "no violations found" when what happened is "no
-// source was searched". Every read in this file normalises line endings first,
-// and `assertScannedSomething` below refuses to let a zero-hit scan count as a
-// pass.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -40,20 +17,11 @@ function readSource(...parts) {
 
 const serverSrc = readSource('server.js');
 
-// A scan that examined nothing is not a passing scan. Every sweep below states
-// how many files or matches it expected to look at, so that deleting the thing
-// under test turns the assertion red instead of green.
+// A scan that examined nothing is not a passing scan.
 function assertScannedSomething(count, what) {
   assert.ok(count > 0, `scanned ${count} ${what} — the scan itself is broken, not the code`);
 }
 
-// ---------------------------------------------------------------------------
-// Lifting blocks out of server.js
-// ---------------------------------------------------------------------------
-// Slice from the first line that starts with `startAnchor` up to (not
-// including) the first line at or after it that starts with `endAnchor`. Both
-// anchors are asserted, so a rename in server.js fails loudly here instead of
-// silently extracting the wrong region.
 function liftRegion(startAnchor, endAnchor) {
   const start = serverSrc.indexOf(startAnchor);
   assert.notStrictEqual(start, -1, `server.js no longer contains: ${startAnchor}`);
@@ -62,9 +30,6 @@ function liftRegion(startAnchor, endAnchor) {
   return serverSrc.slice(start, end);
 }
 
-// Each anchor below is unique in server.js — a test asserts that, so a future
-// edit that duplicates one of these strings fails here rather than quietly
-// extracting the wrong region.
 const LIFT_ANCHORS = [
   'const allowedOrigins = [', 'app.use(cors(',
   'const HTTPS_EXEMPT_PATHS', '// Response trimming',
@@ -74,13 +39,8 @@ const LIFT_ANCHORS = [
 
 const ORIGINS_SRC = liftRegion('const allowedOrigins = [', 'app.use(cors(');
 const HTTPS_SRC = liftRegion('const HTTPS_EXEMPT_PATHS', '// Response trimming');
-// The end anchor is whatever section comes NEXT, and it moved once: the
-// app-wide backstop limiter was inserted between the response trimmer and the
-// JSON body limits, because it has to run before the parsers. Lifting through
-// it would eval a `rateLimit({ ... })` into a Function that has no rateLimit in
-// scope, which is a ReferenceError and not a security finding. The region this
-// file cares about is the response trimmer; the anchor only has to name the
-// first line that is not part of it.
+// The region this file cares about is the response trimmer; the anchor only has to name
+// the first line that is not part of it.
 const TRIM_SRC = liftRegion('const SECRET_RESPONSE_FIELDS', '// JSON body limits');
 
 // Build an express app whose middleware IS server.js's own code.
@@ -114,20 +74,11 @@ function request(app, { method = 'GET', pathname = '/probe', headers = {} } = {}
   });
 }
 
-// ===========================================================================
-// ITEM: add security headers
-// ===========================================================================
-// "Helmet is mounted" and "the headers are right" are different claims, and
-// this app was relying on the first. The options object is lifted and handed
-// to the real helmet, and the assertions are made against the bytes that come
-// back over a socket — not against the object that went in.
 
 const HELMET_SRC = liftRegion('app.use(helmet({', '// Force HTTPS');
 
 test('every anchor this file lifts on is still unique in server.js', () => {
-  // The lifting above is only sound while each anchor names one place. If an
-  // edit duplicates one, liftRegion would silently slice a different block and
-  // every assertion built on it would go on passing against the wrong code.
+  // The lifting above is only sound while each anchor names one place.
   for (const anchor of LIFT_ANCHORS) {
     const hits = serverSrc.split(anchor).length - 1;
     assert.strictEqual(hits, 1, `anchor ${JSON.stringify(anchor)} appears ${hits} times in server.js, expected exactly 1`);
@@ -164,13 +115,8 @@ test('the emitted CSP denies framing, rather than the config merely looking like
   const csp = headers['content-security-policy'];
   assert.ok(csp, 'no Content-Security-Policy header was emitted at all');
 
-  // THE BUG THIS PINS. helmet merges the given directives OVER its own
-  // defaults, and one of those defaults is `frame-ancestors 'self'`. So a
-  // config that set `frameguard: { action: 'deny' }` and said nothing about
-  // frame-ancestors emitted BOTH `X-Frame-Options: DENY` and
-  // `frame-ancestors 'self'` — and every current browser ignores
-  // X-Frame-Options entirely when frame-ancestors is present, so the header
-  // that was actually consulted permitted same-origin framing.
+  // helmet merges the given directives OVER its own defaults, and one of those defaults
+  // is `frame-ancestors 'self'`.
   assert.ok(
     /frame-ancestors 'none'/.test(csp),
     `CSP must deny framing outright. Emitted: ${csp}`
@@ -205,15 +151,8 @@ test('the headers a shipping API needs are actually on the wire', async () => {
   }
 });
 
-// ===========================================================================
-// ITEM: force HTTPS
-// ===========================================================================
-// Before this block existed nothing in the app refused a plaintext request.
-// HSTS was doing the work in the story but not in the code: a browser is
-// required to IGNORE Strict-Transport-Security when it arrives over http://,
-// so it protects only a client that has already completed one successful HTTPS
-// request — never a first contact, and never the Capacitor shell or any other
-// non-browser caller, none of which implement HSTS at all.
+// ITEM: force HTTPS Before this block existed nothing in the app refused a plaintext
+// request.
 
 const httpsApp = (nodeEnv) => {
   const app = appFromServerSource([ORIGINS_SRC, HTTPS_SRC], { nodeEnv });
@@ -232,10 +171,8 @@ test('a plaintext GET through the proxy is redirected to HTTPS, not served', asy
 });
 
 test('a plaintext POST is refused outright rather than redirected', async () => {
-  // A 3xx on a POST asks the client to send the body a SECOND time, and the
-  // copy that already crossed the network in the clear is not recoverable by
-  // redirecting. Refusing says so; redirecting pretends the first send did not
-  // happen.
+  // A 3xx on a POST asks the client to send the body a SECOND time, and the copy that
+  // already crossed the network in the clear is not recoverable by redirecting.
   const res = await request(httpsApp('production'), {
     method: 'POST',
     pathname: '/probe',
@@ -246,13 +183,7 @@ test('a plaintext POST is refused outright rather than redirected', async () => 
 });
 
 test('the LAST forwarded hop decides, so a client cannot spell its way past the gate', async () => {
-  // Express's own req.protocol reads the FIRST entry of X-Forwarded-Proto. A
-  // client may send that header itself, and a proxy that appends rather than
-  // replaces leaves the client's value in front — so `https, http` reads as
-  // "https" through req.protocol while the real last hop was plaintext. The
-  // last entry is the one our proxy appended and the only one a client cannot
-  // write, which is the same rule socketClientIp already applies to
-  // X-Forwarded-For.
+  // Express's own req.protocol reads the FIRST entry of X-Forwarded-Proto.
   const res = await request(httpsApp('production'), {
     pathname: '/probe',
     headers: { 'x-forwarded-proto': 'https, http', host: 'flockcorp.com' },
@@ -270,11 +201,8 @@ test('a genuine HTTPS request is served untouched', async () => {
 });
 
 test('a request with no forwarding header is served — this is the deploy healthcheck', async () => {
-  // Railway's container healthcheck reaches this process directly over
-  // plaintext with no forwarding headers, and so does anything else on the
-  // private network. Refusing it would fail the healthcheck and roll back every
-  // deploy. The rule refuses only what a proxy has positively told us was
-  // plaintext.
+  // Railway's container healthcheck reaches this process directly over plaintext with no
+  // forwarding headers, and so does anything else on the private network.
   const res = await request(httpsApp('production'), { pathname: '/probe' });
   assert.strictEqual(res.status, 200);
 });
@@ -307,25 +235,14 @@ test('development is untouched, because there is no TLS terminator in front of i
 });
 
 test('the socket handshake is held to the same HTTPS rule as REST', () => {
-  // Socket.IO attaches to the raw http.Server and its engine intercepts
-  // /socket.io/ requests BEFORE Express, so the app-level gate above never sees
-  // a handshake — and a handshake carries the JWT in its auth payload exactly
-  // like an Authorization header does. Enforcing on one transport and not the
-  // other is not enforcing.
-  //
-  // Asserted against the source rather than by standing up a real Socket.IO
-  // server, because server.js cannot be imported (see the header of this file).
-  // What is pinned is that the gate exists, precedes authentication, and shares
-  // ONE implementation of "which protocol was this" with the REST side.
+  // Enforcing on one transport and not the other is not enforcing.
   const ioSection = serverSrc.slice(serverSrc.indexOf('const io = new Server('));
   assert.ok(ioSection.length > 0, 'could not find the Socket.IO section of server.js');
 
   const gateAt = ioSection.indexOf('forwardedProtocol(');
   assert.notStrictEqual(gateAt, -1, 'the socket handshake has no HTTPS gate');
 
-  // It must reuse forwardedProtocol, not restate the header parsing. Two
-  // readings of X-Forwarded-Proto is how the two transports drift into
-  // disagreeing about what counts as secure.
+  // It must reuse forwardedProtocol, not restate the header parsing.
   assert.ok(
     !/x-forwarded-proto/.test(ioSection.slice(0, gateAt + 400).replace('forwardedProtocol(', '')),
     'the socket gate parses X-Forwarded-Proto itself instead of reusing forwardedProtocol'
@@ -342,14 +259,7 @@ test('the socket handshake is held to the same HTTPS rule as REST', () => {
     'the socket HTTPS gate is not scoped to production');
 });
 
-// ===========================================================================
-// ITEM: trim API responses (the half that leaks credentials)
-// ===========================================================================
-// `SELECT * FROM users` appears five times in the routers, because each of
-// those queries genuinely needs the bcrypt hash. The row it produces also
-// carries `apple_refresh_token`, a LIVE Apple credential. Three handlers strip
-// both by hand, all three spelling the same destructure. A fourth handler that
-// does `res.json({ user })` is one line of ordinary-looking code.
+// The row it produces also carries `apple_refresh_token`, a LIVE Apple credential.
 
 const trimApp = () => {
   const app = appFromServerSource([TRIM_SRC], { nodeEnv: 'production' });
@@ -390,9 +300,8 @@ test('a bare array response is walked too', async () => {
 });
 
 test('res.send(object) goes through the same guard as res.json', async () => {
-  // Express implements res.send(object) as this.json(object), so the wrapper
-  // covers it — but only because it is installed as an own property on res.
-  // If that ever stops being true this is the test that notices.
+  // Express implements res.send(object) as this.json(object), so the wrapper covers it —
+  // but only because it is installed as an own property on res.
   const body = JSON.parse((await request(trimApp(), { pathname: '/via-send' })).body);
   assert.strictEqual(body.user.password, undefined);
 });
@@ -404,19 +313,12 @@ test('an ordinary response is returned byte for byte', async () => {
   assert.deepStrictEqual(JSON.parse(res.body), { flocks: [{ id: 1, name: 'pizza < tacos' }], count: 1 });
 });
 
-// ===========================================================================
-// ITEM: enforce server side authorisation on every route
-// ===========================================================================
-// The failure this pins is positional and completely silent: `router.use(
-// authenticate)` protects only the routes DECLARED BELOW IT. A new route added
-// above that line — at the top of the file, which is where people add things —
-// is public, and nothing about it looks wrong.
+// A new route added above that line — at the top of the file, which is where people add
+// things — is public, and nothing about it looks wrong.
 
 const ROUTES_DIR = path.join(BACKEND, 'routes');
 
-// Routers that legitimately declare a route before (or without) a blanket
-// authenticate. Every entry names the route and what guards it instead; an
-// unexplained addition to this list is the thing to argue with in review.
+// Routers that legitimately declare a route before (or without) a blanket authenticate.
 const AUTH_EXEMPT = new Map([
   ['auth.js', 'public by definition — signup/login/verify/reset; the four routes that need a session mount authenticate inline'],
   ['badge.js', 'GET /api/badge/:placeId.svg is a public embeddable image with its own cache and rate caps'],
@@ -481,17 +383,9 @@ test('every router without a blanket authenticate is a named, justified exemptio
   );
 });
 
-// ===========================================================================
-// ITEM: secure session cookies
-// ===========================================================================
 
 test('the app issues no cookies at all, so there is no cookie to secure', () => {
-  // Sessions here are bearer JWTs in the Authorization header. That makes the
-  // checklist item vacuous TODAY — and vacuous is only safe while it stays
-  // true. The moment somebody reaches for res.cookie the item stops being
-  // vacuous and starts needing Secure, HttpOnly, SameSite and a CSRF story,
-  // none of which exist in this codebase. This test is the tripwire for that
-  // day; it is not a claim that cookies are configured correctly.
+  // Sessions here are bearer JWTs in the Authorization header.
   const dirs = ['routes', 'services', 'sockets', 'middleware', 'utils'];
   const offenders = [];
   let scanned = 0;
@@ -519,16 +413,8 @@ test('the app issues no cookies at all, so there is no cookie to secure', () => 
   );
 });
 
-// ===========================================================================
-// ITEM: parameterise queries
-// ===========================================================================
 
 test('no request value is ever interpolated into SQL text', () => {
-  // The check is deliberately about the INPUT, not about the presence of `${`:
-  // several queries build fragment lists (calendar.js conditions, users.js SET
-  // clauses, admin.js whitelisted table names) out of server-side literals, and
-  // those are fine. What must never appear inside a template-literal query is a
-  // value that came off the request.
   const dirs = ['routes', 'services', 'sockets', 'utils'];
   const offenders = [];
   let scanned = 0;
@@ -555,16 +441,8 @@ test('no request value is ever interpolated into SQL text', () => {
   assert.deepStrictEqual(offenders, [], `request data interpolated into SQL:\n${offenders.join('\n')}`);
 });
 
-// ===========================================================================
-// ITEM: record access
-// ===========================================================================
 
 test('an admin role grant is recorded, and a failed grant is not swallowed', () => {
-  // This is the only path in the app that grants role='admin', and admin is the
-  // role that reads reported images and bans accounts. It used to run under a
-  // bare `.catch(() => {})`, which hid BOTH outcomes at once: a success wrote
-  // nothing anywhere, and a failure was silent — so a boot where nobody got
-  // promoted looked exactly like a boot where somebody did.
   const block = serverSrc.slice(
     serverSrc.indexOf('if (process.env.ADMIN_USER_IDS)'),
     serverSrc.indexOf('KEEP_DEMO_STORIES')
@@ -579,11 +457,6 @@ test('an admin role grant is recorded, and a failed grant is not swallowed', () 
     /RETURNING id/.test(block),
     'the grant does not report which ids it actually promoted'
   );
-  // BOTH lines, named separately. Asserting "some admin-provisioning log
-  // exists" was satisfied by either one, so deleting the other went unnoticed —
-  // and they answer different questions. The configured set says who is
-  // EXPECTED to hold admin; the granted set says who was promoted on this
-  // particular boot. An incident review wants both.
   assert.ok(
     /console\.log\([^)]*admin-provisioning\] configured admin ids/.test(block),
     'the grant no longer records which ids are configured as admin'
@@ -598,16 +471,10 @@ test('an admin role grant is recorded, and a failed grant is not swallowed', () 
   );
 });
 
-// ===========================================================================
-// ITEM: escape user content
-// ===========================================================================
 
 test('the sanitizer leaves no residual markup, under adversarial splicing', () => {
-  // stripHtml runs to a fixed point precisely because one pass can splice two
-  // halves of the input into a construct that was not there before
-  // ("<<script>script>x" leaves "<script>x" after a single pass). This builds
-  // exactly those inputs out of markup fragments and asserts nothing that could
-  // reopen a tag survives.
+  // This builds exactly those inputs out of markup fragments and asserts nothing that
+  // could reopen a tag survives.
   const { stripHtml } = require('../utils/sanitize');
   const pieces = ['<', '>', '/', '!', '-', 'a', 'script', 'img', 'svg', '"', "'", '=', '?', ' ', 'onerror', '<!--', '-->', '</', ' ', 'style'];
 
@@ -634,10 +501,7 @@ test('the sanitizer leaves no residual markup, under adversarial splicing', () =
 });
 
 test('ordinary punctuation still survives byte for byte', () => {
-  // The predecessor to this sanitizer was an HTML *filter*, and it corrupted
-  // real user text on every route that called it: "5 > 3" became "5 &gt; 3",
-  // "I <3 you" became "I ". A flock called "pizza < tacos" is not an attack.
-  // Any future hardening has to keep passing this.
+  // A flock called "pizza < tacos" is not an attack.
   const { stripHtml } = require('../utils/sanitize');
   for (const s of ['5 > 3', 'a < b', '5 <= 6 >= 4', 'I <3 you', 'pizza < tacos', 'Ada & Grace', "O'Brien"]) {
     assert.strictEqual(stripHtml(s), s, `sanitizer corrupted ordinary text: ${s}`);

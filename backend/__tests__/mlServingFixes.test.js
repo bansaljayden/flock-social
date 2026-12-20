@@ -1,27 +1,3 @@
-// ---------------------------------------------------------------------------
-// TWO MORE SERVING SWITCHES: CROWD_MONTH_SUPPORT AND CROWD_ZERO_CURVE_MODEL.
-//
-// services/mlPredictor.js can score a vector whose month the artifact never
-// trained on once per trained month and serve the mean of the three answers
-// (CROWD_MONTH_SUPPORT=true), and can answer an hour whose own curve row
-// blends to zero with the model at baseline 0 instead of the rule engine
-// (CROWD_ZERO_CURVE_MODEL=true). Both default off. What this file pins:
-//
-//   * how each switch is read, including the values that must NOT turn it on;
-//   * MONTH_SUPPORT against the months the served artifact was trained on;
-//   * the month average itself: which rows, which slots, which arithmetic;
-//   * which zero baselines the model may answer, and in which configuration;
-//   * the confidence each switched number publishes and its version label;
-//   * through predictBusyness on the band-replay fixture: each switch moves
-//     the numbers it should and no others, the month average equals three
-//     separate runs of the graph, a zero-curve hour is the model at baseline 0
-//     plus the strict offset with no nowcast, and the replay
-//     (scripts/ml/train/bandEval.js) publishes exactly what production does.
-//
-// With both off, __tests__/mlServeModes.test.js's GOLDEN values still hold.
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
-
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-serving-fixes';
@@ -72,13 +48,8 @@ function freshPredictor() {
 }
 
 const I = freshPredictor()._internals;
-// THE ARTIFACT THE MONTH AVERAGE IS FOR. MONTH_SUPPORT names one artifact,
-// v2.6.0-starling, which listed the month and its two angles. The shipped
-// artifact, 2.8.0-starling, lists no calendar column and is not named, so the
-// average has nothing in it to act on. The cases about the average itself run
-// on the named artifact's shape: the shipped metadata under that version, with
-// the three month names in its sorted list. While the shipped artifact is the
-// named one, that shape is the shipped metadata itself.
+// MONTH_SUPPORT names one artifact, v2.6.0-starling, which listed the month and its two
+// angles.
 const MONTH_ARTIFACT = '2.6.0-starling';
 const MONTH_META = META.model_version === MONTH_ARTIFACT ? META : {
   ...META,
@@ -136,9 +107,6 @@ test('monthSupportFor: the trained months for a month outside them, and nothing 
   assert.equal(I.monthSupportFor({ ...MONTH_META, feature_names: NAMES.filter((n) => n !== 'month') }, vectorWithMonth(11)), null, 'no month slot');
   assert.equal(I.monthSupportFor(null, vectorWithMonth(11)), null);
   assert.equal(I.monthSupportFor(MONTH_META, null), null);
-  // The shipped artifact, when it is not the named one: no vector of its own
-  // is averaged, in any month, and the named version alone does not make it
-  // one (it has no month slot).
   if (META !== MONTH_META) {
     const shipped = new Float32Array(META.feature_names.length).fill(1.25);
     assert.equal(I.monthSupportFor(META, shipped), null, 'the shipped artifact is not named');
@@ -252,9 +220,7 @@ test("storedZeroSlot: the provenance of the entry this request's own lookup answ
 // ── What the numbers publish ────────────────────────────────────────────────
 
 test('every number either switch makes publishes no measured figure: the only ones there are describe generated readings', () => {
-  // The record of what each switch measured: every figure on readings of
-  // 2026-10-23 or later, which the data provider generated from its own
-  // weekly forecast. Kept, labelled, and read by nothing that publishes.
+  // Kept, labelled, and read by nothing that publishes.
   const M = I.MONTH_SUPPORT_MEASURED;
   const valid = (m) => m && m.within15 > 0 && m.within15 <= 100 && Number.isInteger(m.rows) && m.rows > 0;
   assert.equal(M.readings, 'generated');
@@ -273,10 +239,7 @@ test('every number either switch makes publishes no measured figure: the only on
     status: 'unmeasured', means: 'input_completeness', metric: 'venue_metadata_completeness',
     population: null, populationRows: null, measuredPercent: null, weatherPenalty: 0,
   };
-  // The month average in the number, alone or under a reading blended in at
-  // less than full weight, and a zero-curve hour with or without it, under
-  // every version: the ladder, and a block that says so. No weather penalty:
-  // the ladder prices a missing reading itself.
+  // No weather penalty: the ladder prices a missing reading itself.
   const blended = (b) => ({ base: 'model', bucket: b, weight: I.NOWCAST_WEIGHTS.model[b] });
   for (const version of [undefined, '2.6.0-starling', '2.8.0-starling', '2.9.0-test']) {
     for (const o of [
@@ -289,9 +252,6 @@ test('every number either switch makes publishes no measured figure: the only on
       assert.equal(got.confidence, 70, `${version} ${JSON.stringify(o)}: the ladder`);
     }
   }
-  // A reading carried at full weight replaces the month average entirely
-  // (monthReachesNumber says false), so the figure is the nowcast's own,
-  // measured in September on real readings, exactly as before.
   const lag1 = conf({ monthSupport: false, nowcast: { base: 'model', bucket: 1, weight: 1 } });
   assert.equal(lag1.confidenceMeasurement.metric, 'within_15_nowcast_model_lag1');
   assert.equal(lag1.confidenceMeasurement.population, I.SERVE_MEASURED_POPULATION);
@@ -314,9 +274,6 @@ test('the version a number carries names the month average and the zero-curve ho
 
 // ── Through predictBusyness and the replay ─────────────────────────────────
 
-// Runs predictBusyness over every prepared row under one environment, against
-// a pool answering from the fixture as of each row's serve moment (the same
-// harness as __tests__/mlBandEval.test.js).
 async function runProduction(fx, prepared, env, poolOptions = {}) {
   const pool = require('../config/database');
   const moments = new Map();
@@ -360,11 +317,8 @@ function mismatchesOf(production, replay) {
   return bad;
 }
 
-// The fixture, optionally with hours whose own rows say zero beside
-// neighbours that say zero: venue 101 at 09:00-11:00 and venue 102 at
-// 18:00-20:00, so 10:00 and 19:00 blend to zero and are read live on every
-// date. The shared fixture itself is never changed (mlServeModes' GOLDEN
-// values are recorded on it).
+// The shared fixture itself is never changed (mlServeModes' GOLDEN values are recorded on
+// it).
 function fixture({ zeroHours = false } = {}) {
   const fx = FX.buildFixture();
   if (zeroHours) {
@@ -414,10 +368,6 @@ test('month average on: each model number is the mean of three runs of the graph
   const fx = fixture();
   const { art, prepared } = await replaySetup(fx);
   if (art.meta.model_version !== '2.6.0-starling') {
-    // MONTH_SUPPORT names no other artifact, and the shipped one reads no
-    // month. So under it the switch must change nothing in the very
-    // configuration it was measured in: the same numbers, versions and
-    // confidence figures, in production and in the replay.
     assert.equal(art.I.MONTH_SUPPORT[art.meta.model_version], undefined);
     const same = (rows) => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'asOf' ? undefined : v)));
     const without = await runProduction(fx, prepared, PRODUCTION, { leakyOffset: true });
@@ -489,12 +439,7 @@ test("zero-curve hours: the model at baseline 0 plus the strict offset, no nowca
   const fx = fixture({ zeroHours: true });
   const { art, prepared } = await replaySetup(fx);
   const version = art.meta.model_version;
-  // The shipped artifact must be one these hours were replayed under, or it
-  // hands them back to the rule engine without anyone deciding that. A
-  // retrain is replayed and added to ZERO_CURVE_ALSO_SERVES before it ships.
-  // (Those replays ran on readings the data provider generated from its own
-  // weekly forecast, so whether the switch should serve at all is a separate
-  // decision; this test pins that it serves as it did.)
+  // A retrain is replayed and added to ZERO_CURVE_ALSO_SERVES before it ships.
   assert.ok(art.I.zeroCurveMeasuredOn(version), `${version} has no zero-curve replay`);
   // An artifact that takes the offset as an input gets none after it, and
   // only an artifact MONTH_SUPPORT names has a month average to combine.
@@ -519,16 +464,10 @@ test("zero-curve hours: the model at baseline 0 plus the strict offset, no nowca
       assert.equal(answer.modelVersion, `${version}${month ? '+month_support' : ''}+zero_curve`);
       assert.equal(answer.nowcast, null, 'no nowcast on a zero-curve hour');
       assert.equal(answer.baselineScore, null);
-      // Its only figures describe generated readings, so it publishes none:
-      // the venue's input-completeness ladder, the rule engine's own figure
-      // for it, which is what this hour carried before the switch.
       assert.equal(answer.confidenceMeasurement.status, 'unmeasured');
       assert.equal(answer.confidenceMeasurement.means, 'input_completeness');
       assert.equal(answer.confidenceMeasurement.population, null);
       assert.equal(answer.confidence, crowdEngine.calculateCrowdScore(p.venue, p.weather, p.ts).confidence);
-      // Restated: the graph at baseline 0, then DEVIATION_WEIGHT times the
-      // strict offset, clamped and rounded; for an artifact that reads the
-      // offset as an input, the graph at baseline 0 and nothing after it.
       const vector = art.I.buildFeatureVector(p.venue, p.weather, p.ts, p.events, null, 0, p.neighbors,
         { live: p.live, sports: prepared.sports === undefined ? null : prepared.sports });
       const ort = require('onnxruntime-node');
@@ -576,10 +515,6 @@ test('a zero-curve hour whose earlier lookup failed, answered since by a whole-c
     await withEnv({ ...PRODUCTION, CROWD_ZERO_CURVE_MODEL: 'true' }, async () => {
       const predictor = freshPredictor();
       assert.equal(await predictor.init(), true);
-      // The switch serves only beside the artifact it was measured on
-      // (ZERO_CURVE_FITTED_ON), which the shipped one is no longer. What this
-      // case pins is the lookup's bookkeeping, so the loaded artifact carries
-      // that version for the length of it.
       predictor._internals.getMetadata().model_version = predictor._internals.ZERO_CURVE_FITTED_ON;
       const venue = { ...r.venue, place_id: alias };
       const failed = await predictor.predictBusyness(venue, r.weather, r.ts);
@@ -620,9 +555,6 @@ test('a zero from a lookup that found no row stays the rule engine\'s, though an
     const sql = String(text).replace(/\s+/g, ' ');
     const answer = stub.query(text, params);
     if (/v\.latitude BETWEEN/.test(sql) && /GROUP BY b\.day_of_week, b\.hour/.test(sql)) {
-      // While this request's neighbour lookup is in flight (its baseline
-      // lookup has already answered zero), another request's whole-curve
-      // read primes the same slot with a positive baseline.
       return new Promise((resolve) => setTimeout(() => {
         const rows = [];
         for (let h = 0; h < 24; h++) rows.push({ day_of_week: r.dow, hour: h, baseline: '80', source: 'collected', updated_at: new Date() });
@@ -640,9 +572,6 @@ test('a zero from a lookup that found no row stays the rule engine\'s, though an
     await withEnv({ ...PRODUCTION, CROWD_ZERO_CURVE_MODEL: 'true' }, async () => {
       predictor = freshPredictor();
       assert.equal(await predictor.init(), true);
-      // Under the version the switch serves beside, as in the case above, so
-      // the rule engine's answer below is the bookkeeping's doing and not the
-      // switch standing aside for another artifact.
       predictor._internals.getMetadata().model_version = predictor._internals.ZERO_CURVE_FITTED_ON;
       const answer = await predictor.predictBusyness({ ...r.venue, place_id: alias }, r.weather, r.ts);
       assert.ok(primed > 0, 'the slot was primed while the request was in flight');
@@ -658,17 +587,10 @@ test('a zero from a lookup that found no row stays the rule engine\'s, though an
 });
 
 test('bandEval --fit fits on the arithmetic as shipped, whatever the two switches say', async () => {
-  // The fit restates one model base for every serving configuration, and the
-  // month average serves only model+nowcast, so under --fit both switches are
-  // set aside; with them honoured the check inside --fit refused the run.
   const fx = fixture({ zeroHours: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-servingfixes-fit-'));
   const csv = path.join(dir, 'fixture.csv');
   FX.writeFixtureCsv(csv, fx);
-  // A schedule with no games: the shipped artifact reads the sports features,
-  // and a clean checkout has no train/sports_events.csv. And the window, named:
-  // a report's default starts the day after the scored artifact's live
-  // training data ended, which for the shipped one is after this fixture.
   const sportsCsv = path.join(dir, 'sports_events.csv');
   fs.writeFileSync(sportsCsv, 'is_home,event_local_date,event_local_time,venue_lat,venue_lon\n');
   const fit = async (env, name) => {
@@ -707,10 +629,7 @@ test('zero-curve switch on: nothing moves outside the configuration it was measu
     const leaky = env.CROWD_NOWCAST_ENABLED === 'true' || (env.CROWD_SERVE_MODE && env.CROWD_SERVE_MODE !== 'model');
     const without = await runProduction(fx, prepared, env, { leakyOffset: leaky });
     const withIt = await runProduction(fx, prepared, { ...env, CROWD_ZERO_CURVE_MODEL: 'true' }, { leakyOffset: leaky });
-    // The quantile map is one artifact's table (QMAP_FITTED_ON). Left on under
-    // any other artifact it reshapes no number, so "map on" is then the
-    // measured configuration itself (model mode, the nowcast on, no map in
-    // the number) and the zero-curve hours are the model's there as well.
+    // The quantile map is one artifact's table (QMAP_FITTED_ON).
     const mapOnly = !env.CROWD_SERVE_MODE && !env.CROWD_QMAP_ENABLED && env.CROWD_NOWCAST_ENABLED === 'true';
     if (mapOnly && META.model_version !== I.QMAP_FITTED_ON && I.zeroCurveMeasuredOn(META.model_version)) {
       const zeroIdx = prepared.map((r, i) => (r.smoothed === 0 && r.rawCurve === 0 ? i : -1)).filter((i) => i >= 0);

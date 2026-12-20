@@ -1,10 +1,3 @@
-// ---------------------------------------------------------------------------
-// ERRORS ARE EXPLAINED, NEVER SHOWN (2026-10-30, from a UX review of app basics:
-// "if I press a button and get a pop-up with a 404 error code, I'm
-// uninstalling"). services/api.js keeps the server's internal wording off the
-// screen and tags the sentences that were written for people; userMessage()
-// shows only those, and otherwise the caller's own copy.
-// ---------------------------------------------------------------------------
 const api = require('../services/api');
 
 function jsonResponse(status, body) {
@@ -79,12 +72,6 @@ test("the client's own network sentences are display copy", async () => {
 });
 
 test("App.js puts no error's own text on screen: every catch that shows one goes through userMessage", () => {
-  // A toast, an error line or a note written straight from `err.message ||`
-  // trusts that the error came from api.js, and a TypeError in the same try,
-  // a native plugin or the socket does not. Every such catch in App.js went
-  // through userMessage(err, '<its own copy>') on 2026-10-30. The only ones
-  // left are in code other work owns (the money loader and the venue owner's
-  // dashboard), named here so a new one anywhere else fails this test.
   const fs = require('fs');
   const path = require('path');
   const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');

@@ -1,72 +1,3 @@
-/**
- * CHAT LIST SCREEN
- *
- * The Messages tab: the direct message rows, the pending flock invites, the
- * flocks themselves with the pin-and-reorder edit mode, the declined plans
- * kept so a no on Tuesday has a way back on Friday, and the loading, failed
- * read and empty states underneath them.
- *
- * It was 395 lines of App.js, declared as an arrow function inside
- * FlockAppInner and CALLED rather than mounted, which is the same shape the
- * Plans tab, the venue dashboard, the flock chat, the DM thread, Add Friends,
- * the profile and settings screen, the flock detail screen, the create screen
- * and past flocks were in before they moved out. App.js is the bulk of the
- * boot chunk, and every byte of this screen was downloaded before the Nest
- * painted, including by the accounts that never open Messages at all.
- *
- * WHY THIS ONE IS LAZY
- *
- * currentScreen starts at 'main' (or 'nfcCheckin' on a tag) with currentTab at
- * 'home', never at 'chat', and nothing routes here from a URL, so this screen
- * cannot be on screen at first paint. It is reached by a deliberate tap on
- * Messages in the bottom nav, and the idle prefetch in App.js warms the chunk
- * once the Nest has painted, so that tap resolves from the module cache and
- * renders in the same commit.
- *
- * WHY IT IS WARMED FIRST OF ALL OF THEM
- *
- * The Plans tab can afford to sit seventh in that warm list. This one cannot.
- * Messages is opened within seconds of signing in, which is the one window in
- * which a bare lazy would still be on the wire when the tap lands, so it goes
- * at the head of the idle warm, ahead of the flock chat and the DM thread it
- * is the door to. It can afford to be first: at a fraction of their size it
- * takes almost nothing of the connection the order below it was measured on,
- * and both of those screens are reached THROUGH this list anyway, so warming
- * the list first is warming the path in the order a person walks it.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 51 names. Forty-six are declared in
- * FlockAppInner or at App.js module scope and are the parameters below, built
- * at the call site with object shorthand so the name there and the parameter
- * here cannot drift apart. Three of them (conversationStamp, flockTileInitial,
- * flockTileSwatch) are App.js module-scope helpers this screen is now the only
- * reader of, and they stayed behind on purpose: chatSurface.test.js executes
- * conversationStamp by extracting its declaration out of App.js, and moving
- * helpers is a second move. Four more (EmptyMark, ListSkeleton,
- * SearchInputLocal, messagePreview) are module-scope declarations App.js still
- * hands to screens other than this one.
- *
- * The other five (BirdieStill, BirdNote, WARM_BIRD, Icons, onVenuePhotoError)
- * are module imports App.js already pulls from '../components/ui/BirdieBird',
- * '../components/ui/Icons' and '../lib/venuePhoto', so this file imports them
- * straight from the source rather than taking them as props. The list came
- * from a Babel scope walk over the block, not from reading it, so nothing was
- * missed.
- *
- * WHAT DID NOT MOVE
- *
- * Every piece of state the screen reads stays declared in FlockAppInner, which
- * does not unmount when the tab changes. So the pinned flocks, the custom
- * order, whether the list is in edit mode, whether the search box is open and
- * what is typed in it all survive leaving Messages and coming back, exactly as
- * they did when this function was declared there.
- *
- * This is a MOVE. The body below is the block that was in App.js, character
- * for character, at the indentation it had there. Nothing was renamed,
- * reformatted or improved on the way across, and no defect was fixed in
- * transit.
- */
 import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -80,9 +11,7 @@ export default function ChatListScreen({
   ListSkeleton,
   SearchInputLocal,
   messagePreview,
-  // Also App.js module scope, and read by this screen alone now. Left there
-  // rather than moved because a suite extracts conversationStamp out of App.js
-  // to run it, and because moving them would be a second move.
+  // Also App.js module scope, and read by this screen alone now.
   conversationStamp,
   flockTileInitial,
   flockTileSwatch,
@@ -137,9 +66,8 @@ export default function ChatListScreen({
     // Both lists on this screen fetch on mount. Until they answer, the screen
     // shows skeleton rows rather than "No conversations yet".
     const conversationsLoading = (flocksLoading || dmsLoading) && totalConversations === 0;
-    // And if either read FAILED, the screen has not learned that this inbox is
-    // empty, so it may not say so. One card covers both, because a user does
-    // not care which of two fetches missed, and the retry runs whichever did.
+    // And if either read FAILED, the screen has not learned that this inbox is empty, so
+    // it may not say so.
     const conversationsError = flocksError || dmsError;
     const retryConversations = () => {
       if (flocksError) loadFlocks();
@@ -164,10 +92,6 @@ export default function ChatListScreen({
     const filteredFlocks = sortedFlocks.filter(f => !chatSearch || f.name.toLowerCase().includes(chatSearch.toLowerCase()));
     const filteredDeclinedInvites = declinedFlockInvites.filter(f => !chatSearch || f.name.toLowerCase().includes(chatSearch.toLowerCase()));
 
-    // The swap happens between the two VISIBLE neighbours but is written into
-    // the full order; writing the filtered list as the order threw away every
-    // plan the search had hidden, on every device (lifecycle audit,
-    // 2026-09-05).
     const swapInFullOrder = (flockId, otherId) => {
       const full = sortedFlocks.map(f => f.id);
       const i = full.indexOf(flockId);
@@ -211,10 +135,8 @@ export default function ChatListScreen({
               <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-display)', fontWeight: '600', color: 'white', margin: 0, letterSpacing: '-0.005em' }}>Messages</h1>
               <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.5)', margin: '2px 0 0', fontWeight: '500' }}>{totalConversations} conversation{totalConversations !== 1 ? 's' : ''}</p>
             </div>
-            {/* An 8px gap puts the three 36px buttons on a 44pt pitch, so each
-                one's .hit44 overlay stops where its neighbour's starts. At 6px
-                they overlapped and the button to the right won the edge. The
-                two toggles say which state they are in. */}
+            {/* An 8px gap puts the three 36px buttons on a 44pt pitch, so each one's
+                .hit44 overlay stops where its neighbour's starts. */}
             <div style={{ display: 'flex', gap: '8px' }}>
               <button aria-label="Reorder your flocks" aria-pressed={editingFlockList} className="hit44" onClick={() => setEditingFlockList(!editingFlockList)} style={{ width: '36px', height: '36px', borderRadius: 'var(--r-md)', border: editingFlockList ? '2px solid white' : 'none', backgroundColor: editingFlockList ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.12)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'opacity 0.2s' }}>
                 {Icons.gripVertical('white', 16)}
@@ -244,11 +166,6 @@ export default function ChatListScreen({
           )}
         </div>
 
-        {/* The last conversation scrolls clear of the docked SOS button
-            (2026-11-03). It used to end 12px above the tab bar, so on a
-            390x667 phone, scrolled to the end, SOS sat over the last row's
-            right end, where its member count and unread badge are. The
-            docked row's height is kept clear on top of the 12px. */}
         <div ref={feedScroll.chat.ref} onScroll={feedScroll.chat.onScroll} style={{ flex: 1, overflowY: 'auto', padding: `8px 12px ${12 + dockedRowHeight}px` }}>
           {/* Direct Messages section */}
           {filteredDms.length > 0 && (
@@ -258,10 +175,8 @@ export default function ChatListScreen({
                 <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--pill-bg)' }} />
               </div>
               {filteredDms.map((dm) => {
-                // GET /api/dm returns the stored body and no message_type, so a
-                // conversation whose last message was a photo arrives with an
-                // empty string. `hadContent` is what tells the preview that an
-                // empty body here is a real message, not an empty inbox.
+                // `hadContent` is what tells the preview that an empty body here is a
+                // real message, not an empty inbox.
                 const lastMsg = dm.messages?.length > 0
                   ? dm.messages[dm.messages.length - 1]
                   : (dm.lastMessage || dm.lastMessageTime
@@ -304,14 +219,7 @@ export default function ChatListScreen({
                 <span style={{ width: '18px', height: '18px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--accent-amber-bg)', color: 'var(--accent-amber-text)', fontSize: 'var(--t-meta)', fontWeight: '500', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{pendingFlockInvites.length}</span>
               </div>
               {pendingFlockInvites.map((f) => {
-                // A notification tap for this invite lands on this list, so the
-                // card it meant is called out and scrolled to. Without it the
-                // tap drops you on a list and leaves you to work out which row
-                // the buzz was about.
                 const tapped = highlightedInviteId === f.id;
-                // A join in flight. Both buttons on every invite hold still
-                // until it answers: this one is being answered, and a second
-                // join would race the chat the first one is about to open.
                 const joining = acceptingInviteId === f.id;
                 const inviteBusy = acceptingInviteId != null;
                 return (
@@ -326,10 +234,7 @@ export default function ChatListScreen({
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h2 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</h2>
-                    {/* An invite can arrive from someone you have never met and
-                        whose flock you cannot see yet, so this name was the one
-                        place in the app with a person and no way to act on
-                        them. Tapping it opens the person card. */}
+                    {/* Tapping it opens the person card. */}
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>
                       Invited by{' '}
                       {f.hostId != null ? (
@@ -342,9 +247,7 @@ export default function ChatListScreen({
                         </button>
                       ) : f.host}
                     </p>
-                    {/* A decision needs the when, the where and the who. While
-                        the join is out, this line says so instead: it is the
-                        answer to the tap, in the place the tap landed. */}
+                    {/* A decision needs the when, the where and the who. */}
                     <p role={joining ? 'status' : undefined} style={{ fontSize: 'var(--t-meta)', color: joining ? 'var(--text-secondary)' : 'var(--text-tertiary)', fontWeight: joining ? '600' : undefined, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {joining
                         ? 'Joining…'
@@ -362,11 +265,9 @@ export default function ChatListScreen({
                 </div>
                 );
               })}
-              {/* The rows name each plan's venue, which is a Google place's
-                  name in nearly every plan, so the list ends on Google's
-                  attribution (components/ui/GoogleCredit.js). An invite card
-                  carries no place id (the server keeps venue_id to members),
-                  so a named venue is the condition here, not the id. */}
+              {/* The rows name each plan's venue, which is a Google place's name in
+                  nearly every plan, so the list ends on Google's attribution
+                  (components/ui/GoogleCredit.js). */}
               {pendingFlockInvites.some((f) => f.venue && f.venue !== 'TBD') && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 2px 0' }}>
                   <GoogleMapsMark />
@@ -389,28 +290,15 @@ export default function ChatListScreen({
                 // A photo posted to a flock has no text, so the row said
                 // "You: " and stopped. One line gets one label.
                 const lastMsgPreview = messagePreview(lastMsg);
-                // Server-backed since migration 056: unread_count seeds this
-                // on every list load, the socket handler increments it live,
-                // and opening the chat zeroes it and advances the cursor.
                 // flockSeen is only the PUT watermark now, not the badge.
                 const hasUnread = (f.unread || 0) > 0;
-                // A cancelled plan stays in this list (Home drops it, this
-                // does not), and it fell through every test below to the
-                // default: a purple chip reading "Planning" on a plan that is
-                // off. It gets its own word, in the list's neutral grey.
                 const statusColor = f.status === 'completed' ? '#4a7ba7' : f.status === 'cancelled' ? '#9CA3AF' : f.status === 'confirmed' ? '#22C55E' : f.status === 'voting' ? '#F59E0B' : colors.steel;
                 // statusColor tints the chip (there is no avatar dot: it repeated the
-                // chip beside it). The chip
-                // LABEL sits on a 8%-alpha wash of the same hue, where the vivid
-                // versions measured 2.02:1 ("Voting") to 2.28:1. These tokens are
-                // theme-aware and clear 4.5:1 on both the light and dark card.
+                // chip beside it).
                 const statusTextColor = f.status === 'completed' ? 'var(--accent-blue-text)' : f.status === 'cancelled' ? 'var(--text-secondary)' : f.status === 'confirmed' ? 'var(--accent-green-text)' : f.status === 'voting' ? 'var(--accent-amber-text)' : 'var(--accent-purple-text)';
                 // A locked-in plan is Locked in here as on the Nest, the plan
                 // screen, the chat's header and the guest page, where this chip
                 // alone called it Confirmed.
-                // Locked in wears the second accent, a blush chip under navy
-                // words (index.css --accent-blush), as on the Nest and the
-                // plan screen. The dot on the tile keeps its own colour.
                 const lockedIn = f.status === 'confirmed';
                 const statusLabel = f.status === 'completed' ? 'Done' : f.status === 'cancelled' ? 'Cancelled' : f.status === 'confirmed' ? 'Locked in' : f.status === 'voting' ? 'Voting' : 'Planning';
 
@@ -430,11 +318,8 @@ export default function ChatListScreen({
 
                     {/* Flock card */}
                     <button className="hit44 press-row" onClick={() => { if (editingFlockList) return; setSelectedFlockId(f.id); setCurrentScreen('chatDetail'); simulateTyping(); }} style={{ flex: 1, textAlign: 'left', backgroundColor: isPinned ? `${colors.navy}06` : 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '12px 14px', border: isPinned ? `1.5px solid ${colors.navy}18` : `1px solid var(--border-default)`, cursor: editingFlockList ? 'default' : 'pointer', display: 'flex', alignItems: 'center', gap: '12px', transition: 'opacity 0.2s', boxShadow: isPinned ? '0 2px 12px rgba(13,40,71,0.06)' : '0 1px 4px rgba(0,0,0,0.03)', position: 'relative', overflow: 'hidden' }}>
-                      {/* Tile — the flock's venue photo if it has picked one,
-                          otherwise its initial on a colour keyed to its id.
-                          The photo only with the venue's place id, which is
-                          what lets the plan screen's photo open the venue's
-                          credited sheet. */}
+                      {/* Tile — the flock's venue photo if it has picked one, otherwise
+                          its initial on a colour keyed to its id. */}
                       <div style={{ position: 'relative', flexShrink: 0 }}>
                         {(() => {
                           const swatch = flockTileSwatch(f.id);
@@ -469,14 +354,8 @@ export default function ChatListScreen({
                           <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', marginLeft: 'auto', flexShrink: 0 }}>{f.memberCount || 0} {Icons.users(colors.textTertiary, 12)}</span>
                         </div>
 
-                        {/* Last message. Only drawn when there IS one to draw.
-                            Flocks arrive from GET /api/flocks with no messages
-                            attached and the history is fetched per chat on
-                            entry, so on a cold start every row here said "No
-                            messages yet", including flocks holding hundreds.
-                            The row still carries the name, the stage, the venue
-                            and the headcount, so an absent line is quieter than
-                            a wrong sentence. */}
+                        {/* The row still carries the name, the stage, the venue and the
+                            headcount, so an absent line is quieter than a wrong sentence. */}
                         {lastMsg && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <p style={{ fontSize: 'var(--t-meta)', color: hasUnread ? colors.navy : 'var(--text-tertiary)', fontWeight: hasUnread ? '500' : '400', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{`${lastMsg.sender === 'You' ? 'You' : lastMsg.sender}: ${lastMsgPreview}`}</p>
@@ -502,9 +381,7 @@ export default function ChatListScreen({
               {/* The tiles' venue photos and names are Google Maps data off a
                   Google map, so the list ends on Google's attribution
                   (components/ui/GoogleCredit.js), as the Explore list does.
-                  A 46px tile is a thumbnail: it opens the chat, and from
-                  there "Open the plan" reaches the plan screen's venue photo,
-                  whose tap opens the venue's credited sheet. */}
+              */}
               {filteredFlocks.some((f) => f.venueId && ((f.venue && f.venue !== 'TBD') || f.venuePhoto)) && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 2px 0' }}>
                   <GoogleMapsMark />
@@ -513,10 +390,7 @@ export default function ChatListScreen({
             </>
           )}
 
-          {/* Declined — plans this person said no to. Kept so a no on Tuesday
-              has a way back when Friday frees up, following the server, which
-              still returns these on every load. Never folded into the main
-              flock list above: re-joining is one deliberate tap. */}
+          {/* Declined — plans this person said no to. */}
           {filteredDeclinedInvites.length > 0 && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 4px 8px' }}>

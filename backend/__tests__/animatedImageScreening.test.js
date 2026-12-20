@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier pass. utils/moderation.js already refused GIF,
-// APNG and animated WebP by inspecting the bytes; three ways past it were still
-// open, and all three are reachable because every call site's allowlist checks
-// the CLIENT-DECLARED prefix of a data: URL while Blink and WebKit choose an
-// image decoder by SNIFFING the bytes. `data:image/png;base64,<anything>` is
-// decoded as whatever the bytes actually are.
-//
-//   1. An ICO is a DIRECTORY of images and each entry may embed a whole PNG,
-//      which may be an APNG. Counting directory entries missed a one-entry ICO
-//      wrapping an animated PNG.
-//   2. Animated AVIF and HEIF image SEQUENCES are `....ftyp....` containers.
-//      They fell in the `unknown` bucket and passed the gate. Nothing reached
-//      users, because Cloud Vision cannot decode either format and threw into
-//      the fail-closed catch — but that is an accident of provider coverage,
-//      not a control, and the iOS build is a WKWebView that decodes HEIF
-//      natively.
-//   3. routes/users.js typed avatar bytes with TRUNCATED magic (`GIF8`, four of
-//      PNG's eight), so it and inspectImageFrames could reach different
-//      conclusions about one file. Two byte-typers that disagree are a bypass
-//      waiting to be found.
-//
-// Containers are built by hand rather than shipped as binary fixtures, so what
-// is being asserted is legible in the diff.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -33,9 +9,6 @@ process.env.VISION_API_KEY = 'test-key';
 const moderation = require('../utils/moderation');
 const { inspectImageFrames } = moderation.__test;
 
-// ---------------------------------------------------------------------------
-// Fixture builders
-// ---------------------------------------------------------------------------
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -107,9 +80,6 @@ const STILL_HEIC = isobmff('heic', ['heic', 'mif1'], [isoBox('meta', Buffer.allo
 
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
 
-// ---------------------------------------------------------------------------
-// 1. ICO is a directory, and one entry is not one frame
-// ---------------------------------------------------------------------------
 
 test('a one-entry ICO wrapping an APNG is multi-frame', () => {
   // The whole trick: the directory says "1 image", which the old check read as
@@ -140,9 +110,6 @@ test('an ICO entry that points outside the file is not followed', () => {
 });
 
 test('an ICO nested inside itself terminates, and stops being provably still', () => {
-  // Each level moves strictly forward into a strictly shorter slice, so this
-  // cannot recurse forever; past the depth limit we can no longer prove single
-  // frame, which takes the same answer as an unparseable GIF.
   let nested = png({ animated: true });
   for (let i = 0; i < 12; i++) nested = ico([nested]);
   const out = inspectImageFrames(nested);
@@ -154,9 +121,6 @@ test('an ICO nested inside itself terminates, and stops being provably still', (
     'a 12-deep icon is not something a user sends; unprovable is not clean');
 });
 
-// ---------------------------------------------------------------------------
-// 2. ISO base media: animated AVIF and HEIF sequences
-// ---------------------------------------------------------------------------
 
 test('an animated AVIF is caught by its brand and by its movie box', () => {
   assert.strictEqual(inspectImageFrames(ANIMATED_AVIF).animated, true);
@@ -168,9 +132,7 @@ test('an animated AVIF is caught by its brand and by its movie box', () => {
 
 test('a HEIF image sequence is caught; a still HEIC and a still AVIF are not', () => {
   assert.strictEqual(inspectImageFrames(HEIF_SEQUENCE).animated, true);
-  // Still HEIF/AVIF are left to the provider, exactly like any other container
-  // this file does not claim to understand. Refusing them here would be a
-  // format ban dressed up as a safety check.
+  // Refusing them here would be a format ban dressed up as a safety check.
   assert.strictEqual(inspectImageFrames(STILL_AVIF).animated, false);
   assert.strictEqual(inspectImageFrames(STILL_HEIC).animated, false);
 });
@@ -183,9 +145,7 @@ test('the string "moov" inside sample data is not mistaken for a movie box', () 
 });
 
 test('a malformed ftyp box cannot make the brand scan sweep the whole file', () => {
-  // With an unusable box size the scan is capped at a fixed window. Sweeping
-  // megabytes of attacker-chosen bytes four at a time would eventually hit a
-  // brand by luck and refuse a valid image.
+  // With an unusable box size the scan is capped at a fixed window.
   const lying = isobmff('avif', ['avif'], [isoBox('mdat', Buffer.concat([Buffer.alloc(4096), Buffer.from('hevc', 'latin1')]))]);
   lying.writeUInt32BE(0xfffffff0, 0);          // ftyp size past EOF
   assert.strictEqual(inspectImageFrames(lying).animated, false);
@@ -207,9 +167,6 @@ test('an ftyp container is typed as one, not misread as an icon', () => {
   assert.strictEqual(inspectImageFrames(ico([png()])).format, 'ico');
 });
 
-// ---------------------------------------------------------------------------
-// 3. MNG, the PNG family's animation container
-// ---------------------------------------------------------------------------
 
 test('MNG has its own signature and is animation by definition', () => {
   const mng = Buffer.concat([Buffer.from([0x8a, 0x4d, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
@@ -219,17 +176,12 @@ test('MNG has its own signature and is animation by definition', () => {
   assert.notStrictEqual(inspectImageFrames(mng).format, 'png');
 });
 
-// ---------------------------------------------------------------------------
-// 4. The two byte-typers in this repo must agree about what a file is
-// ---------------------------------------------------------------------------
 
 test('routes/users.js and utils/moderation.js cannot disagree about a format', () => {
   const { detectImageFormat } = require('../routes/users').__testing;
 
-  // Anything the avatar path types as an image must be a format the frame
-  // inspector also recognises. Otherwise the avatar is stored as, say,
-  // `data:image/gif` while the inspector treats it as an unknown container —
-  // and unknown is the branch that does not look for extra frames.
+  // Anything the avatar path types as an image must be a format the frame inspector also
+  // recognises.
   const inspectorKnows = new Set(['gif', 'png', 'webp', 'jpeg']);
   const files = [
     png(), png({ animated: true }), gif({ frames: 1 }), gif({ frames: 6 }), JPEG,
@@ -253,9 +205,6 @@ test('routes/users.js and utils/moderation.js cannot disagree about a format', (
   assert.strictEqual(detectImageFormat(JPEG), 'jpeg');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Through moderateImage, end to end
-// ---------------------------------------------------------------------------
 
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };
@@ -303,11 +252,6 @@ test('the new gates cost no Vision quota and do not eat still images', async () 
   assert.strictEqual(visionCalls, 4, 'every still image was still screened by the provider');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Fail-closed, re-verified once more over the whole surface
-// ---------------------------------------------------------------------------
-// A regression in any of these is silent: the upload succeeds and nobody finds
-// out until the wrong image is already on a 13-year-old's screen.
 
 const STILL = asDataUrl('image/png', png());
 
@@ -384,14 +328,10 @@ test('nothing undecodable is ever reported as clean', async () => {
   assert.strictEqual(visionCalls, 0, 'none of that should have reached the provider');
 });
 
-// ---------------------------------------------------------------------------
-// 7. The inspector stays total over the formats added here
-// ---------------------------------------------------------------------------
 
 test('frame inspection never throws on truncated or corrupted new containers', () => {
-  // It runs OUTSIDE the provider try/catch and walks attacker-chosen bytes, so
-  // a throw would surface as a 500 rather than a refusal. Seeded for
-  // reproducibility.
+  // It runs OUTSIDE the provider try/catch and walks attacker-chosen bytes, so a throw
+  // would surface as a 500 rather than a refusal.
   let seed = 0x13579bdf;
   const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const seeds = [
@@ -428,25 +368,13 @@ test('frame inspection returns promptly on hostile sizes', () => {
   assert.ok(Date.now() - started < 5000, 'frame inspection must not become the slow path');
 });
 
-// ---------------------------------------------------------------------------
-// 8. The REST upload paths keep using the shared verdict and its wording
-// ---------------------------------------------------------------------------
 
 test('both REST message paths refuse on the verdict and explain it accurately', () => {
   const fs = require('fs');
   const path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
 
-  // Flock chat and DMs are two separate handlers in one file. Both write
-  // image_url, so both must screen, and neither may reach for the generic
-  // constant — a multi-frame refusal told as "we couldn't verify that image is
-  // safe" is both wrong and unactionable.
-  // The `{ userId: req.user.id }` half is not decoration: moderateImage's
-  // userId is optional, so a screen that omits it charges the process-wide
-  // Vision ceiling only and one account can spend the whole day on everyone
-  // else (utils/visionBudget.js, and __tests__/visionSpendBudget.test.js
-  // section 10, which owns that argument). Pinned here too because this is the
-  // assertion a refactor of these two handlers will read first.
+  // Flock chat and DMs are two separate handlers in one file.
   assert.strictEqual((src.match(/await moderateImage\(image_url, \{ userId: req\.user\.id \}\)/g) || []).length, 2,
     'both the flock-message and DM handlers must screen image_url, charged to the sender');
   assert.strictEqual((src.match(/imageRejectionMessage\(verdict\)/g) || []).length, 2);

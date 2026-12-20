@@ -1,7 +1,3 @@
-/**
- * Four things a brand-new account met between signing up and its first
- * friend or plan (a read-only trace of that path, 2026-12-10).
- */
 import fs from 'fs';
 import path from 'path';
 

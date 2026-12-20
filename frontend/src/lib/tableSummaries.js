@@ -1,67 +1,17 @@
-// TABLE AVAILABILITY FOR THE PEOPLE CHOOSING A VENUE.
-//
-// A venue whose Flux sensor watches its tables answers two routes for any
-// signed-in person (services/api.js getTableSummary and getTableSummaries):
-//
-//   GET  /api/sensors/:placeId/tables/summary?party=N
-//   POST /api/sensors/tables/summaries { place_ids: [up to 50], party }
-//
-// Each place comes back as { open, total, party, fits_now, wait_minutes,
-// busy_hours: [{ dow, hour }], timeZone, updated_at, stale }: fits_now is
-// true, false, or null when tables are open and no open table's fit for the
-// party is known; timeZone is the venue's IANA zone, or null when the server
-// does not know it and the busy hours are UTC. That is the whole of what a
-// group is told: whether a table for their number is open, roughly how long
-// one takes, and when the room is usually full. Never a table's own state;
-// the owner's dashboard has that (lib/venueTablesReading.js) and nobody else.
-//
-// WHAT THIS FILE DOES. Every surface that shows a venue (a vote row, a venue
-// card in the chat, a search result, a map pin, the venue sheet, the plan) asks
-// here and nowhere else, so that:
-//
-//   * A list is ONE request. Each list hands over the place ids it is
-//     showing; ids asked for in the same tick, from any number of lists, are
-//     merged, deduplicated and sent as one POST (split at the route's cap of
-//     fifty), not one request per row.
-//   * An answer is kept for a minute. A second surface showing the same
-//     venue reads the answer the first one fetched, and a surface mounted for
-//     longer asks again each minute, so the line is never more than about a
-//     minute behind the sensor and never costs more than one request a minute
-//     per venue.
-//   * A venue with no table data costs nothing twice. The GET's 404 and the
-//     POST's silence both mean "no data", are remembered for the same minute
-//     under the place itself (the server decides absence before it looks at
-//     the party, so a Group chip change asks nothing new), and render
-//     nothing: most venues have no sensor, and that is not a failure to show.
-//   * Nothing is kept past five minutes. An answer that old is not read, and
-//     each batch of writes drops what has aged out, so the cache holds the
-//     places seen lately and not every place a session ever showed.
-//   * Nothing goes out signed out. Both routes need a session, and a signed
-//     out view of a venue (the shared invite page's map, say) has no line.
-//
-// The sentences the summary becomes are components/venue/TableAvailability.js.
-
 import React from 'react';
 import { getTableSummaries, getTableSummary, isLoggedIn } from '../services/api';
 
 // How long an answer counts as fresh, which is also how often a mounted
 // surface asks again.
 export const TABLE_SUMMARY_FRESH_MS = 60 * 1000;
-// A tick fires at TABLE_SUMMARY_FRESH_MS and the answer it refreshes landed a
-// little after the tick before it, so at the tick that answer is a little
-// UNDER a minute old. Without this allowance every other tick would find the
-// entry fresh, skip it, and the line would refresh every two minutes.
 const DUE_SLACK_MS = 2 * 1000;
-// An answer older than this is not shown even when a newer one has not come:
-// the sensor's own `stale` flag covers a quiet sensor, this covers a quiet
-// server.
+// An answer older than this is not shown even when a newer one has not come: the sensor's
+// own `stale` flag covers a quiet sensor, this covers a quiet server.
 export const TABLE_SUMMARY_KEEP_MS = 5 * 60 * 1000;
 // The POST accepts up to fifty place ids; longer lists go as several.
 export const TABLE_SUMMARY_BATCH_MAX = 50;
 
-// The party a line is written for when nothing says otherwise: two people,
-// because a venue looked at outside any flock is being looked at by one
-// person who is not going alone. The server accepts 1 to 30.
+// The server accepts 1 to 30.
 export const TABLE_PARTY_DEFAULT = 2;
 export const TABLE_PARTY_MIN = 1;
 export const TABLE_PARTY_MAX = 30;
@@ -73,21 +23,12 @@ export function clampParty(n) {
   return Math.min(TABLE_PARTY_MAX, Math.max(TABLE_PARTY_MIN, Math.round(v)));
 }
 
-// The party for a flock: everyone who said they are going (memberCount is the
-// server's going count, accounts and guests), or the default while the flock
-// has no count yet. A count below two is "not yet": the host is accepted the
-// moment the flock exists and the invites are still out, and a line written
-// for a table for one would be about a group that does not exist. Two is the
-// floor here and only here; Discover's own Group chip may still ask for one.
 export function tablePartyFor(flock) {
   const count = flock ? Number(flock.memberCount) : NaN;
   if (!Number.isFinite(count) || count < TABLE_PARTY_DEFAULT) return TABLE_PARTY_DEFAULT;
   return clampParty(count);
 }
 
-// The party for Discover and the venue sheet: the flock a venue is being
-// picked for when there is one (the chat's "Browse venues on Discover" sets
-// it), else the default.
 export function tablePartyForFlockId(flocks, flockId) {
   if (flockId === null || flockId === undefined || !Array.isArray(flocks)) return TABLE_PARTY_DEFAULT;
   const flock = flocks.find((f) => f && String(f.id) === String(flockId));
@@ -130,17 +71,10 @@ export function usableSummary(s) {
 
 // ---- the cache ------------------------------------------------------------
 
-// `${party}|${placeId}` -> { summary: object | null, at: ms }. null is a
-// remembered "no data" answer. The stores are const and emptied in place,
-// never swapped: the per-chunk closures in flush() read them, and a closure
-// in a loop over a reassignable binding is the no-loop-func warning the build
-// treats as an error.
+// `${party}|${placeId}` -> { summary: object | null, at: ms }.
 const cache = new Map();
-// placeId -> ms of the last "no data" answer for the place: the GET's 404 or
-// the POST's silence. The server decides absence (no fresh floor, tables
-// hidden) before it looks at the party, so one such answer stands for every
-// party: the venue sheet cycling its Group chips over a venue with no sensor
-// asks once, not once per chip. A real answer for the place clears it.
+// placeId -> ms of the last "no data" answer for the place: the GET's 404 or the POST's
+// silence.
 const noData = new Map();
 // Keys with a request out, so a second ask for the same place joins it.
 const inFlight = new Set();
@@ -148,17 +82,13 @@ const inFlight = new Set();
 const pending = new Map();
 let flushTimer = null;
 let flushWaiters = [];
-// fn -> the cache keys it watches. A write calls only the listeners watching
-// a key it wrote, so a surface showing other places (a Discover tab parked
-// behind the chat, say) is not rendered for an answer that was not about it.
+// fn -> the cache keys it watches.
 const listeners = new Map();
 
 const keyOf = (placeId, party) => `${party}|${placeId}`;
 
-// services/api.js is mocked with explicit factories in many suites, and a
-// factory that does not list these readers hands over undefined for them. A
-// screen that merely shows a venue must not crash on that, and "cannot ask"
-// is exactly what signed out already means here.
+// services/api.js is mocked with explicit factories in many suites, and a factory that
+// does not list these readers hands over undefined for them.
 const canAsk = () => typeof isLoggedIn === 'function' && !!isLoggedIn()
   && typeof getTableSummaries === 'function' && typeof getTableSummary === 'function';
 
@@ -186,10 +116,8 @@ function write(placeId, party, summary, at = now()) {
   else noData.set(placeId, at);
 }
 
-// Entries past TABLE_SUMMARY_KEEP_MS are already unreadable; dropped, so an
-// evening of panning a city does not keep every place id ever shown. Run once
-// per batch of writes. Ids on a mounted surface are rewritten every minute,
-// so nothing a surface is showing is ever swept.
+// Entries past TABLE_SUMMARY_KEEP_MS are already unreadable; dropped, so an evening of
+// panning a city does not keep every place id ever shown.
 function sweep() {
   const cutoff = now() - TABLE_SUMMARY_KEEP_MS;
   cache.forEach((entry, key) => { if (entry.at < cutoff) cache.delete(key); });
@@ -214,9 +142,6 @@ export function subscribeTableSummaries(fn, placeIds, party = TABLE_PARTY_DEFAUL
   return () => { listeners.delete(fn); };
 }
 
-// The cached summary for a place: the object, null for a remembered "no
-// data" (the place's own, under any party), undefined when nothing has been
-// asked or the answer has aged out.
 export function readTableSummary(placeId, party = TABLE_PARTY_DEFAULT) {
   const entry = cache.get(keyOf(placeId, clampParty(party)));
   if (entry && now() - entry.at <= TABLE_SUMMARY_KEEP_MS) return entry.summary;
@@ -270,9 +195,7 @@ async function flush() {
               written.add(keyOf(id, party));
             });
           })
-          // A failed read leaves what was known in place (readTableSummary
-          // ages it out) and is asked again at the next tick. A line that
-          // comes and goes with the network would be worse than one a minute
+          // A line that comes and goes with the network would be worse than one a minute
           // behind.
           .catch(() => {})
           .finally(() => { chunk.forEach((id) => inFlight.delete(keyOf(id, party))); }),
@@ -289,11 +212,7 @@ function scheduleFlush() {
   flushTimer = setTimeout(() => { flush(); }, 0);
 }
 
-// Asks for the places a list is showing. Ids answered within the minute and
-// ids already on their way are left out; the rest join this tick's POST.
-// `refresh` marks the ask as a timed one, which treats an answer about to
-// turn a minute old as due (DUE_SLACK_MS says why). Resolves when the POST
-// this ask joined has settled, or at once when nothing needed sending.
+// Asks for the places a list is showing.
 export function requestTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, { refresh = false } = {}) {
   if (!canAsk()) return Promise.resolve();
   const p = clampParty(party);
@@ -306,9 +225,8 @@ export function requestTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, { r
   return new Promise((resolve) => { flushWaiters.push(resolve); });
 }
 
-// Asks for one place by the GET, for a surface that shows one venue (the
-// venue sheet, the plan). Same cache, same minute, and its 404 is the
-// remembered "no data" the POST's silence is.
+// Asks for one place by the GET, for a surface that shows one venue (the venue sheet, the
+// plan).
 export function requestTableSummary(placeId, party = TABLE_PARTY_DEFAULT, { refresh = false } = {}) {
   if (!canAsk() || !usableId(placeId)) return Promise.resolve();
   const p = clampParty(party);
@@ -325,22 +243,6 @@ export function requestTableSummary(placeId, party = TABLE_PARTY_DEFAULT, { refr
     .finally(() => { inFlight.delete(key); });
 }
 
-// ---- the hooks ------------------------------------------------------------
-//
-// Both read through React.useSyncExternalStore, for two reasons:
-//
-//   * The snapshot is read again right after the subscription is made and
-//     compared with the one the render used. The subscription is a passive
-//     effect and a POST or GET from another surface can resolve between the
-//     render and it; a listener attached by hand missed that write, found
-//     its own ids fresh, sent nothing, and drew nothing for a minute.
-//   * A snapshot that did not change is the same object, so React skips the
-//     render and whatever hangs off the object (MapLibreMapView under
-//     React.memo, its pass over every standing pin) stays put.
-//
-// A hook that is not `enabled` does not subscribe at all. A parked Discover
-// tab keeps whatever it last drew; shown again, the subscribe function
-// changes with `enabled`, React subscribes anew and reads the cache fresh.
 
 const noop = () => {};
 
@@ -351,11 +253,8 @@ function sameEntries(a, b) {
   return ka.length === kb.length && kb.every((k) => a[k] === b[k]);
 }
 
-// The summaries for a list of places, asked for as one POST now and again
-// every minute while the caller is mounted and `enabled`. Returns
-// { [placeId]: summary } for the places that have one, so a surface draws a
-// line for a venue exactly when its id is a key. `enabled` false (a parked
-// Discover tab, a signed out page) asks nothing and keeps whatever is cached.
+// Returns { [placeId]: summary } for the places that have one, so a surface draws a line
+// for a venue exactly when its id is a key.
 export function useTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, enabled = true) {
   const p = clampParty(party);
   // The ids as one string, so a list that re-renders with the same places
@@ -388,8 +287,6 @@ export function useTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, enabled
 }
 
 // The summary for one place, by the GET, refreshed each minute while mounted.
-// The summary object, or null when the venue has no table data or nothing
-// has answered yet: either way the caller draws nothing.
 export function useTableSummary(placeId, party = TABLE_PARTY_DEFAULT, enabled = true) {
   const p = clampParty(party);
   const id = usableId(placeId) ? placeId : null;

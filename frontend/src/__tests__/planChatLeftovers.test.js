@@ -1,18 +1,4 @@
-/**
- * Small things a plan chat left behind.
- *
- *   1. A photo over the size limit is refused with a sentence. The input kept
- *      the file, so picking the same photo again fired no change event and
- *      nothing happened at all. Both pickers clear the input on the refusal.
- *   2. A bill that was created clears its form, so the next bill does not
- *      open on the last one's total and payer.
- *   3. Leave answers 409 when the server has settled it (the plan finished,
- *      or a bill still binds the person). The confirm dialog closes on that
- *      answer instead of staying up to be refused again.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=planChatLeftovers
- */
+/** A photo over the size limit is refused with a sentence. */
 const fs = require('fs');
 const path = require('path');
 

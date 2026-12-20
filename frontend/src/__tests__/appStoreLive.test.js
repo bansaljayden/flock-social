@@ -1,27 +1,6 @@
 /**
- * FLOCK IS ON THE APP STORE (Apple released 1.0 for iPhone on 2026-11-04).
- *
- * Until that day every public surface said, correctly, that the iPhone app was
- * in review, or not on the App Store yet, or would be "out" later; the home
- * page collected emails to hear the moment it was. This suite pins the other
- * side of that day:
- *
- *   1. the badge is Apple's own artwork, byte for byte, and links to the
- *      listing everywhere it appears (home twice, /how-it-works, /about, /tap);
- *   2. the day itself is on the record: the November 4, 2026 milestone on
- *      /about (the dated line under the home hero's pill went 2026-11-28);
- *   3. nothing public still says the app is not out, in review or TestFlight
- *      only, and the JSON-LD names the listing as the app's;
- *   4. the picture of the listing in #get (2026-11-05, AppStoreListing.js):
- *      where it sits and what it links to, its files, and that the crop stops
- *      above the chip row where Apple names the developer.
- *
- * Apple's badge rules (artwork, size, clear space, no animation, credit line)
- * are written out in src/website/AppStoreBadge.js; the no-animation rule is
- * also held by marketingSiteAccessibility.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false appStoreLive
+ * the badge is Apple's own artwork, byte for byte, and links to the listing everywhere it
+ * appears (home twice, /how-it-works, /about, /tap); 2.
  */
 
 const fs = require('fs');
@@ -52,10 +31,6 @@ const read = (...p) => fs.readFileSync(path.join(FRONTEND, ...p), 'utf8');
 
 const LISTING = 'https://apps.apple.com/app/id6781442127';
 const BADGE_FILE = path.join(FRONTEND, 'public', 'marks', 'download-on-the-app-store-black.svg');
-// sha256 of the black US-English badge as Apple's badge service served it on
-// 2026-11-05 (toolbox.marketingtools.apple.com/api/v2/badges/
-// download-on-the-app-store/black/en-us). It is LF-only, so a checkout that
-// writes CRLF is folded back before hashing.
 const APPLE_BADGE_SHA256 = 'a26fc5b38380272c92e9019a2eb8b45542a66814b3e2b203772db8904b9fb99f';
 
 const AppStoreBadge = require('../website/AppStoreBadge').default;
@@ -226,10 +201,6 @@ describe('/tap', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// The listing itself, as a picture (2026-11-05): Apple's page for the app,
-// cropped to its header band at a desktop and a phone width by
-// scripts/capture-app-store-listing.mjs, in #get and linked to the listing.
 describe('the picture of the listing', () => {
   const MARKS = path.join(FRONTEND, 'public', 'marks');
   const SCRIPT = read('scripts', 'capture-app-store-listing.mjs').replace(/\r\n/g, '\n');
@@ -273,9 +244,6 @@ describe('the picture of the listing', () => {
     expect(a.getAttribute('href')).toBe(LISTING);
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
-    // Named by its alt, in plain words, dated: the listing changes (ratings,
-    // the developer), so the picture says the day it shows (2026-11-28: the
-    // date moved here from a caption under the picture).
     const img = a.querySelector('picture img');
     expect(LISTING_ALT).toBe('Flock Social App on the App Store, as of November 5, 2026');
     expect(img.getAttribute('alt')).toBe(LISTING_ALT);
@@ -312,11 +280,8 @@ describe('the picture of the listing', () => {
   });
 
   test('the crop is the header band and stops above the chip row that names the developer', () => {
-    // Measured on 2026-11-05: Apple's header band for the listing is 286 CSS px
-    // tall at 1440 wide and 200 at 390, and the chip row under it (age rating,
-    // category, developer, language, size) starts 26 px below the band at both
-    // widths. Each picture is that band less the slivers the script trims (its
-    // last 2 px, and 3 px of the phone top bar's shadow), so it ends inside it.
+    // Each picture is that band less the slivers the script trims (its last 2 px, and 3
+    // px of the phone top bar's shadow), so it ends inside it.
     const BAND_HEIGHT = { desktop: 286, phone: 200 };
     const CROP = { desktop: pixels('marks/app-store-listing-desktop-613.webp'), phone: pixels('marks/app-store-listing-phone-390.webp') };
     expect(CROP).toEqual({ desktop: [613, 284], phone: [390, 195] });
@@ -324,9 +289,6 @@ describe('the picture of the listing', () => {
     expect(SCRIPT).toMatch(/closest\('section\.shelf'\)/);
     expect(SCRIPT).toMatch(/name: 'desktop', [^\n]*top: 0, bottom: 2 \}/);
     expect(SCRIPT).toMatch(/name: 'phone', [^\n]*top: 3, bottom: 2 \}/);
-    // The script writes nothing unless the text painted inside each crop is
-    // exactly these four lines, none of them a name, so a developer line (or
-    // anything else) that moves into the band stops the run.
     const list = /const EXPECTED = \[([\s\S]*?)\];/.exec(SCRIPT);
     expect(list).not.toBeNull();
     const lines = [...list[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
@@ -401,10 +363,8 @@ describe('nothing public says the app is not out', () => {
   });
 });
 
-/* Safari on an iPhone has no web notifications outside a home-screen install,
-   so the App Store app is the only way that phone can be told about a request
-   or a reply. One tag makes Safari offer the app, and it has to name the same
-   listing every badge on the site links to. */
+/* Safari on an iPhone has no web notifications outside a home-screen install, so the App
+   Store app is the only way that phone can be told about a request or a reply. */
 describe("Safari's own banner for the app", () => {
   test('the page names the listing once, by its id, and nothing else in the tag', () => {
     const html = read('public', 'index.html');

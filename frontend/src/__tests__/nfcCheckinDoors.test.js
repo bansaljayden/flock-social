@@ -1,6 +1,5 @@
-// A tag tap reaches the app, the screen is a component, and check-ins are
-// visible without a hardware sensor. From the NFC check-in trace of
-// 2026-09-04. Source contracts.
+// A tag tap reaches the app, the screen is a component, and check-ins are visible without
+// a hardware sensor.
 const fs = require('fs');
 const path = require('path');
 
@@ -8,11 +7,6 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const nav = read('services/pushNavigation.js');
 const dash = read('screens/VenueDashboard.js');
-// The card a map pin opens left App.js on 2026-09-13 for
-// components/venue/ConsumerVenueCard.js. The line that says how many check-ins
-// a venue has taken without a hardware sensor is drawn there now, so the sheet
-// half of that contract is read from that file; the loads that feed it stayed
-// in App.js and are still read from there.
 const card = read('components/venue/ConsumerVenueCard.js');
 const aasa = fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'apple-app-site-association.js'), 'utf8');
 

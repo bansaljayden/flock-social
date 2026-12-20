@@ -1,14 +1,6 @@
 /**
- * Flock Pro on the web: the /pro page, the trip back from Stripe, and the
- * price arithmetic the native sheet shares with it.
- *
- * The rules pinned here are the ones a buyer is owed before paying:
- *   - no price the server did not send. ProPage.js holds no price literal, and
- *     a signed-out visitor sees no price at all;
- *   - no buy button while checkout is off, and one plain sentence saying so;
- *   - a savings figure is computed from the prices on screen, never typed;
- *   - the Stripe return (?pro=success&session_id=...) is taken off the address
- *     bar as it is read, so a refresh cannot replay it.
+ * Flock Pro on the web: the /pro page, the trip back from Stripe, and the price
+ * arithmetic the native sheet shares with it.
  */
 import fs from 'fs';
 import path from 'path';
@@ -61,11 +53,8 @@ describe('ProPage never hardcodes a price', () => {
   const realFetch = global.fetch;
   afterEach(() => { global.fetch = realFetch; });
 
-  // Signing in cannot put Pro on sale (the offer and the signed-in status read
-  // one switch), so the page says so up front instead of showing payment terms
-  // and a sign-in whose reward was this same sentence (site audit 2026-10-03).
-  // The sign-in stays, named for the person it serves: a subscriber the Terms
-  // send here to cancel.
+  // The sign-in stays, named for the person it serves: a subscriber the Terms send here
+  // to cancel.
   test('signed out with Pro not on sale: the plain sentence, no payment terms, and a sign-in to manage', async () => {
     global.fetch = offerFetch({ available: false, plans: [] });
     getToken.mockReturnValue(null);
@@ -146,11 +135,6 @@ describe('checkout switched off', () => {
   });
 });
 
-// The Free and Pro table states limits the server applies only with the
-// paywall on, and web checkout is ready only then, so the table shows exactly
-// when the offer does: the public offer signed out, the account's own status
-// signed in. With the paywall off every account already has Pro's numbers, and
-// a table of free limits would describe limits nobody meets.
 describe('the Free and Pro table shows only while Pro is on sale', () => {
   const realFetch = global.fetch;
   afterEach(() => { global.fetch = realFetch; });
@@ -237,9 +221,8 @@ describe('plan choice', () => {
   });
 });
 
-/* A shared link, /pro?code=CODE. The page passes a well-formed code to the
-   server, which applies it only if Stripe says it is live; anything else in
-   the address bar is ignored. */
+/* The page passes a well-formed code to the server, which applies it only if Stripe says
+   it is live; anything else in the address bar is ignored. */
 describe('a promotion code from a shared link', () => {
   const at = (search) => window.history.replaceState({}, '', `/pro${search}`);
   beforeEach(() => { window.sessionStorage.clear(); });
@@ -286,9 +269,6 @@ describe('a promotion code from a shared link', () => {
   });
 });
 
-/* Flock's own cancel. Stripe's portal is for people 18 and over, so the page
-   cancels and un-cancels through /api/pro/cancel and /resume, and the portal
-   button is for the card and the invoices. */
 describe('cancelling from /pro', () => {
   const PERIOD_END = '2026-10-24T12:00:00.000Z';
   const LONG = new Date(PERIOD_END).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
@@ -487,9 +467,8 @@ describe('savings are computed, never typed', () => {
   });
 });
 
-/* THE TWO DOORS THE SECURITY REVIEW FOUND SHUT OR TOO WIDE (2026-09-24).
-   Read from source because ProRow is not exported and both rules are about
-   which branch exists, not how it renders. */
+/* Read from source because ProRow is not exported and both rules are about which branch
+   exists, not how it renders. */
 describe('the You tab Flock Pro row', () => {
   const src = require('fs').readFileSync(
     require('path').join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8'
@@ -530,7 +509,6 @@ describe('the You tab Flock Pro row', () => {
     expect(native).toMatch(/window\.open\(APPLE_SUBSCRIPTIONS_URL/);
     // By the live subscription, not by a Stripe customer that ever existed
     // (purchaseSurfacesTruth.test.js renders both).
-    // And only on a known "none": null means Stripe could not be asked.
     expect(native).toMatch(/const fromApple = !!status && status\.hasWebSubscription === false;/);
   });
 });

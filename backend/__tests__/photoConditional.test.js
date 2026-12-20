@@ -1,16 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// A PHONE THAT ALREADY HOLDS A PHOTO IS ANSWERED WITHOUT LOOKING FOR IT.
-// ---------------------------------------------------------------------------
-// GET /api/venues/photo used to carry Express's body-hash ETag, so a
-// revalidation could only be answered 304 after the route had found the body:
-// an L1 read, or after every deploy an L2 read over the network to Postgres,
-// or a paid Google fetch if L2 had let the row go. routes/venueSearch.js now
-// tags a photo with its cache key and the time our copy was fetched, and a
-// revalidation naming a copy from inside the 30-day window is answered before
-// any tier is touched. These tests drive the real route over HTTP, with helmet
-// mounted the way server.js mounts it, because the header a 304 carries is the
-// part a unit test of the helper would miss.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -137,9 +125,7 @@ test('a revalidation after a deploy is a 304 with no database read and no Google
   assert.equal(db.reads, reads, 'the revalidation read Postgres');
   assert.equal(googleCalls, calls, 'the revalidation called Google');
   assert.equal(db.charges, charges, 'the revalidation was charged');
-  // The 304 refreshes the stored copy's headers, so it must repeat them. Helmet
-  // is mounted here as in server.js: a 304 that let its same-origin CORP stand
-  // would re-label a stored cross-origin photo as one the app may not embed.
+  // The 304 refreshes the stored copy's headers, so it must repeat them.
   assert.equal(again.headers.etag, first.headers.etag);
   assert.equal(again.headers['cache-control'], first.headers['cache-control']);
   assert.equal(again.headers['cross-origin-resource-policy'], 'cross-origin');

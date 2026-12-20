@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-injection-idor.md (LOW/INFO): routes/ai.js built the Google
-// Place Details URL by interpolating `toolInput.place_id` raw into the URL
-// path, unlike routes/crowd.js which wraps the same value in
-// encodeURIComponent. The Birdie tool handler at that call site is not unit
-// testable in isolation (it runs inside a Gemini tool-dispatch loop behind a
-// paid Places budget gate), so this is a source-scan that pins the fix: the
-// outbound Places URL must percent-encode the id, and no raw
-// `${...place_id...}` interpolation may reach a places.googleapis.com URL.
-//
-// The crowd tool no longer builds that URL itself: it reads the card's cached
-// payload through services/placeDetailsCache.js, which builds it. So the scan
-// covers both files, and the first test pins that ai.js goes through the cache
-// rather than growing a Place Details fetch of its own again, and that the
-// cache is where the encoding now lives.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -34,9 +19,7 @@ test('ai.js reads Place Details through the shared cache, which encodes the id',
 });
 
 test('no raw ${placeId}/${place_id} interpolation survives in a Places URL Birdie reaches', () => {
-  // Match any `.../v1/places/${ ... }` template segment and assert the encoder
-  // is inside it whenever a place-id variable is. This catches a regression
-  // where someone drops the encodeURIComponent back out.
+  // This catches a regression where someone drops the encodeURIComponent back out.
   const urlSegments = [aiSrc, cacheSrc].flatMap((src) => src.match(/v1\/places\/\$\{[^}]*\}/g) || []);
   assert.ok(urlSegments.length > 0, 'expected at least one Places path template across ai.js and the details cache');
   for (const seg of urlSegments) {

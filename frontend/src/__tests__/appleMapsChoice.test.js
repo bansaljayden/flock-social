@@ -1,12 +1,4 @@
 // Every Directions button offers Apple Maps.
-//
-// App Review rejected 1.0 under Guideline 4 on 2026-10-07: "The app's location
-// feature is not integrated with the built-in mapping functionality, which
-// limits users to a third-party maps app ... give users the option to launch
-// the native Apple Maps app." The venue sheet's Get Directions, a plan's
-// Directions and an SOS alarm's map link all went to Google Maps only. Each
-// now opens components/ui/MapsChooser.js, which offers Apple Maps (first on an
-// Apple device) and the Google link the button already had.
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -74,9 +66,7 @@ describe('the Apple Maps link', () => {
   });
 
   test('a name cut through an emoji still makes a link', () => {
-    // 119 letters, then an emoji: the cut at 120 fell inside the emoji, and
-    // encodeURIComponent throws on the half it left. The cut is by code
-    // point now, so the emoji stays whole.
+    // The cut is by code point now, so the emoji stays whole.
     const long = `${'A'.repeat(119)}\u{1F37A} Bar`;
     expect(appleMapsUrl({ name: long, lat: 40.1, lng: -75.2 }))
       .toBe(`https://maps.apple.com/?ll=40.1,-75.2&q=${'A'.repeat(119)}%F0%9F%8D%BA`);
@@ -245,11 +235,8 @@ describe('every way to a map goes through the sheet', () => {
     expect(app).toContain('<MapsChooserHost DialogBehavior={DialogBehavior} />');
   });
 
-  // Whole files, not line by line: the plan's old Directions call spread its
-  // Google link over three lines, and a per-line check read none of them.
-  // Every app source file is read; a Google Maps link may appear only as the
-  // googleUrl handed to the sheet. The staff moderation console is not the
-  // app, and the two files that build the sheet are its own.
+  // Whole files, not line by line: the plan's old Directions call spread its Google link
+  // over three lines, and a per-line check read none of them.
   test('no map link anywhere in the app opens Google Maps directly', () => {
     const skip = new Set([
       path.join('website', 'ModerationDashboard.js'),

@@ -1,57 +1,5 @@
 'use strict';
-// Run: node --test __tests__/planFlowLocks.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE PLAN FLOW'S JOINS, VOTES AND LEAVES, ON REAL LOCKS
-// ---------------------------------------------------------------------------
-//
-// Seven rules, each about what a statement does to rows or connections another
-// writer is using, so each is run against a real migrated Postgres:
-//
-//   1. WHOSE GUEST ROW A JOIN MAY RETIRE. A guest identity proves only that a
-//      device answered. The in-app accept retires a presented row only when it
-//      carries the account's whole name; the link's own join only when its name
-//      fits the account's (utils/guestRsvp.js has the rule and why). A
-//      different Sam on a shared browser keeps their answer, their vote and
-//      their budget answer.
-//   2. A JOIN AND A VOTE FOR THE SAME PERSON QUEUE INSTEAD OF DEADLOCKING. The
-//      joins locked the plan's row and then reached for the flockvote: lock; a
-//      vote holds that lock and then needs the row's key share. One test runs
-//      the old order on the same interleaving and shows the deadlock, so the
-//      route tests passing means the lock order, not a lucky schedule.
-//   3. A PLAN THAT CLOSES MID-JOIN KEEPS ITS GUEST ROWS AND THEIR VOTES, on both
-//      of the link join's paths. The link join for somebody already in holds
-//      the plan's row from before its hide to its COMMIT, so a cancel that
-//      arrives in between waits for it, whatever the vote carry finds.
-//   4. A LEAVE OR A PLAN DELETE ANNOUNCES ON THE CONNECTION IT HOLDS. With the
-//      pool one connection from full, the fan-outs used to wait for a second
-//      connection that never came, and the plan heard nothing.
-//   5. AN UN-VOTE THAT FOUND NOTHING SAYS SO, even when the same person's vote
-//      from another device lands right after it.
-//   6. A PLAN DELETE QUEUES BEHIND A VOTE SWITCH OR A RE-TAP, AND THEY BEHIND
-//      IT, INSTEAD OF DEADLOCKING. A delete locks the plan's row and then
-//      cascades through its vote and guest rows; the vote switch (a member's,
-//      or a guest's on the link) and the re-tap used to take one of those rows
-//      first and then wait on the plan's row. The guest's switch has its own
-//      old-order test, like the join's in 2.
-//      The delete's side runs with a short deadlock_timeout, so a cycle, if one
-//      forms, fails the delete, the way it failed a host's.
-//      A new guest RSVP takes the plan's key share before it writes too: its
-//      insert used to reach the plan's row only through its foreign key, so a
-//      plan deleted under it was a 500 rather than the closed-plan 409. It and
-//      the doors that lock the plan's row (the delete, the link join, a guest's
-//      budget answer) queue behind each other in either order.
-//   7. A LEAVE OR A DELETE IS ANNOUNCED ONLY ONCE IT HAS COMMITTED, and a leave
-//      whose audience read fails still happens. A failed statement aborts the
-//      transaction in Postgres whatever the JavaScript catches; these cancel a
-//      route's own statement (pg_cancel_backend), which is what a statement
-//      timeout does, to make that failure real.
-//
-// The interleavings are made with locks held on connections of the test's own,
-// never with timers: a test holds what a route needs next, waits until
-// pg_stat_activity shows the route waiting on it, does the other writer's part,
-// and only then lets go (the house style of flockTransactionIntegrity.test.js).
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/planFlowLocks.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,9 +15,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('planFlowLocks');
 const DB_NAME = 'flock_plan_flow_locks';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -257,9 +202,8 @@ async function holder() {
 const VOTE_LOCK = "SELECT pg_advisory_xact_lock(hashtext('flockvote:' || $1::text || ':' || $2::text))";
 const isVoteLockWait = (w) => w.wait_event === 'advisory' && /flockvote:/.test(w.query);
 
-// Nothing checked out of the pool, so a test that counts connections starts
-// from zero rather than from whatever a previous route's post-response work
-// is still doing.
+// Nothing checked out of the pool, so a test that counts connections starts from zero
+// rather than from whatever a previous route's post-response work is still doing.
 async function quiesce() {
   const deadline = Date.now() + 10000;
   while (pool.totalCount !== pool.idleCount || pool.waitingCount > 0) {
@@ -268,9 +212,6 @@ async function quiesce() {
   }
 }
 
-// Whether `pending` finished on its own or is queued on a lock `match` picks
-// out of pg_stat_activity: a writer that went straight through, or one that
-// waited for the transaction holding the row it needs.
 async function finishedOrQueued(pending, match) {
   let settled = false;
   pending.then(() => { settled = true; }, () => { settled = true; });
@@ -292,9 +233,8 @@ const roomsFor = (flockId, event) => emits
   .sort();
 const rooms = (...users) => users.map((u) => `user:${u.id}`).sort();
 
-// Fail a route's statement the way a statement timeout fails it: while it
-// waits on a lock the test holds, cancel it. Its transaction is aborted; its
-// connection is fine.
+// Fail a route's statement the way a statement timeout fails it: while it waits on a lock
+// the test holds, cancel it.
 async function cancelWhileWaiting(label, match) {
   const waiter = await waitForWaiter(label, match);
   await pool.query('SELECT pg_cancel_backend($1)', [waiter.pid]);
@@ -322,9 +262,6 @@ function socketFor(user) {
   return { fire: (event, data) => handlers.get(event)(data), errors };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Whose guest row a join may retire
-// ═══════════════════════════════════════════════════════════════════════════
 
 // The two statements, run directly: one plan, one account, one guest row per
 // case, rolled back after. `retires` is whether the statement took the row.
@@ -454,9 +391,6 @@ test('the link join keeps somebody else\'s answer on this device, and retires th
   assert.deepEqual(await guestVotesOf(maya), ['Maya Pick']);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. A join and a vote for the same person queue instead of deadlocking
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('in the old order, a join holding the plan\'s row and a vote holding flockvote: deadlock', async () => {
   const host = await mkUser('Host Old');
@@ -495,9 +429,6 @@ test('an in-app accept carrying a guest vote and a vote from the same person\'s 
     await vote.client.query(VOTE_LOCK, [String(flockId), String(uma.id)]);
     const accept = call('POST', `/api/flocks/${flockId}/join`, { token: uma.token, body: { guestTokens: [g.guest_token] } });
     await waitForWaiter('the accept', isVoteLockWait);
-    // The accept queued on the vote's lock before it took the plan's row, so
-    // the vote's write, whose foreign key needs a key share on that row,
-    // goes straight through instead of closing a cycle.
     await vote.client.query(
       'INSERT INTO venue_votes (flock_id, user_id, venue_name) VALUES ($1, $2, $3)', [flockId, uma.id, 'App Pick']
     );
@@ -539,9 +470,6 @@ test('a link join carrying a guest vote and a vote for the same person both fini
   assert.deepEqual(await votesOf(flockId, uma), ['App Pick']);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. A plan that closes mid-join keeps its guest rows and their votes
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('already in: a plan cancelled before the retire keeps the guest row and its vote', async () => {
   const host = await mkUser('Host Closed A');
@@ -572,14 +500,8 @@ test('already in: a plan cancelled before the retire keeps the guest row and its
   assert.deepEqual(await votesOf(flockId, sam), []);
 });
 
-// A cancel arriving between the hide and the COMMIT, for each thing the vote
-// carry can find. The route used to hold nothing the cancel needed: the hide's
-// open-plan test is a read, and the carry reports a closed plan only when its
-// own vote write is refused, so with no vote on the row, or a newer vote of
-// the member's own, the hide committed on a plan cancelled a moment before.
-// It holds the plan's row from before the hide now, so the cancel waits for
-// its COMMIT and the two are ordered: the answer retired on an open plan, and
-// then the plan cancelled.
+// A cancel arriving between the hide and the COMMIT, for each thing the vote carry can
+// find.
 const CARRY_OUTCOMES = [
   ['its vote is carried', async (flockId, sam, g) => { await guestVote(flockId, g, 'Link Pick', 1); }, ['Link Pick']],
   ['it holds no vote', async () => {}, []],
@@ -655,13 +577,8 @@ test('new member: a plan cancelled while the join waits for its row is refused, 
   assert.deepEqual(await guestVotesOf(g), ['Link Pick']);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. A leave or a plan delete announces on the connection it holds
-// ═══════════════════════════════════════════════════════════════════════════
 
-// Nineteen other requests hold a connection each, so the route gets the last
-// one. Its fan-outs used to ask the pool for a second connection while the
-// first held the plan's row lock, and waited for one that never came.
+// Nineteen other requests hold a connection each, so the route gets the last one.
 const DEPARTURES = [
   ['a member leaves', async ({ flockId, leaver }) => call('POST', `/api/flocks/${flockId}/leave`, { token: leaver.token }),
     (ctx) => ({ event: 'flock_member_left', rooms: [ctx.host.id, ctx.stay.id] }),
@@ -709,9 +626,6 @@ for (const [door, act, ...expectations] of DEPARTURES) {
   });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. An un-vote that found nothing says so
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('an un-vote that removed nothing answers 200 even when the same person\'s vote lands right after it', async () => {
   const host = await mkUser('Host Unvote');
@@ -720,10 +634,8 @@ test('an un-vote that removed nothing answers 200 even when the same person\'s v
   await addMember(flockId, ava, 'accepted');
   const voteId = await memberVote(flockId, ava, 'Old Place');
 
-  // A: a transaction holding her vote row, so the route's DELETE waits on it
-  // with the plan's table already open. B: a lock on the plans table queued
-  // behind the route, which it is granted the moment the route commits. B
-  // then casts the vote from her other device, the way the vote routes do.
+  // A: a transaction holding her vote row, so the route's DELETE waits on it with the
+  // plan's table already open.
   const a = await holder();
   const b = await holder();
   try {
@@ -749,16 +661,9 @@ test('an un-vote that removed nothing answers 200 even when the same person\'s v
   assert.deepEqual(await votesOf(flockId, ava), ['New Place'], 'the vote from her other device stands');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. A plan delete queues behind a vote switch or a re-tap, and they behind it
-// ═══════════════════════════════════════════════════════════════════════════
 
-// The first step of every plan delete (DELETE /:id, a host's leave, the last
-// member leaving, an account deletion), on a connection of the test's own: the
-// plan's row FOR UPDATE. Its deadlock_timeout is short, so if a cycle forms
-// this side detects it first and is the one that fails, as a host's delete
-// was; the route keeps the default and waits. finish() is the rest of the
-// delete, the cascade through the plan's rows, and resolves to its error.
+// finish() is the rest of the delete, the cascade through the plan's rows, and resolves
+// to its error.
 async function planDeleteHolding(flockId) {
   const del = await holder();
   await del.client.query("SET LOCAL deadlock_timeout = '100ms'");
@@ -875,10 +780,7 @@ test('two members switching their votes at once do not wait on each other for th
   assert.deepEqual(await votesOf(flockId, bo), ['Bo Pick']);
 });
 
-// THE GUEST LINK'S SWITCH (POST /api/guest/:token/vote) is the member switch's
-// old shape under the guest's own lock: it deleted the guest's old vote, then
-// reached for the plan's row through the new vote's foreign key. The old order
-// runs first, on the same interleaving, so the route test after it passing
+// The old order runs first, on the same interleaving, so the route test after it passing
 // means the lock order and not a lucky schedule.
 const GUEST_VOTE_LOCK = "SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))";
 
@@ -959,14 +861,8 @@ test('the guest link: a plan delete arriving after a guest\'s switch took the pl
   assert.equal(await plansLeft(flockId), 0);
 });
 
-// A NEW GUEST RSVP takes the plan's key share after its guest_rsvp: lock and
-// before it writes, the vote's order. Its insert used to reach the plan's row
-// only through the new row's foreign key, so a plan deleted while it waited
-// there left the key pointing at nothing, and the guest got a 500. The doors
-// that lock the plan's row FOR UPDATE on the guest surface are the plan
-// delete, the link join and a guest's budget answer. None of them takes
-// guest_rsvp:, so in either order one side waits holding nothing the other
-// needs, and both finish.
+// A new guest RSVP takes the plan's key share after its guest_rsvp: lock and before it
+// writes, the vote's order.
 async function guestSurface(label) {
   const host = await mkUser(`Host ${label}`);
   const joiner = await mkUser(`Jo ${label}`);
@@ -1068,9 +964,6 @@ for (const [door, d] of PLAN_ROW_DOORS) {
   });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. A leave or a delete is announced only once it has committed
-// ═══════════════════════════════════════════════════════════════════════════
 
 async function planOfFour() {
   const host = await mkUser('Host Told');
@@ -1087,11 +980,7 @@ async function planOfFour() {
 test('a leave whose audience read fails still happens, and the plan still hears it', async () => {
   const { host, leaver, stay, flockId } = await planOfFour();
   await quiesce();
-  // The leave reads the leaver's block list under its row lock. Holding
-  // user_blocks stops that read there, and cancelling it fails the statement.
-  // It used to abort the leave's transaction: the DELETE then failed with
-  // "current transaction is aborted", the leave answered 500 and the member
-  // stayed in.
+  // The leave reads the leaver's block list under its row lock.
   const hold = await holder();
   let res;
   try {

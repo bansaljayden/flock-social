@@ -1,10 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// BIRDIE SEES A VENUE'S TABLES (routes/ai.js withTableSummaries): a search
-// result for a venue with a live, fresh table floor carries the public
-// summary's counts (open tables, whether a party of two fits now, the likely
-// wait), never a table number, and a venue that hid its tables, or has no
-// fresh floor, gets nothing, so Birdie cannot mention it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

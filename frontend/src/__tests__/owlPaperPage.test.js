@@ -1,9 +1,5 @@
-// /papers/owl is Owl's abstract page: the one place a reader, or Google
-// Scholar, finds the paper's title, author, abstract and PDF together. These
-// hold it to what Scholar's inclusion guidelines ask of such a page
-// (scholar.google.com/intl/en/scholar/inclusion.html), each of which is easy to
-// break from somewhere else: moving the PDF, moving the page, putting something
-// above the abstract, or dropping the one link that leads here.
+// /papers/owl is Owl's abstract page: the one place a reader, or Google Scholar, finds
+// the paper's title, author, abstract and PDF together.
 
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -43,9 +39,6 @@ describe('the tags Google Scholar reads', () => {
   });
 
   test('the PDF is in the folder the page is in, and is a file the site serves', () => {
-    // "for security reasons, it must refer to a file in the same subdirectory
-    // as the HTML abstract": a PDF anywhere else is read as a page with no
-    // tags at all.
     const folder = (p) => p.slice(0, p.lastIndexOf('/') + 1);
     expect(folder(OWL_PAGE)).toBe('/papers/');
     expect(folder(OWL_URL)).toBe(folder(OWL_PAGE));
@@ -80,9 +73,7 @@ describe('what a reader sees', () => {
   });
 
   test('the title is the paper\'s, in two blocks that break where the page says', () => {
-    // The page holds the title's lines (OwlPaperPage.css says why). A word
-    // that is not in the title would leave it one block, wrapping where the
-    // browser likes; one that is in it twice would break at the wrong place.
+    // The page holds the title's lines (OwlPaperPage.css says why).
     expect(OWL_TITLE.split(' ').filter((word) => word === TITLE_SECOND_BLOCK)).toEqual([TITLE_SECOND_BLOCK]);
 
     render(<OwlPaperPage />);
@@ -97,9 +88,7 @@ describe('what a reader sees', () => {
     // Nothing starts in the middle of a line (the stylesheet says what that
     // would break).
     expect(h1.querySelectorAll('br, span span')).toHaveLength(0);
-    // The blocks are in the heading's face. The site sets the text face on
-    // every element, so without this the title is painted in Hanken Grotesk,
-    // which is how the page first shipped (2026-12-15).
+    // The blocks are in the heading's face.
     const css = fs.readFileSync(path.join(FRONTEND, 'src', 'website', 'OwlPaperPage.css'), 'utf8');
     expect(css).toMatch(/\.pp-title-a, \.pp-title-b \{[^}]*font-family: inherit;/);
   });
@@ -174,13 +163,8 @@ describe('each paper\'s archive link on the research page', () => {
   });
 
   test('the summary has a line to itself, then each paper has one with its archive link', () => {
-    // The first version let the five buttons wrap freely: on a laptop arXiv
-    // sat after the forecast paper on the summary's line and on a 390px phone
-    // it dropped to a line of its own, so a reader could not tell which link
-    // went with which paper. A pair takes a whole line and does not wrap;
-    // where the line is too narrow the buttons tighten, then the paper's
-    // label takes two lines. The line is the container because its width
-    // decides, not the screen's.
+    // A pair takes a whole line and does not wrap; where the line is too narrow the
+    // buttons tighten, then the paper's label takes two lines.
     render(<ResearchPage />);
     for (const row of document.querySelectorAll('.rs-paper-actions')) {
       expect(row.classList.contains('rs-paper-lines')).toBe(true);

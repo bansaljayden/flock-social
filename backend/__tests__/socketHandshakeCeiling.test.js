@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE SOCKET CEILING IS SIZED FOR A BAR, NOT FOR A PHONE
-// ---------------------------------------------------------------------------
-// The handshake limiter keys on the client's public IP, and Flock's audience
-// sits behind shared school, dorm and bar NATs, so one bucket is a whole venue.
-// At the old ceiling of 10 a minute, one wifi blip at a fifty-person bar meant
-// most of five minutes with no realtime for the whole room, silently: the
-// client retries forever, the first ten win, and the bucket refills at ten a
-// minute. Nothing on any screen says why chat stopped moving.
-//
-// So two properties, and both directions matter:
-//
-//   * The ceiling stays venue-sized. 200/minute matches the main API limiter
-//     (3000 per 15 minutes); opening a socket must not be scarcer than calling
-//     the REST API two hundred times. A later "tidy" that reverts it to a
-//     small number reintroduces the collective lockout.
-//   * Dev bypasses it, and ONLY dev. Every express limiter has the same isDev
-//     passthrough; the socket one never did, which is how five local test
-//     browsers sharing 127.0.0.1 starved each other. But the bypass must stay
-//     keyed on the same isDev the others use, never on anything a request can
-//     influence.
-//
-// These read the source with comments stripped, because this section of
-// server.js now discusses both numbers at length in prose, and a scan that
-// cannot tell code from a comment reports whatever the prose says. That
-// mistake has defeated six guards in this repository so far.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -70,9 +43,8 @@ test('the ceiling is declared once, named, and venue-sized', () => {
   const m = SRC.match(/const SOCKET_HANDSHAKES_PER_MINUTE = (\d+);/);
   assert.ok(m, 'SOCKET_HANDSHAKES_PER_MINUTE is gone; the ceiling is back to an inline magic number');
   const ceiling = Number(m[1]);
-  // 200 is the decision, made 2026-08-26 and recorded at the declaration. The
-  // assertion is a floor rather than an equality so a deliberate future raise
-  // does not break a test, while any quiet slide back toward 10 does.
+  // The assertion is a floor rather than an equality so a deliberate future raise does
+  // not break a test, while any quiet slide back toward 10 does.
   assert.ok(ceiling >= 120,
     `${ceiling}/minute per shared NAT is a whole-venue lockout again: one wifi blip at a bar `
     + 'and the room waits minutes for realtime to come back, with nothing on screen saying why');
@@ -110,9 +82,7 @@ test('the bypass is keyed on isDev and nothing else', () => {
 });
 
 test('a refused handshake still does not consume the window (the an earlier change rule)', () => {
-  // Counting the rejection kept the window permanently full, so a client that
-  // tripped the limit could never recover inside the minute. The raise must
-  // not silently lose that: the refusal path returns BEFORE the push.
+  // The raise must not silently lose that: the refusal path returns BEFORE the push.
   const at = SRC.indexOf('if (timestamps.length >= maxConnections)');
   assert.ok(at > -1, 'the refusal check is gone');
   const after = SRC.slice(at, at + 400);

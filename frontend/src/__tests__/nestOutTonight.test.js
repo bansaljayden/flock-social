@@ -1,22 +1,4 @@
-/**
- * OUT TONIGHT? ON THE NEST (components/nest/NestPulse.js), the second look
- * (2026-11-06).
- *
- *   - Add friends sits at the end of the band's heading, a steel text link, so
- *     a returning person with friends has it on the first screen; it had moved
- *     to the footer, about 800px down at 390 with four plans.
- *   - "Plan with them" belongs to the names: when it wraps, it starts under
- *     their first letter, where it sat alone at the right edge at 320.
- *   - A chosen Maybe or Not is a tint of its hue with dark ink (light) or a
- *     deeper tint with light ink (dark), where Down filled its segment solid
- *     green under white, the loudest block on the page after the hero and
- *     SOS. Since 2026-11-07 a chosen Down is blush under navy words, the
- *     second accent (accentBlush.test.js). Each ink clears 4.5:1 on its fill,
- *     and each fill stands apart from the track.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestOutTonight --watchAll=false
- */
+/** Each ink clears 4.5:1 on its fill, and each fill stands apart from the track. */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import NestPulse, { PULSE_OPTIONS } from '../components/nest/NestPulse';

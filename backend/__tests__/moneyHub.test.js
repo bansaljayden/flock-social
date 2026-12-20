@@ -1,51 +1,4 @@
 'use strict';
-// Run: node --test __tests__/moneyHub.test.js  (from backend/)
-//
-// THE OWNER'S MONEY HUB AND THE EXPENSE LIST.
-//
-// What is pinned here, and why each one matters:
-//
-//   1. The gate. Every new route answers a non-admin with 403 before a query,
-//      a Stripe call or a RevenueCat call. (adminEvidence.test.js sweeps the
-//      whole router too; this names the money routes and the vendor calls.)
-//   2. Honest absence. With no Stripe key and no RevenueCat key the revenue
-//      blocks say "not_connected" and carry no numbers, net revenue is null
-//      rather than $0, and the cost half still stands.
-//   3. Real numbers. Against a fake Stripe and a fake RevenueCat: counts by
-//      plan, a 100% off code reading as free rather than as revenue, MRR,
-//      what was collected this month less refunds, disputes and fees, the
-//      App Store split from each Pro account's own record, promotion code
-//      redemptions, and every price beside what the code states.
-//   4. A failure names itself without echoing the key, and the vendor reads
-//      are cached so a reload does not reach Stripe again.
-//   5. The expense routes: validation (shape first), the upsert on import,
-//      one transaction, and "Row 3:" in the error a paste gets back.
-//   6. The cost arithmetic: a row that stands in for a code line counts once,
-//      a lookalike is flagged, yearly bills are spread, one-time bills land
-//      only in their own month.
-//   7. Every price services/statedPrices.js lists is where it says, at the
-//      amount it says.
-//   8. Crowd data: with no BestTime key the block says not connected and asks
-//      nothing; with one it reads the key endpoint once per hold, carries the
-//      counters under BestTime's names and never either key; a failure is a
-//      reason in our words with no numbers; the plan terms beside it are the
-//      code's, labelled as stated.
-//   9. The model: the loaded version (or the artifact on disk, labelled not
-//      loaded), within one crowd band from the database with its sample and
-//      window, the goal and the gap, the share withheld under the minimum,
-//      and the check held for an hour.
-//  10. The operator's own steps: each check the server can make reads to do
-//      or done from the variable or table behind it, the database step
-//      follows the host the pool really dials and carries its fix, one
-//      SELECT 1 is timed and held like a vendor read and fails into words,
-//      the steps the server cannot see carry no state, and no variable's
-//      value (a key, the host, the user, the password) reaches the payload
-//      or a log line.
-//
-// Stripe is a fake installed in the require cache before the billing service
-// loads it, RevenueCat and BestTime are a fake global fetch, the predictor's
-// coverage read is stubbed on its module, and Postgres is a scripted fake.
-// Nothing leaves the process.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -57,15 +10,6 @@ const express = require('express');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'money-hub-test-secret';
 
-// The clock is pinned (helpers/pinnedClock.js) to noon UTC on 2026-10-07, a
-// day the dated bills below were written around, before anything below loads.
-// Two things read it. utils/placesBudget.js keys its count on the UTC date and
-// GET /costs prices the day from it, so from the real clock a test that
-// charged before 00:00 UTC and priced after it read the new day's zero. And
-// MONTH is today in the hub's zone: the upcoming-bill tests count a monthly
-// bill's charges inside 90 days, which is three from October but four when
-// the window holds a short February, so from the real clock they failed every
-// day from November 30 to February 28.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -76,9 +20,7 @@ const RC_KEY = 'rc_secret_moneyhub_fake_key_000';
 const RC_V2_KEY = 'rc_v2_secret_moneyhub_fake_000';
 const BT_KEY = ['pri', 'feedface'.repeat(4)].join('_');
 const BT_PUBLIC_KEY = ['pub', 'decafbad'.repeat(4)].join('_');
-// Railway's reconciled figure in the cost model, in cents. Read from there so
-// recording a new estimate is one edit in services/costModel.js; the value
-// itself is pinned in costModel.test.js.
+// Railway's reconciled figure in the cost model, in cents.
 const railwayCodeCents = () => Math.round(
   require('../services/costModel').RECONCILED.lines.find((l) => l.id === 'railway').usdPerMonth * 100
 );
@@ -171,9 +113,6 @@ function resetRc() {
 }
 resetRc();
 
-// ---- the fake BestTime -------------------------------------------------------
-// Every besttime.app URL is answered here, whatever the test, so no run of this
-// suite can reach the real key endpoint even with a real key in the shell.
 const btCalls = [];
 let bt;
 function resetBt() {
@@ -558,9 +497,6 @@ function seedRevenueCat({ v2 = 'refuse' } = {}) {
   ];
 }
 
-// ===========================================================================
-// 1. THE GATE
-// ===========================================================================
 
 test('every money and expense route refuses a non-admin before a query or a vendor call', async () => {
   seedStripe();
@@ -591,9 +527,6 @@ test('every money and expense route refuses a non-admin before a query or a vend
   }
 });
 
-// ===========================================================================
-// 2. HONEST ABSENCE
-// ===========================================================================
 
 test('with no keys, revenue says not connected and carries no numbers, and costs still stand', async () => {
   handlers = hubHandlers();
@@ -628,9 +561,6 @@ test('the database being down leaves the hub standing and says what could not be
   assert.ok(r.body.costs.totals.perMonthCents > 0, 'the code figures stand in when the list cannot be read');
 });
 
-// ===========================================================================
-// 3. REAL NUMBERS
-// ===========================================================================
 
 test('Stripe subscriptions: counts by plan, a 100% off code is free, MRR is what is actually paid', async () => {
   seedStripe();
@@ -840,9 +770,6 @@ test('a key that can read the metrics but not the products says the offering was
   assert.deepStrictEqual(r.body.pricing.offering.findings, [], 'no package is called wrong on a permission gap');
 });
 
-// ===========================================================================
-// 4. FAILURE AND CACHE
-// ===========================================================================
 
 test('a refused Stripe key is a named error with no numbers and no key in it', async () => {
   seedStripe();
@@ -884,9 +811,6 @@ test('the payload carries counts and sums, never an email or an account id list'
   assert.ok(!/app_user_id/.test(r.text), 'no subscriber account ids in the hub');
 });
 
-// ===========================================================================
-// 5. THE EXPENSE ROUTES
-// ===========================================================================
 
 function writeHandlers() {
   const inserted = [];
@@ -1057,9 +981,6 @@ test('import refuses an empty list and one longer than the ceiling', async () =>
   assert.deepStrictEqual(log, []);
 });
 
-// ===========================================================================
-// 6. THE COST ARITHMETIC
-// ===========================================================================
 
 const expense = (over) => ({
   id: 1, vendor: 'X', product: null, category: null, kind: 'other', amountCents: 0, currency: 'USD', cadence: 'monthly',
@@ -1093,9 +1014,8 @@ test('a row that stands in for a code line counts once, and a lookalike is flagg
 });
 
 test('the monthly total counts Railway once at its real bill, not with the plan fee again on top', () => {
-  // Railway moved from a fixed $20.00 line (the plan fee alone) to a
-  // reconciled line (the fee plus usage past the credit). Left in both blocks,
-  // the hub would count the $20 fee twice.
+  // Railway moved from a fixed $20.00 line (the plan fee alone) to a reconciled line (the
+  // fee plus usage past the credit).
   const cm = require('../services/costModel');
   const pic = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
   const railwayLines = pic.lines.filter((l) => /railway/i.test(`${l.id} ${l.label}`));
@@ -1199,13 +1119,7 @@ test('GET /costs carries the list\'s totals, so the Costs tab reads tooling from
 });
 
 test('GET /costs prices Text Search and Place Details from the ledger\'s own photo share', async () => {
-  // costModel.test.js pins what buildObserved does with the count the route
-  // hands it, placesPhotoCallsThisProcess: the photo proxy's share of the
-  // same in-memory ledger, so the difference is exactly the other calls.
-  // This pins the route handing it over. Without that line the remainder has
-  // nothing in its own window to subtract and the line reads unmeasured, and
-  // the old subtraction of the durable day count (stubbed at 1 above) gives
-  // 7 here instead of 5.
+  // This pins the route handing it over.
   placesBudget.__resetPlacesBudget();
   try {
     for (let i = 0; i < 5; i += 1) assert.strictEqual(placesBudget.allowGlobalPlacesCall(1), true);
@@ -1267,9 +1181,6 @@ test('with both stores read in full, paying Pro and recurring revenue add the Ap
   assert.strictEqual(n.netBurnCents, n.burnCents - n.recurringNetCents);
 });
 
-// ===========================================================================
-// 6b. A PARTIAL SOURCE IS NOT A WHOLE ONE
-// ===========================================================================
 
 test('a RevenueCat read that answers for some Pro accounts and not others keeps its tally out of every total', async () => {
   seedStripe();
@@ -1339,9 +1250,6 @@ test('a Stripe balance read that ran out of pages withholds the headline instead
   assert.strictEqual(n.netThisMonthCents, null);
 });
 
-// ===========================================================================
-// 6c. THE CACHE ANSWERS ONLY THE QUESTION IT WAS ASKED
-// ===========================================================================
 
 test('a new month is a new Stripe read, and last month\'s answer is dropped', async () => {
   seedStripe();
@@ -1390,9 +1298,6 @@ test('two reads in flight for different Pro accounts do not share an answer', as
   assert.strictEqual(b.revenue.revenuecat.subscribers.checked, 2);
 });
 
-// ===========================================================================
-// 6d. REVIEW FINDINGS, ONE TEST EACH
-// ===========================================================================
 
 test('a bill in another currency cannot take a code line out of the total', () => {
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -1412,9 +1317,6 @@ test('import: a bill another import inserted a moment earlier is merged into, no
   const conflictInserts = [];
   const updates = [];
   handlers = [
-    // The first look finds nothing; the concurrent import commits the bill
-    // before this one inserts, so the insert does nothing; the second look
-    // finds the committed row.
     [/^SELECT .* FROM business_expenses WHERE lower\(vendor\)/, () => {
       matchCalls += 1;
       return matchCalls === 1
@@ -1469,9 +1371,6 @@ test('the bill key is unique in the migration, so the database holds the rule an
   assert.match(moneyHub.EXPENSE_IMPORT_INSERT_SQL, /ON CONFLICT \(lower\(vendor\), lower\(COALESCE\(product, ''\)\), cadence, is_credit\)/);
 });
 
-// ===========================================================================
-// 6e. QUARTERLY BILLS AND CREDITS (migration 096)
-// ===========================================================================
 
 test('the cadence list in the migration is the one the routes accept', () => {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '096_business_expense_quarterly_credits.sql'), 'utf8');
@@ -1702,9 +1601,6 @@ test('a null App Store amount is unpriced, not a purchase that cost nothing', as
 });
 
 test('an App Store subscription with no price keeps the App Store out of the totals it would shrink, and names the gap', async () => {
-  // The tally counted it and left it out of every sum, and completeness only
-  // asked whether each account answered, so the revenue and recurring totals
-  // went out with a zero in them and no word that one was missing.
   seedStripe();
   seedRevenueCat({ v2: 'refuse' });
   rc.subscribers[5].subscriber.subscriptions.flock_pro_monthly.price = { amount: null, currency: 'USD' };
@@ -1767,10 +1663,8 @@ test('a Stripe subscription whose price or discount cannot be worked out withhol
 });
 
 test('the App Store part says it counts current Pro accounts only, and still says so when none is left to ask about', async () => {
-  // Account 5 bought Pro in the App Store this month and then deleted itself,
-  // so no account in the database is Pro. The per-account read asks nobody
-  // and is complete over nobody; the figure it gives is not the month's App
-  // Store revenue, and the payload says what it is.
+  // Account 5 bought Pro in the App Store this month and then deleted itself, so no
+  // account in the database is Pro.
   seedStripe();
   seedRevenueCat({ v2: 'ok' });
   handlers = hubHandlers({ premiumIds: [] });
@@ -1823,9 +1717,6 @@ test('open disputes are read across every page, and only dollars are added', asy
   assert.strictEqual(d.truncated, false);
 });
 
-// ===========================================================================
-// 7. EVERY STATED PRICE IS WHERE THE LIST SAYS
-// ===========================================================================
 
 test('every price in services/statedPrices.js is in its file, at its amount', () => {
   const REPO = path.join(__dirname, '..', '..');
@@ -1862,9 +1753,6 @@ test('every Roost trial the repo writes down is in its file, and is the trial ch
 });
 
 test('no stated price names a product Stripe does not sell', () => {
-  // The retired $35 venue plan used to sit on this list as the one price
-  // nothing could sell. Every product left on it has a Stripe price to be
-  // checked against.
   const { PRICE_ENV } = require('../services/statedPrices');
   for (const s of STATED_PRICES) {
     assert.ok(PRICE_ENV[s.product] && PRICE_ENV[s.product][s.plan], `${s.id}: nothing in Stripe sells ${s.product} ${s.plan}`);
@@ -1885,9 +1773,6 @@ test('the health block reads the collector from its own rows', async () => {
   assert.strictEqual(r.body.health.collector.latestAt, null);
 });
 
-// ===========================================================================
-// 8. CROWD DATA: what BestTime's key endpoint says, and the plan the code records
-// ===========================================================================
 
 // Every console line written while fn runs, so a test can prove none of them
 // carries the key.
@@ -1931,10 +1816,6 @@ test('crowd data with no BestTime key says not connected, asks nothing, and stil
   assert.strictEqual(cd.plan.usdPerMonth, line.usd);
   assert.strictEqual(cd.plan.checked, line.checked);
   assert.strictEqual(cd.plan.source, 'backend/services/costModel.js');
-  // The subscription was cancelled on 2026-11-25, so the plan goes out as
-  // ended, at $0, with no allowance and no cycle or reset worked out from
-  // today: a 100-a-month cap that starts again on the 1st would describe a
-  // plan that is not running.
   assert.strictEqual(cd.plan.endedOn, '2026-11-25');
   assert.strictEqual(cd.plan.endedOn, line.endedOn);
   assert.strictEqual(cd.plan.usdPerMonth, 0);
@@ -1957,9 +1838,7 @@ test('the stated admission cap is the number in the plan name the cost model rec
 });
 
 test('the cycle dates are worked out from the calendar month, the rule the command-line check prints', () => {
-  // The rule a running plan's cycle rows use. The plan itself ended on
-  // 2026-11-25, so statedBestTimePlan works out no cycle for it on any day
-  // (below); the rule stays for a plan that runs again.
+  // The rule a running plan's cycle rows use.
   const { calendarMonthEnd, nextCalendarMonthStart } = require('../services/besttimeAccount');
   const sep = new Date('2026-09-25T13:00:00Z');
   assert.strictEqual(calendarMonthEnd(sep), '2026-09-30');
@@ -1973,9 +1852,6 @@ test('the cycle dates are worked out from the calendar month, the rule the comma
     assert.strictEqual(plan.endedOn, '2026-11-25', day);
     assert.deepStrictEqual([plan.newVenuesPerMonth, plan.cycle, plan.cycleEndsOn, plan.resetsOn], [null, null, null, null], day);
   }
-  // A running plan (no endedOn on the line, as a new subscription would leave
-  // it) gets its cycle from the same rule, through statedBestTimePlan itself
-  // (review 2026-11-25: the helpers alone left that wiring untested).
   const { STATED_PLAN } = require('../services/besttimeAccount');
   const line = require('../services/costModel').FIXED_MONTHLY.find((e) => e.id === STATED_PLAN.costLineId);
   const savedEndedOn = line.endedOn;
@@ -2124,13 +2000,7 @@ test('the BestTime answer is held like the vendor reads: five minutes after a go
   assert.ok(moneyHub.__test.cacheKeys().includes(moneyHub.__test.besttimeCacheKey()));
 });
 
-// ===========================================================================
-// 9. THE MODEL: what makes the numbers, and how the served ones are doing
-// ===========================================================================
 
-// 261 of 412 venue-hours within one band: 63.35%, shown as 63.3; 169 of them
-// at the exact band: 41.02%, shown as 41.0. 300 of the 412 pairs the venue's
-// own curve made, the other 112 the trained model.
 const MEASURED = { served: 1280, matched: 412, days: 26, within_one_band: 261, exact_band: 169, from_curve: 300, versions: ['2.6.0-starling', '2.6.0-starling+curve_offset'] };
 const servedChecks = () => log.filter((q) => /FROM served_predictions sp/.test(q.sql));
 
@@ -2215,10 +2085,8 @@ test('under the minimum the share is withheld, count and all, so no noisy percen
   }
 });
 
-// Review of the public copy (2026-10-06): within one band alone flatters a
-// forecast that always names the same level. MODEL-METRICS.md measured a
-// constant "Not Busy" at 75.8% within one band and 14.4% exact on live
-// readings, so the check reports both, from the same pairs.
+// MODEL-METRICS.md measured a constant "Not Busy" at 75.8% within one band and 14.4%
+// exact on live readings, so the check reports both, from the same pairs.
 test('the exact band comes from the same pairs as within one, so a forecast that hedges shows as one', async () => {
   const hedge = { served: 1000, matched: 1000, days: 8, within_one_band: 758, exact_band: 144, from_curve: 0, versions: [] };
   const a = await moneyHub.readServedBandAccuracy({ query: async () => ({ rows: [hedge] }) }, { cuts: [20, 39, 69, 84] });
@@ -2295,9 +2163,6 @@ test('with no model loaded, the version is the artifact on disk, labelled as not
   }
 });
 
-// Review of the public copy (2026-10-06): prediction_method 'ml' is the
-// venue's own curve and live readings in curve_offset mode, where no model
-// runs, so the card is told which arithmetic is serving.
 test('the model block says which arithmetic makes the numbers, from the predictor\'s own switches', async () => {
   handlers = hubHandlers();
   const curve = { predictionCoverage: () => ({ modelLoaded: true, modelVersion: '2.6.0-starling', serveMode: 'curve_offset', nowcastEnabled: true }) };
@@ -2341,9 +2206,8 @@ test('the check pairs forecasts made from a venue\'s own data with live readings
   assert.match(sql, /abs\(b\.served_band - b\.observed_band\) <= 1/, 'within one band, not the exact band');
   // And the exact band on the same pairs, counted beside it.
   assert.match(sql, /COUNT\(\*\) FILTER \(WHERE b\.served_band = b\.observed_band\)::int AS exact_band/);
-  // prediction_method 'ml' is the curve's number in curve_offset mode; the
-  // row's version says which, so the pairs are split by it. strpos, since a
-  // LIKE pattern's _ matches any character.
+  // prediction_method 'ml' is the curve's number in curve_offset mode; the row's version
+  // says which, so the pairs are split by it.
   assert.match(sql, /COUNT\(\*\) FILTER \(WHERE strpos\(p\.model_version, '\+curve_offset'\) > 0\)::int AS from_curve/);
   // The qualifier searched for is the one the predictor writes, and only the
   // curve writes it.
@@ -2360,9 +2224,7 @@ test('the check pairs forecasts made from a venue\'s own data with live readings
   assert.ok(moneyHub.__test.MODEL_PAIR_WINDOW_HOURS * 2 < 7 * 24);
 });
 
-// What answered: the week's serves, by what answered each, from
-// served_predictions. Sorted as the statement sorts them, most served first.
-// 1,290 of the 1,310 'ml' serves the venue's own curve made.
+// What answered: the week's serves, by what answered each, from served_predictions.
 const COVERAGE = [
   { method: 'ml', served: 1310, venues: 80, from_curve: 1290 },
   { method: 'rule_engine_no_baseline', served: 1204, venues: 212, from_curve: 0 },
@@ -2465,13 +2327,9 @@ test('the coverage statement counts cards served, names nobody, and is static', 
   assert.ok(!moneyHub.MODEL_COVERAGE_SQL.includes('${'), 'static, so the sqlParameterTypes suite prepares it');
 });
 
-// ===========================================================================
-// 10. ONLY YOU CAN DO THESE: the operator's own steps
-// ===========================================================================
 
-// Fake, and built at runtime like the keys at the top, so nothing here reads
-// as a real credential. Each is distinctive enough that finding it anywhere in
-// a response or a log line can only mean it leaked.
+// Fake, and built at runtime like the keys at the top, so nothing here reads as a real
+// credential.
 const DB_PUBLIC_HOST = ['moneyhub-fixture', 'proxy', 'example', 'invalid'].join('.');
 const DB_PRIVATE_HOST = ['moneyhub-fixture-db', 'railway', 'internal'].join('.');
 const DB_USER = ['moneyhub', 'fixture', 'user'].join('_');
@@ -2629,9 +2487,8 @@ test('each step reads done once it is in place, and a v2 key is judged with what
 });
 
 test('a secret too short to use counts as not set, the way the webhook route and the RevenueCat read count it', async () => {
-  // The route strips a Bearer prefix and wants 16 characters; the hub wants 16
-  // for a RevenueCat key. Present but short is refused by both, so the step
-  // must not read done for it.
+  // The route strips a Bearer prefix and wants 16 characters; the hub wants 16 for a
+  // RevenueCat key.
   process.env.REVENUECAT_WEBHOOK_SECRET = 'Bearer tooShort';
   process.env.REVENUECAT_V2_SECRET_API_KEY = 'sk_short';
   handlers = hubHandlers();
@@ -2880,10 +2737,8 @@ test('no variable\'s value reaches the payload or a log line: not a key, the hos
   process.env.RESEND_WEBHOOK_SECRET = RESEND_HOOK_FAKE;
   process.env.MAPTILER_SERVICE_TOKEN = MT_TOKEN;
   const values = [STRIPE_KEY, RC_KEY, RC_V2_KEY, BT_KEY, WEBHOOK_SECRET, SENTRY_DSN_FAKE, STRIPE_HOOK_FAKE, RESEND_HOOK_FAKE, RESEND_HOOK_BYTES, MT_TOKEN, DB_PUBLIC_HOST, DB_PRIVATE_HOST, DB_USER, DB_PASSWORD, DB_NAME, DB_PORT];
-  // Twice: with the pool reading PGHOST and its siblings, and with a
-  // DATABASE_URL that carries all of them at once. Each time the SELECT 1
-  // fails with the words a real authentication error uses, user and host in
-  // them, so the failure path is swept as well as the good one.
+  // Twice: with the pool reading PGHOST and its siblings, and with a DATABASE_URL that
+  // carries all of them at once.
   const setups = [
     ['PG variables', () => {
       process.env.PGHOST = DB_PUBLIC_HOST;
@@ -2916,9 +2771,6 @@ test('no variable\'s value reaches the payload or a log line: not a key, the hos
   }
 });
 
-// ===========================================================================
-// 11. PEOPLE: signups, first-week activation, weekly active, plans
-// ===========================================================================
 
 // 10:05 in the morning in New York, a Sunday. The fortnight of bars runs from
 // Monday the 14th to today, and the 14th began at 04:00 UTC (EDT).
@@ -3028,9 +2880,6 @@ test('people: every statement counts people accounts only, reads the naive colum
   }
   assert.match(active, /COUNT\(DISTINCT a\.user_id\)/);
   assert.match(active, /sv\.served_at AT TIME ZONE 'UTC'/, 'the one TIMESTAMPTZ source is turned to UTC wall time with the rest');
-  // A plan reached confirmed if it was confirmed, or completed from confirmed,
-  // or carries the moment it was confirmed, which a plan called off after
-  // confirming keeps.
   assert.match(flat(all.plans), /SELECT f\.id, f\.created_at, f\.event_time, f\.status, f\.confirmed_at FROM flocks f/);
   assert.match(flat(all.plans), /AND \(p\.status IN \('confirmed', 'completed'\) OR p\.confirmed_at IS NOT NULL\)\)::int AS confirmed_last_7/);
   // Both guest counts leave out an answer a moderator took down.
@@ -3070,10 +2919,6 @@ test('people: on the hub, counts only, and a failed read is an error with no num
   assert.ok(!r.text.includes('does not exist'), 'the database\'s own words stay in the log');
 });
 
-// ===========================================================================
-// A review of the hub's arithmetic, 2026-09-29: each of these showed a wrong
-// figure before its fix.
-// ===========================================================================
 
 test('a bill stopped this month still counts what it cost this month, and nothing after', () => {
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -3096,10 +2941,6 @@ test('a bill stopped this month still counts what it cost this month, and nothin
   });
   assert.strictEqual(notThisMonth.totals.thisMonthCents, base.totals.thisMonthCents);
   assert.strictEqual(notThisMonth.totals.perMonthCents, base.totals.perMonthCents);
-  // Standing in for a code line, paid this month and then stopped: this month
-  // is what the row paid, in place of the code line's figure, and the code
-  // line is back for the run rate (review 2026-10-03; it used to read the
-  // code's figure this month instead of the bill actually paid).
   const railwayLine = base.lines.find((l) => l.id === 'railway');
   const replacedThenStopped = moneyHub.buildCostPicture({
     expenses: [
@@ -3137,12 +2978,8 @@ test('stacked discounts apply in order: $20 off then 50% off a $100 plan is $40'
 });
 
 test('a row linked to the wrong code line is still flagged beside the line it doubles', () => {
-  // A vendor's bill tied to the wrong code line leaves that vendor's own line
-  // counted beside it, the same money twice, and that has to warn. The case
-  // that found it was a $119 BestTime bill tied to the corpus line; the
-  // BestTime line is $0 since the subscription was cancelled on 2026-11-25,
-  // so nothing would double there now, and the example is TheSportsDB's line,
-  // which bills something.
+  // A vendor's bill tied to the wrong code line leaves that vendor's own line counted
+  // beside it, the same money twice, and that has to warn.
   const cm = require('../services/costModel');
   const code = Math.round(cm.FIXED_MONTHLY.find((e) => e.id === 'sportsdb').usd * 100);
   assert.ok(code > 0, 'the example needs a code line with a figure');
@@ -3155,19 +2992,12 @@ test('a row linked to the wrong code line is still flagged beside the line it do
 });
 
 test('a Railway plan that runs the BestTime cron service is Railway\'s bill, never the BestTime.app subscription', () => {
-  // The row on the live list, word for word (2026-11-05). Its product names
-  // the BESTTIME collector service, which runs on Railway and is billed by
-  // Railway; the BestTime.app subscription is another vendor's bill. Read as
-  // vendor and product together, the hub listed this pair as possibly
-  // counted twice.
+  // Read as vendor and product together, the hub listed this pair as possibly counted
+  // twice.
   const railwayPlan = {
     vendor: 'Railway', product: 'Pro plan (API, Postgres, BestTime cron)', category: 'hosting', kind: 'infrastructure',
     cadence: 'monthly', amountCents: 2452, lastChargedOn: '2026-09-15', renewsOn: '2026-10-15', verified: true,
   };
-  // The BestTime line is $0 since the 2026-11-25 cancellation, and a $0 line is
-  // never checked for doubles, so this test gives it a running plan's $119
-  // for its length: otherwise it would pass without the vendor-first matching
-  // it is about ever running (review 2026-11-25).
   const line = require('../services/costModel').FIXED_MONTHLY.find((e) => e.id === 'besttime-subscription');
   const savedUsd = line.usd;
   line.usd = 119;
@@ -3189,9 +3019,6 @@ test('a Railway plan that runs the BestTime cron service is Railway\'s bill, nev
 });
 
 test('a bill beside a $0 code line is counted once and not flagged as a double', () => {
-  // The BestTime line is $0 since the subscription was cancelled on
-  // 2026-11-25. A $119 BestTime row beside it adds the only $119 there is, so
-  // "Possibly counted twice" would be wrong (review 2026-11-25).
   const cm = require('../services/costModel');
   assert.strictEqual(cm.FIXED_MONTHLY.find((e) => e.id === 'besttime-subscription').usd, 0);
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -3205,9 +3032,6 @@ test('a bill beside a $0 code line is counted once and not flagged as a double',
 });
 
 test('a real double still flags: the vendor\'s own bill beside its code line, and a product that names a line when the vendor names none', () => {
-  // The vendor's example is TheSportsDB, a code line that bills something: the
-  // BestTime line it used to be is $0 since the 2026-11-25 cancellation, so a
-  // BestTime bill beside it is not the same money twice.
   const cm = require('../services/costModel');
   const sportsdb = cm.FIXED_MONTHLY.find((e) => e.id === 'sportsdb');
   const code = Math.round(sportsdb.usd * 100);
@@ -3377,9 +3201,6 @@ test('the sales tax step reads the checkouts\' own switch, and says what a buyer
   }
 });
 
-// "Paying venues" on the Overview draws the line break-even's "Paying now"
-// draws: a venue on a Roost trial is not paying yet (money hub audit
-// 2026-10-03; it was counted, so the two figures disagreed during a trial).
 test('the paying-venues count leaves trials out, as break-even does', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'services', 'moneyHub.js'), 'utf8');
   const start = src.indexOf("FROM venue_subscriptions\n          WHERE granted_reason = 'paid'");
@@ -3481,10 +3302,8 @@ test('plans outside their terms are listed with what licensing them adds, and a 
   assert.deepStrictEqual(live.possibleDoubles, []);
 });
 
-// ===========================================================================
-// MAPTILER USAGE ON THE HUB (2026-10-07): the meter's reading beside the
-// allowances and the spending limit, and the two warnings the Overview raises.
-// ===========================================================================
+// The meter's reading beside the allowances and the spending limit, and the two warnings
+// the Overview raises.
 
 // A timeline as MapTiler answers it: the period's first day and one dataset
 // per service and group.
@@ -3589,10 +3408,8 @@ test('MapTiler usage: 80% of either allowance is near, and an overage at the spe
   assert.strictEqual(unread.cap.usd, 20);
 });
 
-// ===========================================================================
-// RESEND USAGE ON THE HUB (2026-10-08): today's and this month's emails
-// against the free plan's caps, and the alerts the Overview turns into rows.
-// ===========================================================================
+// Today's and this month's emails against the free plan's caps, and the alerts the
+// Overview turns into rows.
 
 test('Resend usage: read with the key, carried as counts beside the caps, and the key goes nowhere', async () => {
   process.env.RESEND_API_KEY = RS_KEY;
@@ -3800,10 +3617,6 @@ test('a $0 or one-time active replacement does not swallow a stopped bill paid t
 });
 
 test('a code line a non-paying row stands in for does not clear its licence exposure', () => {
-  // No exposure on the list clears through a code line since Vercel's left it
-  // (2026-11-05), so the rule is checked on one added for this test: the case
-  // is a code line at $20 and a $0 row that still names it. That line is out
-  // of the burn, so the exposure stays.
   const cm = require('../services/costModel');
   const line = cm.FIXED_MONTHLY.find((e) => e.id === 'vercel');
   const was = line.usd;
@@ -3920,9 +3733,7 @@ test('a reconciled bill more than a quarter above the last one is flagged, a sma
   // The reading of 2026-11-05 against the $42.99 receipt of 2026-10-15.
   assert.deepStrictEqual(moneyHub.billJumps(railway(33.40, { usdPerMonth: 42.99, period: 'Sep 15 to Oct 15, 2026', paidOn: '2026-10-15' })), [], 'a bill that went down is not a jump');
 
-  // The code's own lines go through the same rule, each against its own last
-  // bill. Worked out from the seed rather than pinned, so a new reading needs
-  // no edit here.
+  // The code's own lines go through the same rule, each against its own last bill.
   const seed = require('../services/costModel').RECONCILED.lines;
   const expected = seed.filter((l) => l.previous && ((l.usdPerMonth - l.previous.usdPerMonth) / l.previous.usdPerMonth) * 100 > 25).map((l) => l.id);
   assert.deepStrictEqual(moneyHub.billJumps(null).map((j) => j.id), expected);
@@ -4013,9 +3824,6 @@ test('a live Stripe price of $0 is the price, not a reason to fall back', () => 
 });
 
 test('a check falls due by what was checked: a yearly bill after a year, a one-time charge never', () => {
-  // 2026-10-04: the Apple Developer Program, charged in June, sat in the
-  // attention list as a price to re-check, and every past one-time payment
-  // would have joined it 60 days after it was made.
   const ps = moneyHub.buildPriceSheet({
     expenses: [
       expense({ id: 1, vendor: 'Apple', product: 'Developer Program', kind: 'infrastructure', cadence: 'yearly', amountCents: 9900, verified: true, lastChargedOn: '2026-06-15' }),
@@ -4037,13 +3845,7 @@ test('a check falls due by what was checked: a yearly bill after a year, a one-t
   for (const e of cm.FIXED_ANNUAL) assert.strictEqual(row(`code-${e.id}`).dueAfterDays, 60, e.id);
 });
 
-// ===========================================================================
-// A BILL THAT ENDS RATHER THAN RENEWS (migration 117, 2026-10-06). An App
-// Store subscription with its renewal turned off showed as a renewal on the
-// day it ended, counted in the next 30 days of charges, and stayed in the
-// burn for good; marked stopped early, it left a month it was still running
-// in. Each test runs on fixed dates, so none depends on the day it runs.
-// ===========================================================================
+// Each test runs on fixed dates, so none depends on the day it runs.
 
 // Charged Sep 20 for a month, renewal turned off, so it ends Oct 20: the
 // renewal date it carried.
@@ -4064,9 +3866,6 @@ test('a bill set to end counts until its end date, renews only before it, and co
   assert.strictEqual(pic.totals.thisMonthCents - base('2026-10-06').totals.thisMonthCents, 3180);
   assert.deepStrictEqual(pic.upcoming, [], 'the renewal on the day it ends was listed');
   for (const t of pic.upcomingTotals) assert.strictEqual(t.cents, 0, `the next ${t.days} days counted a charge that never comes`);
-  // burnChangeCents is what the burn does the day it ends, which for a bill
-  // standing in for no code line is its own share taken off (review
-  // 2026-10-06 added it, with the code lines a bill gives back).
   assert.deepStrictEqual(pic.ending, [{
     expenseId: 1, label: 'Store tool, Plus', endsOn: '2026-10-20', amountCents: 3180, currency: 'USD', cadence: 'monthly', isCredit: false, perMonthCents: 3180,
     burnChangeCents: -3180, restores: [],
@@ -4135,19 +3934,11 @@ test('a usage bill is billed after the use, so its last bill after the end date 
 });
 
 test('a usage bill still charged long after its end date outran it: it runs, and is named so the charge is checked against its invoice', () => {
-  // Review 2026-10-06: set to end Sep 30 and still paid on Dec 2, it had left
-  // the burn, the price sheet and the CSV, its licence came back as unpaid,
-  // and nothing named the date.
   const flex = expense({ id: 4, vendor: 'MapTiler', product: 'Flex', kind: 'infrastructure', cadence: 'usage', amountCents: 3000, lastChargedOn: '2026-12-02', endsOn: '2026-09-30' });
   assert.strictEqual(moneyHub.__test.endOf(flex, '2026-12-10'), 'renewed');
   const base = pictureOn('2026-12-10', []);
   const pic = pictureOn('2026-12-10', [flex]);
   assert.strictEqual(pic.totals.perMonthCents - base.totals.perMonthCents, 3000, 'a bill still being paid left the burn');
-  // Named as a usage bill, with the day its last bill was expected by, so
-  // the screen does not say any charge after the end date is a renewal
-  // (second review 2026-10-06), and says what the dates show: a charge later
-  // than that day, to check against the invoice. The dates alone do not show
-  // that it paid for use after the end date (review 2026-10-06).
   assert.deepStrictEqual(pic.chargedPastEnd, [{ expenseId: 4, label: 'MapTiler, Flex', endsOn: '2026-09-30', lastChargedOn: '2026-12-02', cadence: 'usage', lastBillBy: '2026-10-29' }]);
   assert.ok(!pic.licence.items.some((i) => i.id === 'maptiler'), 'a plan being paid for read as unlicensed');
   assert.ok(moneyHub.buildPriceSheet({ expenses: [flex], todayYmd: '2026-12-10' }).rows.some((r) => r.id === 'expense-4'));
@@ -4160,21 +3951,12 @@ test('a usage bill still charged long after its end date outran it: it runs, and
 });
 
 test('a usage charge later than its last bill was expected is listed with its dates alone, which do not say what it paid for', () => {
-  // Review 2026-10-06: set to end Sep 1, its August invoice paid on Oct 2 is
-  // later than the Sep 30 its last bill was expected by, with no use in
-  // September. It runs and is listed with the dates, for the screen to send
-  // the owner to the invoice; nothing in the entry says what it paid for.
   const metered = expense({ id: 9, vendor: 'Build service', kind: 'tooling', cadence: 'usage', amountCents: 13015, lastChargedOn: '2026-10-02', endsOn: '2026-09-01' });
   assert.strictEqual(moneyHub.__test.endOf(metered, '2026-10-06'), 'renewed');
   assert.deepStrictEqual(pictureOn('2026-10-06', [metered]).chargedPastEnd, [{ expenseId: 9, label: 'Build service', endsOn: '2026-09-01', lastChargedOn: '2026-10-02', cadence: 'usage', lastBillBy: '2026-09-30' }]);
 });
 
 test('a usage bill\'s last bill has only until its vendor could send it, so the first charge for use after the end date outruns it', () => {
-  // Second review 2026-10-06: the last bill had a month and a week, which
-  // read the first charge for use after the end date as the last bill
-  // whenever the date fell on the 1st or in a month's last week. Set to end
-  // Sep 30 by a vendor that bills the calendar month on the 2nd, the Nov 2
-  // charge for October left the burn for all of November.
   const flex = expense({ id: 4, vendor: 'MapTiler', product: 'Flex', kind: 'infrastructure', cadence: 'usage', amountCents: 3000, lastChargedOn: '2026-11-02', endsOn: '2026-09-30' });
   assert.strictEqual(moneyHub.__test.endOf(flex, '2026-11-10'), 'renewed');
   const pic = pictureOn('2026-11-10', [flex]);
@@ -4206,16 +3988,6 @@ test('a usage bill\'s last bill has only until its vendor could send it, so the 
   assert.strictEqual(endOn('2026-10-03', '2026-11-08'), 'renewed');
 });
 
-// Review 2026-10-06, the short months: the cycle rule counted a month on from
-// the end date and then took a day off, and a month on from the 29th, 30th or
-// 31st is clamped to a short month's last day before the day comes off. Set
-// to end Jan 31, 2027, the last bill had until Feb 27, while the cycle billed
-// on the 30th holds Jan 30, the last day of use, and closes on Feb 28, the
-// 30th clamped into February. That last bill read as a renewal and put a $30
-// bill back into March and into the burn.
-//
-// [end date, last bill expected by, the last day of use and the cycle that
-// closes last on it]
 const USAGE_LAST_BILL_BY = [
   // A month on from the last day of use, on the same date clamped to a short
   // month's last day.
@@ -4260,14 +4032,6 @@ test('a usage bill\'s last bill has until a month on from its last day of use, o
 });
 
 test('the last bill is expected by the latest day any monthly billing day, or the calendar month, could send it, for every end date from 2024 to 2032', () => {
-  // Worked out from the calendar itself, apart from the hub's date helpers:
-  // for each billing day from the 1st to the 31st, clamped to each month's
-  // last day, the first billing date after the last day of use closes the
-  // cycle that holds it. A vendor that bills the calendar month sends the
-  // month holding that day by the 7th of the next one. Dates are whole
-  // numbers (yyyymmdd), so the sweep takes milliseconds: built from Date
-  // objects and strings it took 430ms of a loaded run's CPU, beside suites
-  // that time themselves.
   const daysIn = (y, m) => (m === 2 ? (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
   const key = (y, m, d) => y * 10000 + m * 100 + d;
   const text = (k) => `${Math.floor(k / 10000)}-${String(Math.floor(k / 100) % 100).padStart(2, '0')}-${String(k % 100).padStart(2, '0')}`;
@@ -4319,9 +4083,8 @@ test('set to end Jan 31, a usage bill\'s last bill on Feb 28 ends it: February c
 // out by the burn's own rules on that day, not as the burn less the bill.
 test('a bill that stood in for a code line gives it back the day it ends, and the forecast counts it', () => {
   const cm = require('../services/costModel');
-  // A code line that bills something, so the burn falls by the difference and
-  // not by the whole bill. The BestTime line stood here until its subscription
-  // was cancelled on 2026-11-25 and its figure went to $0.
+  // A code line that bills something, so the burn falls by the difference and not by the
+  // whole bill.
   const line = cm.FIXED_MONTHLY.find((e) => e.id === 'sportsdb');
   const code = Math.round(line.usd * 100);
   assert.ok(code > 0, 'the example needs a code line with a figure');
@@ -4340,9 +4103,6 @@ test('a bill that stood in for a code line gives it back the day it ends, and th
 });
 
 test('a bill standing in for an ended code line never says the cancelled bill counts again', () => {
-  // The BestTime line ended on 2026-11-25 ($0, endedOn). A bill linked to it
-  // that ends gives nothing back, and the forecast must not name BestTime as a
-  // bill that returns (review 2026-11-25).
   const cm = require('../services/costModel');
   assert.ok(cm.FIXED_MONTHLY.find((e) => e.id === 'besttime-subscription').endedOn);
   const stand = expense({
@@ -4372,9 +4132,7 @@ test('a code line comes back only when the last bill standing in for it ends, an
   // On the same day, in label order: the second of the two gives the line back.
   const sameDay = pictureOn('2026-10-06', [a, { ...b, endsOn: '2026-10-15' }]);
   assert.deepStrictEqual(sameDay.ending.map((e) => [e.label, e.burnChangeCents]), [['Host, A', -5000], ['Host, B', railway - 3000]]);
-  // A free stand-in that ends raises the burn by the line it gives back. The
-  // line has to bill something for that to show, so it is TheSportsDB's: the
-  // BestTime line is $0 since the subscription was cancelled on 2026-11-25.
+  // A free stand-in that ends raises the burn by the line it gives back.
   const code = Math.round(cm.FIXED_MONTHLY.find((e) => e.id === 'sportsdb').usd * 100);
   assert.ok(code > 0, 'the example needs a code line with a figure');
   const trial = expense({ id: 4, vendor: 'TheSportsDB', product: 'Trial', kind: 'infrastructure', amountCents: 0, replacesLine: 'sportsdb', endsOn: '2026-10-20' });

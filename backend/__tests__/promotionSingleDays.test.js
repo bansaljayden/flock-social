@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// A DEAL CAN RUN ON ONE DAY OF THE WEEK (2026-11-03).
-//
-// The promotion editor's Days Active menu gained Mondays through Sundays
-// beside Daily, Weekdays, Weekends and Fri-Sun (frontend App.js PROMO_DAYS;
-// frontend __tests__/promoSingleDays.test.js), so a Monday quiz night can say
-// Mondays instead of posting as Weekdays. This is the server's half:
-//
-//   1. POST and PUT /api/venue-dashboard/promotions take every one of them
-//      through the real route chain (shape check, markup strip, 60-character
-//      cap, profanity screen) and bind it as written. Days are free text there
-//      and nothing on the server keeps a list of allowed values; this pins
-//      that none of the seven trips a check on the way.
-//   2. Birdie's readers of a deal's days take them too: the carded-deal check
-//      and the prompt both cap the words at 60 characters (routes/ai.js), and
-//      the longest day, "Wednesdays", is 10.
-//   3. The drink-deal rule (utils/over21.js promotionIsOver21, which reads the
-//      title, description, time slot and days) gives a deal on any one day the
-//      answer it gives the same deal on Daily: a day's name is never a drink
-//      word, never a soft drink, and never a price.
-// The database is faked; what Postgres makes of the statements is
-// __tests__/sqlParameterTypes.test.js's job.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

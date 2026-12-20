@@ -1,9 +1,3 @@
-/**
- * NOTIFICATIONS LANE (audit 2026-09-05): source pins for the client half.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test notificationsLaneAudit --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');

@@ -1,44 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE CATEGORY TABLE'S NUMBER, THROUGH EVERY SURFACE THAT PUBLISHES ONE.
-//
-// With CROWD_NO_CURVE_FALLBACK=category_curve, services/mlPredictor.js answers
-// a venue with no curve of its own (200+ Google reviews, no ml_venue_baselines
-// row at all) with the shipped artifact's typical level for its category at
-// that weekday and hour, tagged rule_engine_category_table. Every surface has
-// to say what that is: what is typical for that kind of place at that hour,
-// never the venue's own pattern, never the trained model, never live.
-//
-// Pinned here end to end, through the real routes and the REAL predictor
-// (only Google, the weather, the ONNX session and Postgres are scripted, and
-// Postgres holds no curve for anybody):
-//   * the card: the hedged label, basis category_pattern, numberSource
-//     category_typical (category_typical_adjusted once verified reporters
-//     blend in), an unmeasured confidence block (since 2026-11-27 the table's
-//     only figure describes readings the data provider generated from its own
-//     weekly forecast, so the integer is the input-completeness ladder), no
-//     model version, no model or live source, every bar named, and the serve
-//     recorded under the new method;
-//   * the vote list under it: the same evidence, row by row;
-//   * the public demo: confidence_basis, number_source, the hedged label and
-//     the bars;
-//   * Birdie's crowd tool and its rules, which name the method only while the
-//     switch can serve it;
-//   * the venue's embeddable badge, which hedges it and does not call it live;
-//   * the venue dashboard's strip, whose row names a peak the table made even
-//     with both serving switches off (the fallback is a switch, so the hours
-//     say what made them, every one a plain no to live readings);
-//   * one response, one answer: the card, the demo card and its pin, the
-//     dashboard's dial and its strip row, and Birdie each score the headline
-//     again when their strip read the venue's first rows after the headline
-//     decided on an older no;
-//   * with the switch off, every one of those reads exactly as it did, and in
-//     the production configuration each sends the statements it sent before
-//     the presence and agreement changes, counted, with no presence probe.
-//
-// __tests__/noCurveFallback.test.js pins the predictor's gates and figure.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -101,10 +61,6 @@ let statements = [];
 // How long a whole-curve read takes to come back, so a test can make a strip
 // read the curve after the headline beside it has decided.
 let curveDelayMs = 0;
-// A venue whose rows the collector writes while its strip is being scored,
-// with the rows it writes (landMidStrip): written as the venue's next
-// whole-curve read is answered, which still answers with what the table held
-// when it was sent.
 let landAfterCurveRead = null;
 const CURVE_READ = /^SELECT day_of_week, hour, baseline, source, updated_at FROM ml_venue_baselines WHERE google_place_id = \$1$/;
 const curveRows = (placeId) => Object.entries(curves[placeId] || {}).map(([k, v]) => {
@@ -275,9 +231,6 @@ function threeBusyReporters() {
   return [1, 2, 3].map((n) => ({ crowd_level: 3, predicted_score: 40, user_id: 9100 + n, created_at: filed }));
 }
 
-// ===========================================================================
-// The card.
-// ===========================================================================
 
 test('the card says the number is typical for this kind of place, claims no measured figure for it, and records it under its own name', async () => {
   on();
@@ -353,9 +306,6 @@ test('the card with the switch off is today\'s rule-engine card: no source, no m
   assert.deepStrictEqual(served[0][3], ['rule_engine_no_baseline']);
 });
 
-// ===========================================================================
-// The vote list.
-// ===========================================================================
 
 test('the vote list gives each row the same evidence the card gives it', async () => {
   on();
@@ -384,9 +334,6 @@ test('the vote list gives each row the same evidence the card gives it', async (
   assert.strictEqual(b.confidenceMeasurement.status, 'unmeasured');
 });
 
-// ===========================================================================
-// The public demo.
-// ===========================================================================
 
 test('the public demo names it typical for its category, hedges it, and names every bar', async () => {
   on();
@@ -412,9 +359,6 @@ test('the public demo names it typical for its category, hedges it, and names ev
   assert.strictEqual(off.body.confidence_measurement.status, 'unmeasured');
 });
 
-// ===========================================================================
-// Birdie.
-// ===========================================================================
 
 test('Birdie is handed the number as typical for this kind of place, hour by hour', async () => {
   on();
@@ -432,16 +376,11 @@ test('Birdie is handed the number as typical for this kind of place, hour by hou
     assert.match(h.label, HEDGED, h.hour);
     assert.strictEqual(h.live_readings, false, h.hour);
   }
-  // Every hour names its source, the first included: it is the headline's
-  // number, and it takes the headline's crowd_method while any switch is on.
-  // Here the only switch on is this fallback.
+  // Every hour names its source, the first included: it is the headline's number, and it
+  // takes the headline's crowd_method while any switch is on.
   for (const h of out.hourly_forecast) assert.strictEqual(h.crowd_method, 'category_typical', h.hour);
 });
 
-// A LATER DAY (routes/ai.js, 2026-11-06): a day after today is answered with
-// how busy the venue usually is that weekday. For a venue with no curve that
-// is the table's typical night, behind the same switch and said as typical
-// for this kind of place; with the switch off there is none to give.
 const dayAhead = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 const tableBusiest = (weekday) => {
   // The bar's night, 6 AM to 5 AM, open around the clock: its first busiest
@@ -502,9 +441,6 @@ test('Birdie\'s rules name the method and its source only while the switch can s
   assert.strictEqual(prompt.replace(`\n${line[0]}`, ''), off);
 });
 
-// ===========================================================================
-// The badge.
-// ===========================================================================
 
 test('the venue\'s badge hedges the table\'s number and does not call it live', async () => {
   on();
@@ -524,16 +460,9 @@ test('the venue\'s badge hedges the table\'s number and does not call it live', 
   assert.doesNotMatch(off, /at this hour/);
 });
 
-// ===========================================================================
-// The venue dashboard's strip.
-// ===========================================================================
 
 test('the venue dashboard\'s strip names a peak the table made, with the serving switches off too', async () => {
-  // No serving switch is on in this file. The strip forwards a row's peak
-  // attribution only when the peak hour says yes or no to live readings,
-  // and the hours say that while any switch is on, this fallback included:
-  // without it the owner's own category peak was captioned as the crowd
-  // model's (frontend lib/crowd peersSourcePhrase reads these fields).
+  // No serving switch is on in this file.
   on();
   CURRENT_USER = { id: ++nextUser, name: 'Owner', role: 'venue_owner' };
   venueCtx = { id: 71, google_place_id: freshId('STRIP'), verified: true };
@@ -556,9 +485,7 @@ test('the venue dashboard\'s strip names a peak the table made, with the serving
   assert.strictEqual(off.body.you.method, 'rule_engine_no_baseline');
 });
 
-// ===========================================================================
 // The block, read the way every surface reads it.
-// ===========================================================================
 
 test('the measurement block forwards the table\'s number as unmeasured, and the label never says more than typical', async () => {
   on();
@@ -581,19 +508,8 @@ test('the measurement block forwards the table\'s number as unmeasured, and the 
   assert.match(crowdEngine.publishedLabel(r.score, support), HEDGED);
 });
 
-// ===========================================================================
-// One response, one answer.
-//
-// The card, the public demo, the venue dashboard and Birdie each put a
-// headline beside a strip of hours for the same venue. The headline can
-// decide on a no held from before the collector reached the venue, and the
-// strip then read the venue's first rows. Each surface scores the headline
-// again when that happens, so one response never has the category's typical
-// level on the dial and the venue's own curve on the bars, and the demo never
-// draws its "Live from the model" note and green dot beside a category dial.
-// CROWD_SERVE_MODE=curve_offset here, as in production, so a curve's hours
-// are made without running the stubbed model.
-// ===========================================================================
+// The card, the public demo, the venue dashboard and Birdie each put a headline beside a
+// strip of hours for the same venue.
 
 const ALL_SLOTS = (() => {
   const c = {};
@@ -606,18 +522,12 @@ const curveOn = () => {
   process.env.CROWD_SERVE_MODE = 'curve_offset';
 };
 
-// Keeps a test out of the last seconds of an hour: the setup below and the
-// request after it must score the same hour, or the request reads a slot the
-// setup never touched.
 async function awayFromHourEdge() {
   const intoHour = Date.now() % 3600000;
   if (intoHour > 3600000 - 10000) await new Promise((resolve) => setTimeout(resolve, 3600000 - intoHour + 50));
 }
 
-// An earlier request for the venue, before the collector reached it. Scored at
-// this hour on the venue's clock (UTC, offset 0, as the faked listing says), it
-// leaves the probe's no held and this hour's slot a cached zero: the state
-// every surface below starts from. Then the collector writes the venue's rows.
+// An earlier request for the venue, before the collector reached it.
 async function scoredBeforeTheCollector(id) {
   const at = new Date();
   at.setUTCMinutes(0, 0, 0);
@@ -734,22 +644,7 @@ test('Birdie: a headline scored before the strip read the venue\'s first rows is
   assert.strictEqual(out.hourly_forecast[0].crowd_method, out.hourly_forecast[1].crowd_method);
 });
 
-// ===========================================================================
-// One strip, one answer.
-//
-// The collector can write a venue's rows while a strip is being scored. Until
-// 2026-11-22 the strip's whole-curve read came back empty, its first hour took
-// the table off that hour's cached miss, and every hour after it read the rows
-// with a query of its own, so one array held the category's typical level
-// beside the venue's own curve, and agreeWithStrip scored the first hour again
-// inside it. Those per-hour queries were 24 sequential round trips on every
-// cold card (mlPredictor.fillUnmeasuredStripSlots), and they are gone: the
-// strip's own read answers every hour now, so rows that land after it reach no
-// hour of that strip, and each surface publishes one answer, the read's. The
-// rows are read by the next whole-curve read, and the tests above (a headline
-// scored before its strip read the venue's first rows) cover the repair once a
-// read has seen them.
-// ===========================================================================
+// The collector can write a venue's rows while a strip is being scored.
 
 // Every hour of the week below any typical level the table has for a bar at
 // 5 PM, so an evening hour left on the table would be the evening's peak.
@@ -759,10 +654,8 @@ const LOW_SLOTS = (() => {
   return c;
 })();
 
-// An earlier request at `hour` today on the venue's clock (UTC, offset 0),
-// before the collector reached the venue: the probe's no is held and that
-// hour's slot is a cached zero. Unlike scoredBeforeTheCollector this writes
-// no rows; landMidStrip writes them in the middle of the next strip.
+// Unlike scoredBeforeTheCollector this writes no rows; landMidStrip writes them in the
+// middle of the next strip.
 async function heldMissAt(id, hour) {
   const at = new Date();
   at.setUTCHours(hour, 0, 0, 0);
@@ -859,9 +752,7 @@ test('the venue dashboard\'s strip: a curve that lands during the evening\'s str
   assert.strictEqual(res.body.you.peakMethod, res.body.you.method, 'the peak is an hour of the same read as the row');
 });
 
-// ===========================================================================
 // Switched off: the same statements.
-// ===========================================================================
 
 // The statements one request sent, by kind.
 function tally(list) {
@@ -874,41 +765,8 @@ function tally(list) {
   return kinds;
 }
 
-// THE CLOCK THIS RUNS UNDER IS PINNED, to 03:20 UTC on 2026-10-07.
-//
-// Every count below depends on the hour the routes read off the clock, which
-// for these UTC listings is the venue's own hour, and they were measured
-// before 6 AM UTC. From 06:00 the dashboard dial's hour is one of the day's
-// bars (6 AM to 11 PM), and from 17:00 it is one of a bar's evening hours on
-// the strip row, so the strip finds that slot in the cache the dial has just
-// filled and reads one slot fewer: 'intelligence cold' came out 60 from 06:00
-// and 'strip cold' 7 from 17:00. The counts held only from 00:00 to 05:59
-// UTC, and the pre-push hook, which runs this suite, refused every backend
-// push for the other eighteen hours. So the test runs under
-// helpers/steppingClock.js: Date.now() and a no-argument new Date() answer
-// from a clock that starts at that instant, a day these counts were measured
-// on, moves one millisecond per read, and is put back when the test ends. The
-// surfaces, the counts and the card again six minutes on are as they were, so
-// the test still proves that the switch-off path sends exactly the statements
-// it sent before.
-//
-// Checked by running this file directly with the whole process's clock moved
-// to 03:20, 06:20, 12:20 and 23:20 UTC, to every other hour of the day at :20,
-// and to 03:20, 12:20, 23:20 and 23:55 on each day of the week: a --require
-// preload replaced global.Date with a subclass whose Date.now() and
-// no-argument constructor started at that time and ran forward from it, so
-// every other test in the file read the moved clock. Every test passed every
-// time; before the pin, this one failed from 06:20 on.
-//
-// AND THE SERVE PRUNE IS KEPT OUT OF THE COUNT. routes/crowd.js
-// recordServedPredictions also sends `DELETE FROM served_predictions ...
-// 180 days` when Math.random() < 0.01, on every card that records a serve.
-// Four cards below record one, so about one run in twenty-five counted a
-// statement more than was measured, at any hour (seen 2026-10-07: 'card cold
-// again' at 28). While this test runs, Math.random draws from [0.01, 1):
-// still random, never inside the prune's one percent. With every draw forced
-// into it, the four cards came out one statement over each before this line,
-// and the counts held after it.
+// The counts held only from 00:00 to 05:59 UTC, and the pre-push hook, which runs this
+// suite, refused every backend push for the other eighteen hours.
 const STATEMENTS_MEASURED_AT = Date.UTC(2026, 9, 7, 3, 20, 0);
 
 test('switched off, in the production configuration, every surface sends exactly the statements it sent before, and never a presence probe', async () => {
@@ -922,13 +780,7 @@ test('switched off, in the production configuration, every surface sends exactly
 });
 
 async function sendsTheStatementsItSentBefore() {
-  // CROWD_SERVE_MODE=curve_offset and CROWD_NOWCAST_ENABLED=true are set in
-  // production and CROWD_NO_CURVE_FALLBACK is not, so this is what a deploy
-  // of the presence and agreement changes runs. The counts below were taken
-  // on the code before those changes: a venue with no rows and a venue with a
-  // full curve, through every surface that puts a headline beside a strip,
-  // each from cold caches, then the card again past the recheck window. A
-  // count that moves is a read added or removed with the switch off.
+  // A count that moves is a read added or removed with the switch off.
   process.env.CROWD_SERVE_MODE = 'curve_offset';
   process.env.CROWD_NOWCAST_ENABLED = 'true';
   publicCrowdRouter.__testables.resetDemoLimitsForTest();
@@ -990,31 +842,6 @@ async function sendsTheStatementsItSentBefore() {
     Date.now = realNow;
   }
   // Measured on the code before the change, three runs, identical each time.
-  // A cold strip reads each unprimed hour's slot (24 for the card, 90 for the
-  // dashboard's day and six nights); a full curve is one whole-curve read
-  // and the headline's one slot. Each card total is one more since
-  // 2026-10-14: the card reads the verified owner's own capacity
-  // (ownerReports.getOwnerCapacity), one statement, switch or no switch.
-  // The dashboard's count was 61 until 2026-11-04: its days are read on the
-  // listing's own hours since then (routes/venueDashboard.js dayScanHours),
-  // and this bar is listed open round the clock, so each of its six evenings
-  // is read on to 4 AM, twelve hours where it was seven (18 + 6 x 12 = 90; the
-  // headline's slot is then one a night already read). Still no presence
-  // probe and one curve read, as before. Since 2026-11-10 the neighbour box
-  // is read a weekday at a time (mlPredictor getNeighborActivity), so a total
-  // counts one box read for each weekday a surface scores: one more for every
-  // surface whose strip runs past midnight into a second weekday, six more
-  // for the dashboard's week, none for the one-day strip or the warm repeats.
-  // The slot, curve and presence counts did not move.
-  //
-  // SINCE 2026-11-22 A COLD STRIP READS NO SLOTS. The whole-curve read now
-  // answers every hour of the strip it has no row for
-  // (mlPredictor.fillUnmeasuredStripSlots) with what that hour's own slot read
-  // would have cached, so the 24 slot reads of a cold card (90 for the
-  // dashboard's day and nights, 8 for its strip row, 23 for the card again)
-  // are gone, and each cold surface reads one slot: its headline's, which is
-  // scored beside the strip. Curved venues, the area answer, presence and the
-  // curve read itself are unchanged: a full curve has no unmeasured hour.
   const same = (presence, slot, curve, total) => ({ presence, slot, curve, total });
   assert.deepStrictEqual(counts, {
     'card cold': same(0, 1, 1, 9),

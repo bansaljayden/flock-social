@@ -1,16 +1,6 @@
 /**
- * A COMMITTED SEARCH FRAMES THE RESULTS NEAR YOU (2026-11-06).
- *
- * A tester's map read "All 20 results" with one pin in view (it was left
- * zoomed on the venue he had opened), and a prefix search that found a place
- * 40 km away and a namesake 125 km away flew the map to New York. A committed
- * search, Return in the box, See all, or the count chip, now frames the
- * results within 25 km of the person, or the cluster when none is that close
- * (lib/fitResults.js). Return also searches at once instead of waiting out the
- * typing pause, and the frame comes with that search's pins (App.js
- * commitSearchPins).
- *
- * FRONTEND test (jest via react-scripts).
+ * Return also searches at once instead of waiting out the typing pause, and the frame
+ * comes with that search's pins (App.js commitSearchPins).
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -112,10 +102,6 @@ describe('what commits a search', () => {
 
 describe('the wiring', () => {
   test('App asks for the frame in the same render as the pins it frames', () => {
-    // The pins and the request are written together (commitSearchPins), so
-    // the map never frames the pins of an earlier answer; a Return that has
-    // to wait for its answer leaves the query in pendingPinsCommitRef, and
-    // the answer commits when it lands (discoverSearchCommitsPins.test.js).
     const pins = APP_SRC.slice(APP_SRC.indexOf('const commitSearchPins = useCallback('), APP_SRC.indexOf('const doVenueSearch = useCallback('));
     expect(pins).toMatch(/setAllVenues\(venues\.length > 0 \? venuesToMapPins\(venues\) : \[\]\);\s*setActiveVenue\(null\);\s*requestMapFit\(focus\);/);
     const commit = APP_SRC.slice(APP_SRC.indexOf('const commitVenueSearch = useCallback('), APP_SRC.indexOf('const commitVenueResults = useCallback('));

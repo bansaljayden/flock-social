@@ -1,8 +1,4 @@
-// Run: node --test  (from backend/). Proves the server-side age-gate boundary.
-// Dates of birth are constructed with LOCAL numeric components, the shape a
-// DATE column arrives in from node-postgres. `now` is a fixed INSTANT, because
-// "today" is the UTC date of the instant (utils/age.js todayParts), so the
-// results are deterministic regardless of timezone or the real clock.
+// Run: node --test (from backend/).
 const test = require('node:test');
 const assert = require('node:assert');
 const { ageFromDob, yearEndDob, MIN_AGE } = require('../utils/age');
@@ -37,11 +33,6 @@ test('missing / invalid DOB returns null', () => {
   assert.strictEqual(ageFromDob(undefined, NOW), null);
 });
 
-// ---------------------------------------------------------------------------
-// ACCOUNT CREATION JUDGES THE YEAR. The three creation paths in routes/auth.js
-// run the gate on yearEndDob(the date in the body), so any full date is judged
-// as 31 December of its year: the end that can only count someone younger.
-// ---------------------------------------------------------------------------
 
 test('yearEndDob keeps the year and moves the day to 31 December', () => {
   assert.strictEqual(yearEndDob('2013-01-01'), '2013-12-31');

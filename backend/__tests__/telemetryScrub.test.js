@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// WHAT LEAVES THE BUILDING WHEN SENTRY IS TURNED ON.
-//
-// SECURITY ROUND 5, 2026-08-20. instrument.js advertises "THE ONE HUMAN STEP:
-// set SENTRY_DSN in the Railway service variables", and until this round that
-// one step also shipped three classes of personal data to a third party, with
-// no diff to review at the moment it happened:
-//
-//   1. LIVE TOKENS IN URLS. @sentry/node filters query_string against its own
-//      credential deny-list but NOT request.url, which it includes
-//      unconditionally (its own source says so: "No dataCollection equivalent
-//      - URL is always included"). Two of this app's URLs carry a working
-//      credential in the query string: the digest opt-out link, whose signed
-//      token lives 180 DAYS, and the email-verification and password-reset
-//      links in routes/auth.js. One 500 on either puts a usable token in a
-//      third-party issue tracker.
-//   2. FRAME LOCALS. localVariablesIntegration is a default integration and
-//      captures in-scope variables for every frame of an unhandled exception.
-//      The frames that throw most often here are in routes/auth.js and
-//      routes/users.js, where the locals in scope are email, password,
-//      current_password, token, and the whole user row.
-//   3. CONSOLE BREADCRUMBS. consoleIntegration is also a default and attaches
-//      recent console lines to every event, which would have carried the auth
-//      log lines, the SOS trusted-contact address and the socket name-to-id
-//      pair out of the building attached to an unrelated error.
-//
-// This file drives the scrubber directly, with no DSN and no SDK. The scrubber
-// IS the control here, and a control nothing exercises is a control nobody can
-// prove still works.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -85,9 +54,7 @@ test('a URL with no query string is untouched, and junk does not throw', () => {
 // -- 2. Addresses and tokens inside free text -------------------------------
 
 test('an address is stripped wherever it appears in a line of text', () => {
-  // This is the shape the auth path actually writes. maskAddress at the source
-  // is the first line of defence; this is the second, because a breadcrumb is
-  // free-form text with no field to name.
+  // This is the shape the auth path actually writes.
   const s = scrubText('Failed login attempt (unknown email) for someone@gmail.com from 1.2.3.4');
   assert.ok(!s.includes('someone@gmail.com'));
   assert.match(s, /1\.2\.3\.4/, 'the IP is operational and stays');

@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Retention sweep for password_resets. The request ledger
-// (password_reset_requests) has had a 7-day janitor since an earlier change; the token
-// table did not, so every used or expired row — a token hash plus the request
-// IP that asked for it — sat forever as dead PII. routes/auth.js now sweeps
-// both tables from the same hourly, fire-and-forget janitor. This file pins:
-//
-//   1. Dead rows (used, or past expiry) older than the retention window are
-//      deleted; EVERYTHING else survives, including a row that is old but
-//      somehow still live — dead-state, not age, is what licenses deletion.
-//   2. The sweep rides the same opportunistic trigger as the ledger sweep
-//      (a /forgot-password request), is debounced to the hour, and carries the
-//      retention as a bind parameter, not interpolated SQL.
-//   3. A valid un-used token still resets after a sweep has run.
-//   4. A sweep failure, or a sweep still in flight, never breaks the request
-//      that triggered it, and a sweep racing an in-flight reset takes nothing.
-//
-// No database is touched: pool.query is a dispatcher over in-memory tables,
-// the same technique passwordReset.test.js uses, including its round-19 rule —
-// every WHERE guard is honoured only if the statement actually carries it, so
-// a guard deleted from routes/auth.js stops being enforced here too.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-password-reset-purge-tests';
@@ -35,9 +14,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -86,9 +63,6 @@ const {
   RESET_ROW_RETENTION_DAYS, RESET_NEUTRAL_MESSAGE,
 } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// In-memory tables
-// ---------------------------------------------------------------------------
 let users = [];
 let resets = [];
 let requests = [];
@@ -161,10 +135,6 @@ pool.query = async (text, params = []) => {
     return { rows: [], rowCount: 1 };
   }
 
-  // ---- password_resets ----------------------------------------------------
-  // Retiring a SUPERSEDED link deletes it rather than stamping used_at, so
-  // /reset-password/check can tell "a newer one replaced this" apart from "this
-  // one was spent". Both credential-change paths delete them too.
   if (sql.startsWith('DELETE FROM password_resets WHERE user_id')) {
     const before = resets.length;
     for (let i = resets.length - 1; i >= 0; i -= 1) {
@@ -230,9 +200,8 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// The reset budget is CLAIMED in a transaction on a checked-out client
-// (routes/auth.js claimResetRequest). Same fake, looked up at call time;
-// the transaction and lock statements are no-ops in this file.
+// The reset budget is CLAIMED in a transaction on a checked-out client (routes/auth.js
+// claimResetRequest).
 const realConnect = pool.connect;
 pool.connect = async () => ({
   query: (text, params) => {
@@ -245,9 +214,6 @@ pool.connect = async () => ({
   release() {},
 });
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const fakeIo = { in: () => ({ disconnectSockets: () => {} }) };
 
 const app = express();
@@ -310,9 +276,8 @@ function tokenFromLastMail() {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-// Trigger the janitor the way production triggers it: an accepted
-// /forgot-password request. A ghost address, so nothing is mailed, no token is
-// minted, and the resets table holds exactly what the test seeded.
+// Trigger the janitor the way production triggers it: an accepted /forgot-password
+// request.
 async function triggerSweep(email = `ghost-${crypto.randomBytes(4).toString('hex')}@example.com`) {
   const res = await post('/api/auth/forgot-password', { email });
   const body = await res.json();
@@ -321,9 +286,6 @@ async function triggerSweep(email = `ghost-${crypto.randomBytes(4).toString('hex
   return { res, body };
 }
 
-// ---------------------------------------------------------------------------
-// 1. What the sweep takes, and what it must never take.
-// ---------------------------------------------------------------------------
 test('used and expired rows past retention are deleted; everything else survives', async () => {
   reset();
   const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
@@ -334,10 +296,7 @@ test('used and expired rows past retention are deleted; everything else survives
   const usedRecent = addResetRow({ created_at: ago(1 / 24), expires_at: ahead(3000e3), used_at: new Date().toISOString() });
   const expiredRecent = addResetRow({ created_at: ago(2), expires_at: ago(2 - 1 / 24), used_at: null });
   const liveNow = addResetRow({ created_at: new Date().toISOString(), expires_at: ahead(3600e3), used_at: null });
-  // The retention-boundary adversary: OLDER than the window but somehow still
-  // live. Cannot happen with a 60-minute TTL, which is exactly why it is the
-  // row to seed — if age alone ever licenses deletion, this is the row that
-  // catches it.
+  // The retention-boundary adversary: OLDER than the window but somehow still live.
   const oldButLive = addResetRow({ created_at: ago(30), expires_at: ahead(3600e3), used_at: null });
 
   const { res } = await triggerSweep();
@@ -377,9 +336,7 @@ test('the sweep is debounced to the janitor\'s hour, not run per request', async
   assert.strictEqual(tokenSweeps.length, 1, 'one sweep per interval, same as the ledger');
 });
 
-// ---------------------------------------------------------------------------
-// 2. Live resets are not collateral.
-// ---------------------------------------------------------------------------
+// Live resets are not collateral.
 test('a valid un-used token still resets after a sweep has run', async () => {
   reset();
   const user = addPasswordUser();
@@ -432,9 +389,7 @@ test('a sweep in flight while a token is spent takes nothing and blocks nothing'
   assert.ok(mine[0].used_at, 'spent, not deleted');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Failure is invisible, exactly like the ledger sweep's.
-// ---------------------------------------------------------------------------
+// Failure is invisible, exactly like the ledger sweep's.
 test('a failed sweep never fails the request that triggered it, and the flow still works', async () => {
   reset();
   sweepBehaviour = 'fail';

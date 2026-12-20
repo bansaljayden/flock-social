@@ -1,63 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE NO-CURVE FALLBACK, SCORED ON THE VENUES IT WOULD SERVE (analysis only).
-//
-// CROWD_NO_CURVE_FALLBACK=category_curve (services/mlPredictor.js) answers a
-// venue with no ml_venue_baselines row from the shipped artifact's
-// category_baselines table instead of the rule engine, when the venue has 200
-// or more Google reviews and its first three Google types name one of the
-// table's categories. It shipped off on 2026-10-06, measured on Lehigh and
-// Miami over 2026-09-01..08, "until Philadelphia is checked". This is that
-// check, plus a re-check of the two measured cities on the dates after that
-// study, which no choice in the gate was made on.
-//
-// HOW A VENUE WITH NO CURVE IS SCORED, when nearly every venue with live
-// readings has one: the curve is withheld. Each live reading
-// (label_source = 'live') is answered twice, by the two functions production
-// calls at the no-baseline exit: crowdEngine.calculateCrowdScore (the rule
-// engine) and mlPredictor's noCurveFallbackValue (the table, behind every gate
-// that needs no query: the review count, the first three types naming a
-// category, a finite cell). A reading the gate refuses is answered by the rule
-// engine either way and is left out of the comparison. Neither answer reads
-// the venue's curve or any live reading. The venue's own weekly rows are one
-// of thousands in the table's training frame (Philadelphia and Lehigh are
-// training cities, Miami a holdout city), the caveat the first study carried.
-// The handful of live rows whose venue really has no curve in the export are
-// reported as their own slice: they are the population the switch serves.
-//
-// Scored against the live reading on the band ladder the card uses
-// (crowdEngine.getLabel). Each difference (table minus rule engine, on the
-// same rows) carries a 95% interval from a DATE-BLOCK bootstrap, whole
-// observation dates resampled as bandEval.js resamples them, and beside it a
-// venue-block and a two-way (dates and venues crossed) interval, because a
-// fallback's error is mostly the venue's own departure from its category and
-// repeats on every reading of it.
-//
-// IT NEVER OPENS A DATABASE CONNECTION (bandEval.isolateFromDatabases). It
-// reads export-shaped CSVs: the training export, or one city exported by
-// export_training_data.js exportCity. A later file's live row replaces an
-// earlier file's row for the same venue, date and hour.
-//
-// A RETRAINED ARTIFACT'S TABLE (2026-11-02). Production serves the table only
-// beside the artifact it was measured with (mlPredictor's
-// NO_CURVE_FALLBACK_FITTED_ON, read by noCurveFallbackState), so by default
-// this script refuses any other version: its table is one production never
-// shows. A candidate's own table has to be measured before it ships, or the
-// venues with no curve go back to the rule engine when it does. For that
-// re-measure, --allow-version=<model_version> admits exactly the artifact
-// under --models whose model_version it names, and refuses any other. It is
-// analysis only: the report records it under version_gate, and nothing here
-// changes what production serves, which still reads the constant. Move the
-// constant, the measured figure and their tests in the ship commit only if
-// the candidate's table still beats the rule engine on this report.
-//
-// Run (from backend/):
-//   node scripts/ml/train/noCurveFallbackEval.js \
-//     --csv=scripts/ml/train/training_data.csv --csv=scripts/ml/train/holdout_data.csv \
-//     [--csv=<a newer city extract>] --cities=philly,lehigh,miami \
-//     --from=2026-09-01 [--to=2026-10-14] [--split=2026-09-09] [--out=<report.json>] \
-//     [--models=<artifact dir>] [--allow-version=<that artifact's model_version>]
-// ---------------------------------------------------------------------------
+// How a venue with no curve is scored, when nearly every venue with live readings has
+// one: the curve is withheld.
 
 const fs = require('fs');
 const path = require('path');
@@ -65,9 +8,6 @@ const bandEval = require('./bandEval');
 
 const RESAMPLES = 2000;
 const SEED = 20261014;
-// The last date the 2026-10-06 study scored. Its gate (200 reviews, the first
-// three types) was read off rows up to here, so Lehigh and Miami are out of
-// sample for it only from the day after.
 const STUDY_THROUGH = '2026-09-08';
 const DEFAULT_SPLIT = '2026-09-09';
 
@@ -92,10 +32,6 @@ function parseArgs(argv) {
   return out;
 }
 
-// WHICH ARTIFACT'S TABLE THIS RUN MAY SCORE (see the header). Without
-// --allow-version, only the one production serves the table beside. With it,
-// only the artifact it names, whatever that is; a name that is not the loaded
-// artifact's is refused, so the flag cannot admit a version nobody named.
 // analysisOnly: the table scored is one production does not serve today.
 function versionGate(loaded, fittedOn, allowVersion = null) {
   if (allowVersion !== null && allowVersion !== undefined) {
@@ -111,9 +47,6 @@ function versionGate(loaded, fittedOn, allowVersion = null) {
   return { analysisOnly: false };
 }
 
-// ---------------------------------------------------------------------------
-// Metrics
-// ---------------------------------------------------------------------------
 
 const STATS = ['n', 'ae', 'se', 'exact', 'w1b', 'w10', 'w15', 'bd'];
 const zero = () => ({ n: 0, ae: 0, se: 0, exact: 0, w1b: 0, w10: 0, w15: 0, bd: 0 });
@@ -156,9 +89,6 @@ function mulberry32(seed) {
 
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 
-// One comparison: the table (A) against the rule engine (B) on the same rows,
-// each metric's point values, and A - B with a percentile 95% interval under
-// each of the three resampling schemes.
 function compare(rows, cuts) {
   const cells = new Map();
   for (const r of rows) {
@@ -224,9 +154,6 @@ function pointsOnly(rows, cuts) {
   return out;
 }
 
-// THE CRITERION, when the documents set none in advance: the table must beat
-// the rule engine on mean absolute error AND on the exact level, each with its
-// date-block interval excluding zero.
 function verdict(cmp) {
   const maeCi = cmp.mae.ci95_date;
   const exactCi = cmp.band_exact.ci95_date;
@@ -287,14 +214,6 @@ async function main(argv = process.argv.slice(2)) {
     const table = I.noCurveFallbackValue(venue, ts);
     if (!seenVenues.has(r.venueId)) seenVenues.set(r.venueId, { city: r.city, served: table !== null });
     const rule = crowdEngine.calculateCrowdScore(venue, r.weather, ts).score;
-    // The gated policy over every reading: the table where the gate serves
-    // it, the rule engine everywhere else, reported beside the table's own
-    // figure on the readings it serves (mlPredictor's record of it is
-    // NO_CURVE_FALLBACK_MEASURED). Since 2026-11-27 a table number publishes
-    // no figure, because the only
-    // one for the table served was measured on readings the data provider
-    // generated from its own weekly forecast; score real readings
-    // (2026-10-12 or earlier) before proposing one.
     policyRows.push({ city: r.city, date: r.date, y: r.y, policy: table === null ? rule : table, rule });
     if (table === null) { gateRefused++; continue; }
     scored.push({

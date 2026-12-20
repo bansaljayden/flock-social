@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ONE DEALS READ FOR THE VENUE PAGE, A FLOCK'S VOTE, A DM'S VOTE AND BIRDIE,
-// ON A REAL DATABASE (utils/venueDeals.js, 2026-11-03).
-//
-// The venue page (GET /api/venue-dashboard/public-promotions/:placeId) is the
-// reference: whatever it shows a person is what a vote option and a Birdie card
-// may show them, and nothing else. This suite seeds every case the page's
-// rules decide (a verified owner's deals newest first with a tie written in one
-// go, a Custom time slot and days, a drink deal by its title and by its Custom
-// time slot, a takedown, a deal its owner retired or deleted, an unverified
-// claimant, a banned owner, a deal written on another place, an owner who lost
-// the badge) and then, for four viewers (21 and over, 20, 16, no date of
-// birth), checks three answers against each other on an embedded Postgres with
-// every migration applied:
-//
-//   1. the venue page itself, through the real router;
-//   2. the batch read for many venues at once, for one viewer and for all four;
-//   3. a flock's vote, through the real vote routes: GET /votes for each member,
-//      and the new_vote each member is sent when somebody votes. Each option's
-//      deal is the first deal that member's venue page shows, or none.
-//   4. a DM's vote, through the real DM routes: GET /api/dm/:userId/venue-votes
-//      for each of the two, and the POST answer for a vote and for the un-vote
-//      it toggles, held to the same rule. (The socket's dm_new_vote takes the
-//      same function, sockets/handlers.js dmVotesFor, and is walked copy by
-//      copy in dmVoteDeals.test.js.)
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -242,9 +217,6 @@ test('the batch is one deals statement for every place and one birthday read for
   assert.match(seen[1], /^SELECT id, date_of_birth FROM users WHERE id = ANY\(\$1::int\[\]\)$/);
 });
 
-// ---------------------------------------------------------------------------
-// The vote
-// ---------------------------------------------------------------------------
 
 let flockId;
 async function voteFixture() {
@@ -305,9 +277,7 @@ test('GET /votes: each member sees on each option the deal their own venue page 
     assert.ok(!('deal' in theirs['Quiet Cafe']), 'a venue with no deal');
     assert.ok(!('deal' in theirs['Somewhere typed']), 'a venue with no place id');
   }
-  // A deal on a vote option is not a view of the venue's page. The venue page
-  // reads above did count, once per reader and deal, so the total is measured
-  // across vote reads alone.
+  // A deal on a vote option is not a view of the venue's page.
   const viewsMid = (await pool.query('SELECT SUM(views)::int AS n FROM venue_promotions')).rows[0].n;
   assert.ok(viewsMid >= viewsBefore);
   await call('GET', `/api/flocks/${id}/votes`, viewers.minor);
@@ -334,9 +304,6 @@ test('a vote: the voter\'s answer and every member\'s new_vote carry that member
   assert.ok(!('deal' in brunchFor(viewers.noDob)), 'an account with no date of birth was sent the drink deal');
 });
 
-// ---------------------------------------------------------------------------
-// A DM's vote
-// ---------------------------------------------------------------------------
 
 // Ada (30) and Tess (19 or 20) in a direct message, friends, Ada's vote on the
 // taqueria and Tess's on the brunch spot. Set afresh on every call.

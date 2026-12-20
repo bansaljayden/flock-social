@@ -1,34 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE GROUP'S PLAN, FOR BIRDIE ASKED FROM INSIDE A FLOCK (2026-11-03).
-//
-// Filming the LionCage demo, Alex opened "Ask Birdie" from the plus menu of
-// the "Friday night" flock, where the group was voting on its own picks, and
-// asked "Where's good tonight for 6 of us?". Birdie recommended a place none of
-// them had picked. It could not have known better: the app told it the flock's
-// name, venue and status and nothing else, so the vote it was asked inside of
-// never reached it.
-//
-// The app now names the flock it was asked from (frontend App.js
-// toAiWireContext sends its id), and this reads that flock's plan for a
-// requester who is an accepted member of it: how many are going, the vote's
-// picks with their counts, and the venue it is locked in at. Anyone else gets
-// nothing, and no word about why: the turn goes on exactly as a turn with no
-// flock id does, so the id is no way to learn whether a plan exists.
-//
-// WHAT IT CARRIES, AND WHAT IT DOES NOT. Counts and venues, the figures that
-// flock's own screen already shows its members, never a name or an answer of
-// anyone's. The going count is the screen's (an accepted member the requester
-// can see, plus a guest who said in and was not taken down), so a member the
-// requester has blocked is not counted where the screen does not count them.
-// The picks are the screen's tally (routes/venues.js collectVoteRows and
-// tailorVotes: accepted, unbanned members' votes and the capped guest weight),
-// read through the same two functions so the two cannot disagree; only the
-// venue and its count leave here, never the voters. A plan that is over
-// (completed or cancelled) has no plan to read.
-//
-// A locked plan sends no picks: where to go is settled, and the vote that
-// settled it is nothing Birdie needs to answer about the venue.
-// ---------------------------------------------------------------------------
+// Anyone else gets nothing, and no word about why: the turn goes on exactly as a turn
+// with no flock id does, so the id is no way to learn whether a plan exists.
 
 'use strict';
 
@@ -64,10 +35,7 @@ const venueOf = (name, placeId) => {
   return { name: name.trim(), placeId: typeof placeId === 'string' && placeId ? placeId : null };
 };
 
-/**
- * The plan of flock `flockId` for `userId`, or null when there is none to give
- * them. { going, locked, venueSoFar, picks: [{ name, placeId, votes }] }.
- */
+/** The plan of flock `flockId` for `userId`, or null when there is none to give them. */
 async function loadFlockPlan(flockId, userId, db = pool) {
   const id = planFlockId(flockId);
   if (id == null || userId == null) return null;

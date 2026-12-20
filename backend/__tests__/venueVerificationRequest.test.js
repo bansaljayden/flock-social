@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The owner's half of venue verification (2026-08-21).
-//
-// TestFlight found the product telling an unverified owner in three places to
-// "verify your venue" while providing no way to do it: the admin console could
-// flip `verified` (routes/admin.js, since migration 020) but nothing let an
-// owner ASK, and the admin queue could not tell a waiting owner from a junk
-// claim. POST /api/venue-profile/request-verification is the missing action;
-// venue_profiles.verification_requested_at (migration 047) is the record.
-//
-// Pinned here:
-//   1. Authz — email verification is required to ask (accumulating rule), and
-//      the ask is refused for a claim with no place id, honoured idempotently
-//      (first press wins, so queue position cannot be gamed), and answered
-//      plainly when the venue is already verified or the place belongs to a
-//      verified rival.
-//   2. The admin side — the unverified queue orders requested claims first,
-//      oldest request first, and the verify decision clears the request in
-//      BOTH directions, in the same single statement as the flip.
-//   3. The copy — the unverified reason is a function of the pending state, it
-//      names the request path, and no string violates design rule 1.
-//   4. The resets — moving the claim to a different google_place_id clears the
-//      pending request on both write paths, exactly as it clears `verified`.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -53,11 +30,7 @@ const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
 
-// The request route mails an operator. Every test in this file stubs the send:
-// the point under test is which claims produce a notification and what it
-// carries, never Resend. Without the stub the real sender would reach for the
-// suppression table through the scripted pool above and log its way out of it,
-// which is noise in a file about authorization.
+// The request route mails an operator.
 const emailService = require('../services/emailService');
 const realSendEmail = emailService.sendEmail;
 
@@ -106,23 +79,14 @@ async function call(method, path2, body) {
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 
-// The route reads business_name, location and the owner's address off the same
-// row it already needed, for the operator notification at the end of the
-// handler. Matched on the columns the handler branches on rather than on the
-// whole statement, so adding a column to the notification does not fail a test
-// about authorization.
+// The route reads business_name, location and the owner's address off the same row it
+// already needed, for the operator notification at the end of the handler.
 const PROFILE_SELECT = /SELECT p\.id, p\.google_place_id, p\.verified, p\.verification_requested_at/;
 const REQUEST_UPDATE = /UPDATE venue_profiles\s+SET verification_requested_at = NOW\(\)/;
-// The re-read the route falls back to when the UPDATE matched nothing, which
-// is how it tells a request that was already in apart from a profile that has
-// gone, now that the write itself is the idempotence guard.
 const REQUEST_REREAD = /SELECT verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
 const NO_RIVAL = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [] })];
 const PLACE = 'ChIJexample1234567890abc';
 
-// ---------------------------------------------------------------------------
-// 1. The owner's request
-// ---------------------------------------------------------------------------
 
 test('an unverified email cannot request verification (accumulating rule)', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner', email_verified: false };
@@ -196,9 +160,8 @@ test('a second press is idempotent: the first timestamp stands, and the copy say
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.verification_requested_at, stamp, 'the original moment, not a fresh one');
   assert.match(res.body.message, /already in/);
-  // The idempotency lives in the SQL, not in a read-then-branch: first press
-  // wins whatever raced it. That is the WHERE clause, and it is now the same
-  // statement that decides whether an operator is mailed.
+  // The idempotency lives in the SQL, not in a read-then-branch: first press wins
+  // whatever raced it.
   const upd = ran(REQUEST_UPDATE)[0];
   assert.ok(upd, 'the update ran');
   assert.match(upd.sql, /WHERE user_id = \$1 AND verification_requested_at IS NULL/);
@@ -215,20 +178,10 @@ test('a profile that disappears between the read and the write answers 404, not 
   assert.strictEqual(res.status, 404);
 });
 
-// ---------------------------------------------------------------------------
-// 1b. The request has to reach a person
-//
-// The owner is answered "we confirm ownership by hand". That promise was, until
-// this leg existed, entirely a timestamp in a column: the admin queue route is
-// real but nothing in the frontend calls it, so nobody was told a venue was
-// waiting. Pinned here: the first press mails an operator with enough to decide
-// the claim, a re-press mails nobody, and a send that fails changes nothing the
-// owner sees.
-// ---------------------------------------------------------------------------
+// The owner is answered "we confirm ownership by hand".
 
-// The notification is fire and forget, deliberately: it runs after res.json so
-// it can never decide whether the owner's request succeeded. So the assertion
-// waits on the stub rather than on the HTTP response.
+// The notification is fire and forget, deliberately: it runs after res.json so it can
+// never decide whether the owner's request succeeded.
 function captureSend() {
   const calls = [];
   let resolveFirst;
@@ -259,10 +212,6 @@ test('the first request mails an operator with what it takes to decide the claim
   }
   // And where to act on it. The admin routes exist; no screen calls them.
   assert.match(mail.text, /PUT \/api\/admin\/venues\/7\/verify/);
-  // With the place this request was about written into the body to send. The
-  // route refuses a grant that names no place, and one copied from here is
-  // bound to this listing, so a claim re-pointed at another business after
-  // the email went out is refused rather than verified onto it.
   assert.ok(mail.text.includes(`"googlePlaceId": "${PLACE}"`), 'the decision to copy names the place that was requested');
   assert.strictEqual(sent.calls.length, 1, 'one claim is one notification');
 });
@@ -282,21 +231,6 @@ test('a re-press mails nobody, so an anxious owner cannot page us twice', async 
   assert.strictEqual(sent.calls.length, 0);
 });
 
-// THE RACE THE READ-THEN-BRANCH LOST.
-//
-// "First press only" was `!!profile.verification_requested_at`, read off the
-// SELECT at the top of the handler. Two presses that arrive together, an owner
-// on a phone and the same owner on a laptop, BOTH see NULL there: neither has
-// written yet. Both then counted themselves the first press and both mailed the
-// operator, so one claim arrived twice while the column recorded a single
-// request. The timestamp was never at risk, because COALESCE settled that in
-// SQL. The notification was, because it branched on the read instead.
-//
-// Modelled the way Postgres actually resolves it: both statements are issued,
-// the second blocks on the row lock, and when it is released it re-evaluates
-// `verification_requested_at IS NULL` against the row the first one wrote and
-// matches nothing. So exactly one UPDATE returns a row, and the mail follows
-// the row rather than the read.
 test('two presses that race each other still reach the operator once', async () => {
   const sent = captureSend();
   const stamp = '2026-08-21T18:00:00.000Z';
@@ -351,9 +285,6 @@ test('a failed send does not change the answer the owner gets', async () => {
   await tried;
 });
 
-// ---------------------------------------------------------------------------
-// 2. The admin side
-// ---------------------------------------------------------------------------
 
 test('the unverified queue serves requested claims first, oldest request first', async () => {
   CURRENT_USER = { id: 99, name: 'Root', role: 'admin' };
@@ -383,9 +314,6 @@ test('the admin decision clears the pending request in the same statement as the
   assert.strictEqual(ran(/UPDATE venue_profiles/).length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 3. The copy
-// ---------------------------------------------------------------------------
 
 test('the unverified reason names the request path, and switches once the request is pending', () => {
   const before = copy.unverifiedReason({ verified: false, verification_requested_at: null });
@@ -399,7 +327,7 @@ test('the unverified reason names the request path, and switches once the reques
   assert.strictEqual(copy.unverifiedReason(null), before);
 });
 
-test('no copy string breaks design rule 1 or promises a turnaround nobody enforces', () => {
+test('no copy string breaks house rule 1 or promises a turnaround nobody enforces', () => {
   for (const s of copy.__copyStrings()) {
     assert.ok(!s.includes('—'), `em dash found in: ${s}`);
     assert.ok(!/seamless|effortless|unlock/i.test(s), `class word found in: ${s}`);
@@ -408,12 +336,6 @@ test('no copy string breaks design rule 1 or promises a turnaround nobody enforc
 });
 
 test('the forecast sentence is served only behind the Roost gate, and the live number card gets its own pair', () => {
-  // "Forecasts turn on once that clears" is true for a venue that holds Roost
-  // (every venue while billing is off) and false for a verified free venue
-  // once billing is on, which verifies and still gets no forecast. So it may
-  // only be served where requirePro has already refused a free venue. GET
-  // /busy-now is free on every plan and used to serve it on the live-number
-  // card a free venue sees.
   const dash = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
   const routes = dash.split(/\n(?=router\.(?:get|post|put|delete)\()/).slice(1);
   let served = 0;
@@ -442,9 +364,8 @@ test('the forecast sentence is served only behind the Roost gate, and the live n
 });
 
 test('the route copy stays consistent with the module (grep, not trust)', () => {
-  // The three dashboard surfaces and the Roost chat all read
-  // utils/verificationCopy.js; the sentence that pointed at nothing must not
-  // survive anywhere in the backend.
+  // The three dashboard surfaces and the Roost chat all read utils/verificationCopy.js;
+  // the sentence that pointed at nothing must not survive anywhere in the backend.
   const routes = ['advisor.js', 'venueDashboard.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'routes', f), 'utf8'));
   for (const src of routes) {
     // Comments may quote the old sentence as history; a STRING may not carry
@@ -455,9 +376,6 @@ test('the route copy stays consistent with the module (grep, not trust)', () => 
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. The resets
-// ---------------------------------------------------------------------------
 
 test('re-claiming a different place clears the pending request on the PUT path, same trigger as verified', async () => {
   handlers = [

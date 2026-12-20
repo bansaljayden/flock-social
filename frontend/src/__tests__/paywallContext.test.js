@@ -1,12 +1,4 @@
-/**
- * The Pro sheet speaks to the limit that opened it.
- *
- * A locked forecast and Birdie's daily cap each open the sheet on their own
- * headline: what was used up, when it comes back in the reader's clock, and
- * what Pro changes. The benefit that was just hit is listed first. The yearly
- * plan's monthly figure is computed, rounded up, from the billed price. And
- * the trip to Stripe carries what opened the sheet, so the return lands on it.
- */
+/** The Pro sheet speaks to the limit that opened it. */
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
 

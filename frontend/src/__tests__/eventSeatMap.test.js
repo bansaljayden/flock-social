@@ -1,14 +1,6 @@
 /**
- * THE SEAT MAP SECTION GOES WITH ITS IMAGE.
- *
- * backend/routes/events.js passes Ticketmaster's seatmap.staticUrl through as
- * seatmap_url, and the event detail overlay puts it straight into an img under
- * a "Seat Map" heading. An image the content policy refuses, or a dead link,
- * fires error, and the handler hid only the img: the heading stayed over an
- * empty space. Rendered here with the real component.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test eventSeatMap --watchAll=false
+ * An image the content policy refuses, or a dead link, fires error, and the handler hid
+ * only the img: the heading stayed over an empty space.
  */
 const React = require('react');
 const { render, screen, fireEvent } = require('@testing-library/react');

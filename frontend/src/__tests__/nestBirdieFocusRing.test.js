@@ -1,30 +1,3 @@
-/**
- * WHERE THE KEYBOARD IS IN BIRDIE'S PART OF THE NEST (2026-11-07).
- *
- * The resting Ask Birdie card (components/nest/NestBirdieSection.js) is a
- * card with overflow: hidden holding the field and one or two suggestion
- * rows, each as wide as the card. The app's ring (index.css :focus-visible)
- * is drawn 2px outside whatever has focus, so on a suggestion row the card
- * cut its left and right sides, and the last row's bottom too: in dark mode
- * the last row showed one line across its top. The field sets outline: none
- * and has no border, so its one sign of focus was App.js's input:focus
- * shadow, 4px of navy at 10%, about 1.2:1 on the light card and nothing on
- * the dark one, with its top cut by the card.
- *
- * Now the rows draw the ring 3px inside themselves (.nest-row-btn, as the
- * Needs you rows do, nestRows.test.js) and the field's row draws it the same
- * way (.nest-birdie-field) while the field has keyboard focus, and the faint
- * shadow goes. Under an answer, Birdie's own composer box ("Ask a follow-up",
- * components/birdie/BirdiePanel.js) had the same field and the same faint
- * shadow: the box rings its own edge from inside (.birdie-compose-box).
- *
- * jsdom applies the real stylesheet here, :has() and :focus-visible
- * included, so the rules are checked on the elements they are for, not only
- * as text.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestBirdieFocusRing --watchAll=false
- */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import NestBirdieSection from '../components/nest/NestBirdieSection';

@@ -1,42 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// CHECK-THEN-ACT RACES, ON A REAL POSTGRES.
-//
-// Three places read something, awaited, and then wrote as if nothing could
-// have happened in between:
-//
-//   * POST /api/auth/forgot-password read the per-address budget, then wrote
-//     the ledger row and mailed. A parallel burst all read the same counts, so
-//     the sixty-second gap and the hourly and daily caps held only against
-//     requests that arrived one at a time, and any mailbox could be buried.
-//   * POST /api/auth/resend-verification did the same with the per-account
-//     budget.
-//   * routes/revenuecat.js syncPremiumFromRevenueCat read RevenueCat and then
-//     wrote an absolute is_premium, so a slow read taken before a refund could
-//     commit after a fast read taken after it and leave the account Pro.
-//
-// Each now holds a transaction-scoped advisory lock across the read and the
-// write. A scripted pool cannot show that a lock blocks anything, so this
-// suite runs the real routes and the real sync against a migrated embedded
-// Postgres and fires the requests together.
-//
-// The resend lock has one more thing to hold. A link whose mail did not leave
-// no longer starts the sixty-second gap (routes/auth.js
-// markVerificationMailFailed, migration 137), and on its own that would hand a
-// burst to a failing provider one request at a time: each would take the lock,
-// find that the one before it had failed, and be let through. So the budget
-// counts a failure only if it was on the row before the reading request began.
-// Which request began before which failure is arranged here with the lock the
-// route itself takes.
-//
-// And a fourth, with no lock to take: an image DM, on both transports, checked
-// the pair for a block and then waited on the image screen for as long as it
-// took, and a block or a ban that landed in that wait changed nothing. The
-// message was stored and delivered to the person who had just blocked its
-// sender. Both sends ask the pair again after the screen now
-// (utils/blocks.js isBlockedOrBannedBetween); the screen is held open here
-// while the block or the ban is written.
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -72,10 +34,7 @@ global.fetch = async (url, init) => {
   return realFetch(url, init);
 };
 
-// The mail provider, replaced before anything that mails is required. The file
-// runs without a provider key, so nothing reaches this unless a test sets one
-// for its own length (withMailer). `mailFails` makes it answer the way a
-// provider that is down does; `mailGate`, when set, holds a send open.
+// The mail provider, replaced before anything that mails is required.
 let mailFails = false;
 let mailGate = null;
 let mailsAsked = 0;
@@ -112,8 +71,7 @@ async function withMailer(fn) {
 }
 
 // The image screen, replaced before anything that sends a DM is required
-// (routes/messages.js and sockets/handlers.js take moderateImage when they
-// load). Every screen passes; `imageScreen`, when set, holds it open.
+// (routes/messages.js and sockets/handlers.js take moderateImage when they load).
 const moderation = require('../utils/moderation');
 let imageScreen = null;
 let screens = 0;
@@ -223,9 +181,6 @@ test('a burst of reset requests for one address passes the budget exactly as oft
   assert.strictEqual(await count('SELECT COUNT(*)::int AS n FROM password_resets WHERE user_id = $1', [s.body.user.id]), 1,
     'more than one reset link was issued for one address');
 
-  // The hourly cap (three) holds under bursts too: with the gap opened before
-  // each burst, exactly one more request gets through each time, and none once
-  // three are in the hour.
   const accepted = [1];
   for (let round = 0; round < 3; round += 1) {
     await pool.query("UPDATE password_reset_requests SET created_at = created_at - INTERVAL '2 minutes' WHERE id > 0");
@@ -251,9 +206,7 @@ test('a single reset request is still accepted and recorded once', async () => {
   await authRouter.__testing.flushResetMail();
 });
 
-// With a provider that delivers. A link whose mail did not leave starts no gap
-// (the three tests after this one), so on the file's own keyless setup the
-// second request of a burst could rightly be answered too.
+// With a provider that delivers.
 test('a burst of resend requests issues one confirmation link, not one per request', () => withMailer(async () => {
   const s = await signup('burst.verify@example.com');
   assert.strictEqual(s.status, 201, s.text);
@@ -338,19 +291,15 @@ test('a burst at a provider that is failing is one attempt: a failure recorded a
     await until(() => mailsAsked > asked);
     assert.strictEqual(mailsAsked, asked + 1, 'the first request never reached the provider');
 
-    // The other seven have begun and are queued behind the account's lock,
-    // which is held here so that all of them are still waiting when the
-    // failure is recorded.
+    // The other seven have begun and are queued behind the account's lock, which is held
+    // here so that all of them are still waiting when the failure is recorded.
     await holder.query('BEGIN');
     await holder.query("SELECT pg_advisory_xact_lock(hashtext('verify-budget:' || $1::text))", [String(userId)]);
     rest = Array.from({ length: 7 }, resend);
     for (let i = 0; i < 400 && await waiting() < 7; i += 1) await sleep(5);
     assert.strictEqual(await waiting(), 7, 'the burst never queued behind the lock');
 
-    // The provider answers no, and the first request goes to record that. The
-    // account's rows are locked here for a moment, so it cannot yet, and its
-    // answer has to wait: one that went out first would say "ask again" to a
-    // person whose next request could still be told "We just sent one".
+    // The provider answers no, and the first request goes to record that.
     await rowHolder.query('BEGIN');
     await rowHolder.query('SELECT id FROM email_verifications WHERE user_id = $1 FOR UPDATE', [userId]);
     letTheProviderAnswer();
@@ -374,9 +323,8 @@ test('a burst at a provider that is failing is one attempt: a failure recorded a
     holder.release();
   }
 
-  // Each of the seven began before that failure existed, so to each of them the
-  // link is a send still in flight and the gap holds. Counting the failure for
-  // them would let them through one after another, each to the same provider.
+  // Each of the seven began before that failure existed, so to each of them the link is a
+  // send still in flight and the gap holds.
   const statuses = statusesOf(await Promise.all(rest));
   assert.deepStrictEqual(statuses, Array(7).fill(429), `the rest of a burst got past a send that had only just failed: ${statuses}`);
   assert.strictEqual(mailsAsked, asked + 1, 'a burst reached a failing provider more than once');
@@ -405,9 +353,6 @@ test('at the hourly cap, the refusal promises a working link only when one was d
     assert.strictEqual(r.body.verificationSent, false);
   }
 
-  // A send that did not leave is still an attempt, so the cap holds. Each link
-  // retired the one before it and the newest was never mailed, so no inbox
-  // holds one that works, and the refusal does not say one does.
   const capped = await resend();
   assert.strictEqual(capped.status, 429, capped.text);
   assert.strictEqual(capped.body.error,
@@ -486,9 +431,7 @@ test('Pro syncs for different accounts do not wait on each other', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // An image DM, and a block or a ban that lands while its image is screened.
-// ---------------------------------------------------------------------------
 
 const IMAGE = `data:image/png;base64,${Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24),

@@ -1,9 +1,4 @@
-/**
- * The live demo's pin badge is 11px black type on the crowd colour the venue
- * scored. Every ground it can sit on has to hold WCAG AA 4.5:1 with black. The
- * closed slate did not (4.41:1, site audit 2026-10-03), so the badge has its
- * own lighter slate. FRONTEND test (jest via react-scripts).
- */
+/** The live demo's pin badge is 11px black type on the crowd colour the venue scored. */
 const fs = require('fs');
 const path = require('path');
 

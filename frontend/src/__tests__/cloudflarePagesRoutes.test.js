@@ -1,21 +1,6 @@
 /**
- * WHAT THE HOST ANSWERS 200, THE APP ANSWERS WITH A PAGE.
- *
- * Pages answers a path with no file and no rewrite with the app shell and a
- * 404 (scripts/build-cloudflare.js writes build/404.html), so the status and
- * the page agree only if every path the host answers 200 is one src/index.js
- * routes, and every path it answers 404 is one the router sends to its
- * not-found page. A route file or a rewrite left behind after its route is
- * gone would be a 200 that says "There's nothing at this address": the soft
- * 404 the 404 page exists to end. The other direction, that every route the
- * router declares answers 200, is in cloudflarePagesFunctions.test.js.
- *
- * This drives the real index.js at each path, with react-dom's root stubbed
- * so the element tree it renders can be read, as analyticsBarRoutes.test.js
- * does.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false cloudflarePagesRoutes
+ * The other direction, that every route the router declares answers 200, is in
+ * cloudflarePagesFunctions.test.js.
  */
 const fs = require('fs');
 const path = require('path');
@@ -62,9 +47,7 @@ afterEach(() => {
 });
 
 describe('every path the host answers 200 is a page of the app', () => {
-  // Sign in with Apple's registered return URL for the website. The host
-  // keeps it answerable, but Apple's popup never loads it and the router has
-  // no page there (APP_ROUTES in scripts/build-cloudflare.js says why).
+  // Sign in with Apple's registered return URL for the website.
   const NOT_A_PAGE = ['/auth/apple/callback'];
 
   test('each route the build writes a page file for', () => {

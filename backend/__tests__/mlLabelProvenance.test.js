@@ -1,44 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// Label provenance on the ML corpus — migration 025 and collectRealtime.js,
-// against a REAL Postgres.
-//
-// THE FINDING THIS FILE EXISTS FOR. Every one of the 457,402 realtime rows in
-// production carries `label_source IS NULL`, so all 369,076 that survive into
-// training export as `label_provenance='unknown'`. Nobody can currently say
-// whether the crowd model was scored against observed foot traffic or against
-// BestTime's own forecast of it, and prepare_features.py's 0.3 weight for
-// vendor-forecast labels has therefore never applied to a single row.
-//
-// The distinction is NOT recoverable for those rows and this file pins that
-// too: 025 must leave them alone, provably, by xmin rather than by values.
-// What it fixes is the future — and the fix is not "the collector intends to
-// write a label", because the collector has intended that since an earlier change.
-// The fix is that the run READS BACK what it wrote and refuses to report
-// success on an unlabelled row.
-//
-// What is pinned, and why each test exists:
-//   * 025 is in the migration chain, applied by the real runner. label_source
-//     used to exist ONLY because collectRealtime.js ALTERs it into being; on
-//     any database the collector had not run against, export_training_data.js's
-//     optional-column probe selects `NULL AS label_source` and exports every
-//     realtime row as 'unknown' with no error and no log line.
-//   * the CHECK guards new writes while NOT VALID, which is the entire reason
-//     it is cheap. A NOT VALID constraint that did not enforce inserts would be
-//     decorative, exactly like migration 024's ON CONFLICT was.
-//   * legacy rows keep label_source NULL and keep their xmin, through a second
-//     full application of the file.
-//   * classifyReading() is table-driven, including the case that produced this
-//     whole mess: BestTime echoing its forecast into venue_live_busyness while
-//     venue_live_busyness_available is false.
-//   * the collector end-to-end on both paths, against a real database, with
-//     BestTime stubbed. Zero paid calls.
-//   * the audit REFUSES. Proven by making the write actually lose the label
-//     (a trigger), not by trusting the branch to be reachable.
-//   * cost, measured at 0 rows and at 1,000,000 rows, because 023 cost nine
-//     minutes of closed port and 024 two, and the operator deciding whether to
-//     deploy this tonight needs a number rather than an adjective.
-// ---------------------------------------------------------------------------
+// Label provenance on the ML corpus — migration 025 and collectRealtime.js, against a
+// REAL Postgres.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -58,27 +20,12 @@ const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
 const CONSTRAINT = 'ml_training_data_label_provenance_valid';
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59651, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlLabelProvenance');
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_prov_test`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database. dotenv never overwrites an already-set variable, so pinning
-// these before the requires below is what guarantees the collector can only
-// ever reach this embedded instance. PGSSLMODE matters on its own: pg reads it
-// even when a connection string is passed.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
 // Belt and braces on the "ZERO paid API calls" rule: even if a stub were ever
@@ -118,10 +65,8 @@ const { splitStatements, migrate } = require('../db/migrate');
 const exporter = require('../scripts/ml/train/export_training_data');
 const collectRealtime = require('../scripts/ml/collectRealtime');
 const { classifyReading, LABEL_LIVE, LABEL_FORECAST } = collectRealtime;
-// The realtime collector is PA-scoped by default since 2026-08-28 (the cron
-// bomb guard; see besttimeRefreshPrep.test.js). This suite's fixtures live in
-// their own throwaway cities and test provenance, not scope, so the global
-// sweep is opted into once for the whole process.
+// This suite's fixtures live in their own throwaway cities and test provenance, not
+// scope, so the global sweep is opted into once for the whole process.
 process.argv.push('--all-cities');
 
 
@@ -143,9 +88,8 @@ let dataDir;
 const venueIds = {};
 const legacyIds = {};
 
-// Apply the file exactly as db/migrate.js does in DEFAULT mode: statement by
-// statement on one session. (025 declares no directive, so the runner wraps it
-// in a transaction; re-applying it here without one is strictly harsher.)
+// Apply the file exactly as db/migrate.js does in DEFAULT mode: statement by statement on
+// one session.
 async function applyMigration() {
   const client = await pool.connect();
   try {
@@ -203,9 +147,7 @@ test.before(async () => {
   venueIds.refuse = await activeVenue(REFUSE_PLACE, 'Provenance Refusal Bar');
 
   // The corpus as production holds it: realtime rows from before label_source,
-  // observed_date and hour_axis existed, and a weekly row for contrast. Nothing
-  // about these rows says which of the two BestTime numbers they carry, and
-  // that is the state 025 must preserve rather than repair.
+  // observed_date and hour_axis existed, and a weekly row for contrast.
   for (const [tag, mode, dow, hour, busyness] of [
     ['legacyRt1', 'realtime', 5, 21, 65],
     ['legacyRt2', 'realtime', 5, 22, 40],
@@ -227,9 +169,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'mlLabelProvenance');
 });
 
-// ---------------------------------------------------------------------------
-// 1. The file, and its place in the chain
-// ---------------------------------------------------------------------------
 
 test('025 exists at its number, alone, and carries no transaction directive', () => {
   const dir = path.join(__dirname, '..', 'migrations');
@@ -254,11 +193,7 @@ test('the migration runner applied 025 as part of the real chain', async () => {
 });
 
 test('label_source and vendor_forecast_pct exist after migrate() ALONE', async () => {
-  // The point of the whole file. Before 025 these columns existed only because
-  // collectRealtime.js ALTERed them into being on first run, and
-  // export_training_data.js probes for them: absent, it selects
-  // `NULL AS label_source` and exports every realtime row as 'unknown' with no
-  // error. No collector has run in this test yet.
+  // The point of the whole file.
   const { rows } = await pool.query(
     `SELECT column_name, data_type, character_maximum_length AS len
        FROM information_schema.columns
@@ -314,9 +249,6 @@ test('the CHECK is present, NOT VALID, and still enforces every new write', asyn
   await pool.query('DELETE FROM ml_training_data WHERE id = ANY($1)', [ok]);
 });
 
-// ---------------------------------------------------------------------------
-// 2. The legacy rows: untouched, and re-running the file keeps them untouched
-// ---------------------------------------------------------------------------
 
 test('025 leaves every pre-existing row exactly as it found it', async () => {
   const rows = await snapshotTraining();
@@ -360,9 +292,6 @@ test('re-applying 025 writes nothing: same xmin on every row, same constraint oi
     + 'someone had run by hand between the two applications');
 });
 
-// ---------------------------------------------------------------------------
-// 3. classifyReading: the mapping itself, with no database and no network
-// ---------------------------------------------------------------------------
 
 test('classifyReading names the two BestTime numbers correctly', () => {
   const cases = [
@@ -370,9 +299,7 @@ test('classifyReading names the two BestTime numbers correctly', () => {
       { liveAvailable: true, liveBusyness: 75, forecastedBusyness: 40 },
       { source: LABEL_LIVE, busyness: 75, vendorForecast: 40 }],
 
-    // THE CASE THIS WHOLE ROUND IS ABOUT. BestTime echoes its forecast into
-    // venue_live_busyness when it has no live data. Reading the number instead
-    // of the flag stamps a vendor prediction as ground truth at weight 1.0.
+    // BestTime echoes its forecast into venue_live_busyness when it has no live data.
     ['forecast echoed into the live field, flag false',
       { liveAvailable: false, liveBusyness: 40, forecastedBusyness: 40 },
       { source: LABEL_FORECAST, busyness: 40, vendorForecast: 40 }],
@@ -385,9 +312,6 @@ test('classifyReading names the two BestTime numbers correctly', () => {
       { liveAvailable: true, liveBusyness: null, forecastedBusyness: 33 },
       { source: LABEL_FORECAST, busyness: 33, vendorForecast: 33 }],
 
-    // Truthiness is not evidence. The string "false" is truthy in JavaScript,
-    // and the two mistakes are not symmetric: a forecast called 'live' trains
-    // at 1.0, a live reading called 'forecast' trains at 0.3.
     ['flag is a truthy non-boolean', { liveAvailable: 'false', liveBusyness: 90, forecastedBusyness: 20 },
       { source: LABEL_FORECAST, busyness: 20, vendorForecast: 20 }],
     ['flag is 1, not true', { liveAvailable: 1, liveBusyness: 90, forecastedBusyness: 20 },
@@ -412,9 +336,7 @@ test('classifyReading names the two BestTime numbers correctly', () => {
 });
 
 test('classifyReading can never emit a label outside the database domain', () => {
-  // Fuzz the shapes BestTime could plausibly return. Whatever comes back must
-  // be storable, because the CHECK will reject anything else and take the run
-  // down with it.
+  // Fuzz the shapes BestTime could plausibly return.
   const vals = [null, undefined, 0, 55, 100, NaN, '60', true, false, {}];
   const flags = [true, false, null, undefined, 1, 0, 'true', 'false'];
   let seen = 0;
@@ -436,9 +358,7 @@ test('classifyReading can never emit a label outside the database domain', () =>
   assert.ok(seen > 0, 'the fuzz produced no storable readings — the table is wrong, not the code');
 });
 
-// ---------------------------------------------------------------------------
-// 4. The collector, end to end, against the real database. BestTime is stubbed.
-// ---------------------------------------------------------------------------
+// The collector, end to end, against the real database.
 
 async function runCollectorFor(venueId) {
   await onlyCollectable(venueId);
@@ -479,11 +399,8 @@ test('a live-unavailable response is stored as a vendor forecast, and says so', 
 });
 
 test('the run refuses when a written row has no label_source', async () => {
-  // Proven, not assumed. A trigger strips the label on the way in, which is
-  // what a missing column, a dropped INSERT term or a reverted collector all
-  // look like from the database's side. Without the read-back, the run would
-  // print "1 rows inserted (1 live-observed, 0 vendor-forecast)" and exit 0 —
-  // which is exactly the log the 457,402 unknown rows were written under.
+  // A trigger strips the label on the way in, which is what a missing column, a dropped
+  // INSERT term or a reverted collector all look like from the database's side.
   await pool.query(`
     CREATE OR REPLACE FUNCTION prov_strip_label() RETURNS trigger AS $fn$
     BEGIN NEW.label_source := NULL; RETURN NEW; END;
@@ -508,12 +425,6 @@ test('the run refuses when a written row has no label_source', async () => {
 });
 
 test('every realtime row the collector wrote in this file carries a label', async () => {
-  // The refusal test's row is still there, committed and unlabelled — the audit
-  // reads back AFTER the inserts and cannot undo them, and a collector that
-  // deleted corpus rows on its way out would be a worse thing than a loud
-  // refusal. Removed here because it is a fixture artefact, and its continued
-  // existence is asserted first because that is the honest limit of the guard:
-  // it stops a bad run from being BELIEVED, not from happening.
   const { rowCount: stranded } = await pool.query(
     `DELETE FROM ml_training_data
       WHERE venue_id = $1 AND collection_mode = 'realtime' AND label_source IS NULL`,
@@ -534,9 +445,8 @@ test('every realtime row the collector wrote in this file carries a label', asyn
   assert.strictEqual(c.live, 1);
   assert.strictEqual(c.forecast, 1);
 
-  // The legacy rows are the ones with no observed_date, and they are still
-  // exactly as seeded. This is the whole shape of the corpus after 025: new
-  // rows named, old rows honestly unnamed, nothing in between invented.
+  // The legacy rows are the ones with no observed_date, and they are still exactly as
+  // seeded.
   const { rows: [legacy] } = await pool.query(
     `SELECT COUNT(*)::int AS rows, COUNT(label_source)::int AS labelled
        FROM ml_training_data WHERE collection_mode = 'realtime' AND observed_date IS NULL`
@@ -545,9 +455,7 @@ test('every realtime row the collector wrote in this file carries a label', asyn
   assert.strictEqual(legacy.labelled, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 5. Cost. Must run LAST: it drops and re-adds the columns.
-// ---------------------------------------------------------------------------
+// Must run LAST: it drops and re-adds the columns.
 
 test('025 costs the same at 1,000,000 rows as at none (catalog-only, no scan)', async () => {
   const undo = async () => {
@@ -561,9 +469,6 @@ test('025 costs the same at 1,000,000 rows as at none (catalog-only, no scan)', 
   await applyMigration();
   const small = Date.now() - t0;
 
-  // A million realtime rows with no observed_date: outside both of migration
-  // 024's partial unique indexes, so the seed is a plain bulk insert and the
-  // shape matches the legacy corpus this migration must not touch.
   const BULK_VENUES = 100;
   const PER_VENUE = 10_000;
   await pool.query(
@@ -588,10 +493,7 @@ test('025 costs the same at 1,000,000 rows as at none (catalog-only, no scan)', 
 
   console.log(`[025 cost] ${small} ms on ${n - BULK_VENUES * PER_VENUE} rows, ${large} ms on ${n} rows`);
 
-  // The claim is not "fast", it is "does not read the table". A seq scan of a
-  // million rows cannot hide inside a 2x window on a sub-100ms baseline, and
-  // 024's own worst-case production factor of 14.2x applied to any number this
-  // small still lands under a second.
+  // The claim is not "fast", it is "does not read the table".
   assert.ok(large < Math.max(small * 4, 2000),
     `025 took ${large} ms on ${n} rows against ${small} ms on an empty table — it is reading the corpus`);
 

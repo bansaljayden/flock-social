@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// Resilience + cost sweep of routes/events.js (Ticketmaster-backed).
-// ---------------------------------------------------------------------------
-// edgeCaseSweep.test.js already covers the §O attacks on this router
-// (bad coordinates, array-shaped params, prototype-chain filter names, the
-// negative TTL, budget charging). This suite covers what that one does not:
-//
-//   * upstream FAILURE behavior: a dead host is a 503 and never a 500 or a
-//     hang; an HTTP 429/5xx degrades to an empty list; the breaker needs two
-//     consecutive failures and an HTTP error never counts as one;
-//   * the global day ledger actually rolling over at midnight (it did not:
-//     allowUpstream pre-checked the stale count and the rollover lived only
-//     inside chargeGlobal, which the failed pre-check never reached — so one
-//     day at the cap locked event search out FOREVER, restart aside);
-//   * the /featured top-up body parse (it was the one unguarded .json() in
-//     the file, and it turned a request that already held interest-matched
-//     events into a 500);
-//   * stampede coalescing: N concurrent identical uncached requests must be
-//     ONE paid call, ONE budget unit, and at most ONE breaker failure —
-//     routes/venueSearch.js an earlier change, which this router had been left out of;
-//   * response honesty: dates are the venue's own wall clock (Ticketmaster
-//     localDate/localTime), never re-derived from server UTC, and the upstream
-//     URL carries only parameters this route chose — nothing client-supplied
-//     passes through unlaundered.
-//
-// No database and no network: pool.query and global.fetch are fixtures, the
-// same plumbing as edgeCaseSweep.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -35,10 +7,8 @@ const express = require('express');
 process.env.JWT_SECRET = 'test-secret-events-resilience';
 process.env.TICKETMASTER_API_KEY = 'tm-test-key'; // routes/events.js reads this at load
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the route loads. routes/events.js keeps the Ticketmaster ledger per
-// UTC day, so from the real clock a test that filled it and read it back
-// across 00:00 UTC found it empty.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// route loads.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -64,11 +34,7 @@ let tmImpl = null; // (url, nth) -> response-ish or Promise thereof
 
 const TM_EMPTY = { ok: true, status: 200, json: async () => ({ _embedded: { events: [] } }) };
 
-// A raw Ticketmaster event whose venue is in Denver. The UTC instant
-// (2026-08-21T01:00:00Z) is the NEXT calendar day in UTC — which is exactly
-// what makes it a fixture for the timezone test: a route that derived the
-// display date from dateTime in server UTC would say the 21st; the venue's
-// own wall clock says the evening of the 20th.
+// A raw Ticketmaster event whose venue is in Denver.
 const RAW_EVENT = {
   id: 'G5vYZ9j3fV4Ay',
   name: 'Test Show',
@@ -198,9 +164,7 @@ test('failure: one timeout does not open the breaker; two in a row do; open cost
 });
 
 test('failure: an HTTP 429/500 degrades to an empty 200 and never counts as a breaker failure', async () => {
-  // The host ANSWERED — that is the negative cache's problem, not the
-  // breaker's. Alternate 429 and 500 across consecutive requests: the breaker
-  // must stay closed however many arrive.
+  // The host ANSWERED — that is the negative cache's problem, not the breaker's.
   tmImpl = (u, nth) => ({ ok: false, status: nth % 2 ? 429 : 500, json: async () => ({}) });
   for (const loc of ['39.74,-104.98', '45.00,-93.00', '35.00,-80.00']) {
     const res = await get(`/api/events/search?location=${loc}`);
@@ -216,10 +180,8 @@ test('failure: an HTTP 429/500 degrades to an empty 200 and never counts as a br
 });
 
 test('failure: a malformed /featured top-up body keeps the events already fetched, not a 500', async () => {
-  // interests=sports sets a classification filter; fewer than 5 results fires
-  // the unfiltered top-up. The top-up's .json() was the one unguarded body
-  // parse in the file: a truncated body threw into the outer catch, and a
-  // request that ALREADY HELD interest-matched events answered 500.
+  // interests=sports sets a classification filter; fewer than 5 results fires the
+  // unfiltered top-up.
   tmImpl = (u, nth) => nth === 1
     ? TM_ONE
     : { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } };
@@ -234,11 +196,6 @@ test('failure: a malformed /featured top-up body keeps the events already fetche
 // ── Cost: the day ledger and the cache ──────────────────────────────────────
 
 test('cost: the global day ledger rolls over at midnight instead of locking out forever', async () => {
-  // allowUpstream pre-checked `tmDayCount + cost > TM_GLOBAL_DAILY` against
-  // the STALE count; the rollover lived only inside chargeGlobal, which the
-  // failed pre-check never reached. So a day that hit the 2000-call cap left
-  // event search answering 429 for every user on every later day until the
-  // process happened to restart.
   const { globalDaily } = eventsRouter.__test.budgetLimits;
   eventsRouter.__test.forceGlobalLedger('2000-01-01', globalDaily);
   const res = await get('/api/events/search?location=39.74,-104.98');
@@ -375,17 +332,12 @@ test('honesty: dates are the venue\'s wall clock, not re-derived from server UTC
   const res = await get('/api/events/search?location=39.74,-104.98');
   assert.strictEqual(res.status, 200, res.text);
   const ev = res.body.events[0];
-  // Ticketmaster's localDate/localTime ARE the venue's timezone. The UTC
-  // instant of this fixture falls on the NEXT calendar day, so any UTC-derived
-  // date would read 2026-08-21 and be wrong on every card.
+  // Ticketmaster's localDate/localTime ARE the venue's timezone.
   assert.strictEqual(ev.date, '2026-08-20');
   assert.strictEqual(ev.time, '19:00:00');
   assert.strictEqual(ev.datetime_utc, '2026-08-21T01:00:00Z');
-  // The fields the client renders (the Discover events list + detail sheet)
-  // exist and are not invented. `location` is what the app measures the
-  // distance to, from where the viewer is; `timezone` is how it says whose
-  // clock the time is on. distance_miles left the list on 2026-10-06 (see
-  // "cell:" below).
+  // The fields the client renders (the Discover events list + detail sheet) exist and are
+  // not invented.
   for (const k of ['id', 'name', 'category', 'venue_name', 'venue_address', 'location',
     'image_url', 'price_range', 'genre', 'url', 'timezone']) {
     assert.ok(k in ev, `client-rendered field missing from the response: ${k}`);
@@ -420,12 +372,8 @@ test('honesty: /details statuses tell the truth — 404 missing, 502 broken upst
   assert.strictEqual(res.status, 503, res.text);
 });
 
-// ── The cell, not the caller ────────────────────────────────────────────────
-// An answer is cached for everyone whose position rounds to one 0.1-degree
-// cell, so it has to be asked about the cell. It was asked at the exact point
-// of whoever missed the cache first: everyone else in the cell got a list
-// centred on that person for an hour, and every distance in it was measured
-// from where that person stood.
+// The cell, not the caller An answer is cached for everyone whose position rounds to one
+// 0.1-degree cell, so it has to be asked about the cell.
 
 test('cell: two callers in one cell are asked about at its centre, once', async () => {
   for (const p of ['/api/events/search', '/api/events/featured']) {
@@ -469,15 +417,7 @@ test('honesty: a cached /details answer is the same answer, without a second inv
   assert.strictEqual(second.body.event.timezone, 'America/Denver');
 });
 
-// ---------------------------------------------------------------------------
-// WHAT THE THREE REFUSALS ON THIS ROUTER ARE ALLOWED TO SAY.
-// ---------------------------------------------------------------------------
-// All three said "busy right now. Try again in a bit." Two of the three legs
-// behind that sentence are the CALLER'S OWN allowance, which nobody else's
-// traffic touches, so "busy" named the wrong cause; and the two daily legs run
-// to a boundary hours away, so "in a bit" named a window that does not exist.
 // A user who follows it comes straight back to the same refusal.
-// ---------------------------------------------------------------------------
 
 test('the per-user hourly ceiling says the hour, and does not blame other people', async () => {
   eventsRouter.__test.reset();

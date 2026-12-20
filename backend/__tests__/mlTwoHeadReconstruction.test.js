@@ -1,32 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE TWO-HEAD SERVING PATH (metadata.label_type === 'two_head'), pinned the
-// way mlPredictorHarness.test.js pins the single-head ladder: a fresh
-// mlPredictor with onnxruntime-node and fs patched at the module boundary,
-// restored in `finally`.
-//
-// What is asserted is structure and arithmetic, never a tuned number:
-//   1. the shipped artifact on disk is a delta model, so the path is
-//      unreachable in production until a two_head metadata is placed in
-//      models/, and the single-head path loads exactly as before;
-//   2. a two_head metadata loads WITHOUT crowd_model.onnx, from profile.onnx
-//      and deviation.onnx, and answers as 'ml';
-//   3. score = round(clip(clip(profile, 0, 100) + clip(deviation, lo, hi),
-//      0, 100)), with the deviation clamp binding on its own and the profile
-//      clipped before the sum, which train/train_two_head.reconstruct_two_head
-//      mirrors;
-//   4. each head's vector is ordered by ITS OWN feature_names, the stored
-//      baseline reaches both heads as baseline_busyness, and the profile
-//      head's output reaches the deviation head as profile_pred;
-//   5. a non-finite output from either head is the rule engine's answer,
-//      byte for byte, tagged rule_engine_fallback;
-//   6. a cold venue (no baseline) takes the same rule_engine_no_baseline exit
-//      the delta model takes;
-//   7. a malformed two_head declaration (a missing head, a clamp that does not
-//      straddle zero, a head with no inference twin) is refused at load and
-//      the rule engine answers.
-//
-// Run: node --test __tests__/mlTwoHeadReconstruction.test.js  (from backend/)
-// ---------------------------------------------------------------------------
+// What is asserted is structure and arithmetic, never a tuned number: 1.
 
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
@@ -48,20 +20,12 @@ const META = JSON.parse(fs.readFileSync(META_FILE, 'utf8'));
 
 const PROFILE_FEATURE = mlPredictor._internals.TWO_HEAD_PROFILE_FEATURE;
 
-// The candidate's feature lists, derived from the shipped vocabulary the way
-// train_two_head.py derives them: a small clock-and-venue subset plus the
-// stored baseline for the profile head, everything servable plus the baseline
-// and the profile output for the deviation head. Sorted, as the trainer sorts.
+// Sorted, as the trainer sorts.
 const PROFILE_NAMES = [
   'baseline_busyness', 'category_baseline', 'day_of_week', 'hour', 'hour_cos', 'hour_sin',
   'is_dinner_hour', 'is_weekend', 'price_level', 'rating', 'refined_category_baseline',
   'venue_category_encoded',
 ].sort();
-// "Servable" on this path leaves out the live and sports families, which the
-// shipped vocabulary has carried since 2.8.0-starling: scoreTwoHead gathers no
-// live or sports context, so a two-head artifact that lists either is refused
-// at load (pinned near the end of this file), and a candidate the path can
-// serve lists neither.
 const NOT_ON_THIS_PATH = new Set(['is_realtime',
   ...mlPredictor._internals.LIVE_FEATURE_NAMES, ...mlPredictor._internals.SPORTS_FEATURE_NAMES]);
 const DEVIATION_NAMES = [
@@ -87,9 +51,6 @@ function twoHeadMeta(m, over = {}) {
   };
 }
 
-// A stub onnxruntime that hands back one session per head, keyed on the file
-// InferenceSession.create is asked for. Each session passes verifyModelShape
-// for its own width and records the vector it was run on.
 function stubTwoHeadOrt(outputs) {
   const runs = { profile: [], deviation: [] };
   const session = (name, width) => ({
@@ -345,11 +306,6 @@ test('a two_head metadata whose ship gate fails is refused like any other artifa
   });
 });
 
-// --- 8. the live and sports families are refused, not defaulted -------------
-//
-// scoreTwoHead builds its map without the live and sports context, so a head
-// that lists those columns would read their no-context defaults, and a
-// top-level recent_offset would switch off the post-model offset besides.
 // Refused at load, override or not.
 
 test('a two_head artifact that lists live or sports features is refused, override or not', async () => {

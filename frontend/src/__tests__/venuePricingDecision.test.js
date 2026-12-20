@@ -1,36 +1,15 @@
-// ---------------------------------------------------------------------------
 // Venue pricing: two plans, a free venue account and Roost at $99/mo.
-//
-// VENUE-PRICING.md section 4 collapsed the venue tiers to two. The $35 middle
-// plan is retired, its server-side gates went with it (promotions, events and
-// the incoming-flocks feed are free, backend/routes/venueDashboard.js), and
-// nothing on a screen may offer it. Roost is $99 a month or $990 a year per
-// location: the number backend/routes/admin.js bills against
-// (`VENUE_PRICE_USD`), Terms 9.6 publishes and Stripe charges.
-//
-// This suite exists so that following a stale doc breaks the build instead of
-// the price. The retired figures ($35 and $75, and the $49/$149 of an older
-// proposal) are checked against everything that can reach a screen.
-//
-// If one of these fails because the plans were re-priced on purpose, update
-// VENUE-BILLING.md's table, backend/services/statedPrices.js and this file in
-// the same commit. Nothing else counts as a reason to touch it.
-// ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js). The app source is simply in two
-// files, so both are read, in the order they used to be one.
 const app = read('frontend', 'src', 'App.js') + read('frontend', 'src', 'screens', 'VenueDashboard.js');
 const billing = read('VENUE-BILLING.md');
 
-// Comments carry reasoning (including quotes of the retired numbers) and are
-// allowed any content. Only what can reach a screen is under test. Same
-// stripping rule as landingPageClaims.test.js.
+// Comments carry reasoning (including quotes of the retired numbers) and are allowed any
+// content.
 const visible = app
   .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -43,9 +22,8 @@ const features = (() => {
 })();
 
 describe('the app renders the decided venue price', () => {
-  // One module constant, read by the Roost card and every lock whenever
-  // Stripe's own price is not available: pin the constant, not the strings it
-  // renders into.
+  // One module constant, read by the Roost card and every lock whenever Stripe's own
+  // price is not available: pin the constant, not the strings it renders into.
   test('one constant holds the Roost price, and nothing else', () => {
     const m = app.match(/const VENUE_PLAN_PRICE = \{ pro: (\d+) \};/);
     expect(m).not.toBeNull();
@@ -88,7 +66,7 @@ describe('the app renders the decided venue price', () => {
 
   test('no plan card sells a feature nothing builds', () => {
     // Nothing reads a venue's plan when the map is drawn, a vote list is ranked
-    // or a push goes out, and there are no bookings (DESIGN-STANDARD.md C1).
+    // or a push goes out, and there are no bookings (house rules C1).
     expect(features.length).toBeGreaterThan(0);
     expect(features).not.toMatch(/visibilit|sponsor|placement|push|booking|book a /i);
   });
@@ -100,19 +78,15 @@ describe('the app renders the decided venue price', () => {
     expect(app).not.toMatch(/\bbooking: venueTier/);
   });
 
-  // The venue settings screen printed "Pro Plan / $75/month / No end date" and
-  // offered no way to change or cancel it (TestFlight build 26). Both halves
-  // are pinned: the price is gone from the settings screen, and a real route to
-  // a human is present.
+  // The venue settings screen printed "Pro Plan / $75/month / No end date" and offered no
+  // way to change or cancel it (TestFlight build 26).
   test('the settings screen offers a way out of the plan', () => {
     expect(app).toContain('Change or cancel this plan');
     expect(app).toContain('See plans and pricing');
   });
 
-  // support@flockcorp.com is an unverified mailbox (DESIGN-STANDARD section B) and
-  // CommunityGuidelines.js routes every contact path to social@ for that
-  // reason. A cancellation request is the worst thing to send to a mailbox
-  // nobody has confirmed receives mail.
+  // A cancellation request is the worst thing to send to a mailbox nobody has confirmed
+  // receives mail.
   test('every venue contact route uses the verified mailbox', () => {
     expect(visible).not.toContain('support@flockcorp.com');
     expect(app).toContain("const VENUE_SALES_EMAIL = 'social@flockcorp.com';");
@@ -142,9 +116,6 @@ describe('VENUE-BILLING.md agrees with the app', () => {
   });
 
   test('the annual column is the two-months-free arithmetic', () => {
-    // 2 mo free means annual = 10 x monthly. Recomputed, not left from a
-    // superseded table: a stale annual figure beside a new monthly one is
-    // exactly the drift this catches.
     const row = roostRow();
     expect(row).not.toBeNull();
     expect(Number(row[2])).toBe(10 * Number(row[1]));

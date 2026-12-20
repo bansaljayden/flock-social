@@ -1,8 +1,5 @@
-// ---------------------------------------------------------------------------
-// Special-night lookup — resolves a city + local date against holidays.json's
-// research layers (see generate_holidays.py). Used to stamp collection rows so
-// future retrains can learn holiday/eve effects. Zero network, pure lookup.
-// ---------------------------------------------------------------------------
+// Special-night lookup — resolves a city + local date against holidays.json's research
+// layers (see generate_holidays.py).
 
 const HOLIDAYS = require('./holidays.json');
 
@@ -35,10 +32,8 @@ function isHolidayEve(cityKey, dateStr) {
   return dates.includes(nextDateStr(dateStr));
 }
 
-// ---------------------------------------------------------------------------
 // Inference-side context (v2.5 feature parity with prepare_features.py's
 // add_holiday_features — weights and semantics must stay identical)
-// ---------------------------------------------------------------------------
 
 const { CITIES } = require('./config');
 const CONF_W = { high: 1.0, med: 0.6, low: 0.3 };
@@ -62,12 +57,8 @@ function nearestCityKey(lat, lng) {
   return { key: best, km: bestKm };
 }
 
-// {is_special_night, special_boost, special_suppress, is_holiday_eve} for an
-// arbitrary venue location. Within 250km of a training city: that city's full
-// context. Otherwise, inside the continental US: US country layer only (real
-// Flock venues are US; city-scoped entries like Pride would be wrong there).
-// Anywhere else: zeros — honest "we don't know", same as training rows
-// without a date.
+// {is_special_night, special_boost, special_suppress, is_holiday_eve} for an arbitrary
+// venue location.
 function specialNightContext(lat, lng, dateStr) {
   const zeros = { is_special_night: 0, special_boost: 0, special_suppress: 0, is_holiday_eve: 0 };
   if (!lat || !lng || !dateStr) return zeros;

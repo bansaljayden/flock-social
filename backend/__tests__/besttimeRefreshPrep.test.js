@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE THREE GUARDS THAT STAND BETWEEN THE BESTTIME BUDGET AND THE TRAPS.
-//
-// Two fresh collection windows were approved for purchase (2026-08-28, ~$205).
-// The spend research found three ways that money destroys itself, and each got
-// a code guard. These pins hold the guards still, as source pins, because the
-// scripts construct their own Pool against DATABASE_URL and running them in a
-// test would talk to production:
-//
-//   1. THE OVERWRITE TRAP. collectWeekly upserts newest-wins, so a refresh
-//      erases window 1 and with it the drift features the second window exists
-//      to unlock. archiveWeeklyWindow.js copies the window first and REFUSES
-//      to run onto an existing archive table.
-//   2. THE RE-BILLED-404 TRAP. A full refresh through the by-name path
-//      re-attempts every historical 404 at a credit per failure. --only-found
-//      selects only venues with a stored besttime_venue_id, the 1-credit
-//      by-id path, and refuses the contradictory --skip-collected pairing.
-//   3. THE CRON BOMB. collectRealtime used to sweep every venue with an id,
-//      ~14,000 across 34 cities; on a metered key the old 3-hour Railway cron
-//      would spend about $4,500/day. The sweep is PA-only by default now, and
-//      the global sweep is spelled --all-cities so it can only happen on
-//      purpose.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -41,10 +19,6 @@ test('the archive refuses an existing table and verifies its own row count', () 
 });
 
 test('the archive is copy-only: no destructive verb anywhere in it', () => {
-  // Comments stripped first: the header PROSE names the upsert's DO UPDATE
-  // and promises "no DELETE", and a verb scan that reads comments fails on
-  // the sentence that documents the rule (the comment-vs-code trap this
-  // session has hit before).
   const code = ARCHIVE.replace(/^\s*\/\/.*$/gm, '');
   for (const verb of ['DELETE', 'UPDATE', 'DROP', 'TRUNCATE']) {
     assert.ok(!code.includes(verb), `${verb} has no business in an archive script`);
@@ -59,9 +33,7 @@ test('collectWeekly has the refresh mode and refuses the contradictory pairing',
 });
 
 test('collectRealtime refuses to outspend its credit ceiling', () => {
-  // On a metered plan there is no rate limit, only a bill: one venue is one
-  // live credit. The run must know its own price and refuse above the
-  // ceiling unless the caller raises it by name.
+  // On a metered plan there is no rate limit, only a bill: one venue is one live credit.
   assert.match(REALTIME, /--max-credits=/);
   assert.match(REALTIME, /maxCredits = maxCreditsArg \? parseInt\(maxCreditsArg\.split\('='\)\[1\], 10\) : 2500;/);
   assert.match(REALTIME, /REFUSED: this run would spend/);

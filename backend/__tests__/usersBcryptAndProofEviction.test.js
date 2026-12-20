@@ -1,38 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// SECURITY-AUDIT-auth.md A5-1 (MEDIUM) and A5-3 (LOW) — routes/users.js
-// ---------------------------------------------------------------------------
-// A5-1. `f9699d1` swapped routes/auth.js from `bcryptjs` to the native `bcrypt`
-// so a password compare stops running the pure-JS Blowfish key schedule on the
-// only thread. It did not swap routes/users.js, which runs THREE compares and
-// one hash on the same thread — and one of them is repeatable at will, which
-// the login compare is not:
-//
-//   PUT    /api/users/profile   compare, then proofFailures.clear() on SUCCESS
-//   PUT    /api/users/profile   hash, on a password change
-//   GET    /api/users/export    compare
-//   DELETE /api/users/me        compare
-//
-// A correct password is not a failure, so the proof throttle never engages for
-// a caller who owns the account, and the only remaining bound is apiLimiter at
-// 3000/15 min per IP — about 200/min. The audit measured one `bcryptjs` compare
-// at 43 ms and eight concurrent at 341 ms of wall time with exactly ONE
-// event-loop turn inside it: ~8.6 s of head-of-line blocking per minute per
-// address, so seven addresses and one free account stall the process. Same
-// mechanism as R4-A2 at an eighth of the address cost.
-//
-// The fix is one require, and the thing that has to be PROVEN rather than
-// assumed is that it changes nothing about which stored hashes verify. The auth
-// suite proved parity for the login path; this proves it for THIS path, through
-// these four call sites, because "it carried over" is exactly the assumption
-// that turns a library swap into a silent lockout.
-//
-// A5-3. The memory guard under this file's four attempt counters still ended in
-// `hits.clear()` — the last wholesale clear on a live path in the backend. It
-// now evicts least-consumed-first to a low water, the shape routes/auth.js's
-// evictLoginFailures uses.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -63,28 +29,17 @@ const {
   proofFailures, attemptLimiter, ATTEMPT_MAX_KEYS, ATTEMPT_LOW_WATER, SALT_ROUNDS,
 } = usersRouter.__testing;
 
-// ── Fixture ────────────────────────────────────────────────────────────────
-// Cheap rounds: this is a test, and the cost factor is not what parity is about
-// (the prefix and the digest are). Every hash below is written by `bcryptjs`,
-// which is the situation on the production database: every password in it was
-// hashed by the library this file no longer uses.
+// Fixture Cheap rounds: this is a test, and the cost factor is not what parity is about
+// (the prefix and the digest are).
 const PASSWORD = 'CorrectHorse1';
 const WRONG = 'WrongHorse1';
 
 function reHash(prefix) {
-  // The version byte is a LABEL, not a different algorithm: $2a, $2b and $2y
-  // are byte-identical for every input a password field can hold, and $2y
-  // exists only because PHP wanted a marker after the 2011 crypt_blowfish fix.
-  // So relabelling a real hash produces a real hash of that revision, which is
-  // what a row imported from another stack would look like.
   const written = bcryptjs.hashSync(PASSWORD, 4);
   return prefix + written.slice(4);
 }
 
-// The two revisions this application can actually hold. Both writers in the
-// tree — `bcryptjs` (the seeds, the fixtures, every existing production row)
-// and native `bcrypt` (this file and routes/auth.js from here on) — emit $2b,
-// and bcryptjs 2.x emitted $2a. Nothing here has ever written $2y or $2x.
+// The two revisions this application can actually hold.
 const HASHES = {
   '$2a$': reHash('$2a$'),
   '$2b$': reHash('$2b$'),
@@ -109,10 +64,8 @@ function reset(hash = HASHES['$2b$']) {
 }
 reset();
 
-// Every SELECT against `users` keyed on the id answers with the fixture row;
-// everything else answers empty. The routes under test are only driven as far
-// as their password proof, so nothing past it has to be modelled — a 401 means
-// the compare said no, and any other status means it said yes.
+// Every SELECT against `users` keyed on the id answers with the fixture row; everything
+// else answers empty.
 function handle(text, params) {
   const flat = String(text).replace(/\s+/g, ' ').trim();
   served.push(flat);
@@ -181,9 +134,6 @@ const PROOFS = [
   },
 ];
 
-// ===========================================================================
-// 1. THE SWAP ITSELF
-// ===========================================================================
 
 test('routes/users.js runs its password work on the native library, not the pure-JS one', () => {
   const requires = [...usersSrc.matchAll(/require\('(bcrypt(?:js)?)'\)/g)].map((m) => m[1]);
@@ -214,13 +164,8 @@ test('no request path is left on bcryptjs', () => {
     `these request-path files still block the event loop on bcryptjs: ${offenders.join(', ')}`);
 });
 
-// ===========================================================================
-// 2. HASH PARITY, THROUGH THIS FILE'S OWN ROUTES
-// ===========================================================================
-// The auth suite proved the matrix for the login compare. It is proved again
-// here rather than inherited, because what makes a library swap dangerous is
-// precisely the assumption that a property demonstrated on one call site holds
-// on the others.
+// Hash parity, through this file's own routes The auth suite proved the matrix for the
+// login compare.
 
 for (const prefix of Object.keys(HASHES)) {
   test(`a ${prefix} hash written by bcryptjs still verifies on all three proofs`, async () => {
@@ -240,10 +185,7 @@ for (const prefix of Object.keys(HASHES)) {
 }
 
 test('the hash this file WRITES is readable by the rollback library', async () => {
-  // PUT /profile is the only place in the file that creates a hash. If the
-  // native library wrote something bcryptjs could not read, rolling the swap
-  // back would lock out everyone who changed their password in between — which
-  // is the failure mode that makes a rollback path worth having at all.
+  // PUT /profile is the only place in the file that creates a hash.
   const written = await bcryptNative.hash(PASSWORD, SALT_ROUNDS);
   assert.strictEqual(await bcryptjs.compare(PASSWORD, written), true,
     'a hash written by the native library must verify under bcryptjs, or the rollback is a lockout');
@@ -252,22 +194,8 @@ test('the hash this file WRITES is readable by the rollback library', async () =
 });
 
 test('the native library does NOT read $2y or $2x, and nothing here can write one', () => {
-  // RECORDED, because SECURITY-AUDIT-auth.md's round-5 parity table lists all
-  // four prefixes as verifying under both libraries and that is not what this
-  // machine does. Measured here, on the repo's own installed versions:
-  //
-  //   $2a  bcryptjs true   native true
-  //   $2b  bcryptjs true   native true
-  //   $2y  bcryptjs true   native FALSE      (silently, not a throw)
-  //   $2x  bcryptjs THROWS native FALSE
-  //
-  // That is safe TODAY and it is only safe for a reason that has to be written
-  // down rather than assumed: no writer in this repo emits either revision, so
-  // no row can carry one. It stops being safe the moment password rows are
-  // imported from a PHP, crypt_blowfish or Spring Security stack, all of which
-  // emit $2y — those hashes would fail closed and every one of those users
-  // would be locked out with a "password is incorrect" that is a lie. Convert
-  // the prefix to $2b on import; the digest does not change.
+  // RECORDED, because SECURITY-AUDIT-auth.md's round-5 parity table lists all four
+  // prefixes as verifying under both libraries and that is not what this machine does.
   const relabel = (prefix, hash) => prefix + hash.slice(4);
   const base = bcryptjs.hashSync(PASSWORD, 4);
 
@@ -282,9 +210,6 @@ test('the native library does NOT read $2y or $2x, and nothing here can write on
 });
 
 test('the edge cases that would have made the swap a silent lockout', async () => {
-  // A NUL byte is the one that mattered: older node.bcrypt builds truncated the
-  // password at the first NUL where bcryptjs does not, so every password
-  // containing one would have kept verifying against a PREFIX of itself.
   const nul = 'abc def';
   const nulHash = bcryptjs.hashSync(nul, 4);
   assert.strictEqual(await bcryptNative.compare(nul, nulHash), true);
@@ -308,9 +233,6 @@ test('the edge cases that would have made the swap a silent lockout', async () =
   assert.strictEqual(await bcryptNative.compare(PASSWORD, 'notahash'), false);
 });
 
-// ===========================================================================
-// 3. THE EXPLOIT, PINNED AS REFUSED
-// ===========================================================================
 
 // Count event-loop turns while N compares are in flight, the way the audit did.
 async function turnsDuring(work) {
@@ -325,15 +247,8 @@ async function turnsDuring(work) {
 }
 
 test('eight concurrent password proofs no longer take the only thread with them', async () => {
-  // A5-1's exact request: an account the attacker owns, the password they know,
-  // PUT /profile with nothing else in the body, repeated. The proof throttle
-  // deliberately does not fire (a correct password is not a failure), so the
-  // mechanism can only be closed by where the work RUNS.
-  //
-  // Measured at the real cost factor against BOTH libraries, so the assertion
-  // is a comparison rather than a machine-speed constant. The audit's numbers
-  // for eight concurrent compares were 1 turn on bcryptjs and 83,917 on the
-  // native library.
+  // A5-1's exact request: an account the attacker owns, the password they know, PUT
+  // /profile with nothing else in the body, repeated.
   const hash = bcryptjs.hashSync(PASSWORD, SALT_ROUNDS);
   const CONCURRENT = 8;
   const fanOut = (lib) => () => Promise.all(
@@ -355,12 +270,6 @@ test('eight concurrent password proofs no longer take the only thread with them'
 });
 
 test('the repeat itself is answered, over and over, without the throttle firing', async () => {
-  // The half of A5-1 that is NOT fixed and must not be misread as fixed: the
-  // route still accepts an unlimited number of correct-password proofs, because
-  // proofFailures.clear() on success is what keeps a user who mistypes and then
-  // gets it right out of a lockout. What changed is the cost of each one to the
-  // process, not the count. Pinned so a later reader does not "discover" the
-  // repeat and assume the finding reopened.
   reset(HASHES['$2b$']);
   for (let i = 0; i < 12; i++) {
     const r = await PROOFS[0].ok(PASSWORD);
@@ -369,17 +278,12 @@ test('the repeat itself is answered, over and over, without the throttle firing'
   }
 });
 
-// ===========================================================================
-// 4. A5-3 — THE LAST WHOLESALE clear() ON A LIVE PATH
-// ===========================================================================
 
 test('the attempt counters evict instead of clearing, and a flood cannot empty them', () => {
   const limiter = attemptLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
   const t0 = 1700000000000;
 
-  // The victim: an account already throttled. This is the entry an attacker
-  // wants gone, and it is both the OLDEST and the FULLEST, which is why the
-  // order has to be consumption and not age.
+  // The victim: an account already throttled.
   for (let i = 0; i < 5; i++) limiter.record('victim', t0);
   assert.ok(limiter.lockedFor('victim', t0 + 1) > 0, 'sanity: the victim is throttled');
 

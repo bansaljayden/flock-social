@@ -1,15 +1,6 @@
 /**
- * A PLACE THE MAP DRAWS OPENS WHEN TAPPED, IN ANY CITY.
- *
- * From street zoom the Discover basemap draws restaurants, cafes, bars, clubs,
- * cinemas and museums from OpenStreetMap, everywhere, not only where Flock
- * collects crowd readings. A tap on one is looked up on the server
- * (GET /api/venues/resolve-poi, one free IDs-only Google lookup) and opened in
- * the venue sheet. components/map/poiTap.js decides what a tap opens;
- * MapLibreMapView wires it to the map.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern mapPoiTap
+ * A tap on one is looked up on the server (GET /api/venues/resolve-poi, one free IDs-only
+ * Google lookup) and opened in the venue sheet.
  */
 import {
   POI_TAP_MIN_ZOOM, POI_TAP_RADIUS_PX, TAPPABLE_POI_LAYER_IDS, pickTappablePoi, poiUnderTap,

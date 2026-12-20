@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TABLE MONITORING, through the real router against the modelled store.
-//
-// The Flux box counts people per table and runs a small state machine per
-// table, and sends the result with each reading as one string (the contract is
-// at the top of services/sensorTables.js). Three things about it are pinned
-// here, each by the failure it prevents:
-//
-//   * A bad tables value is IGNORED, never refused. The Pi drops the whole
-//     reading on a 400, 413 or 422 (flock-sensor/main.py), so a refusal would
-//     throw away the reading's three counts and its occupancy estimate over
-//     one malformed field.
-//   * Nothing about a person leaves the Pi or this server: per-table counts and
-//     states only, and the public live broadcast carries none of it.
-//   * The value is never repeated back: not in the answer, not in the log.
-//
-// sensorIngestStatement.test.js drives the same paths against a real,
-// migrated Postgres.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -28,19 +10,11 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 const pool = require('../config/database');
 
-// --- Fake database --------------------------------------------------------
-// The same stateful model sensorIngest.test.js uses (helpers/sensorStoreModel
-// .js), so the flood guard and the dedupe behave as they do in Postgres, and
-// the table-state writer modelled beside it.
 const {
   INGEST_STATEMENT, runIngest, TABLE_STATES_STATEMENT, runTableStates, SILENT_UNIT_STATEMENT, runSilentUnit,
   TABLE_SEATINGS_STATEMENT, runTableSeatings,
 } = require('./helpers/sensorStoreModel');
 
-// The read side of the history (services/tableHistory.js: the floor with its
-// seats fallback, the venue's zone, the turn medians), modelled beside it so
-// the owner's floor keeps answering here; sensorTableHistory.test.js is the
-// suite about what those reads say.
 const { FLOOR_READ, dispatchTableHistory } = require('./helpers/tableHistoryModel');
 
 // The unit's advisory lock, exactly as services/sensorTables.js spells it: the
@@ -81,9 +55,8 @@ pool.query = (sql, params = []) => {
   }
   if (TABLE_SEATINGS_STATEMENT.test(flat)) return Promise.resolve(runTableSeatings({ seatings }, params));
   if (SILENT_UNIT_STATEMENT.test(flat)) return Promise.resolve(runSilentUnit({ tableStates, seatings }, params));
-  // The alert's owner lookup. The verified clause is honoured only when the
-  // statement carries it, so dropping it from the code fails a test here
-  // rather than being supplied by the fake.
+  // The verified clause is honoured only when the statement carries it, so dropping it
+  // from the code fails a test here rather than being supplied by the fake.
   if (/^SELECT user_id, notification_prefs FROM venue_profiles WHERE google_place_id = \$1/.test(flat)) {
     const needsVerified = /AND verified = true/.test(flat);
     const hit = venueProfiles.find((v) => v.google_place_id === params[0] && (!needsVerified || v.verified === true));
@@ -106,9 +79,8 @@ pool.query = (sql, params = []) => {
       && (!needsVerified || v.verified === true));
     return Promise.resolve({ rows: hit ? [{ '?column?': 1 }] : [], rowCount: hit ? 1 : 0 });
   }
-  // The venue plan lookup (services/venueEntitlements.js TIER_SQL), keyed by
-  // the owner's account. A row with no grant resolves to its cached tier, and
-  // roost_legacy false keeps it out of the Roost notice window.
+  // The venue plan lookup (services/venueEntitlements.js TIER_SQL), keyed by the owner's
+  // account.
   if (/FROM venue_profiles vp LEFT JOIN venue_subscriptions/.test(flat)) {
     if (tierLookupFails) return Promise.reject(new Error('connection terminated'));
     const tier = venueTiers.get(params[0]);
@@ -133,10 +105,6 @@ pool.query = (sql, params = []) => {
   return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 140)}`));
 };
 
-// The hours read (TABLE_HOURS_SQL) over the fake readings: the last 7 days,
-// readings with tables only, each unit's hour averaged on its own (and its
-// most tables kept), then the units added per hour, occupied rounded once as
-// the numeric string pg hands back and total as the bigint string SUM gives.
 function hoursModel(placeId) {
   const HOUR = 3600 * 1000;
   const perUnit = new Map();
@@ -163,12 +131,7 @@ function hoursModel(placeId) {
   }));
 }
 
-// The floor write checks a client out for its transaction: BEGIN, the unit's
-// advisory lock, the statement, COMMIT (services/sensorTables.js, ONE WRITER
-// PER UNIT AT A TIME). The fake client runs every statement through pool.query
-// above, so a test's swap of pool.query still applies, and keeps what ran on
-// it in order so a test can hold the write to its transaction. The ingest
-// itself never takes a client: sensorIngest.test.js pins it to one statement.
+// The ingest itself never takes a client: sensorIngest.test.js pins it to one statement.
 let clientLogs = [];
 let clientsOut = 0;
 pool.connect = async () => {
@@ -190,8 +153,7 @@ pool.connect = async () => {
 };
 
 // authenticate() is replaced BEFORE the router is required, because the router
-// destructures it at module load. A caller names itself in a test header; no
-// header is no session.
+// destructures it at module load.
 const authMod = require('../middleware/auth');
 authMod.authenticate = (req, res, next) => {
   const id = Number(req.headers['x-test-user']);
@@ -204,8 +166,8 @@ const sensorRouter = require('../routes/sensors');
 const sensorTables = require('../services/sensorTables');
 
 // The push helper is replaced on the module object, which is what
-// services/sensorTables.js holds, so the alert path is measured up to the
-// hand-off and no further. services/pushHelper.js has its own suites.
+// services/sensorTables.js holds, so the alert path is measured up to the hand-off and no
+// further.
 const pushHelper = require('../services/pushHelper');
 const firebaseService = require('../services/firebaseService');
 let pushConfigured = true;
@@ -360,11 +322,7 @@ test('every ceiling in the contract is inside the fence: forty tables, thirty pe
   ]);
 });
 
-// --- The strings the box sends (flock-sensor 1.24.0) ------------------------------
-//
-// Copied from the box's own code, so the parse is held to what the Pi actually
-// writes and not only to what this file imagines. The box sends no seat count
-// yet; that arrives with the table camera, and only when it is known.
+// The strings the box sends (flock-sensor 1.24.0)
 const BOX_TWO_SEATED = '1:2:s:100;2:1:s:100;3:0:f:100';
 const boxFortyFree = () => Array.from({ length: 40 }, (_, i) => `${i + 1}:0:f:86400`).join(';');
 
@@ -432,10 +390,7 @@ test('a seat count out of range makes the whole value invalid, not just its entr
 });
 
 test('the longest legal string, seat counts on forty three-digit tables at every limit, fits whole under the 800 cap; 801 characters is ignored', () => {
-  // The cap is 800 so that a whole list always fits: a live reading replaces
-  // the unit's rows, and a list the box had to cut short would read here as
-  // tables the owner removed. The longest list is a venue's last box, whose
-  // forty tables are numbered 161 to 200.
+  // The longest list is a venue's last box, whose forty tables are numbered 161 to 200.
   assert.strictEqual(sensorTables.MAX_TABLES_LENGTH, 800);
   const full = Array.from({ length: 40 }, (_, i) => `${161 + i}:30:w:86400:30`).join(';');
   assert.strictEqual(full.length, 719);
@@ -640,12 +595,7 @@ test('a dry run with a bad tables value is still just a dry run', async () => {
   assert.strictEqual(readings.length, 0);
 });
 
-// --- The live floor ----------------------------------------------------------
-//
-// One row per table, replaced by every LIVE reading after it is stored. Live
-// means what GET /current would serve (the 15 minute window), the same flag the
-// flood guard reads, so the floor and the venue's live figure agree on what
-// "now" is.
+// One row per table, replaced by every LIVE reading after it is stored.
 
 test('a live reading writes one row per table, each dated by its own seated or state timer', async () => {
   reset();
@@ -709,9 +659,8 @@ test('a live reading without tables leaves a fresh floor exactly as it was, and 
   assert.strictEqual(queryLog.filter((q) => SILENT_UNIT_STATEMENT.test(q.sql)).length, 0, 'rows inside the window cost no statement');
 });
 
-// The box cannot say "no tables": it stops sending the field, for a reading
-// or two when its model yields nothing and for good when the owner removes
-// the last table. Ten minutes of silence tells the two apart.
+// The box cannot say "no tables": it stops sending the field, for a reading or two when
+// its model yields nothing and for good when the owner removes the last table.
 const silentWrites = () => queryLog.filter((q) => SILENT_UNIT_STATEMENT.test(q.sql));
 const ageFloor = (deviceId, ms) => {
   for (const r of tableStates) if (r.sensor_device_id === deviceId) r.updated_at = new Date(Date.now() - ms);
@@ -976,13 +925,8 @@ test('a floor write that throws before it ever returns a promise is caught the s
   assert.ok(lines.some((l) => /driver blew up synchronously/.test(l)), lines.join('\n'));
 });
 
-// --- The table alert ------------------------------------------------------------
-//
-// One push to the venue's verified owner when a table changes INTO waiting or
-// into needs-clearing, compared with its row from before the reading. Never on
-// a repeat, never past the owner's switch, never to an unverified claim, at
-// most once per unit, table and state in fifteen minutes, at most once per
-// venue in two minutes, and never able to touch the device's answer.
+// One push to the venue's verified owner when a table changes INTO waiting or into
+// needs-clearing, compared with its row from before the reading.
 
 // The venue's claim, and a way to let its window pass.
 const VENUE_KEY = `table_alert:venue:${VENUE}`;
@@ -1322,7 +1266,7 @@ test('the push carries a table and a state and nothing about anybody at it', asy
 // that names an offer, a price or an upgrade is marketing under App Store 4.5.4.
 const MARKETING = /\b(pro|premium|upgrade|subscribe|subscription|offer|deal|discount|sale|trial|unlock|paywall|buy|redeem|promo|exclusive|limited time|free)\b|[%$]/i;
 
-// DESIGN-STANDARD.md section B: the words that make copy read as generated.
+// house rules section B: the words that make copy read as generated.
 const SLOP_WORDS = /\b(seamless|effortless|empower|unlock|elevate|supercharge)\w*/i;
 
 test('the alert copy promotes nothing, reads like a person and carries no em or en dash', () => {
@@ -1343,10 +1287,8 @@ test('a table alert in the owner\'s quiet hours is dropped, not held until morni
   assert.ok(pushHelper.NEVER_RETRIED.has('table_alert'));
 });
 
-// --- The owner's routes -----------------------------------------------------------
-//
-// GET /api/sensors/:placeId/tables and /tables/hours: the venue's verified owner
-// only, the gate /status uses.
+// GET /api/sensors/:placeId/tables and /tables/hours: the venue's verified owner only,
+// the gate /status uses.
 
 const get = (path, user) => call(path, { method: 'GET', user });
 const FLOOR = `/api/sensors/${VENUE}/tables`;
@@ -1391,11 +1333,8 @@ test('the floor: words for states, when each began, seats, in number order, fres
   assert.strictEqual(res.status, 200, res.raw);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['next_free', 'stale', 'tables', 'updated_at']);
   const at = new Date(ingest.body.recorded_at).getTime();
-  // likely_free_at is null on every table: the venue has no closed seatings
-  // yet, and sensorTableHistory.test.js is where it gets some. seats is the
-  // unit's count where it sent one (2 and 4) and null elsewhere; party_max is
-  // the largest party seen at the table, the people sitting at 2 and 3 now,
-  // and nothing at 1 and 4, which have had nobody.
+  // likely_free_at is null on every table: the venue has no closed seatings yet, and
+  // sensorTableHistory.test.js is where it gets some.
   assert.deepStrictEqual(res.body.tables, [
     { number: 1, people: 0, state: 'free', since: new Date(at - 340000).toISOString(), seats: null, party_max: null, likely_free_at: null },
     { number: 2, people: 3, state: 'seated', since: new Date(at - 845000).toISOString(), seats: 4, party_max: 3, likely_free_at: null },
@@ -1448,9 +1387,6 @@ test('the floor is every unit\'s tables together, in number order, and does not 
   await settle();
   const res = await get(FLOOR, OWNER_ID);
   assert.strictEqual(res.status, 200, res.raw);
-  // Seats: the unit's count on 42 and nothing else; party_max the party now
-  // sitting on 1, 3 and 42 (the largest seen there), nothing on the two
-  // tables nobody has sat at.
   assert.deepStrictEqual(res.body.tables.map((t) => `${t.number}:${t.people}:${t.state}:${t.seats}/${t.party_max}`),
     ['1:2:seated:null/2', '2:0:free:null/null', '3:3:waiting:null/3', '41:0:needs_clearing:null/null', '42:4:seated:6/4']);
   assert.strictEqual(res.body.updated_at, tableStates.find((r) => r.table_no === 41).updated_at.toISOString(), 'the newest row, whichever unit wrote it');
@@ -1597,11 +1533,6 @@ test('a failing read is a 500 with nothing in it but the error', async () => {
   }
 });
 
-// --- The plan: table monitoring is a Roost feature ---------------------------------
-//
-// The dashboard shows the Tables tab only on Roost, so the server enforces the
-// same thing: through requireVenueTier's own decision (checkVenueTier), after
-// the owner check, with has_tables on the refusal and no table data behind it.
 
 const UPGRADE = { error: 'This feature needs a venue plan upgrade.', code: 'UPGRADE_REQUIRED', requiredTier: 'pro' };
 const UNAVAILABLE = {

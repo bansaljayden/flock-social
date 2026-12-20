@@ -1,8 +1,4 @@
-// With venue billing switched off there is nothing to be below. The gate
-// already waves everyone through in that state and two other readers already
-// answer 'pro'; the entitlement reader the dashboard builds its capability
-// set from was the one that still answered 'free', which locked Roost for
-// every real venue in production.
+// With venue billing switched off there is nothing to be below.
 const test = require('node:test');
 const assert = require('node:assert');
 

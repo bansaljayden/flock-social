@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A HANDSHAKE THE SERVER COULD NOT CHECK IS NOT A DEAD CREDENTIAL
-// ---------------------------------------------------------------------------
-// authenticateSocket (middleware/auth.js) answered everything that threw with
-// 'Authentication failed': a forged or expired token, and equally a pool
-// timeout or a Postgres restart during the user lookup. The client counts
-// that string as a strike against a dead credential, and, more to the point,
-// nothing on the client dialled again after ANY middleware refusal:
-// socket.io-client destroys the socket on a CONNECT_ERROR packet and switches
-// its manager's reconnection off. One database blip during a handshake left a
-// foreground app with no live chat until it was backgrounded.
-//
-// Two halves, two files. This one holds the server to a distinct, retryable
-// answer when the lookup fails, and proves over a real connection, with the
-// client the app ships, both that the answer arrives intact and that the
-// library really does leave the retry to the app. The client's retry loop is
-// held by frontend/src/__tests__/socketHandshakeRetry.test.js.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

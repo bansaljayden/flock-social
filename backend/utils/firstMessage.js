@@ -1,38 +1,12 @@
-// THE FIRST MESSAGE TO SOMEBODY WHO IS NOT A FRIEND GOES WITH THE FRIEND
-// REQUEST (migration 142).
-//
-// It sits on the request, not in direct_messages, because one stored direct
-// message is a relationship: it would open the thread, its votes, its pin and
-// live location to a person nobody has said yes to. An accept moves it into
-// the conversation; a decline, a cancel or a block leaves it undelivered.
-//
-// ONE PER REQUEST, AND TEXT ONLY. A second message waits for the answer, so a
-// request can never become a thread somebody is written to in without having
-// agreed to one, and a photo from a stranger is not something to show beside
-// an Accept button.
+// An accept moves it into the conversation; a decline, a cancel or a block leaves it
+// undelivered.
 const pool = require('../config/database');
 const { invalidateDmRelationshipCache } = require('./relationships');
 
 const FIRST_MESSAGE_MAX = 1000;
 const FIRST_MESSAGE_TOO_LONG = `A first message can be up to ${FIRST_MESSAGE_MAX} characters.`;
 
-/**
- * Put a message on the caller's own outstanding request.
- *
- *   'held'     it is on the request. `fresh` when this call put it there, and
- *              `shown` when the request is one the other person can see.
- *   'already'  the request carries an earlier message; this one is not kept.
- *   'none'     there is no outstanding request of the caller's (they said yes,
- *              or it was cancelled, while this was on its way).
- *
- * A DECLINED ROW IS WRITTEN LIKE A PENDING ONE. Its requester is told it is
- * pending everywhere else (maskedStatus in routes/friends.js), and a different
- * answer here would tell them it was declined. Nobody sees the text: the other
- * person's list holds pending rows only.
- *
- * `rowId` is the request this send was for. Cancelled meanwhile and asked again
- * from another device, there is a different one, and these words are not its.
- */
+/** Put a message on the caller's own outstanding request. */
 async function holdFirstMessage(requesterId, addresseeId, text, clientId, rowId = null) {
   const put = await pool.query(
     `UPDATE friendships SET first_message = $3, first_message_client_id = $4, first_message_at = NOW(),
@@ -60,17 +34,8 @@ async function holdFirstMessage(requesterId, addresseeId, text, clientId, rowId 
   return { state: same ? 'held' : 'already', fresh: false };
 }
 
-// Move whatever the pair's requests were carrying into the conversation, once
-// the two are friends. BOTH rows of a crossed pair: each can carry a message,
-// the accept lands on one of them, and the cleanup that follows deletes the
-// other. One statement, so the message is never in both places or in neither, and FOR
-// UPDATE makes a second accept that raced this one find nothing left to move.
-// It keeps the time it was written: "tonight?" from yesterday must not read as
-// today. The client id goes with it, so the sender's bubble settles on the row
-// and a repeat of the same send is recognised (migration 141).
-//
-// Nothing is moved while one of them is banned or has blocked the other. The
-// message stays on the row, as the friendship itself does under a ban.
+// BOTH rows of a crossed pair: each can carry a message, the accept lands on one of them,
+// and the cleanup that follows deletes the other.
 const PAIR_CAN_TALK = `NOT EXISTS (SELECT 1 FROM users gone WHERE gone.id IN ($1, $2) AND COALESCE(gone.is_banned, FALSE))
        AND NOT EXISTS (SELECT 1 FROM user_blocks b
                         WHERE (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))`;
@@ -98,15 +63,6 @@ const DELIVER_SQL = `
   ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
   RETURNING *`;
 
-/**
- * After an accept. Never throws: the friendship is already made, and an accept
- * must not be answered with a failure because the message behind it was not
- * moved. It is tried twice, and stays on the row when both fail.
- *
- * AN ACCEPT CAN STILL END WITHOUT THIS (the process stopped between the two, or
- * an older one took the accept), so it is safe to call at any time, and GET
- * /api/dm calls it for a message it finds left behind on a friendship.
- */
 async function deliverFirstMessage(io, a, b) {
   let moved;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -125,11 +81,8 @@ async function deliverFirstMessage(io, a, b) {
 }
 
 /**
- * What somebody wrote while asking a person who had already asked them. The ask
- * is the yes, so the two are friends and this is an ordinary message: stored
+ * The ask is the yes, so the two are friends and this is an ordinary message: stored
  * here, because an app closed before the answer reached it would never send it.
- * The app sends it again under the same client id, which is a repeat; without
- * one that could not be told, so nothing is stored. Never throws.
  */
 async function sendAsFriend(io, sender, to, text, clientId) {
   if (!text || !clientId) return;

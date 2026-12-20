@@ -1,29 +1,6 @@
 /**
- * IN A DESKTOP BROWSER THE PHONE FRAME FITS THE WINDOW, AND SITS UNDER A
- * NOTICE.
- *
- * Off a phone, flockcorp.com/app draws the app inside a 375px phone frame on
- * a dark backdrop (App.js makeStyles, phoneContainer with fullBleed off). The
- * frame was 100vh tall with a 20px margin, inside a wrapper with 20px of
- * padding, so it was 80px taller than the window. Below about 892px of
- * window height its bottom was off the screen: in a 1280 x 800 window the
- * tab bar ran to 822px with its labels cut, and the page scrolled, so
- * opening Discover lifted the frame 22px. The admin console's wide frame
- * was 40px taller than the window the same way.
- *
- * The notice bar (components/NoticeBar.js) is fixed across the top of the
- * whole window. On a phone the shell's top spacer makes room for it; the
- * desktop frame has no such spacer, so its top, and with the scroll the
- * Discover search box, sat under the bar.
- *
- * Now the frame is the window less the wrapper's padding, the wrapper's top
- * padding includes the notice bar's height while one is up, and the frame
- * is still no taller than a phone. The cold-start skeleton draws the same
- * frame, so it is sized the same way and the frame does not move when the
- * app arrives.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test desktopFrameFitsWindow --watchAll=false
+ * Off a phone, flockcorp.com/app draws the app inside a 375px phone frame on a dark
+ * backdrop (App.js makeStyles, phoneContainer with fullBleed off).
  */
 const fs = require('fs');
 const path = require('path');
@@ -56,10 +33,6 @@ const BOOT_FRAME = between(SKELETON, 'function BootFrame(', '\n}\n');
 const FRAME_HEIGHT = "height: 'calc(100vh - 40px - var(--notice-h, 0px))'";
 const WRAPPER_PADDING = "padding: 'calc(20px + var(--notice-h, 0px)) 20px 20px'";
 
-/* The sum the bug was about, read off the source: what the wrapper puts
-   above and below the frame plus the frame's own margins must be exactly
-   what the frame takes off the window, and the notice bar's height must be
-   on both sides of that or on neither. */
 function fits(wrapper, frame) {
   const pad = wrapper.match(/padding: 'calc\((\d+)px \+ var\(--notice-h, 0px\)\) (\d+)px (\d+)px'/);
   const height = frame.match(/height: 'calc\(100vh - (\d+)px - var\(--notice-h, 0px\)\)'/);

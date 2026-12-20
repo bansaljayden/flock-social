@@ -1,33 +1,3 @@
-/**
- * ADD FRIENDS, AS REBUILT ON 2026-11-23, RENDERED.
- *
- * The owner, on his iPhone: the whole Add Friends page was broken. The QR code
- * could not be scanned at night, the keyboard covered the fields, the contacts
- * tab dead-ended, and the friend requests sat above every tab. Six audits
- * measured it; the spec that came out of them decided the shape this file
- * holds the screen to:
- *
- *   - a drill-in with no tab bar, a compact navy header, and a segmented
- *     control: Search, Requests (with its count), Contacts (only where an
- *     address book can be read) and QR code;
- *   - requests on the Requests tab and nowhere else;
- *   - Search field first, sticky, with the results straight under it and
- *     People you may know (once a tab of its own) when nothing is typed;
- *   - the QR code on a white tile with the quiet zone, dark modules, in both
- *     themes, carrying what the server says (the JSON every build reads, the
- *     link once that build is out), with the scanner opened at the App root;
- *   - every field kept above the keys, Return doing something, and no
- *     success tick before the server answers;
- *   - the contacts tab's states said truthfully, with the pre-prompt's one
- *     Continue untouched (permissionPrePrompts.test.js pins its source).
- *
- * qrcode.react is stood in for, so what the screen asks it to draw (the
- * payload, the level, the margin, the colours) is what is checked.
- * skeletonPeopleSearch.test.js renders the real generator.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test addFriendsScreen --watchAll=false
- */
 const React = require('react');
 const { render, screen, fireEvent, within, act } = require('@testing-library/react');
 const fs = require('fs');
@@ -43,9 +13,8 @@ jest.mock('qrcode.react', () => ({
   },
 }));
 
-// The notifications row reaches the system prompt through services/firebase.js
-// and counts the answer through services/api.js. Both are stood in for, so the
-// tests below say what the phone answered.
+// The notifications row reaches the system prompt through services/firebase.js and counts
+// the answer through services/api.js.
 const mockAskForNotifications = jest.fn();
 const mockPermissionNow = jest.fn(() => 'default');
 const mockCountPermission = jest.fn();
@@ -185,9 +154,7 @@ const panel = () => screen.getByRole('tabpanel');
 /* A contacts check's answer, in the shape services/contacts.js gives it. */
 const result = (over) => ({ checked: 0, total: 0, throttled: false, unreadable: 0, notReached: 0, sent: 0, contactCount: 0, permission: 'granted', retryAt: null, matched: 0, ...over });
 
-// The QR generator is a lazy chunk. Loaded once here, inside act, so a test
-// that draws the QR code tab without waiting for it does not leave the chunk
-// resolving after the test is over.
+// The QR generator is a lazy chunk.
 beforeAll(async () => {
   const { unmount } = render(React.createElement(AddFriends, props({ addFriendsTab: 'qr' })));
   await screen.findByTestId('qr');
@@ -555,9 +522,6 @@ describe('QR code', () => {
   });
 
   test('until the server switches to the link, the QR carries the JSON every build reads, and nobody is sent to their camera', async () => {
-    // The scanner in the builds already on phones (1.0.3 and older) reads
-    // JSON and nothing else, so a link would be "Not a valid Flock QR code"
-    // to every friend who has not updated.
     const json = '{"type":"flock_friend","code":"FLOCK-NJQXUGUM"}';
     mockQrDrawn.length = 0;
     draw({ addFriendsTab: 'qr', myFriendCode: 'FLOCK-NJQXUGUM', myFriendCodeQr: json });
@@ -772,9 +736,8 @@ describe('Contacts', () => {
   });
 
   test('in the app, when iOS will ask again, the only door is the card that explains it, never a Try again', () => {
-    // A prompt that closed without an answer reads as a refusal to the check
-    // that raised it, while iOS still holds the question open. Try again on
-    // the refused card would raise the system dialog with nothing in front.
+    // A prompt that closed without an answer reads as a refusal to the check that raised
+    // it, while iOS still holds the question open.
     const { unmount } = contacts({ contactsDenied: true, contactsPermission: 'prompt', handleOpenAppSettings: jest.fn() });
     expect(screen.queryByText('Contacts are off for Flock')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
@@ -886,9 +849,6 @@ describe('Contacts', () => {
     });
     const faces = within(panel()).getAllByRole('button', { name: /^About / }).map((b) => b.getAttribute('aria-label'));
     expect(faces).toEqual(['About Ana', 'About Bo', 'About Zed']);
-    // The qualifier that sat under every row ("Uses a number from your
-    // contacts") is the heading now: a match is somebody using that number,
-    // never claimed to be the contact.
     expect(screen.getByRole('heading', { name: 'Using numbers from your contacts' })).toBeInTheDocument();
     expect(screen.queryByText('Contacts on Flock')).toBeNull();
     expect(screen.queryByText('Uses a number from your contacts')).toBeNull();
@@ -941,9 +901,8 @@ describe('Contacts', () => {
       expect(p.openEditProfile).toHaveBeenCalledTimes(1);
     });
 
-    // A number on file that the server cannot match (no area code, another
-    // country's national form) is refused with a 400. The card had no way to
-    // fix it, so the only move left was the switch, refused again each time.
+    // A number on file that the server cannot match (no area code, another country's
+    // national form) is refused with a 400.
     test('a number the server refused gets a way to fix it, under the switch', () => {
       const { p } = contacts({ phoneDiscoverable: false, phoneOnFile: true, phoneDiscoveryNeedsNumber: true });
       expect(screen.getByRole('switch', { name: 'Let friends find me by my phone number' })).toHaveAttribute('aria-checked', 'false');
@@ -1055,12 +1014,8 @@ describe('the scroller and the keyboard', () => {
   });
 });
 
-/* KNOW WHEN THEY ANSWER, ON ADD FRIENDS.
-
-   The app asked for notifications inside a plan's chat and in Settings and
-   nowhere else, and almost nobody reached a plan's chat, so almost no account
-   had a device to ring. A sent request is the first thing most
-   accounts wait on, so the chat's row is drawn here while one is waiting. */
+/* A sent request is the first thing most accounts wait on, so the chat's row is drawn
+   here while one is waiting. */
 describe('the notifications row', () => {
   const waiting = [{ id: 7, name: 'Maya Patel' }];
   const row = () => screen.queryByText('Know when they answer');

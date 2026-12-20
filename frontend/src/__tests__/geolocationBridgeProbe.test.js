@@ -1,21 +1,6 @@
 /**
- * The bridge is asked a question before it is asked for a fix.
- *
- * On a device the plugin can fail to answer at all: not a denial, not a
- * timeout from CoreLocation, but a call that never reaches native
- * (ionic-team/capacitor-plugins#2525, iOS 26). From the user's side that is
- * no permission sheet, a spinner, and "Could not get your location just now"
- * on every try, with the permission granted the whole time. So every request
- * opens with checkPermissions, which has no side effect, and what comes back
- * decides the path:
- *
- *   silence   the bridge is not delivering; WebKit's own API gets the request,
- *             and every later one, until the plugin answers something
- *   denied    code 1 at once, no request spent
- *   prompt    the request will raise the system sheet, so the clock on it is
- *             PROMPT_WINDOW rather than the ten seconds a person cannot read
- *             a sheet inside
- *   granted   the ordinary attempt, with the coarse retry behind it
+ * From the user's side that is no permission sheet, a spinner, and "Could not get your
+ * location just now" on every try, with the permission granted the whole time.
  */
 const NATIVE = { isNativePlatform: () => true };
 
@@ -194,10 +179,6 @@ describe('the bridge probe', () => {
     await flush();
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
-    // And the long clock was cleared BY the success, not merely outlived:
-    // the fake clock holds no pending timer at all once the fix is in, so a
-    // leaked PROMPT_WINDOW timer (a caller that has moved on, a settle that
-    // only ignores it) would show up here as a count of one.
     expect(jest.getTimerCount()).toBe(0);
     jest.advanceTimersByTime(PROMPT_WINDOW + 1000);
     await flush();
@@ -217,13 +198,8 @@ describe('the bridge probe', () => {
   });
 
   test('a late answer from a probe that already timed out restores the plugin, once, for the next request', async () => {
-    // First probe hangs and times out (silent); its late answer then clears
-    // the silence; the next request probes afresh and reaches the plugin.
-    // The sequence guard in probe() covers the one ordering this cannot
-    // build: with a single shared flight, a superseded probe's timer cannot
-    // fire after a newer probe exists, because a newer probe starts only
-    // after the old flight has settled. The guard is kept as a belt for a
-    // future change to that invariant, and this test does not claim it.
+    // First probe hangs and times out (silent); its late answer then clears the silence;
+    // the next request probes afresh and reaches the plugin.
     const hung = deferred();
     mockProbe = () => hung.promise;
     geo.getCurrentPosition(jest.fn(), jest.fn(), { timeout: 10000 });

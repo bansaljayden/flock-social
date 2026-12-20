@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A PHOTO NAME GOOGLE HAS EXPIRED SHOWS THE SAME PLACE'S CURRENT PHOTO.
-// ---------------------------------------------------------------------------
-// Rows keep photo URLs for as long as the row lives (flocks.venue_photo_url
-// above all), every URL carries a Google photo NAME, and Google expires names.
-// On 2026-11-05 the proxy logged six of them, each answered
-//
-//   400 INVALID_ARGUMENT "The photo resource in the request is invalid.
-//   Please retrieve it from Places API endpoints."
-//
-// every time the chat list drew those flocks' tiles, and every tile drew the
-// placeholder bird. routes/venueSearch.js healDeadPhoto now answers such a name
-// with the place's current first photo. What this file pins:
-//
-//   1. a dead name heals to the FIRST current photo, by way of one photos-only
-//      Place Details request on the free SKU;
-//   2. a second request makes no Google call at all;
-//   3. a heal that cannot finish keeps the 404 the app draws as the bird;
-//   4. the money: what is charged, to which ledger, that a place is looked up
-//      at most once a day, and that a refused or failed purchase waits for its
-//      own reason (a refusal's own wait, a fault's growing back-off) instead of
-//      retrying every hour;
-//   5. no request ever waits on itself, however Google answers, and an answer
-//      that arrives late never undoes a newer heal;
-//   6. a healed answer is kept by a browser for a day, never pinned, and a name
-//      Google lists is used only if it is shaped like one;
-//   7. every map involved stays bounded, holds no photo name, and the
-//      photos-only answer never reaches the cache the crowd model reads.
-//
-// Driven through the real route over HTTP against the real Places ledger.
-// Google and Postgres are stood in for: nothing leaves the process, and the
-// "photo" bytes are short strings made up here.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -41,10 +8,8 @@ const express = require('express');
 // Captured at load by routes/venueSearch.js; the details cache reads it per call.
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key-never-sent';
 
-// The Places ledger keys its counters on the UTC day and the money tests read
-// them back, so the clock is pinned to the middle of one (helpers/pinnedClock.js).
-// Every test starts there, and the retry tests move it forward (passTime) to
-// see what a day of requests costs.
+// The Places ledger keys its counters on the UTC day and the money tests read them back,
+// so the clock is pinned to the middle of one (helpers/pinnedClock.js).
 const { pinClock } = require('./helpers/pinnedClock');
 const NOON = Date.UTC(2026, 6, 15, 12, 0, 0);
 const MINUTE = 60 * 1000;
@@ -173,12 +138,7 @@ function placeWithPhotos(placeId, names) {
   });
 }
 
-// A place whose `count` photos Google lists in the same order on every answer
-// but under NEW names each time, as it does: on 2026-11-06 two lookups of one
-// place 3 s apart shared none of ten names. Photo k of answer n is
-// `places/{placeId}/photos/AU_answer{n}_photo{k}`. placeWithPhotos above hands
-// back the same names on every answer, which is how the hold and skip tests
-// first passed with a pick keyed by name.
+// Photo k of answer n is `places/{placeId}/photos/AU_answer{n}_photo{k}`.
 function placeWithRenamedPhotos(placeId, count) {
   places.set(placeId, { renamed: count });
 }
@@ -295,9 +255,6 @@ const triesOf = (name) => calls.filter((c) => c.kind === 'media' && c.name === n
 // The same for photo k of a renamed place, under every name it was given.
 const triesOfPhoto = (k) => calls.filter((c) => c.kind === 'media' && photoOf(c.name) === k).length;
 
-// Exactly what a dead name answered before the heal, and still answers when
-// the heal cannot finish: a 404 the browser keeps for an hour, which the app
-// draws as the placeholder bird.
 function assertBird(res, why) {
   assert.equal(res.status, 404, why);
   assert.equal(res.headers['cache-control'], 'public, max-age=3600', why);
@@ -321,9 +278,6 @@ const OLD_TOO = `places/${P}/photos/AU_another_expired_name_for_the_place`;
 const FIRST = `places/${P}/photos/AU_current_first_photo`;
 const SECOND = `places/${P}/photos/AU_current_second_photo`;
 
-// =============================================================================
-// 1. The heal
-// =============================================================================
 
 test('a dead name heals to the place\'s current first photo', async () => {
   expired.add(OLD);
@@ -345,9 +299,7 @@ test('a dead name heals to the place\'s current first photo', async () => {
 });
 
 test('the lookup asks for the free SKU\'s fields and nothing else', () => {
-  // Google's "Place Details Essentials IDs Only" field list, read 2026-11-05,
-  // which the pricing page lists at unlimited free usage. Any other field
-  // bills the lookup at Pro ($17 per 1,000) or Enterprise ($20).
+  // Any other field bills the lookup at Pro ($17 per 1,000) or Enterprise ($20).
   const IDS_ONLY = ['attributions', 'consumerAlert', 'id', 'movedPlace', 'movedPlaceId', 'name', 'photos'];
   const fields = placeDetailsCache.PLACE_PHOTOS_FIELD_MASK.split(',');
   assert.deepEqual(fields, ['id', 'photos']);
@@ -448,9 +400,6 @@ test('the demo\'s photo warm never heals: it only holds names a search just retu
 });
 
 test('the demo\'s photo warm and a pin asking for the same photo while it is out buy it once', async () => {
-  // The warm called fetchPhotoOnce itself, so it neither joined nor registered
-  // the flight for its key, and a cold demo build's pin request landing while
-  // the warm was buying a photo bought the same photo again.
   let release;
   holdMedia.set(FIRST, new Promise((r) => { release = r; }));
   const warm = venueSearch.warmPhoto(FIRST, 400, { ip: '203.0.113.7' });
@@ -469,9 +418,6 @@ test('the demo\'s photo warm and a pin asking for the same photo while it is out
   assertDrained();
 });
 
-// =============================================================================
-// 2. A heal that cannot finish answers what a dead name always answered
-// =============================================================================
 
 test('a place with no photos keeps the 404', async () => {
   expired.add(OLD);
@@ -523,9 +469,6 @@ test('a name whose place segment is not a place id is never looked up', async ()
   assert.deepEqual(seen(), [`media ${odd}`]);
 });
 
-// =============================================================================
-// 3. The money
-// =============================================================================
 
 test('a heal is three units on the unauthenticated share, two photo charges, and a repeat moves nothing', async () => {
   expired.add(OLD);
@@ -781,9 +724,7 @@ test('a Google fault on the current photo backs off 1, 2, 4, 8 and 16 hours: fiv
   assert.equal(vs.healedPlaces.get(P).faults, 5);
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => vs.faultHoldMs(n) / HOUR), [1, 2, 4, 8, 16, 24, 24]);
 
-  // Google recovers. The next try after the hold buys the photo and clears
-  // the streak. (By then OLD's day as a dead name has passed too, so it is
-  // asked about once more.)
+  // The next try after the hold buys the photo and clears the streak.
   failing.delete(FIRST);
   passTime(9 * HOUR);
   const res = await get(OLD);
@@ -1069,13 +1010,7 @@ test('a photo that comes back by another door ends the place\'s fault streak', a
   assert.equal(vs.healedPlaces.get(P).faults, 0, 'the streak outlived the photo coming back');
 });
 
-// =============================================================================
-// 4. No request ever waits on itself
-// =============================================================================
-// A heal runs inside the flight of the name it heals. Before the guard, a heal
-// whose remembered or chosen photo was that same name, refused later, waited on
-// its own flight: the request never answered and the flight never left
-// photoInflight, so every later request for that photo at that width joined it.
+// No request ever waits on itself A heal runs inside the flight of the name it heals.
 
 test('a Google blip while a venue sheet is open: the sheet\'s second photo answers', async () => {
   // The sheet's payload lists two photos, and Google refuses both for a moment.
@@ -1155,9 +1090,8 @@ test('a heal tries one photo per request: when Google refuses its choice, the ne
 });
 
 test('the guard: two heals can never wait on each other', async () => {
-  // Two refused names of one place, and nothing current to heal either to, so
-  // both requests must end on the bird. N's metadata answer is held, so its
-  // flight sits in the metadata phase while X's heal starts.
+  // Two refused names of one place, and nothing current to heal either to, so both
+  // requests must end on the bird.
   const X = `places/${P}/photos/AU_refused_x`;
   const N = `places/${P}/photos/AU_refused_n`;
   const keysOf = (name) => ({ 160: vs.photoCacheKey(name, 160), 400: vs.photoCacheKey(name, 400) });
@@ -1176,9 +1110,8 @@ test('the guard: two heals can never wait on each other', async () => {
   const xRequest = getWithin(X);
   await waitFor(() => vs.healingKeysSize() === 1);
 
-  // The entry then names X, and N's answer comes back refused: N's heal finds
-  // X's flight healing and does not wait on it. Without the guard the two wait
-  // on each other and neither request ever answers.
+  // The entry then names X, and N's answer comes back refused: N's heal finds X's flight
+  // healing and does not wait on it.
   vs.rememberHealedPlace(P, keysOf(X));
   releaseN();
   const [n, x] = await Promise.all([nRequest, xRequest]);
@@ -1188,11 +1121,8 @@ test('the guard: two heals can never wait on each other', async () => {
 });
 
 test('the guard holds even when the dead-name memory lets go in the middle of two heals', async () => {
-  // A heal never picks a name it knows is dead, and a healing flight's name is
-  // always known dead, so a purchase should never meet a healing flight. The
-  // guard does not rely on that: here the memory is emptied while two heals of
-  // one place wait on one lookup, so each picks the other's name. Without the
-  // guard each would wait on the other's flight, forever.
+  // A heal never picks a name it knows is dead, and a healing flight's name is always
+  // known dead, so a purchase should never meet a healing flight.
   const X = `places/${P}/photos/AU_refused_x`;
   const N = `places/${P}/photos/AU_refused_n`;
   expired.add(X);
@@ -1213,12 +1143,6 @@ test('the guard holds even when the dead-name memory lets go in the middle of tw
   assertDrained();
 });
 
-// =============================================================================
-// 5. A late answer never undoes a newer heal
-// =============================================================================
-// A purchase can still be out when a newer heal of the same place forgets the
-// photo it was buying and chooses another. What the old purchase then answers
-// is about the old photo only.
 
 async function newerHealWhileFirstIsBought() {
   // A venue card is open, so its payload lists both photos.
@@ -1273,9 +1197,6 @@ test('a late fault for an old pick does not point the place back at it', async (
   await assertStillHealsToSecond();
 });
 
-// =============================================================================
-// 6. What a healed answer tells the browser, and what the heal will use
-// =============================================================================
 
 test('a healed answer is kept for a day, never pinned as immutable, and still revalidates', async () => {
   // Google refuses a live photo once (a blip, or a 400 misread as a dead name),
@@ -1320,9 +1241,6 @@ test('a name Google lists is used only if it is shaped like a photo name', async
     'a malformed name from Google was put into a request');
 });
 
-// =============================================================================
-// 7. Bounded, and no photo names kept
-// =============================================================================
 
 test('healedPlaces is bounded, oldest out first, and a refreshed place moves to the back', () => {
   const MAX = vs.MAX_HEALED_PLACES;
@@ -1336,9 +1254,6 @@ test('healedPlaces is bounded, oldest out first, and a refreshed place moves to 
   assert.ok(!vs.healedPlaces.has(id(1)) && !vs.healedPlaces.has(id(50)), 'the oldest entries go first');
   assert.ok(vs.healedPlaces.has(id(51)));
 
-  // Every entry follows a name the photo budget paid to learn was dead, so a
-  // day writes at most the budget's daily brake; the ceiling sits above two
-  // days of that, the most a 24-hour TTL can hold.
   assert.ok(MAX > 2 * photoStore.PHOTO_FETCH_BURST_PER_DAY);
   assert.equal(vs.HEALED_PLACE_TTL_MS, 24 * 60 * 60 * 1000);
 });

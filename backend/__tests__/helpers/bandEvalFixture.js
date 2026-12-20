@@ -1,28 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE SYNTHETIC CORPUS THE BAND REPLAY AND predictBusyness ARE COMPARED ON.
-//
-// Shared by __tests__/mlBandEval.test.js (replay parity, every serve mode) and
-// __tests__/mlServeModes.test.js (the switches themselves), so both suites
-// score the same venues, curves and live readings, and a change to one is a
-// change to both.
-//
-// Four venues inside one neighbour box, one far away. Curves are deterministic
-// multiples of five; venue 104 has holes and a zero-valued slot beside positive
-// neighbours, the edge where blendBaselineRows serves a positive baseline.
-//
-// The live readings are taken at nine hours a day on three dates, spaced so
-// that the most recent earlier reading of a venue is one, two, three, six and
-// seven hours old somewhere in the fixture: every lag bucket the nowcast
-// weighs (1, 2, 3, 4+) is reached.
-//
-// makeFixturePool answers the statements predictBusyness sends, from the same
-// corpus the replay reads out of a CSV, AS OF the serve moment of each row:
-// the trailing offset buildRecentDeviation would have written by then, and the
-// recent readings it would have stored AFTER THE TARGET HOUR'S OWN SWEEP, so
-// the target hour's reading is in the stored list whenever the venue was read
-// then. The nowcast must skip it; the parity test proves it does.
-// ---------------------------------------------------------------------------
+// Four venues inside one neighbour box, one far away.
 
 const fs = require('fs');
 
@@ -116,9 +93,6 @@ function writeFixtureCsv(file, fx) {
   fs.writeFileSync(file, lines.join('\n') + '\n');
 }
 
-// The builder's population, restated naively: a venue's live readings, each
-// against its own slot's positive curve (buildRecentDeviation's JOIN ...
-// AND b.baseline > 0), with the slot number the nowcast measures lag in.
 function builderHistory(fx, venueId) {
   return fx.live
     .filter((r) => r.v.id === venueId)
@@ -126,13 +100,8 @@ function builderHistory(fx, venueId) {
     .filter((x) => x.b > 0);
 }
 
-// buildRecentDeviation's UPSERT, restated independently of
-// bandEval.makeOffsetLookup: the venue's live readings inside 28 days before
-// the moment, newest twenty, each against its own slot's positive curve.
-// Strictly before the hour by default, which is the median the replay serves
-// with both switches off. `{ inclusive: true }` is what the real builder has
-// stored once the hour's own sweep has run: the median INCLUDES that hour's
-// reading, the leak a switched number must not read.
+// Strictly before the hour by default, which is the median the replay serves with both
+// switches off.
 function builderOffset(fx, venueId, date, hour, { inclusive = false } = {}) {
   const t = dayNumber(date) * 24 + hour;
   const devs = builderHistory(fx, venueId)
@@ -146,11 +115,8 @@ function builderOffset(fx, venueId, date, hour, { inclusive = false } = {}) {
   return { offset: n % 2 ? devs[(n - 1) / 2] : (devs[n / 2 - 1] + devs[n / 2]) / 2, n };
 }
 
-// buildRecentDeviation's recent-readings statement, restated: the venue's
-// newest `keep` live readings with a slot at or before (date, hour), newest
-// first, in the stored shape. INCLUSIVE of the target hour: this is the table
-// after that hour's sweep, which is the state the nowcast must not be fooled
-// by.
+// INCLUSIVE of the target hour: this is the table after that hour's sweep, which is the
+// state the nowcast must not be fooled by.
 function builderReadings(fx, venueId, date, hour, keep) {
   const t = dayNumber(date) * 24 + hour;
   return builderHistory(fx, venueId)
@@ -166,10 +132,7 @@ function builderReadings(fx, venueId, date, hour, keep) {
     }));
 }
 
-// buildRecentDeviation's offset-readings statement (migration 093), restated:
-// the venue's newest `keep` live readings inside 28 days with a slot at or
-// before (date, hour), newest first, each as its deviation from its own
-// slot's positive curve. INCLUSIVE of the target hour, like builderReadings.
+// INCLUSIVE of the target hour, like builderReadings.
 function builderOffsetReadings(fx, venueId, date, hour, keep) {
   const t = dayNumber(date) * 24 + hour;
   return builderHistory(fx, venueId)
@@ -179,14 +142,7 @@ function builderOffsetReadings(fx, venueId, date, hour, keep) {
     .map((x) => ({ dev: x.r.y - x.b, d: x.r.date, h: x.r.hour }));
 }
 
-// A pool that answers predictBusyness from the fixture. `moment(alias)` names
-// the venue and the serve moment ({ venueId, date, hour }) a place id stands
-// for; each row of a parity run gets a fresh alias, because the predictor's
-// per-place caches would otherwise hand one moment's answers to the next.
-// `unknown` collects any statement the fixture does not answer.
-// `leakyOffset` stores offset_pct the way the real builder has it after the
-// target hour's sweep (inclusive of that hour's reading); the default stores
-// the strictly-past median the replay serves with both switches off.
+// A pool that answers predictBusyness from the fixture.
 function makeFixturePool(fx, moment, { keepReadings = 3, keepOffsetReadings = 24, leakyOffset = false } = {}) {
   const unknown = [];
   const byAlias = (placeId) => {
@@ -242,9 +198,6 @@ function makeFixturePool(fx, moment, { keepReadings = 3, keepOffsetReadings = 24
       return { rows: [row] };
     }
     if (/FROM venue_feedback/.test(sql)) return { rows: [{ avg_crowd: null, count: 0, avg_error_mapped: null, avg_error_legacy: null }] };
-    // The game schedule, which an artifact that lists a sports feature reads
-    // once (mlPredictor SPORTS_SQL): no games, the schedule the replay scores
-    // this fixture with when it is handed none (bandEval prepareRows).
     if (/FROM ml_sports_events/.test(sql)) return { rows: [] };
     unknown.push(sql.slice(0, 120));
     return { rows: [] };

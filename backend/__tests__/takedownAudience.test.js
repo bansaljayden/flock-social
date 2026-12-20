@@ -1,40 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — WHO A TAKEDOWN REACHES, re-decided on current facts.
-//
-// An earlier change wrote an honest table into routes/admin.js saying that four of the
-// seven takedown types reach the author and nobody else, and gave a reason for
-// leaving them that way whose load-bearing half was "nothing on the client
-// listens for content_removed, for any type". A listener has since landed
-// (frontend/src/services/socket.js registers both events through the
-// reconnect-replaying registry; frontend/src/App.js has a per-type handler), so
-// the reason expired and the decision is re-made rather than re-explained.
-//
-// What this file pins:
-//
-//   1. venue_review and venue_promotion now reach the VIEWERS. Those two are
-//      served publicly off a venue card (/public-reviews, /public-promotions)
-//      into state that nothing refetches while the card is open, so a takedown
-//      that told only the author left the content on every open card until the
-//      app was reloaded.
-//   2. The room they reach is `venue_content:{placeId}`, NOT `venue:{placeId}`.
-//      The crowd room is joined off the map bottom sheet and off the venue
-//      OWNER's dashboard, so it misses every card opened from a flock, a search
-//      result or a chat share, and it delivers to two surfaces that hold none
-//      of this state. A grep here refuses the shortcut.
-//   3. story stays narrow, on a reason that is true TODAY: the launch client
-//      renders no stories at all. It is pinned to the evidence rather than to a
-//      comment, so the day that changes this file goes red instead of the claim
-//      going quietly stale. venue_event stayed narrow on the same terms until
-//      2026-10-20, when GET /public-events shipped and the pin below went red
-//      as designed; it now reaches the venue card's viewers like the other two.
-//   4. A RESTORE reaches exactly the audience the REMOVAL did. An audience that
-//      is wider on the way down than on the way back up is content that
-//      vanishes for people and never returns.
-//   5. Everything an earlier change and 20 already guaranteed still holds with the new
-//      room in play: the emit is after COMMIT, a refused or rolled-back
-//      takedown tells nobody at all, and the payload is still the same three
-//      keys with no moderator, reason or reporter on it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -46,11 +10,6 @@ process.env.JWT_SECRET = 'takedown-audience-test-secret';
 
 const pool = require('../config/database');
 
-// ---------------------------------------------------------------------------
-// Harness — the shape __tests__/unhidePath.test.js uses: a scripted pg fake and
-// a fake io on ONE timeline, so ordering (emit after COMMIT) is assertable and
-// an unscripted query is a loud failure rather than a silent empty result.
-// ---------------------------------------------------------------------------
 let handlers = [];
 let log = [];
 let emitted = [];
@@ -190,15 +149,8 @@ function script(contentType, table, returning) {
   ];
 }
 
-// ===========================================================================
-// A. The two types that were widened
-// ===========================================================================
 
 test('a hidden venue review reaches its author AND everyone holding that venue card', async () => {
-  // THE BUG: /public-reviews fills `venueDetailReviews` in frontend/src/App.js
-  // and nothing refetches it while the card is open, so a review taken down for
-  // harassment stayed on every open venue card until somebody reloaded. The
-  // author was the only person told.
   handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
   const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
   assert.strictEqual(res.status, 200, res.text);
@@ -213,9 +165,6 @@ test('a hidden venue promotion reaches the owner AND everyone holding that venue
 });
 
 test('the takedown asks the row for its place id, in the same statement as the user ids', async () => {
-  // Reading google_place_id in a SECOND query would read a world the takedown
-  // has already changed, and on a rollback it would name a venue about an event
-  // that never happened. Same reasoning the flock_id capture is built on.
   handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
   await call('PUT', '/api/admin/reports/7', { action: 'hide' });
   const update = ran(/UPDATE venue_reviews SET is_hidden/)[0];
@@ -231,9 +180,6 @@ test('the room emit carries the identical payload the personal emit does', async
   const room = emitted.find((e) => e.room.startsWith('venue_content:'));
   assert.ok(personal && room);
   assert.deepStrictEqual(room.payload, personal.payload);
-  // Three keys, still. The room is PUBLIC in the sense that any signed-in
-  // account can join it for a known venue, so anything extra on this payload is
-  // handed to strangers rather than to the author.
   assert.deepStrictEqual(Object.keys(room.payload).sort(), ['contentId', 'contentType', 'flockId']);
   const asText = JSON.stringify(room.payload);
   assert.ok(!/ticket #91|racist/.test(asText), 'moderator notes are written for moderators');
@@ -248,13 +194,6 @@ test('the author is told first, so a room failure cannot cost them the notice', 
   assert.strictEqual(order[1], `venue_content:${PLACE}`);
 });
 
-// ===========================================================================
-// B. Restore reaches exactly what removal reached
-// ===========================================================================
-//
-// An audience wider on removal than on restoration is content that vanishes for
-// people and never comes back — the failure mode that is invisible until a
-// moderator reverses a mistake and half the app never hears about it.
 
 test('every type restores to exactly the audience it was removed from', async () => {
   const cases = [
@@ -287,9 +226,6 @@ test('every type restores to exactly the audience it was removed from', async ()
   }
 });
 
-// ===========================================================================
-// C. The types that stay narrow, pinned to the reason rather than the comment
-// ===========================================================================
 
 test('story reaches its author and never a venue room', async () => {
   handlers = script('story', 'stories', { flock_id: null, notify_a: 21, notify_b: null, place_id: null });
@@ -298,9 +234,6 @@ test('story reaches its author and never a venue room', async () => {
 });
 
 test('a hidden venue event reaches the owner AND everyone holding that venue card', async () => {
-  // GET /public-events fills `venueDetailEvents` in frontend/src/App.js, keyed
-  // on the open card like the review and promotion lists, so the same gap
-  // would have opened: an event taken down stays on every open card.
   handlers = script('venue_event', 'venue_events', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
   const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
   assert.strictEqual(res.status, 200, res.text);
@@ -310,12 +243,7 @@ test('a hidden venue event reaches the owner AND everyone holding that venue car
 });
 
 test('every public venue route serves a content type whose takedown reaches its viewers', () => {
-  // The claim in the TAKEDOWN_TARGETS comment, checked instead of trusted. A
-  // new public venue route means a new set of viewers, and the map entry for
-  // what it serves has to address them, or a takedown leaves the content on
-  // every open card: the drift this repo has shipped three times (003, 016,
-  // 017). This test read "no public events route" until 2026-10-20 and went red
-  // the day one landed, which is what it was for.
+  // The claim in the TAKEDOWN_TARGETS comment, checked instead of trusted.
   const publicRoutes = [...VENUE_DASH_SRC.matchAll(/router\.get\('\/(public-[a-z-]+)/g)].map((m) => m[1]);
   assert.deepStrictEqual(publicRoutes.sort(), ['public-events', 'public-promotions', 'public-reviews'],
     'a new public venue route means a new set of viewers; give its content type a place_id in TAKEDOWN_TARGETS');
@@ -327,14 +255,8 @@ test('every public venue route serves a content type whose takedown reaches its 
 });
 
 test('the story decision is tied to the absence of a story reader in the client', () => {
-  // An earlier change named story as the type to widen FIRST. On current facts it is the
-  // one to widen LAST: the audience is buildable (utils/relationships.js) and
-  // the fan-out is cheap at a moderator's click rate, but the launch client has
-  // no story UI at all, so there is nobody to tell. That is the whole reason,
-  // and it is checkable.
-  // Both halves of the client, because the venue owner dashboard left App.js on
-  // 2026-08-26 (screens/VenueDashboard.js). This is a NEGATIVE assertion, so
-  // reading one file after a split is the shape that passes by looking away.
+  // This is a NEGATIVE assertion, so reading one file after a split is the shape that
+  // passes by looking away.
   const CLIENT_SRC = path.join(__dirname, '..', '..', 'frontend', 'src');
   const appSrc = fs.readFileSync(path.join(CLIENT_SRC, 'App.js'), 'utf8')
     + fs.readFileSync(path.join(CLIENT_SRC, 'screens', 'VenueDashboard.js'), 'utf8');
@@ -348,9 +270,6 @@ test('the story decision is tied to the absence of a story reader in the client'
     'the reason story stays narrow has to name the evidence, so the next reader can check it');
 });
 
-// ===========================================================================
-// D. Nothing addresses a room it should not
-// ===========================================================================
 
 test('a takedown with no place id on the row tells only the personal rooms', async () => {
   // venue_promotions.google_place_id is NULLABLE, so this is a real row, not a
@@ -361,9 +280,8 @@ test('a takedown with no place id on the row tells only the personal rooms', asy
 });
 
 test('a malformed stored place id never becomes a room name', async () => {
-  // google_place_id is a plain VARCHAR with no format constraint and is written
-  // from a client-supplied string on the venue claim path. It is the one value
-  // in this flow that reaches a room name from storage.
+  // google_place_id is a plain VARCHAR with no format constraint and is written from a
+  // client-supplied string on the venue claim path.
   for (const bogus of ['', '  ', 'a', 'has space', 'has/slash', 'x'.repeat(200), 'a:b', null, 42, {}]) {
     handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: bogus });
     log = [];
@@ -385,9 +303,7 @@ test('no takedown of any type ever addresses the crowd room', async () => {
     ['venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE }],
     ['venue_promotion', 'venue_promotions', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE }],
   ];
-  // Every row is handed a place id, INCLUDING the types whose map entry selects
-  // NULL. A row that carries one anyway must still not reach a room, because
-  // what decides is the map entry and not whatever the table happens to hold.
+  // Every row is handed a place id, INCLUDING the types whose map entry selects NULL.
   for (const [type, table, returning] of cases) {
     handlers = script(type, table, returning);
     emitted = [];
@@ -412,9 +328,6 @@ test('routes/admin.js does not spell a venue room name itself', () => {
   assert.match(ADMIN_SRC, /emitToVenueContentViewers/);
 });
 
-// ===========================================================================
-// E. Everything rounds 18 and 20 guaranteed still holds with a room in play
-// ===========================================================================
 
 test('the room emit happens AFTER commit, never before', async () => {
   handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
@@ -509,18 +422,12 @@ test('a socket failure on the room emit still leaves a committed takedown a 200'
   }
 });
 
-// ===========================================================================
-// F. The map itself
-// ===========================================================================
 
 function takedownTargets() {
   const start = ADMIN_SRC.indexOf('const TAKEDOWN_TARGETS = {');
   assert.ok(start > 0);
   const body = ADMIN_SRC.slice(start, ADMIN_SRC.indexOf('\n};', start));
   const out = new Map();
-  // `alsoSet` is the guest row's extra column on a hide or restore (the
-  // retired stamp, migration 098), so it may follow the audience, as may
-  // `alsoDue` and `notRestorable` (a retired row cannot be restored).
   for (const m of body.matchAll(/^ {2}([a-z_]+): \{ table: '([a-z_]+)', audience: '([^']+)'(?:, alsoSet: '[^']+')?(?:, alsoDue: '[^']+')?(?:, notRestorable: '[^']+')? \},$/gm)) {
     out.set(m[1], { table: m[2], audience: m[3] });
   }
@@ -568,9 +475,6 @@ test('the stale an earlier change reason is gone, not merely contradicted', () =
     'four became two');
 });
 
-// ===========================================================================
-// G. The room itself — join, leave, and the helper that addresses it
-// ===========================================================================
 
 function fakeSocket(id, user) {
   const socketHandlers = new Map();
@@ -630,12 +534,6 @@ test('the two subscriptions are independent in both directions', async () => {
 });
 
 test('filling one subscription does not evict the other one', async () => {
-  // The independence test above passes even if the two handlers SHARE a Set,
-  // because leaving a room you are not in is a no-op and the membership counts
-  // come out the same. This is the difference a shared Set actually makes: the
-  // content rooms would push the crowd rooms out of the bookkeeping, so the
-  // socket stays in `venue:X` with nothing tracking it and the next join pays a
-  // known-venue query for a room it never left. Both caps are per-subscription.
   handlers = [[KNOWN_VENUE, () => ({ rows: [{ known: true }] })]];
   const socket = connectSocket();
   for (let i = 0; i < 10; i += 1) {
@@ -678,11 +576,6 @@ test('the known-venue check is skipped for a room this socket already holds', as
   const socket = connectSocket();
   await fire(socket, 'join_venue_content', { placeId: PLACE });
   assert.strictEqual(lookups, 1);
-  // The known-venue CACHE in utils/places.js would also swallow the second
-  // lookup, so clearing it is what makes this test about the `has` check on the
-  // socket's own Set rather than about a cache that has nothing to do with the
-  // handler. Without this line the assertion below passes even if the
-  // short-circuit is deleted.
   clearKnownVenueCache();
   await fire(socket, 'join_venue_content', { placeId: PLACE });
   assert.strictEqual(lookups, 1, 'a replayed join on reconnect must not cost a query per replay');
@@ -745,9 +638,6 @@ test('emitToVenueContentViewers refuses to build a room name it should not', () 
 
 test('the room name has one definition, and it is not a prefix of the crowd room', () => {
   assert.strictEqual(VENUE_CONTENT_ROOM(PLACE), `venue_content:${PLACE}`);
-  // `venue:` and `venue_content:` must not be able to collide: a place id
-  // cannot contain a colon (PLACE_ID_RE is [A-Za-z0-9_-]), so no crowd room
-  // name can ever equal a content room name.
   assert.ok(!/^venue:/.test(VENUE_CONTENT_ROOM(PLACE)));
   const literals = HANDLERS_SRC.split('\n')
     .map((l) => l.trim())
@@ -757,9 +647,8 @@ test('the room name has one definition, and it is not a prefix of the crowd room
 });
 
 test('the join handler and the emit helper agree on the gate', () => {
-  // Both sides use utils/places.js. If the join side ever gets stricter than
-  // the emit side, the server addresses rooms nobody can be in; looser, and a
-  // stored string becomes a room name.
+  // If the join side ever gets stricter than the emit side, the server addresses rooms
+  // nobody can be in; looser, and a stored string becomes a room name.
   const joinBlock = HANDLERS_SRC.slice(
     HANDLERS_SRC.indexOf("socket.on('join_venue_content'"),
     HANDLERS_SRC.indexOf("socket.on('leave_venue_content'")

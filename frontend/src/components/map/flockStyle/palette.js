@@ -1,21 +1,5 @@
-// FLOCK MAP PALETTE: the colours of "Flock Paper" (light) and "Flock Night"
-// (dark), as data, so the style builder and its tests read the same numbers.
-//
-// The light land IS the app's paper (--bg-primary #f1ede0), so the map reads as
-// part of the app and white cards float over it. Everything on the ground stays
-// within about 1.6:1 of the land; pins and labels carry the contrast. The dark
-// land sits one step BELOW the app's dark background (#0f172a) so the nav and
-// the sheets read as layers above the map, and the labels use the app's cream
-// ramp, so map and chrome are one material.
-//
-// Rules that bind every value here:
-// - no purple anywhere (no hue between 260 and 300); the stock Tourism purple
-//   becomes steel, the app's only accent;
-// - greens stay grey enough that a park never reads as the crowd "Quiet" green;
-// - every label colour clears 4.5:1 on the ground it prints on, and every POI
-//   icon clears 3:1 (flockStyle.test.js measures both);
-// - the crowd green, amber and red appear only on a building that holds a real
-//   score (the crowdBand feature state), never as decoration.
+// The colours of "Flock Paper" (light) and "Flock Night" (dark), as data, so the style
+// builder and its tests read the same numbers.
 
 // Ground, roads and labels. Keys are the roles the style builder asks for.
 export const LIGHT = {
@@ -91,17 +75,11 @@ export const DARK = {
   ferry: '#2d5a87',
   building: '#152035',
   buildingOutline: '#1b2942',
-  // One step under the minor-road fill (1.17:1 on land against the road's
-  // 1.22:1). Seen from straight above a roof is most of a downtown, and at the
-  // lighter #1b2942 the blocks out-shone the streets and the grid read inside
-  // out. The crowd tints separate from it by more than they did (2.2-3.1:1).
+  // One step under the minor-road fill (1.17:1 on land against the road's 1.22:1).
   building3d: '#16213a',
   building3dOpacity: 0.9,
   lightIntensity: 0.1,
   motorway: '#33475e',
-  // Dark maps read better without visible casings, but the layers exist in both
-  // themes (identical ids keep a theme swap cheap), so the casing is the land
-  // colour: it only separates a road from the one it crosses.
   motorwayCasing: '#0b1220',
   major: '#2a3c58',
   majorCasing: '#0b1220',
@@ -109,9 +87,7 @@ export const DARK = {
   midCasing: '#0b1220',
   minor: '#1a2538',
   minorCasing: '#0b1220',
-  // From street zoom the road fills climb one step of the navy ramp. Seen from
-  // above, a downtown is mostly roof, and the streets have to stay the lighter
-  // network between the blocks or the grid reads inside out.
+  // From street zoom the road fills climb one step of the navy ramp.
   streetLift: { motorway: '#3a5069', major: '#33475e', mid: '#2a3c58', minor: '#22314a' },
   path: '#253249',
   rail: '#26324a',
@@ -135,9 +111,7 @@ export const DARK = {
   shieldEdge: '#33475e',
 };
 
-// POI categories. Icon colour = text colour per category. Every hue sits in the
-// brand family: warm browns from the tan birds, steel from the accent, sage from
-// the parks. No crowd green, amber or red, and no purple.
+// Icon colour = text colour per category.
 export const POI = {
   food: { light: '#8a4b2e', dark: '#e3ae90' },
   // Nightclubs and casinos print in the food colour: they are the same evening.
@@ -154,10 +128,7 @@ export const POI = {
   public: { light: '#5f5d50', dark: '#b8b5a5' },
 };
 
-// Building tints for the crowd bands (feature state `crowdBand`). Light: the
-// band's fill hue at 45% over the building colour. Dark: the band's BRIGHT hue
-// at 45% over the dark building, because the fill hues muddy on navy. Same three
-// bands and cut points as crowdBandFor; no state means the base colour.
+// Building tints for the crowd bands (feature state `crowdBand`).
 export const CROWD_TINT = {
   light: { green: '#87ca90', amber: '#e6b96a', red: '#e39084' },
   dark: { green: '#307a5e', amber: '#806c34', red: '#7e4957' },

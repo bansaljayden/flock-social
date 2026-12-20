@@ -1,22 +1,4 @@
-// ---------------------------------------------------------------------------
-// Child-safety alerting — 18 U.S.C. § 2258A visibility (MODERATION-LEGAL.md)
-//
-// THE GAP THIS FILE PINS
-// The statutory duty (report apparent CSAM to the NCMEC CyberTipline, preserve
-// evidence for one year) triggers on ACTUAL KNOWLEDGE, and knowledge arrives
-// through a human reading a report. Before this file's changes, the one report
-// category that can carry that duty was indistinguishable from spam noise in
-// every channel: same log line, same mail subject, same rate window — and a
-// hard adult flag from SafeSearch logged the same generic fail-closed line as
-// a quota error. Every assertion below is about the child-safety path staying
-// DISTINCT and never being silently starved by the generic one.
-//
-// What is deliberately NOT asserted: that SafeSearch detects CSAM (it cannot
-// judge age; the [CHILD-SAFETY] token on hard adult flags is a pattern signal,
-// not knowledge), and that any of this fulfils the legal duty by itself (the
-// runbook is MODERATION-LEGAL.md; this file pins that the code keeps pointing
-// at it).
-// ---------------------------------------------------------------------------
+// Child-safety alerting — 18 U.S.C.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -32,10 +14,8 @@ const alerts = require('../services/moderationAlerts');
 const moderation = require('../utils/moderation');
 const { alertModerators, __testing } = alerts;
 
-// ---------------------------------------------------------------------------
-// Harness — same shape as moderationTooling.test.js: capture the console, the
-// pool, and the Resend wrapper.
-// ---------------------------------------------------------------------------
+// Harness — same shape as moderationTooling.test.js: capture the console, the pool, and
+// the Resend wrapper.
 function harness({ admins = [], resendKey = 'test-key', alertEnv = undefined } = {}) {
   const realQuery = pool.query;
   const realSend = emailService.sendEmail;
@@ -88,9 +68,6 @@ function harness({ admins = [], resendKey = 'test-key', alertEnv = undefined } =
 const SEXUAL_REPORT = { reportId: 7, content_type: 'story', reason: 'sexual', reporter: 'Ava' };
 const GENERIC_REPORT = { reportId: 8, content_type: 'dm', reason: 'harassment', reporter: 'Ava' };
 
-// ===========================================================================
-// A. A child-safety report is DISTINCT in every channel
-// ===========================================================================
 
 test('child safety: a sexual-content report carries the [CHILD-SAFETY] token, the statute, and the runbook in the log', async () => {
   const h = harness();
@@ -144,9 +121,6 @@ test('child safety: the token line survives a total database failure', async () 
   } finally { pool.query = realQuery; h.restore(); }
 });
 
-// ===========================================================================
-// B. Rate-window isolation — spam cannot starve the child-safety channel
-// ===========================================================================
 
 test('child safety: exhausting the generic email ceiling does not suppress a child-safety alert', async () => {
   const h = harness();
@@ -195,9 +169,6 @@ test('child safety: reason matching is exact vocabulary, not substring guessing'
   }
 });
 
-// ===========================================================================
-// C. The SafeSearch side — a hard adult flag is distinct from fail-closed noise
-// ===========================================================================
 
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };
@@ -281,18 +252,15 @@ test('safesearch: a clean image logs nothing and is allowed', async () => {
   });
 });
 
-// ===========================================================================
-// D. The runbook exists and the code keeps pointing at it — drift protection,
-// same doctrine as the VALID_CONTENT_TYPES-vs-migration diff in safetyFlow.
-// ===========================================================================
+// The runbook exists and the code keeps pointing at it — drift protection, same doctrine
+// as the VALID_CONTENT_TYPES-vs-migration diff in safetyFlow.
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 
 test('runbook: MODERATION-LEGAL.md exists at the repo root and covers the load-bearing facts', () => {
   const doc = fs.readFileSync(path.join(REPO_ROOT, 'MODERATION-LEGAL.md'), 'utf8');
-  // The statute, the reporting destination, the preservation term, the
-  // no-scanning-duty clause, and both operational URLs. Wording is free to
-  // change; these facts are not allowed to fall out of the document.
+  // The statute, the reporting destination, the preservation term, the no-scanning-duty
+  // clause, and both operational URLs.
   for (const fact of [
     '2258A',
     'CyberTipline',
@@ -308,10 +276,8 @@ test('runbook: MODERATION-LEGAL.md exists at the repo root and covers the load-b
 });
 
 test('runbook: the deletion paths that can destroy evidence document the preservation limit', () => {
-  // Account deletion hard-deletes authored content and the story purge deletes
-  // resolved-report rows on schedule; both notes point at the runbook step
-  // that actually satisfies § 2258A(h). If either note is removed, the next
-  // maintainer has no reason to know the cascade is destroying evidence.
+  // If either note is removed, the next maintainer has no reason to know the cascade is
+  // destroying evidence.
   const usersRoute = fs.readFileSync(path.join(REPO_ROOT, 'backend', 'routes', 'users.js'), 'utf8');
   const storiesRoute = fs.readFileSync(path.join(REPO_ROOT, 'backend', 'routes', 'stories.js'), 'utf8');
   assert.ok(usersRoute.includes('2258A'), 'users.js deleteAccount must carry the preservation note');
@@ -327,11 +293,8 @@ test('runbook: the alert service and the runbook agree on the document name', ()
 });
 
 test("runbook: the report vocabulary's child-safety mapping cannot silently drift", () => {
-  // The alerting keys off reason 'sexual' because routes/moderation.js has no
-  // dedicated child-safety reason. If VALID_REASONS ever gains one (say
-  // 'child_safety'), this test forces whoever adds it to extend
-  // CHILD_SAFETY_REASONS in the same change instead of the new reason quietly
-  // alerting like spam.
+  // The alerting keys off reason 'sexual' because routes/moderation.js has no dedicated
+  // child-safety reason.
   const { VALID_REASONS } = require('../routes/moderation').__test;
   assert.ok(VALID_REASONS.includes('sexual'), 'the reason the alerting keys off must exist in the vocabulary');
   const childish = VALID_REASONS.filter((r) => /child|minor|csam/i.test(r));
@@ -342,11 +305,8 @@ test("runbook: the report vocabulary's child-safety mapping cannot silently drif
 });
 
 test('a moderator push that fails is counted, named, and in the summary line', async () => {
-  // The push leg is the only real-time channel to a human (no client
-  // registers the socket event). It used to be fire-and-forget with a
-  // swallowed rejection: pushAttempts was counted, never printed, and the
-  // summary line could say "2 admins, 0 connected" over two pushes that had
-  // both died, which is the exact blindness this file exists to prevent.
+  // The push leg is the only real-time channel to a human (no client registers the socket
+  // event).
   const pushHelper = require('../services/pushHelper');
   const realPush = pushHelper.pushIfOffline;
   const realOnline = pushHelper.isUserOnline;

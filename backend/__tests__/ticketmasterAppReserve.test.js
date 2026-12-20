@@ -1,11 +1,6 @@
 'use strict';
-// The day's Ticketmaster calls are shared with the app (scripts/ml/eventService.js,
-// TM_APP_RESERVE = the app's three ledgers, 3,700, 2026-10-29): one key with a 5,000-a-day quota serves the
-// collector and the web service, and the widened hourly sweep spent all of it
-// in the first run or two after the reset, leaving the Events tab, the
-// forecast's event features and Roost's event facts with 429 for the rest of
-// the day. Once the remainder Ticketmaster reports is down to the reserve, the
-// collector stops asking until the reset. No network: global.fetch is replaced.
+// Once the remainder Ticketmaster reports is down to the reserve, the collector stops
+// asking until the reset.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

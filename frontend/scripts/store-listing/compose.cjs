@@ -1,14 +1,4 @@
 // App Store listing images for Flock: 1290 x 2796, opaque PNG.
-// Each image: a Fraunces headline, the app's own screen in an iPhone frame,
-// one part of that screen lifted out as a floating card, and a painted bird
-// scene from the website's art (frames.cjs says which). The screens are the
-// screenshot rig's site story at 430x932 at 3, invented and drawn places only:
-//
-//   node scripts/capture-screenshots.mjs --story=site --viewport=430x932 --scale=3 --out=<raw>
-//   node scripts/store-listing/compose.cjs --raw=<raw> --out=<out> [--only=01-nest,02-crowd]
-//
-// Both folders stay outside the repo: the listing images are submission
-// material, not something the site serves.
 const fs = require('fs');
 const path = require('path');
 const FRONT = path.resolve(__dirname, '..', '..');
@@ -53,9 +43,8 @@ function phoneHtml(f) {
   const r = Math.round(sw * 0.125);
   const bar = Math.round(sh * 54 / 956);
   const top = f.phone?.top ?? 860;
-  // The status bar takes the colour of the screen's own top edge, as the
-  // safe area does on a phone, with its glyphs in whichever of black or
-  // white reads on it.
+  // The status bar takes the colour of the screen's own top edge, as the safe area does
+  // on a phone, with its glyphs in whichever of black or white reads on it.
   const fg = f.topLight ? '#000000' : '#ffffff';
   const shift = bar;
   return `
@@ -94,9 +83,7 @@ function screenGeom(f) {
 }
 
 function calloutHtml(f, c) {
-  // A part of the screen at its own scale, lifted over the phone. Without an
-  // `at` it is centred on the place it came from, so it reads as that part
-  // of the screen lifted toward you; `dx`/`dy` move it from there.
+  // A part of the screen at its own scale, lifted over the phone.
   const s = c.scale ?? 0.9;
   const [x, y, w, h] = c.crop;
   const g = screenGeom(f);

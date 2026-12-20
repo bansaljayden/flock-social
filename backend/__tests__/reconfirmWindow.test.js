@@ -1,60 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE NIGHT-OF "STILL IN?" WINDOW
-// (utils/reconfirm.js, services/reconfirmSweep.js, routes/flocks.js
-//  POST /:id/reconfirm and PUT /:id, routes/guest.js POST /:token/reconfirm)
-// ---------------------------------------------------------------------------
-//
-// WHY THIS FILE EXISTS. "Lock it in" is one person's tap, usually days out.
-// The question the night turns on is asked a few hours before, in the group
-// chat, by whoever is willing to type it, and answered by whoever happens to
-// look. Migration 072 makes that a structured question with a count: a sweep
-// opens a window a fixed lead before a confirmed plan, everyone who said yes
-// says so again, once, from the app or from the invite link, and the plan
-// shows "4 of 7 still in" against the deadline.
-//
-// What is pinned:
-//   1. THE LEAD AND THE WORDS. reconfirmLeadHours is bounded and defaults;
-//      the push names the plan's start on the venue's clock, with the venue
-//      zone's name when the recipient's device reads another clock, on the
-//      device's clock when the venue has no zone, with the day when the start
-//      is not on the day the push lands (the weekday, or "tonight" for the
-//      small hours, never "tomorrow", so the word stays true when delivery is
-//      retried past midnight), and says a rounded distance only when
-//      neither zone is known, so a push held until 08:00 does not land saying
-//      "in about 3 hours" about a plan that is now one hour away.
-//   2. THE STATE. reconfirmState reads one statement for open, deadline, count
-//      and total over both rosters, answers the closed shape when there is no
-//      row, and hands back numbers.
-//   3. THE SWEEP. Which plans it opens (confirmed, no window yet, a time still
-//      ahead and within the lead, untouched for the settle minutes), in time
-//      order and bounded; whom it tells (each accepted member's room, and a
-//      push to each); that it returns 0 and never rejects when the pool
-//      throws; that FLOCK_SWEEP_ENABLED=false silences it; that server.js
-//      actually registers it.
-//   4. THE MEMBER TAP. 404 with no membership row, 403 when invited, 409
-//      NOT_OPEN when the state says closed, 200 with count and total after
-//      writing reconfirmed_at for an accepted member, and `already: true` on
-//      a second tap with no second write.
-//   5. THE GUEST TAP. 403 with no row, 409 NOT_IN when out, 409 NOT_OPEN; the
-//      write is gated on status = 'in' and not hidden in the statement
-//      itself; every member hears flock_reconfirmed with the new count; and
-//      every tap past the NOT_IN check spends one action unit, the second tap
-//      that answers `already` included.
-//   6. THE RESET. PUT /:id with a new event_time, or with a status that is
-//      neither confirmed nor completed, closes an open window and clears
-//      every answer in it, members and guests, and does none of that when
-//      no window had opened.
-//   7. THE RSVP EDIT. A guest who says out loses their night-of answer in the
-//      same statement that records the change, so "still in" cannot outlive
-//      "in".
-//
-// No database. pool.query dispatches on the flattened statement: what is
-// under test is which rows each statement claims and what each route does
-// with the answer. An unrecognised statement answers empty and is recorded,
-// so a case that depends on one can say so.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -106,10 +51,8 @@ pushMod.pushIfOffline = async (_io, userId, title, body, data) => {
 };
 pushMod.pushIfOfflineDebounced = async () => ({ skipped: true, reason: 'test' });
 pushMod.pushAlways = async () => ({ skipped: true, reason: 'test' });
-// The zone each recipient's device reported (pushHelper.reportedZone),
-// answered from a map the test fills: no entry is a recipient whose devices
-// never named a zone. The clock quiet hours read (pushHelper.recipientZone)
-// is that, or PUSH_QUIET_DEFAULT_TZ standing in for it, as in pushHelper.
+// The clock quiet hours read (pushHelper.recipientZone) is that, or PUSH_QUIET_DEFAULT_TZ
+// standing in for it, as in pushHelper.
 let deviceZones = new Map();
 pushMod.reportedZone = async (userId) => deviceZones.get(userId) || null;
 pushMod.recipientZone = async (userId) => deviceZones.get(userId) || process.env.PUSH_QUIET_DEFAULT_TZ || null;
@@ -194,15 +137,8 @@ const NOBODY = 'd1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'; // gitleaks:allow
 const GUEST_ID = 7;
 const DEADLINE = '2026-09-16T23:00:00.000Z';
 
-// utils/reconfirm.js RECONFIRM_STATE_SQL, answered from a small counter so the
-// read after a write shows the write.
-//
-// The two writes are window-bound (utils/reconfirm.js): they join the flock,
-// re-check the window and change only a row that has not answered THIS
-// window, so the fixture answers them with the row count that rule would
-// give: one when the person had not answered, zero when they had
-// (`already`), and zero with the window shut afterwards when a time change
-// lands between the read and the write (`closeAtWrite`).
+// utils/reconfirm.js RECONFIRM_STATE_SQL, answered from a small counter so the read after
+// a write shows the write.
 function scriptWindow({ open = true, count = 2, total = 7, deadline = DEADLINE, already = false, closeAtWrite = false } = {}) {
   let answered = count;
   let shut = false;
@@ -245,9 +181,6 @@ const GUEST_WRITE = /^UPDATE guest_rsvps g SET reconfirmed_at = NOW\(\)/;
 const MEMBER_WRITE_SQL = "UPDATE flock_members fm SET reconfirmed_at = NOW() FROM flocks f WHERE fm.flock_id = $1 AND fm.user_id = $2 AND fm.status = 'accepted' AND f.id = fm.flock_id AND f.reconfirm_opened_at IS NOT NULL AND f.status = 'confirmed' AND f.event_time > (NOW() AT TIME ZONE 'UTC') AND (fm.reconfirmed_at IS NULL OR fm.reconfirmed_at < f.reconfirm_opened_at) RETURNING 1";
 const GUEST_WRITE_SQL = "UPDATE guest_rsvps g SET reconfirmed_at = NOW(), updated_at = NOW() FROM flocks f WHERE g.id = $1 AND g.flock_id = $2 AND g.status = 'in' AND COALESCE(g.is_hidden, false) = false AND f.id = g.flock_id AND f.reconfirm_opened_at IS NOT NULL AND f.status = 'confirmed' AND f.event_time > (NOW() AT TIME ZONE 'UTC') AND (g.reconfirmed_at IS NULL OR g.reconfirmed_at < f.reconfirm_opened_at) RETURNING 1";
 
-// ===========================================================================
-// 1. The lead and the words
-// ===========================================================================
 
 test('the lead defaults to three hours and is bounded to a sane band', () => {
   assert.strictEqual(DEFAULT_LEAD_HOURS, 3);
@@ -299,9 +232,6 @@ test('reconfirmBody names the start on the venue\'s clock, the device\'s without
     // 00:30 UTC on the 17th is 8:30 PM on the 16th in New York (EDT).
     [{ where: 'Dinner at The Bar', eventMs: at('2026-09-17T00:30:00Z'), venueZone: NY, deviceZone: NY, hoursOut: 2.9 },
       'Dinner at The Bar starts at 8:30 PM.'],
-    // The same instant at a Chicago venue, for a phone that says Chicago, or
-    // never said, or is on another zone whose clock reads the same (the app's
-    // rule, frontend lib/eventWhereWhen.js: a label only when the clocks differ).
     [{ where: 'Dinner at The Bar', eventMs: at('2026-09-17T00:30:00Z'), venueZone: CHI, deviceZone: CHI, hoursOut: 2.9 },
       'Dinner at The Bar starts at 7:30 PM.'],
     [{ where: 'Dinner at The Bar', eventMs: at('2026-09-17T00:30:00Z'), venueZone: CHI, deviceZone: null, hoursOut: 2.9 },
@@ -326,9 +256,8 @@ test('reconfirmBody names the start on the venue\'s clock, the device\'s without
     [{ where: 'Dinner', eventMs: at('2026-09-16T15:00:00Z'), venueZone: 'Asia/Kolkata', hoursOut: 3 }, 'Dinner starts at 8:30 PM.'],
     // No name and no venue: the plan is still the subject.
     [{ where: '', eventMs: at('2026-09-17T01:00:00Z'), deviceZone: NY, hoursOut: 3 }, 'Your plan starts at 9 PM.'],
-    // THE DAY. With FLOCK_RECONFIRM_LEAD_HOURS at 24, the plan can be on the
-    // next day: 9 PM Wednesday, for 8:30 PM Thursday. The weekday, never
-    // "tomorrow" (the day word stays true when the push is late, below).
+    // The weekday, never "tomorrow" (the day word stays true when the push is late,
+    // below).
     [{ where: 'Dinner', eventMs: at('2026-09-18T00:30:00Z'), venueZone: NY, nowMs: Date.parse('2026-09-17T01:00:00Z') },
       'Dinner starts Thursday at 8:30 PM.'],
     [{ where: 'Dinner', eventMs: at('2026-09-18T00:30:00Z'), venueZone: CHI, deviceZone: NY, nowMs: Date.parse('2026-09-17T01:00:00Z') },
@@ -368,14 +297,8 @@ test('reconfirmBody names the start on the venue\'s clock, the device\'s without
   }
 });
 
-// THE DAY WORD STAYS TRUE WHEN THE PUSH IS LATE (2026-11-18). pushHelper
-// stores the body once and sends it as stored: a failed delivery is retried a
+// pushHelper stores the body once and sends it as stored: a failed delivery is retried a
 // minute later, then at growing gaps, for up to half an hour (RETRY_TTL_MS).
-// So the day word, said for the moment the push was meant to land, has to stay
-// true for that half hour, across midnight too. "Tomorrow" cannot: said at
-// 11:59:30 PM about 7 PM the next day, it is wrong by the one-minute retry. It
-// is never said. The weekday is, and "tonight" for a start in the small hours
-// said before midnight, which is still the night after it.
 const NY_WALL = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23', weekday: 'long',
 });
@@ -416,9 +339,6 @@ test('the day word is never "tomorrow", and stays true when delivery is retried 
   // The predicate itself: "tomorrow" at 12:01 AM about 7 PM that day is false.
   assert.ok(!dayWordHolds('Dinner starts tomorrow at 7 PM.', ms('2026-09-17T23:00:00Z'), ms('2026-09-17T04:01:00Z')));
 
-  // Every landing ten minutes apart from 6 PM Wednesday to 6 AM Thursday, every
-  // start half an hour apart up to the 24-hour lead, read on time and after
-  // each retry inside the half hour, until the start.
   const RETRIED_AFTER_MIN = [0, 1, 3, 7, 15, 30];
   const first = ms('2026-09-16T22:00:00Z');
   let checked = 0;
@@ -439,9 +359,6 @@ test('the day word is never "tomorrow", and stays true when delivery is retried 
   assert.ok(checked > 15000, `only ${checked} readings checked`);
 });
 
-// ===========================================================================
-// 2. The state
-// ===========================================================================
 
 test('reconfirmState answers the closed shape when there is no row', async () => {
   for (const answer of [{ rows: [] }, { rows: undefined }, {}, undefined, null]) {
@@ -490,9 +407,6 @@ test('the state statement decides open in SQL and counts over both rosters', () 
   assert.ok(!/NOW\(\)(?! AT TIME ZONE 'UTC')/.test(flat), 'never a bare NOW() against a naive column');
 });
 
-// ===========================================================================
-// 3. The sweep
-// ===========================================================================
 
 test('the sweep claims confirmed plans inside the lead that nobody has touched lately, in time order, bounded', async () => {
   const n = await runReconfirmSweep(io);
@@ -561,11 +475,7 @@ test('an opened window is announced to each accepted member\'s room and pushed t
     { room: 'user:2', event: 'flock_reconfirm_opened', payload: { flockId: 7, deadline: DINNER_AT } },
     { room: 'user:1', event: 'flock_reconfirm_opened', payload: { flockId: 9, deadline: '2026-09-17T01:00:00.000Z' } },
   ]);
-  // The plan and the place, and the start on the venue's clock, as the app
-  // shows a plan's time: member 2's phone row says New York, so the time
-  // carries Chicago's zone (it used to say 8:30 PM, the phone row's clock, to a
-  // member who may well be in Chicago); member 1's phone never named a zone, so
-  // no label. The rounded distance only with neither zone.
+  // The rounded distance only with neither zone.
   assert.deepStrictEqual(pushes, [
     { userId: 1, title: 'Still in?', body: "Dinner at The Bar starts at 7:30 PM. Tap to say you're still coming.", data: { type: 'flock_reconfirm', flockId: '7' } },
     { userId: 2, title: 'Still in?', body: "Dinner at The Bar starts at 7:30 PM CDT. Tap to say you're still coming.", data: { type: 'flock_reconfirm', flockId: '7' } },
@@ -609,9 +519,8 @@ test('with a 24-hour lead the push names the day, on the day it will land', asyn
     rowCount: 3,
   }));
   deviceZones.set(3, 'America/Chicago');
-  // Member 4's phone says London, where it is 3 AM: quiet hours hold the push
-  // until 8 AM there, 2 AM Thursday in Chicago, and on Thursday the plan needs
-  // no day. The words are for when it lands.
+  // Member 4's phone says London, where it is 3 AM: quiet hours hold the push until 8 AM
+  // there, 2 AM Thursday in Chicago, and on Thursday the plan needs no day.
   deviceZones.set(4, 'Europe/London');
   await runReconfirmSweep(io);
   assert.deepStrictEqual(pushes.map((p) => [p.userId, p.body]), [
@@ -685,9 +594,6 @@ test('the sweep is registered on a timer in server.js and both handles are clear
   assert.match(body, /clearTimeout\(reconfirmSweepKickoff\)/);
 });
 
-// ===========================================================================
-// 4. The member tap: POST /api/flocks/:id/reconfirm
-// ===========================================================================
 
 test('no membership row: 404, no state read, no write', async () => {
   scriptMembership(null);
@@ -743,11 +649,6 @@ test('an accepted member\'s tap writes once and answers with the count after it'
 });
 
 test('a tap that lands after the window shut is refused and changes nothing, even though the read said open', async () => {
-  // The race the window-bound write exists for: the state read says open,
-  // a time change clears the window before the write lands, and the write,
-  // which re-checks the window in its own statement, changes no row. The
-  // re-read then says closed, and the person is told the plan moved rather
-  // than being counted into a window that no longer exists.
   scriptMembership({ status: 'accepted', reconfirmed_at: null });
   scriptWindow({ count: 2, total: 7, closeAtWrite: true });
   const res = await memberTap();
@@ -782,9 +683,6 @@ test('after the deadline a tap is 409 even from someone who had answered', async
   assert.strictEqual(res.body.code, 'NOT_OPEN');
 });
 
-// ===========================================================================
-// 5. The guest tap: POST /api/guest/:token/reconfirm
-// ===========================================================================
 
 test('no RSVP row: 403, and the lookup applies the takedown filter', async () => {
   scriptGuest(null);
@@ -858,13 +756,7 @@ test('a guest\'s second tap is already: true, writes nothing, emits nothing, and
   assert.strictEqual(ran(GUEST_WRITE).length, 1, 'one window-bound statement');
   assert.strictEqual(ran(GUEST_WRITE)[0].rowCount, undefined, 'rows are the fixture\'s to report, not the log\'s');
   assert.strictEqual(emits.length, 0, 'and nothing to announce');
-  // Coming back for the count IS an action now. The budget used to sit in
-  // front of the write only, which left the NOT_OPEN and already-tapped
-  // answers free, and each of them costs a four-subquery statement: a
-  // tapped guest replaying them at the general limiter's rate was load
-  // with nothing to show for it. So the budget is spent right after the
-  // row lookup and the NOT_IN check, before the state is read, and a
-  // second tap costs the same unit a first one does.
+  // Coming back for the count IS an action now.
   assert.strictEqual(guest.guestActionLog.get(String(GUEST_ID)).count, guest.GUEST_ACTIONS_PER_HOUR,
     'the already answer spent the last unit');
   log = [];
@@ -895,10 +787,6 @@ test('a plan that is over: 409 before the guest is looked up', async () => {
   assert.strictEqual(ran(GUEST_WRITE).length, 0);
 });
 
-// ===========================================================================
-// 6. The reset: PUT /api/flocks/:id with a new event_time, or a status that
-//    leaves confirmed
-// ===========================================================================
 
 const RESET_FLOCK = /^UPDATE flocks SET reconfirm_opened_at = NULL WHERE id = \$1$/;
 const RESET_MEMBERS = /^UPDATE flock_members SET reconfirmed_at = NULL WHERE flock_id = \$1$/;
@@ -969,11 +857,8 @@ test('an edit that does not move the time leaves an open window and its answers 
 });
 
 test('a status that leaves confirmed closes an open window and clears its answers; completed keeps them', async () => {
-  // A plan moved back to planning, or cancelled, is not a plan anyone can be
-  // still in for. Without the reset a later re-confirm would find the old
-  // window open with the old answers in it and no push to say so, and the
-  // sweep would never open a fresh one (reconfirm_opened_at IS NULL is what
-  // it claims). Same three statements as a moved time, for the same reason.
+  // A plan moved back to planning, or cancelled, is not a plan anyone can be still in
+  // for.
   for (const status of ['planning', 'cancelled']) {
     handlers = [];
     log = [];
@@ -1017,11 +902,6 @@ test('a status that leaves confirmed closes an open window and clears its answer
 });
 
 test('a reset that fails takes the move back with it, and the answer says nothing changed', async () => {
-  // The move used to commit on its own and the reset ran after it in a second
-  // transaction whose failure was only logged, so this answered 200 with the
-  // plan at its new time and the old window still open, every "still in for
-  // 9" counting toward 11. One transaction now: the write, the three resets,
-  // then COMMIT, and a failure anywhere in it is a ROLLBACK and a 500.
   scriptPut({ opened: '2026-09-16T20:00:00.000Z' });
   on(RESET_GUESTS, () => { throw new Error('canceling statement due to lock timeout'); });
   const res = await call('PUT', `/api/flocks/${FLOCK}`, { event_time: NEW_TIME });
@@ -1046,19 +926,9 @@ test('a reset that fails takes the move back with it, and the answer says nothin
   assert.strictEqual(log.filter((q) => /^(BEGIN|COMMIT|ROLLBACK)/.test(q.sql)).length, 0, 'a rename opened a transaction');
 });
 
-// ===========================================================================
-// 7. The RSVP edit: POST /api/guest/:token/rsvp from a guest who has a row
-// ===========================================================================
 
 test('a guest who says out loses their night-of answer in the RSVP statement itself, and one who stays in keeps it', async () => {
-  // reconfirmed_at is an answer to "still in?", and "out" is the opposite
-  // answer. The two used to be separate columns that nothing reconciled, so
-  // a guest who reconfirmed and then flipped to out was still counted as
-  // still-in by RECONFIRM_STATE_SQL's guest arm right up until the row's
-  // status was read. The CASE lives in the UPDATE, not in a branch of the
-  // route: `status` on the right-hand side is the row's status BEFORE the
-  // write, so only a guest who was in and stays in keeps the answer, and
-  // both flips (in to out, out to in) clear it.
+  // reconfirmed_at is an answer to "still in?", and "out" is the opposite answer.
   scriptGuest(guestRow());
   scriptWindow();
   // Read once on the pool and again, locked, just before the write, which
@@ -1076,14 +946,6 @@ test('a guest who says out loses their night-of answer in the RSVP statement its
   assert.deepStrictEqual(res.body, { guestToken: GUEST_TOKEN, status: 'out' });
   const writes = ran(/^UPDATE guest_rsvps SET name = \$1/);
   assert.strictEqual(writes.length, 1);
-  /* THE RULE, NOT THE SPELLING. This pinned the statement character for
-     character, and the statement has since had to cast $2 in both places:
-     assigned bare into a VARCHAR column and compared as ::text, Postgres
-     cannot give the parameter one type and refuses the whole UPDATE, which is
-     a 500 on the only path a returning guest has. A fixture demanding the old
-     spelling is demanding a statement the database will not run. What this
-     test is for is unchanged: one statement, and the CASE inside it is what
-     decides whether the night-of answer survives. */
   assert.match(writes[0].sql,
     /reconfirmed_at = CASE WHEN \$2(::text)? = 'in' AND status = 'in' THEN reconfirmed_at ELSE NULL END/,
     'the night-of answer survives only an in that stays in, decided in the statement');

@@ -1,20 +1,4 @@
-/**
- * TAKING BACK "I PAID".
- *
- * POST /api/billing/:flockId/unsettle has always existed. It checks membership,
- * refuses the person who paid the bill, and updates exactly one row keyed on
- * the caller's own user_id. Nothing in the app called it.
- *
- * So settling was a one-way door. "Mark as Paid (cash or other)" disappears the
- * instant it succeeds, and there was no control that brought it back: a mis-tap
- * left a debt recorded as cleared, and the only remedy was asking whoever paid
- * to remember it differently. Six of the seven billing routes were wired and
- * this was the seventh.
- *
- * Money moving the wrong way by one tap, with no undo, on a feature built for
- * splitting a dinner bill between friends, is the kind of thing that is
- * remembered about an app.
- */
+/** POST /api/billing/:flockId/unsettle has always existed. */
 
 const fs = require('fs');
 const path = require('path');
@@ -25,14 +9,7 @@ const API = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'u
 // The bill-split panel, bounded so a moved anchor fails loudly rather than
 // handing back the rest of a 1,700 line screen and passing on anything.
 function panelSource() {
-  /* The BUTTON's full label, not the bare phrase. On 2026-09-05 the settle
-     handlers were hoisted so the stream's BillCard and the panel could call
-     one copy each of startSettleUp, undoMySettle and commitEstimatedShare
-     instead of two that could drift. That put the words "Mark as Paid"
-     into an error string above the panel (Use "Mark as Paid" after paying),
-     so the bare phrase now matches THAT first and the slice ran from the
-     error message to the end of the file: 100,795 characters against a
-     5,000 ceiling, which is exactly the loud failure the bound exists for. */
+  /* The BUTTON's full label, not the bare phrase. */
   const from = CHAT.indexOf('Mark as Paid (cash or other)');
   const to = CHAT.indexOf('All settled up', from);
   expect(from).toBeGreaterThan(-1);
@@ -59,17 +36,8 @@ describe('the request', () => {
   });
 });
 
-/* THE WRITE LEFT THE PANEL ON 2026-09-05. THE CONTROL DID NOT.
-   The bill grew a second face that day: one BillCard in the message stream as
-   well as the sheet. So the three settle handlers were hoisted above both and
-   each is called by each, rather than two copies that could drift into
-   disagreeing about the same bill.
-
-   The panel still draws the button and decides when to draw it, which is what
-   the first three tests below are about. `undoMySettle` holds what the button
-   DOES, which is what the rest are about. Bounded the same way and for the same
-   reason as panelSource: an unbounded read hands back the rest of a 1,700 line
-   screen and then passes on anything at all. */
+/* The panel still draws the button and decides when to draw it, which is what the first
+   three tests below are about. */
 function handlerSource(name) {
   const from = CHAT.indexOf(`const ${name} = async () => {`);
   expect(from).toBeGreaterThan(-1);
@@ -98,17 +66,13 @@ describe('the control', () => {
   });
 
   it('is hidden from the person who paid the bill, not shown and refused', () => {
-    // The server answers 409 reason:'payer' because there is nothing of theirs
-    // to unmark. A control that exists only to be rejected is a dead button,
-    // which the design standard forbids outright.
+    // The server answers 409 reason:'payer' because there is nothing of theirs to unmark.
     expect(panel).toMatch(/billSplit\.paidBy\?\.id/);
   });
 
   it('only ever changes the caller\'s own row in local state', () => {
-    // The server keys its UPDATE on the caller's user_id, so the optimistic
-    // edit has to agree or the panel would show somebody else's share flipping.
-    // The flip goes through setMyShare, the one row writer, which matches the
-    // caller's id and nobody else's.
+    // The server keys its UPDATE on the caller's user_id, so the optimistic edit has to
+    // agree or the panel would show somebody else's share flipping.
     const handler = handlerSource('undoMySettle');
     expect(handler).toContain('const unpaid = (s) => ({ settled: false, settledAt: null, outstanding: owedOn(s) });');
     expect(handler).toContain('setMyShare(unpaid);');
@@ -119,10 +83,6 @@ describe('the control', () => {
   });
 
   it('flips the row on the tap, before the server answers', () => {
-    // The flip comes before the await, and the same flip with the server's
-    // tally after it: a bill re-read that lands while the request is out
-    // brings the row back as it was, so the tally alone would count it unpaid
-    // under a row that still says paid (billRowAfterReread.test.js renders it).
     const handler = handlerSource('undoMySettle');
     expect(handler.indexOf('setMyShare(unpaid);')).toBeLessThan(handler.indexOf('await unsettleShare'));
     expect(handler.indexOf('setMyShare(unpaid, tallyOf(unsettled));')).toBeGreaterThan(handler.indexOf('await unsettleShare'));

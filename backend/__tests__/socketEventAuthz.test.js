@@ -1,40 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// EVENT-LEVEL OBJECT AUTHORIZATION on sockets/handlers.js (an earlier change sweep).
-// The handshake, session revalidation, and image restamping were hardened in
-// earlier rounds; this file is about what each EVENT may touch once a socket
-// is legitimately connected. Findings fixed this round, each pinned below:
-//
-//   1. send_message ran the BILLED Cloud Vision screen before the membership
-//      query, so a non-member (including a member kicked mid-session whose
-//      socket was still open) could spend paid moderation calls into a flock
-//      they could never deliver into. REST and send_dm both already ordered
-//      membership first; the socket flock path was the one inversion.
-//   2. Presence (roomUsers) is a cache of room state, and routes/flocks.js
-//      revokes room access directly (io.socketsLeave) when a membership ends —
-//      which the cache could not observe. A departed member stayed on every
-//      later joiner's "online" roster for the life of their connection, and
-//      their eventual disconnect announced them by name into a flock they had
-//      left. join_flock now cross-checks the adapter's live room set, and
-//      revalidateSession reconciles the cache on its 60s timer.
-//   3. Flock-scoped ids (join_flock, leave_flock, send_message, typing,
-//      update_location, stop_sharing_location, flock_invite) were used raw.
-//      Postgres trims whitespace casting to int, so '7 ' + kilobytes of
-//      padding passed membership for flock 7 and was echoed verbatim to every
-//      member at the typing rate, while App.js === comparisons against the
-//      integer id silently discarded the event. All normalized via asId now,
-//      like vote_venue/select_venue/flock_invite_response since an earlier change.
-//
-// Verified-correct-and-pinned (no change needed): vote_venue and select_venue
-// authorization, send_dm's block + relationship gates, dm_react's is_hidden
-// parity, dm_vote/dm_pin relationship gates, the ephemeral DM block checks,
-// friend event relays, and crowd_update's verified-claim gate.
-//
-// GHOST MODE, for the record: flocks.ghost_mode_enabled is BUDGET anonymity
-// (routes/budget.js and routes/billing.js gate the anonymous ghost-commit on
-// it). It has nothing to do with location sharing, so update_location has no
-// ghost-mode obligation; its privacy controls are membership + mutual blocks,
-// both asserted below.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -64,8 +28,7 @@ const relationships = require('../utils/relationships');
 const { NOT_CONNECTED_MESSAGE } = relationships;
 
 // The DM-relationship answer is cached per pair for 30 seconds (see
-// utils/relationships.js). That is process-global state exactly like the event
-// buckets, so the tests below start it empty the same way.
+// utils/relationships.js).
 const resetRelationshipCache = () => relationships.__test.relationshipCache.clear();
 
 // --- harness (socketSecurity.test.js conventions, plus adapter rooms) -------
@@ -86,9 +49,8 @@ function fakeIo() {
   };
 }
 
-// Pass `io` to keep the adapter's room sets in step with join/leave, the way a
-// real server does. Omit it and the roster's live-room cross-check sees no room
-// set at all, which must mean "cannot verify", never "everyone is stale".
+// Pass `io` to keep the adapter's room sets in step with join/leave, the way a real
+// server does.
 function fakeSocket(id, user, io) {
   const handlers = new Map();
   const emitted = [];
@@ -351,9 +313,6 @@ test('join_flock refuses unparseable ids before any query and joins the canonica
     assert.strictEqual(calls.length, 0, 'an id no flock can have must not cost a query');
     assert.deepStrictEqual([...s.rooms].filter((r) => r.startsWith('flock:')), []);
 
-    // Whitespace-padded ids canonicalize instead of minting phantom rooms:
-    // Postgres would have trimmed ' 4300 ' to 4300 while the room name kept
-    // the spaces, splitting the flock across rooms nobody else is in.
     await fire(s, 'join_flock', ' 4300 ');
     assert.deepStrictEqual([...s.rooms].filter((r) => r.startsWith('flock:')), ['flock:4300']);
     const roster = s.emitted.find((e) => e.event === 'room_members').payload;
@@ -414,11 +373,6 @@ test('leave_flock detaches on any id but announces only for a real membership', 
 });
 
 test('stop_sharing_location requires membership and reaches the pin\'s holders', async () => {
-  // The audience moved from the flock ROOM to the same per-member fan-out
-  // update_location uses, because those are the people holding a pin: the room
-  // holds only whoever is on that chat screen right now, so a member on the Map
-  // tab got the pin and never the stop. The membership gate and the id
-  // coercion, which is what this test was originally about, are unchanged.
   __resetRateLimiters();
   let memberRows = [];
   const restore = mockPool([
@@ -470,9 +424,7 @@ test('update_location fans out only to accepted members and never to blocked pee
   } finally { restore(); }
 });
 
-// "On my way" rides on the pin. The three optional fields are copied only when
-// they are exactly one of the allowed values, seats only with a car, and a
-// packet with none of them keeps the six-key shape the test above pins.
+// "On my way" rides on the pin.
 test('update_location forwards a valid travel state and drops an invalid one', async () => {
   __resetRateLimiters();
   const restore = mockPool([
@@ -601,9 +553,8 @@ test('vote_venue: a plan cancelled between the closure check and the write recor
   const calls = [];
   const restore = mockPool([
     [MEMBERSHIP, [{ id: 1 }]],
-    // Open on the check before the transaction; cancelled by the time the
-    // write reads it back. The write itself carries the status rule, so the
-    // fixture answers it with nothing written.
+    // Open on the check before the transaction; cancelled by the time the write reads it
+    // back.
     [/SELECT status FROM flocks WHERE id = \$1/, () => [{ status: reads++ === 0 ? 'planning' : 'cancelled' }]],
     // The plan's row, locked after flockvote: and before any vote row
     // (routes/venues.js VOTE_PLAN_LOCK_SQL). A cancel does not remove it.
@@ -649,9 +600,8 @@ test('vote_venue: a write that lands nothing on a plan the re-read still calls o
   const calls = [];
   const restore = mockPool([
     [MEMBERSHIP, [{ id: 1 }]],
-    // Open on both reads; the write still lands nothing (a status the
-    // statement's NOT IN cannot read as open). Nothing explains it, so the
-    // transaction is rolled back and the caller is asked to try again.
+    // Nothing explains it, so the transaction is rolled back and the caller is asked to
+    // try again.
     [/SELECT status FROM flocks WHERE id = \$1/, [{ status: 'planning' }]],
     [/SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE/, [{ id: 4103 }]],
     [/DELETE FROM venue_votes/, []],
@@ -818,20 +768,10 @@ test('ephemeral DM events (typing, location) enforce blocks at the socket layer'
     await fire(s, 'dm_stop_sharing_location', { receiverId: 1302 });
     assert.strictEqual(s.emitted.length, 0,
       'a blocked pair exchanges nothing, not even typing dots or a location ping');
-    // The block check comes FIRST and is the only query needed to refuse a
-    // blocked pair. The relationship check added below must not be reachable
-    // around it, and must not be paid for once the answer is already no.
+    // The block check comes FIRST and is the only query needed to refuse a blocked pair.
   } finally { restore(); }
 });
 
-// --- 7b. an earlier change: ephemeral DM events also require a relationship ----------
-//
-// An earlier change let typing and location stop at the block check because send_dm
-// admitted any existing user, so these four could reach nobody a message could
-// not already reach. An earlier change closed send_dm behind hasDmRelationship and left
-// them behind, which made them the only remaining way into a stranger's client:
-// a name and live coordinates written straight into the pin App.js draws for
-// whoever the victim is actually talking to, and a stop event that blanks it.
 
 test('a stranger cannot push typing or live location into an account they have no DM relationship with', async () => {
   __resetRateLimiters();
@@ -911,11 +851,8 @@ test('dm_new_vote and dm_venue_pinned name the other side of the conversation, p
     await fire(s, 'dm_pin_venue', { receiverId: 1331, venue_name: 'Bar' });
 
     const toThem = s.emitted.filter((e) => e.target === 'user:1331');
-    // The voter's own copy leaves through io and not back down this socket,
-    // because an account holds up to MAX_SOCKETS_PER_USER of them and the other
-    // devices need the same tally. `withUserId` is what this test is about and
-    // it is unchanged by that: the room the echo goes to and the id inside it
-    // are two different questions.
+    // `withUserId` is what this test is about and it is unchanged by that: the room the
+    // echo goes to and the id inside it are two different questions.
     const toMe = io.emitted.filter((e) => e.event === 'dm_new_vote' || e.event === 'dm_venue_pinned');
     assert.strictEqual(toThem.length, 2);
     assert.strictEqual(toMe.length, 2);
@@ -932,13 +869,6 @@ test('dm_new_vote and dm_venue_pinned name the other side of the conversation, p
   } finally { restore(); pool.connect = realConnect; }
 });
 
-// --- 7d. an earlier change: one ceiling over every inbound packet -------------------
-//
-// The per-event buckets are keyed on the event NAME, which left two free ways
-// past them: cycle through the handler list instead of hammering one name (the
-// budgets add up to roughly 500 packets per ten seconds before anything is
-// refused), or send an event name nobody registered, which was not metered at
-// all because the meter lives inside the handlers.
 
 test('one socket cannot spend more than the global packet ceiling, whatever it names the events', () => {
   __resetRateLimiters();

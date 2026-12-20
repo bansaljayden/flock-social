@@ -1,23 +1,6 @@
 /**
- * "SEND THIS TO FLOCK", ON THE CRASH SCREEN.
- *
- * A crash on a phone used to end in a WebView console nobody can read, and
- * Sentry is off on purpose. The crash screen now offers a button that sends
- * one report when it is pressed, and only then. Pinned here:
- *
- *   1. what a report holds: the boundary, the error's name, a message clamped
- *      to 200 characters with tokens, coordinates and addresses removed, the
- *      build and native or web; no account; component names only from a
- *      build that has not minified them;
- *   2. the request carries no cookie and no Authorization header;
- *   3. the button says "Sent" only when the server kept it, and a failed send
- *      can be tried again;
- *   4. it is on the app-wide fallback and both screen-level fallbacks, and not
- *      on a download that died, which is the network and not a bug;
- *   5. the privacy policy says what it sends.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern crashReport
+ * The crash screen now offers a button that sends one report when it is pressed, and only
+ * then.
  */
 
 import React from 'react';
@@ -71,9 +54,6 @@ describe('what a report holds', () => {
   });
 
   test('a production build sends no component names, since its names are the minifier\'s', () => {
-    // What React prints in the production build: function names are
-    // minified, so a lower-case one would be dropped as a host element and
-    // the capitalised ones are unreadable. None of that is sent.
     const minifiedStack = `
     at Xe (https://flockcorp.com/static/js/123.abc.chunk.js:1:2)
     at div
@@ -187,9 +167,7 @@ describe('the crash screen', () => {
   });
 
   test("the crash screen never prints the error's own text", () => {
-    // 2026-10-30, from a UX review of app basics: errors are caught and
-    // explained, never shown. The text still reaches the console, Sentry and
-    // the report button.
+    // The text still reaches the console, Sentry and the report button.
     render(
       <ErrorBoundary label="app-root">
         <Boom error={new TypeError('votes is undefined')} />
@@ -226,9 +204,6 @@ describe('the crash screen', () => {
   });
 
   test("neither screen-level fallback in App.js prints the error's own text", () => {
-    // 2026-10-30: the app-wide card stopped printing it in the same review;
-    // the screen and map cards printed `error.message || 'Unknown error'`
-    // under their buttons until now.
     const app = read('App.js');
     for (const name of ['screenCrashFallback', 'exploreCrashFallback']) {
       const start = app.indexOf(`const ${name} = (`);

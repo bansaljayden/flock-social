@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE COMP THAT NEVER ENDED (migration 040).
-//
-// VENUE-PRICING.md's founding offer is Roost free for SIX MONTHS for the first
-// 10-15 verified venues in one city, in exchange for a maintained slider habit.
-// The only way to grant a tier is POST /api/admin/venues/:userId/tier, and
-// until this round it wrote venue_profiles.tier and nothing else: no end date,
-// no billing side, no periodic job. Comping fifteen venues for a six-month
-// pilot therefore created fifteen PERMANENT free accounts, and the mistake was
-// invisible. No error, no alert, just a tier that never stopped.
-//
-// What is pinned here:
-//
-//   1. Expiry is decided at READ time, by the same resolver every gate uses. A
-//      grant that lapsed at 03:00 is refused at 03:00, not whenever a sweep
-//      next runs, because there is no sweep and there must not be one.
-//   2. A NULL end date still means no end date. Closing the hole must not
-//      quietly put a clock on a subscriber who has none.
-//   3. venue_profiles.tier is a CACHE. A stale 'premium' in that column behind
-//      a dead grant buys nothing, and a live one is Roost: the resolver answers
-//      'free' or 'pro' and never the retired middle plan's word.
-//   4. The Roost routes themselves — /intelligence and /strip, the two the
-//      existing venueTierGate.test.js proves are paid — actually lock for an
-//      expired grant.
-//   4b. AND THE PUBLIC READ DOES NOT. Deals are free on every plan
-//      (VENUE-PRICING.md section 4), so /public-promotions/:placeId reads no
-//      plan at all, and a comp that ends takes the forecast away while the
-//      venue's deal stays on its card. Section 3b drives that across the same
-//      grants the resolver is walked across.
-//   5. The admin route takes a duration, defaults founding_comp to six months,
-//      keeps the verified precondition VENUE-BILLING.md states three times, and
-//      NEVER silently extends a grant that already has an end date.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -152,9 +120,6 @@ const grantIs = (row) => [/FROM venue_profiles vp LEFT JOIN venue_subscriptions/
 const ctxIs = (row) => [/SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles/, () => ({ rows: row ? [row] : [] })];
 const VERIFIED_CTX = { id: 9, google_place_id: 'PLACE_A', verified: true };
 
-// ---------------------------------------------------------------------------
-// 1. The rule itself, as a pure function, walked across the boundary
-// ---------------------------------------------------------------------------
 
 test('a grant that ran out is the free tier from the moment it ran out', () => {
   // 03:00 exactly. The comp is live at 02:59:59.999 and gone at 03:00:00.000,
@@ -194,9 +159,6 @@ test('a stale cached column cannot outrank a dead grant, in either direction', (
   assert.strictEqual(
     resolveGrantedTier({ tier: 'pro', grant_tier: 'pro', grant_status: 'active', expires_at: past }, now),
     'free', 'an expired grant kept its tier because the cached column still said so');
-  // And where the two disagree without expiry involved, the lower one wins:
-  // they are written together, so a disagreement is a bug, and the fail-closed
-  // reading of a bug is the smaller entitlement.
   assert.strictEqual(
     resolveGrantedTier({ tier: 'pro', grant_tier: 'free', grant_status: 'active', expires_at: null }, now),
     'free');
@@ -206,9 +168,6 @@ test('a stale cached column cannot outrank a dead grant, in either direction', (
 });
 
 test('premium and pro are one plan: either word, in either column, resolves to Roost', () => {
-  // VENUE-PRICING.md section 4. 'premium' is what the retired middle plan left
-  // in the tier columns; it is read as Roost, and nothing downstream is ever
-  // handed the old word to interpret on its own.
   const now = Date.now();
   for (const cached of ['premium', 'pro']) {
     for (const granted of ['premium', 'pro']) {
@@ -248,9 +207,6 @@ test('an end date nobody can parse revokes rather than opens', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. The same rule, through the real lookup
-// ---------------------------------------------------------------------------
 
 test('getVenueTier reads the grant and the cache in ONE query, by user id', async () => {
   // Grant resolution only applies while billing is on; off, every reader
@@ -290,9 +246,7 @@ test('the dashboard is told the same thing the gate enforces', async () => {
   assert.strictEqual(permanent.expiresAt, null);
 });
 
-// ---------------------------------------------------------------------------
-// 3. The Roost routes actually lock (the venueTierGate.test.js pairing)
-// ---------------------------------------------------------------------------
+// The Roost routes actually lock (the venueTierGate.test.js pairing)
 
 for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/strip']) {
   test(`GET ${path} is refused once the comp has ended`, async () => {
@@ -342,21 +296,8 @@ test('an expiry that passes mid-session bites on the very next request', async (
     'the tier was cached across requests, so a lapsed comp kept serving');
 });
 
-// ---------------------------------------------------------------------------
-// 3b. The PUBLIC read path: a deal outlives the comp, because deals are free
-// ---------------------------------------------------------------------------
-//
-// Everything above drives /intelligence and /strip, the OWNER-facing Roost
-// routes, and an ended comp locks them. GET /public-promotions/:placeId is the
-// other thing a comp used to touch: while deals belonged to a paid plan it
-// joined the grant, so a comp that ended took the deal off the consumer's
-// venue card too. Deals are free on every plan now (VENUE-PRICING.md section
-// 4), so the public read consults no plan, and every grant below, live or
-// dead, leaves the deal served.
-//
-// The fake still filters by whatever grant clauses the statement carries,
-// read off the statement itself. A plan read that creeps back into the route
-// therefore takes a deal off a card in these tests, by name.
+// Everything above drives /intelligence and /strip, the OWNER-facing Roost routes, and an
+// ended comp locks them.
 
 const PROMO = { id: 1, title: 'Half price wings', description: null, time_slot: null, days: null };
 const CACHED_TIER = 'premium';
@@ -417,9 +358,7 @@ test('the public read is the same with billing off', async () => {
 });
 
 test('the public statement consults no plan: no grant, no cached tier, no notice window', async () => {
-  // Said in the SQL as well as in behaviour. The resolver (resolveGrantedTier,
-  // walked in section 1) still decides every Roost gate; it has nothing to
-  // decide here.
+  // Said in the SQL as well as in behaviour.
   await promotionsFor({ tier: 'premium', status: 'active', expires_at: null });
   const q = ran(/FROM venue_promotions p/)[0];
   assert.doesNotMatch(q.sql, /venue_subscriptions/);
@@ -431,9 +370,6 @@ test('the public statement consults no plan: no grant, no cached tier, no notice
   assert.deepStrictEqual([...GRANT_LIVE_STATUS_LIST].sort(), ['active', 'past_due', 'trialing']);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Granting: the admin route writes an end date
-// ---------------------------------------------------------------------------
 
 const GRANT_SQL = /INSERT INTO venue_subscriptions/;
 const tierWrite = (row) => [/UPDATE venue_profiles SET tier/, () => ({
@@ -441,9 +377,8 @@ const tierWrite = (row) => [/UPDATE venue_profiles SET tier/, () => ({
 })];
 const GRANTED_ROW = { id: 7, business_name: 'The Bar', tier: 'premium' };
 
-// $5 is the end date, $6 says an expiry was named, $7 says the founding default
-// applied. Read by name here so a reordering of the params is a failure with a
-// sentence attached rather than an off-by-one.
+// Read by name here so a reordering of the params is a failure with a sentence attached
+// rather than an off-by-one.
 const grantParams = () => {
   const q = ran(GRANT_SQL)[0];
   assert.ok(q, 'the tier route wrote no grant row at all');
@@ -507,9 +442,8 @@ test('a permanent grant has to be asked for, and is still allowed', async () => 
 });
 
 test('NO GRANT IS EVER SILENTLY EXTENDED', async () => {
-  // Re-granting the same tier to fix a typo in the reason must not hand the
-  // venue another six months. Omitting the expiry means "leave whatever end date
-  // is on file", which the upsert has to express as a CASE and not a COALESCE.
+  // Re-granting the same tier to fix a typo in the reason must not hand the venue another
+  // six months.
   handlers = [tierWrite(GRANTED_ROW)];
   await call('POST', '/api/admin/venues/2/tier', { tier: 'premium', reason: 'fixing the note' }, MOD);
   const g = grantParams();
@@ -522,23 +456,17 @@ test('NO GRANT IS EVER SILENTLY EXTENDED', async () => {
   assert.match(sql, /expires_at = CASE/, 'the upsert no longer chooses between keeping and replacing the end date');
   assert.match(sql, /ELSE venue_subscriptions\.expires_at END/,
     'omitting an expiry no longer preserves the end date already on file, so a re-grant wipes it to permanent');
-  // A repeated founding_comp is a correction, not a renewal: it may fill in a
-  // MISSING end date, never replace one.
-  // ...and a lapsed date counts as missing, so a founding re-grant after the
-  // comp ended starts a fresh window instead of re-activating a dead one.
+  // A repeated founding_comp is a correction, not a renewal: it may fill in a MISSING end
+  // date, never replace one.
   assert.match(sql, /WHEN \$7 THEN COALESCE\(\s*CASE WHEN venue_subscriptions\.expires_at > NOW\(\) THEN venue_subscriptions\.expires_at END,\s*EXCLUDED\.expires_at\)/,
     'a second founding_comp grant extends a LIVE comp by another six months, or keeps a dead date');
 });
 
 test('re-granting a tier after its comp lapsed is refused until an end date is named', async () => {
-  // Founding comp granted March 1, ended September 1. On the 5th the admin
-  // re-posts the tier with no expiry. The upsert used to keep the dead date:
-  // status active, expires_at in the past, "tier pro until 2026-09-01" on the
-  // response and the audit row, and every gated route still 403.
+  // Founding comp granted March 1, ended September 1.
   const ended = new Date(Date.now() - 4 * 24 * HOUR);
-  // The statement's `lapsed` CTE stops `upd`, so the row comes back with no
-  // id and the lapsed date; the route turns that into the refusal. Still one
-  // statement: nothing is read ahead of the write.
+  // The statement's `lapsed` CTE stops `upd`, so the row comes back with no id and the
+  // lapsed date; the route turns that into the refusal.
   handlers = [[/UPDATE venue_profiles SET tier/, () => ({
     rows: [{ id: null, business_name: null, tier: null, expires_at: null, granted_reason: null, lapsed_at: ended }],
   })]];
@@ -616,10 +544,8 @@ test('the grant path still refuses everyone but an admin', async () => {
 });
 
 test('a paid tier cannot be granted to an unverified claim', async () => {
-  // VENUE-BILLING.md states this three times because it is the one that costs
-  // money if missed. The precondition lives INSIDE the statement (the UPDATE's
-  // own WHERE), so there is no window between checking and writing: a profile
-  // row comes back with no update attached.
+  // VENUE-BILLING.md states this three times because it is the one that costs money if
+  // missed.
   handlers = [tierWrite({ id: null, business_name: null, tier: null })];
   const res = await call('POST', '/api/admin/venues/2/tier',
     { tier: 'premium', grantReason: 'founding_comp' }, MOD);

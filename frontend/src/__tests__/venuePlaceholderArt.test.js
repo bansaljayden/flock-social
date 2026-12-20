@@ -1,16 +1,6 @@
 /**
- * THE VENUE PHOTO PLACEHOLDER IS THE PAINTED WREN, SMALL, AND THE ONLY ONE.
- *
- * When a venue photo fails to load, every card, chat card and the website's
- * live demo swap in lib/venuePhoto.js's VENUE_PHOTO_PLACEHOLDER. Since
- * 2026-11-07 that is a painted fairywren over a mid steel-blue wash (generated
- * art, never a Places photo), so it sits on the cream and navy themes alike.
- * This holds the file to its format and its byte budget, and holds the call
- * sites to the constant, so a hardcoded path cannot drift back to the old
- * photoreal sparrow.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venuePlaceholderArt --watchAll=false
+ * When a venue photo fails to load, every card, chat card and the website's live demo
+ * swap in lib/venuePhoto.js's VENUE_PHOTO_PLACEHOLDER.
  */
 
 const fs = require('fs');

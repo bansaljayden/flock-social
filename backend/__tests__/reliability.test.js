@@ -1,30 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Reliability round — the things that do not break until there is traffic.
-//
-// Six independent failures are pinned here:
-//
-//   1. migrations/013 — five sequential scans on the tables that actually grow
-//      (messages.sender_id on every profile open AND inside the account-deletion
-//      transaction; flocks.venue_id on the unauthenticated NFC path;
-//      flocks(status, event_time) every 15 minutes forever; venue_feedback per
-//      user while an advisory lock is held; venue_votes.venue_id).
-//   2. POST /api/dm/:userId/venue-votes — read, delete, insert as three
-//      autocommit statements. The socket twin was fixed for exactly this; the
-//      REST path raced itself AND the socket path.
-//   3. server.js — no unhandledRejection handler (Node's default is to kill the
-//      process), and an unconditional UPDATE that resurrected stock demo photos
-//      as real friends' stories on every production boot.
-//   4. venue-dashboard reviews — every review ever written loaded to average
-//      five integers, and a public rating computed over a 50-row window.
-//   5. POST /api/flocks — up to three queries PER INVITEE inside the create
-//      transaction, ~75 at the documented cap.
-//   6. POST /api/budget/:flockId/remind — an in-memory cooldown map that never
-//      shed an entry, with a check-then-set race across the whole push fan-out.
-//
-// No database: pool.query is a fixture dispatcher. Unmodelled queries are
-// recorded and reported rather than answered with an empty result, which would
-// let a test pass for the wrong reason.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -84,10 +58,8 @@ function blockedBetween(a, b) {
     (Number(x) === Number(b) && Number(y) === Number(a)));
 }
 
-// A real pg_advisory_xact_lock serializes holders of the same key until the
-// transaction ends. The fixture does the same with a promise chain, so an
-// interleaving test measures the LOCK, not the fixture's willingness to run two
-// things at once.
+// A real pg_advisory_xact_lock serializes holders of the same key until the transaction
+// ends.
 function acquireFixtureLock(key) {
   const prev = locksHeld.get(key) || Promise.resolve();
   let release;
@@ -228,12 +200,6 @@ async function dispatch(text, params = [], sink) {
     return { rows: ids.map((user_id) => ({ user_id: Number(user_id) })), rowCount: ids.length };
   }
 
-  // ── budget remind ─────────────────────────────────────────────────────────
-  // /remind now checks membership before it reads the flock, the way GET
-  // /:flockId and /submit always did, so that a stranger cannot tell a real
-  // flock id from a fake one by its refusal. Alice is the creator here, and a
-  // creator is always an accepted member (routes/flocks.js inserts the row on
-  // create, and a creator leaving deletes the flock), so this answers yes.
   if (has("FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'")) {
     return { rows: [{ id: 1 }], rowCount: 1 };
   }
@@ -255,9 +221,6 @@ async function dispatch(text, params = [], sink) {
 
 pool.query = (text, params) => dispatch(text, params, null);
 
-// A pooled client. BEGIN/COMMIT/ROLLBACK are recorded, and an advisory lock
-// really blocks other clients holding the same key until this client's
-// transaction ends — which is what pg_advisory_XACT_lock means.
 pool.connect = async () => {
   const own = [];
   let releaseLock = null;
@@ -348,9 +311,6 @@ const assertQueriesUnderstood = () =>
 const M013 = '013_reliability_indexes.sql';
 const m013Sql = fs.readFileSync(path.join(MIGRATIONS, M013), 'utf8');
 
-// The file's own prose mentions CREATE INDEX CONCURRENTLY, and splitStatements
-// keeps leading comments attached to the statement they precede — so every
-// classification below runs on the code with comments removed.
 const stripSqlComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
 const m013Statements = splitStatements(m013Sql).map((s) => stripSqlComments(s).replace(/\s+/g, ' ').trim());
 
@@ -390,10 +350,8 @@ test('013 covers exactly the five scans, all CONCURRENTLY and all idempotent', (
 });
 
 test('013 can drop an invalid leftover of every index it creates', () => {
-  // A CONCURRENTLY build that dies leaves an INVALID index; IF NOT EXISTS would
-  // then skip it forever and the planner would never use it. 008 established
-  // the cleanup block — every new index name has to be listed in it or the
-  // retry path silently does nothing.
+  // A CONCURRENTLY build that dies leaves an INVALID index; IF NOT EXISTS would then skip
+  // it forever and the planner would never use it.
   const cleanup = m013Statements.find((s) => /pg_index/i.test(s));
   assert.ok(cleanup, 'no invalid-index cleanup block (see 008_growth_indexes.sql)');
   for (const s of m013Statements.filter((x) => /^CREATE\s+INDEX/i.test(x))) {
@@ -428,9 +386,6 @@ test('the REST vote toggle runs in a transaction under an advisory lock', async 
 });
 
 test('the REST lock key is byte-identical to the socket twin, so the two transports serialize', () => {
-  // Different keys would mean each transport only serializes against itself,
-  // and a tap in the app racing a tap on the web would be exactly the bug that
-  // was just fixed on one side.
   const rest = fs.readFileSync(path.join(BACKEND, 'routes', 'messages.js'), 'utf8');
   const sock = fs.readFileSync(path.join(BACKEND, 'sockets', 'handlers.js'), 'utf8');
   const KEY = "pg_advisory_xact_lock(hashtext('dmvote:' || $1::text || ':' || $2::text || ':' || $3::text))";
@@ -440,8 +395,6 @@ test('the REST lock key is byte-identical to the socket twin, so the two transpo
 
 test('two rapid taps on DIFFERENT venues leave the voter with exactly one vote', async () => {
   // Before: both requests read "no existing vote", both deleted, both inserted.
-  // UNIQUE is (pair, user, venue_name), so two different names both survived
-  // and one person held two live votes in a two-person conversation.
   const [a, b] = await Promise.all([
     call('POST', votePath, 'alice', { venue_name: 'The Bar' }),
     call('POST', votePath, 'alice', { venue_name: 'The Diner' }),
@@ -478,9 +431,8 @@ test('a single tap still votes, and tapping the same venue again unvotes', async
 });
 
 test('a vote that throws mid-transaction rolls back and does not leak the client', async () => {
-  // Force a failure at the INSERT and check the handler still rolls back
-  // rather than leaving the transaction (and its advisory lock) open on a
-  // pooled connection.
+  // Force a failure at the INSERT and check the handler still rolls back rather than
+  // leaving the transaction (and its advisory lock) open on a pooled connection.
   failNextVoteInsert = true;
   const res = await call('POST', votePath, 'alice', { venue_name: 'The Bar' });
   assert.strictEqual(res.status, 500);
@@ -496,9 +448,6 @@ test('a vote that throws mid-transaction rolls back and does not leak the client
 const serverSrc = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
 
 test('server.js installs an unhandledRejection handler', () => {
-  // Sentry only initialises when SENTRY_DSN is set and it is not set in
-  // production, so without this Node's default behaviour — kill the process —
-  // is what every connected user gets from one stray floating promise.
   assert.match(serverSrc, /process\.on\(\s*['"]unhandledRejection['"]/,
     'no unhandledRejection handler: one floating promise takes the whole service down');
   assert.doesNotMatch(serverSrc, /process\.on\(\s*['"]uncaughtException['"]/,
@@ -506,9 +455,6 @@ test('server.js installs an unhandledRejection handler', () => {
 });
 
 test('the seeded demo stories are not resurrected on every production boot', () => {
-  // Stock picsum images belonging to demo accounts, refreshed unconditionally
-  // at boot, appeared as genuine friends' stories to anyone friended with those
-  // accounts — App Review included.
   const idx = serverSrc.indexOf("picsum.photos/seed/flock");
   assert.ok(idx > 0, 'demo story block not found — if it was deleted outright, delete this test too');
   const preceding = serverSrc.slice(Math.max(0, idx - 900), idx);
@@ -529,9 +475,7 @@ function seedReviews(n, ratingFor) {
 }
 
 test('the public rating is the average of ALL reviews, not of the newest page', async () => {
-  // Newest 50 are all 5s, the 70 older ones are all 1s. The old code averaged
-  // the page: it would report 5.0 out of 50 for a venue whose real rating is
-  // 2.7 out of 120 — wrong precisely for the venues with the most reviews.
+  // Newest 50 are all 5s, the 70 older ones are all 1s.
   seedReviews(120, (i) => (i < 50 ? 5 : 1));
 
   const res = await call('GET', `/api/venue-dashboard/public-reviews/${PLACE_ID}`, 'alice');
@@ -679,9 +623,8 @@ test('the pool caps a single statement and rides out a burst', () => {
 
 
 test('the owner tab can page past the first fifty, and the pages tile', async () => {
-  // From the fifty-first review on, the oldest were unreachable and could
-  // never be replied to (venue-owner audit, 2026-09-05). `nextBefore` is the
-  // last row of a page; sending it back as ?before= continues strictly below.
+  // `nextBefore` is the last row of a page; sending it back as ?before= continues
+  // strictly below.
   seedReviews(120, (i) => (i % 5) + 1);
   const first = await call('GET', '/api/venue-dashboard/reviews', 'alice');
   const one = await first.json();
@@ -727,11 +670,6 @@ test('a malformed cursor is read as the first page, and the public card pages th
 });
 
 // Postgres keeps created_at to the microsecond; a JS Date keeps milliseconds.
-// A cursor built through a Date was up to 999us EARLIER than the row it named,
-// so every row in the same millisecond as a page's last row sorted above it
-// and was never shown (backend audit 2026-10-03: five rows inserted together,
-// paged two at a time, left three unreachable). The time now comes out of
-// Postgres as text and goes back in unchanged.
 test('the review cursor carries the row\'s time at full precision, and never shows it', async () => {
   seedReviews(3, () => 4);
   reviews = reviews.map((r, i) => ({

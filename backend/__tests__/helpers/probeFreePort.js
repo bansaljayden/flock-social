@@ -1,22 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
 // A bind-probe that runs as its own process.
-//
-// It exists only so the parent can ask "is this port free?" SYNCHRONOUSLY, via
-// child_process.spawnSync. Binding a socket is inherently async in Node, and the
-// suites that need the answer need it at module scope — before their requires of
-// scripts/ml/*, which read DATABASE_URL at require time. A child process is the
-// one way to block on an async answer without an await.
-//
-// argv: <base> <span> <start>
-// Walks the half-open range [base, base+span) beginning at `start` and wrapping,
-// prints the first port it can exclusively bind on 127.0.0.1, and exits 0.
-// Exits 1 if every port in the range is taken.
-//
-// `exclusive: true` matters: without it a listen can succeed alongside another
-// listener on some platforms, which would make the probe report a squatted port
-// as free — exactly the failure this whole helper exists to prevent.
-// ---------------------------------------------------------------------------
 const net = require('node:net');
 
 const base = Number(process.argv[2]);

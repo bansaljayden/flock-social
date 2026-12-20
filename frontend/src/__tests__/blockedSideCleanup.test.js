@@ -1,15 +1,5 @@
-// When A blocks B, the server tells B too (blocked_by), but the client only
-// closed B's DM thread. B kept A's pending request (Accept answered "no
-// pending request"), A's DM row, pulse and roster seat until a reload. The
-// blocker's own cleanup runs for the blocked side now, and it also drops the
-// two contact-discovery lists and the status pill it used to leave behind.
-//
-// With one difference, which is the third test here. The cleanup deletes the
-// DM row and pushes you to the home screen, which is what somebody who just
-// tapped Block wants and the opposite of what the person on the other end
-// needs: their open conversation vanished and no screen said why. The blocked
-// side keeps the row, emptied, so the standing "You can no longer message"
-// panel has something to render against.
+// When A blocks B, the server tells B too (blocked_by), but the client only closed B's DM
+// thread.
 const fs = require('fs');
 const path = require('path');
 

@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Cost-abuse and caching-correctness sweep of the Google Places proxy
-// (routes/venueSearch.js — mounted at /api/venues; routes/venues.js is the
-// vote routes and has no Google code). Every miss on this surface is a real
-// invoice line, so the questions here are all money questions:
-//
-//   1. STAMPEDE. N concurrent requests for the same uncached key must collapse
-//      to ONE upstream call and ONE budget unit. Before the in-flight
-//      coalescing, the cache only helped requests that arrived after the first
-//      one finished — a hot venue's photo or a shared search burned N paid
-//      calls in the gap.
-//   2. KEY VARIATION. Casing, whitespace runs, lat/lng jitter and appended
-//      junk params are the same question and must land on the same cache
-//      entry. Every variant that minted its own key minted its own paid call.
-//   3. HONEST KEYS. What is cached under a key must be what that key says:
-//      the snapped location in the key is now also what is sent to Google,
-//      and a location that parses to garbage is ignored outright instead of
-//      sharing the no-location key while sending Google a locationBias of
-//      nulls (a paid call spent on a guaranteed error).
-//   4. PHOTO PROXY. Dimensions snap to two sizes (a 4000px ask is a 400px
-//      fetch), the ref is a structural resource name so the proxy can never
-//      be steered at a non-Google URL, and the per-IP table can no longer be
-//      reset by flooding it past its ceiling.
-//   5. FAILURE IS NOT AN ANSWER. An upstream error reaches every coalesced
-//      waiter as a clean 502/500, is never written to the cache, and the next
-//      request goes back upstream.
-//
-// The tests drive the real router against the REAL ledger
-// (utils/placesBudget.js), same harness as venueSearchOffset.test.js.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -39,10 +10,8 @@ process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 delete process.env.TICKETMASTER_API_KEY;
 delete process.env.PAYWALL_ENABLED;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before the ledger is loaded. utils/placesBudget.js keys its count on the UTC
-// date, so from the real clock a test that charged before 00:00 UTC and read
-// the count after it saw the new day's zero and failed.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before the
+// ledger is loaded.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -50,14 +19,6 @@ test.after(() => pinnedClock.restore());
 // --- the real spending ledger ----------------------------------------------
 const { placesBudgetStatus, __resetPlacesBudget } = require('../utils/placesBudget');
 
-// --- scripted pg ------------------------------------------------------------
-// The photo proxy's durable cache and its spend ledger (migration 046) are both
-// Postgres now, so a stub that answers every statement with no rows reads as
-// "the ledger refused" and the proxy correctly serves nothing. This file is
-// about ABUSE rather than about the store, so the store is scripted to the two
-// answers that keep the proxy on the path these tests are written about: the
-// durable cache is always EMPTY, so every request is a real miss and the
-// expensive case is the one under test, and the ledger always has room.
 const pool = require('../config/database');
 let photoLedgerFetches = 0;
 pool.query = (text) => {
@@ -192,9 +153,6 @@ const searchCalls = () => googleCalls.filter((c) => c.url.includes(':searchText'
 const detailCalls = () => googleCalls.filter((c) => /\/v1\/places\/[^:]/.test(c.url) && !c.url.includes('/media'));
 const mediaCalls = () => googleCalls.filter((c) => c.url.includes('/media'));
 
-// ===========================================================================
-// 1. Key variation cannot mint extra paid calls
-// ===========================================================================
 
 test('casing, whitespace runs and padding are one cache entry and one paid call', async () => {
   const q = `bars downtown ${uniq()}`;
@@ -237,9 +195,6 @@ test('appended junk params change nothing', async () => {
   assert.strictEqual(placesBudgetStatus(7).globalUsed, 2);
 });
 
-// ===========================================================================
-// 2. The cache key and the Google request always agree about location
-// ===========================================================================
 
 test('the location sent to Google is the snapped value the cache key uses', async () => {
   const q = `tacos ${uniq()}`;
@@ -285,11 +240,7 @@ test('an overlong or array-valued query is refused before it costs anything', as
 });
 
 test('duplicated place_id / ref params are refused, never joined into a paid URL', async () => {
-  // `?place_id=A&place_id=B` arrives as an array. If the shape checks ever
-  // start validating each element instead of the whole value (express-validator
-  // per-item semantics), the handler would interpolate "A,B" into the Google
-  // URL — a paid call on a string that cannot be a real id. The refusal is
-  // what keeps that impossible, so it is pinned.
+  // `?place_id=A&place_id=B` arrives as an array.
   const dupId = await get('/api/venues/details?place_id=AAAAAAAA&place_id=BBBBBBBB');
   assert.strictEqual(dupId.status, 400, dupId.text);
   const ref = encodeURIComponent('places/x/photos/a');
@@ -299,9 +250,6 @@ test('duplicated place_id / ref params are refused, never joined into a paid URL
   assert.strictEqual(placesBudgetStatus(7).globalUsed, 0);
 });
 
-// ===========================================================================
-// 3. Stampede: concurrent identical misses collapse to one upstream call
-// ===========================================================================
 
 test('8 concurrent searches for one uncached query are 1 paid call and 1 unit', async () => {
   let release;
@@ -360,9 +308,6 @@ test('8 concurrent requests for one uncached photo are 1 metadata call and 1 uni
   assert.strictEqual(placesBudgetStatus(1).globalUsed, 1);
 });
 
-// ===========================================================================
-// 4. Failure reaches every waiter cleanly and is never pinned into the cache
-// ===========================================================================
 
 test('a Google error fans out as 502 to every concurrent waiter, charged once, and the next request retries', async () => {
   googleImpl = (u) => {
@@ -394,13 +339,8 @@ test('a Google error fans out as 502 to every concurrent waiter, charged once, a
 });
 
 test('a non-JSON upstream body is a clean 502, not a crash, and is not cached', async () => {
-  // Was pinned at 500 until 2026-08-26. An HTML error page from a proxy is
-  // Google, or something between us and it, failing to answer. It is not this
-  // server failing to work, so it is a gateway status. The route's catch now
-  // separates a timeout (504) from every other transport failure (502), and
-  // this fixture is the second of those. The 'not cached' half is unchanged
-  // and is the part that matters most: a pinned failure would answer for the
-  // whole 5-minute TTL and nobody could retry out of a blip.
+  // An HTML error page from a proxy is Google, or something between us and it, failing to
+  // answer.
   googleImpl = (u) => {
     if (u.includes(':searchText')) {
       return { ok: false, status: 502, json: async () => { throw new Error('<html>bad gateway</html> is not JSON'); } };
@@ -436,9 +376,6 @@ test('a photo metadata failure is not cached: the next request goes back upstrea
   assert.strictEqual(mediaCalls().length, 2);
 });
 
-// ===========================================================================
-// 5. Photo proxy: dimensions, ref structure, per-IP table hygiene
-// ===========================================================================
 
 test('a 4000px ask is snapped: at most two sizes per ref ever reach Google', async () => {
   const raw = `places/PLACE_A/photos/${uniq()}`;
@@ -469,9 +406,6 @@ test('the photo proxy cannot be steered at a non-Google URL', async () => {
     'places/PLACE_A/photos/ok?photoUri=https://evil.example',
     'places/../../v1/anything',
     'places/PLACE_A/photos/a/../b',
-    // The WHATWG URL parser fetch uses reads `\` as `/` on an https URL, reads
-    // %2e as a dot, and drops tabs and newlines before parsing, so each of
-    // these walked the /media path on Google's host with our key on it.
     `places/ChIJabcdef/photos/a${BS}..${BS}..${BS}..${BS}x`,
     'places/%2e%2e/photos/%2e%2e',
     'places/ChIJabcdef/photos/%2E%2e',
@@ -490,9 +424,7 @@ test('the photo proxy cannot be steered at a non-Google URL', async () => {
 });
 
 test('a real Google photo name, long and in Google\'s own alphabet, is still accepted', async () => {
-  // Letters, digits, `_` and `-`, at the 476 characters of the longest name
-  // the proxy logged on 2026-11-05. The narrower ref shape must not cost a
-  // single real card its photo.
+  // The narrower ref shape must not cost a single real card its photo.
   const token = `AU_${'ZVEEsAn9k7B-03U7_'.repeat(30)}`.slice(0, 476 - 'places/ChIJsynthetic_Place-01/photos/'.length);
   const raw = `places/ChIJsynthetic_Place-01/photos/${token}`;
   assert.strictEqual(raw.length, 476);
@@ -523,11 +455,7 @@ test('flooding the per-IP photo table cannot reset an exhausted counter', () => 
   }
   assert.strictEqual(t.allowPhotoFetch({ ip: 'attacker' }), false);
 
-  // Flood the table past its ceiling with fresh addresses. This gate has no day
-  // counter of its own any more, because the money ceiling moved to Postgres, so the
-  // flood runs straight through, which is the harder version of this test: the
-  // eviction is the ONLY thing standing between the flooder and a reset
-  // counter.
+  // Flood the table past its ceiling with fresh addresses.
   for (let n = 0; n < 5200; n++) {
     assert.strictEqual(t.allowPhotoFetch({ ip: `flood-${n}` }), true, `flood ${n} refused`);
   }

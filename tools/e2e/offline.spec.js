@@ -1,39 +1,4 @@
-/* What Flock does when the network is bad, driven through the screen.
- *
- * This is not an edge case for this product. Flock is used at night, in bars,
- * on venue wifi that is captive or overloaded and on cell signal that comes and
- * goes. The only question these specs ask is whether the app tells the truth
- * when the wire is bad, or whether it lies, hangs, or loses what somebody typed.
- *
- * ---------------------------------------------------------------------------
- * TWO FAILURES THAT LOOK THE SAME AND ARE NOT. READ THIS BEFORE EDITING.
- * ---------------------------------------------------------------------------
- * 1. THE DEVICE KNOWS IT IS OFFLINE. navigator.onLine goes false, the browser
- *    fires 'offline', and OfflineGate in App.js paints a full-screen takeover.
- *    Reached here with context.setOffline(true).
- *
- * 2. THE DEVICE THINKS IT IS ONLINE AND NOTHING GETS THROUGH. Associated to
- *    venue wifi whose backhaul is dead, or a captive portal, or the backend
- *    being down. navigator.onLine stays TRUE, so OfflineGate never appears and
- *    every request has to fail on its own. Reached here with page.route.
- *
- * The second one is the one that actually happens in a bar, and it is the one
- * most of this file is about.
- *
- * A THIRD THING HAD TO BE KILLED BY HAND. A flock message goes out over the
- * socket when the socket is connected, and only falls back to HTTP when it is
- * not. page.route does not touch an already-open WebSocket, so a spec that
- * blocks HTTP and then sends is testing nothing: the message leaves over the
- * live socket and arrives. Three drafts of this file passed for exactly that
- * reason. killSocket() installs the WebSocket and long-polling blocks and then
- * RELOADS, so the socket can never come up, which is what puts the send on the
- * HTTP path where the network copy lives.
- *
- * X-Forwarded-For, per context: server.js caps socket handshakes at 10 a minute
- * per IP and does not lift that in development, and other runs are on this
- * same stack from the same loopback address. See the long note at the top of
- * signup.spec.js for why that header is closer to production, not a trick.
- */
+/* What Flock does when the network is bad, driven through the screen. */
 'use strict';
 
 const path = require('path');
@@ -57,11 +22,7 @@ function clientIp() {
   return `198.19.${r()}.${r()}`;
 }
 
-/**
- * Click the link in the email, the only thing here that does not go through the
- * screen. Every door into a flock is behind requireVerified and the local stack
- * sends no mail. Precondition, not subject. Same helper as flock.spec.js.
- */
+/** Click the link in the email, the only thing here that does not go through the screen. */
 async function confirmEmail(email) {
   const client = new Client({
     connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
@@ -80,17 +41,7 @@ async function confirmEmail(email) {
   }
 }
 
-/**
- * Give an account one accepted friend, and open the app again so it counts.
- *
- * THE TONIGHT CONTROL IS ONLY DRAWN FOR SOMEBODY WITH A FRIEND. Its caption
- * says friends see the answer, so a brand-new account with none is not offered
- * it (App.js, the Nest header), and the two Tonight specs below were red
- * waiting for a control a friendless account is correctly never shown. The
- * friendship is a precondition here, not the subject, the same as confirmEmail:
- * the friend is a row nobody signs in as, and the reload is what makes the
- * friend count read on the way in say one.
- */
+/** Give an account one accepted friend, and open the app again so it counts. */
 async function giveOneFriend(person) {
   const client = new Client({
     connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
@@ -156,11 +107,8 @@ async function newPerson(browser, tag, firstName = 'Ada') {
   return { context, page, email, name, firstName, surname, errors, offences };
 }
 
-// The Messages tab renames itself when something is waiting on it: its
-// accessible name becomes "Messages, 2 unread and 1 invite" and an exact match
-// on "Messages" then finds nothing, which is a 135 second timeout rather than a
-// failed assertion. Match the label as a prefix, for every tab, so the same
-// thing on any other tab is a passing test and not a hang.
+// Match the label as a prefix, for every tab, so the same thing on any other tab is a
+// passing test and not a hang.
 const tabName = (label) => new RegExp(`^${label}(,|$)`);
 /** Go to one of the five tabs, stepping back out of a chat first if need be. */
 async function goTab(page, label) {
@@ -181,15 +129,7 @@ async function typeInto(locator, value) {
   await locator.page().waitForTimeout(250);
 }
 
-/**
- * Assert the page is inside THIS flock's chat.
- *
- * The chat header carried the plan's name as an <h2> until the rebuild turned
- * it into a <span> inside the button that opens the plan (ARIA gives a button
- * presentational children, so the heading was announced by nothing). There is
- * no heading on that screen to wait for now, and waiting for one is a timeout
- * on a chat that opened correctly.
- */
+/** Assert the page is inside THIS flock's chat. */
 async function expectInFlockChat(page, name, timeout = 25_000) {
   await expect(page.getByRole('button', { name: 'Open the plan' }))
     .toContainText(name, { timeout });
@@ -215,47 +155,22 @@ async function openFlockChat(page, flockName) {
   await expect(composer(page)).toBeVisible({ timeout: 20_000 });
 }
 
-/**
- * The message field. `#chat-input` went with the chat rebuild: both composers
- * are components/chat/ChatInputBar now, a controlled <textarea> carrying no id
- * at all, only an accessible name that says which thread it belongs to. A
- * locator matching nothing waits rather than failing, so each of these was a
- * silent timeout on a composer that was on screen throughout.
- */
 const composer = (page) => page.getByRole('textbox', { name: /^Message / });
 
 async function sendInFlock(page, text) {
   await composer(page).fill(text);
   await page.getByRole('button', { name: 'Send message' }).click();
-  // The box clears on send even when the send then fails, which the specs
-  // below say out loud ("the composer is cleared on send, so the failed bubble
-  // is the only copy that exists"). Waiting for it matters because the screen
-  // empties its draft an effect later than the stream draws the line, so for a
-  // moment the sentence is in both and a getByText for it is a strict-mode
-  // violation across the two rather than a wait that resolves.
   await expect(composer(page)).toHaveValue('', { timeout: 10_000 });
 }
 
 /**
- * The mark a message wears when it did not go out, and the way back.
- *
- * "Didn't send. Tap to retry" was ONE sentence, and the tap target was the
- * sentence. The rebuilt status line is a label beside two real buttons
- * (components/chat/StatusLine.js): "Didn't send", Retry, Remove. Same promise,
- * kept properly, and nothing on the screen carries the old string, so every
- * matcher for it was a timeout on a correctly marked message.
+ * The rebuilt status line is a label beside two real buttons
+ * (components/chat/StatusLine.js): "Didn't send", Retry, Remove.
  */
 const failedMark = (page) => page.getByText(/^didn.t send$/i);
 const retryButton = (page) => page.getByRole('button', { name: /^retry$/i });
 
-/**
- * Press and hold a message, the way a thumb does, to raise its actions.
- *
- * A tap no longer opens the picker: the rebuilt row wants a long press
- * (components/chat/MessageRow.js, LONG_PRESS_MS = 350). Held well past the
- * threshold on purpose, because the timer starts on the press and a hold
- * measured to the millisecond is a flake waiting to happen.
- */
+/** Press and hold a message, the way a thumb does, to raise its actions. */
 async function pressAndHold(page, locator) {
   await locator.hover();
   await page.mouse.down();
@@ -264,10 +179,8 @@ async function pressAndHold(page, locator) {
 }
 
 /**
- * Take the live socket away for good, without touching navigator.onLine and
- * without touching HTTP. The reload is the point: routing cannot reach a
- * WebSocket that is already open, so the connection has to be prevented rather
- * than interrupted. Everything sent afterwards takes the HTTP fallback.
+ * Take the live socket away for good, without touching navigator.onLine and without
+ * touching HTTP.
  */
 async function killSocket(page) {
   await page.routeWebSocket('**/socket.io/**', (ws) => ws.close());
@@ -310,9 +223,6 @@ async function copyInviteLink(page) {
   return m[0].trim();
 }
 
-// ---------------------------------------------------------------------------
-// THE DEVICE KNOWS IT IS OFFLINE
-// ---------------------------------------------------------------------------
 
 test('going offline is said in words, and coming back does not cost you what you typed', async ({ browser }) => {
   test.slow();
@@ -346,19 +256,7 @@ test('going offline is said in words, and coming back does not cost you what you
 
 test('going offline anywhere brings up the bird game, and the game itself needs no network', async ({ browser }) => {
   test.slow();
-  // DECIDED, NOT DEFECTIVE. This spec shipped red under the name "the offline
-  // screen buries the plan you are standing in the middle of", arguing the
-  // plan's name and address should stay readable. The call went the other way
-  // on 2026-08-26: anytime anything goes offline, the game is the screen,
-  // everywhere. So what this pins now is THAT design, in both halves:
-  //
-  //   1. The takeover really happens on every screen, including mid chat.
-  //      A gate that only covered some screens would be the defect now.
-  //   2. The game genuinely runs offline. FlockBirdGame is pure canvas
-  //      drawing, no image files, no fetches, so cutting the network before
-  //      it ever mounts must still produce a live, playable game. If somebody
-  //      ever gives the bird a fetched sprite sheet, this goes red in the one
-  //      place that would notice.
+  // The takeover really happens on every screen, including mid chat.
   const ada = await newPerson(browser, 'offline-game');
   const name = `Buried ${ada.surname}`;
   await createFlockNamed(ada.page, name);
@@ -403,9 +301,6 @@ test('going offline anywhere brings up the bird game, and the game itself needs 
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE DEVICE THINKS IT IS ONLINE AND NOTHING GETS THROUGH
-// ---------------------------------------------------------------------------
 
 test('a cold start that cannot reach Flock does not silently show a signed-in person the sign-in screen', async ({ browser }) => {
   test.slow();
@@ -427,10 +322,6 @@ test('a cold start that cannot reach Flock does not silently show a signed-in pe
     .getByText(/couldn.t reach flock|you.re offline|check your (signal|connection)|no connection/i)
     .count();
 
-  // Being shown "Welcome back. Sign in" is being told you are signed out. If
-  // the app is going to show that to somebody who is not, it has to say why,
-  // or the next thing that happens is they type their password into a form
-  // that cannot possibly work.
   expect(onSignIn && toldWhy === 0,
     'a signed-in person whose phone cannot reach the server was dropped on the sign-in form with nothing said')
     .toBe(false);
@@ -449,9 +340,8 @@ test('a send that cannot reach Flock says so, and the sentence stays on the scre
   await cutTheWire(ada.page);
   await sendInFlock(ada.page, 'running twenty minutes late sorry');
 
-  // The exact sentence api.js writes for a fetch that dies while the device
-  // still believes it is online. Not "you're offline", because they are not,
-  // and not a raw TypeError, which is what used to reach the screen.
+  // The exact sentence api.js writes for a fetch that dies while the device still
+  // believes it is online.
   await expect(ada.page.getByText(/couldn.t reach flock\. give it a second and try again\./i))
     .toBeVisible({ timeout: 20_000 });
   // And the bubble is marked, so the failure outlives the toast.
@@ -475,11 +365,7 @@ test('the message that did not send is still there the next time the app opens',
   await sendInFlock(ada.page, 'i got us a table by the window');
   await expect(failedMark(ada.page).first()).toBeVisible({ timeout: 20_000 });
 
-  // Signal comes back and the app is opened again. On a phone this is the
-  // ordinary case, not an unusual one: the tab reloads, or iOS evicts the web
-  // view, or the person closes Flock and comes back to it. The failed bubble
-  // is React state and nothing else, so everything they typed goes with it,
-  // and so does the "Tap to retry" they were told to come back to.
+  // Signal comes back and the app is opened again.
   await ada.page.unroute('**/api/**');
   await ada.page.reload();
   await openFlockChat(ada.page, name);
@@ -512,9 +398,6 @@ test('a create that cannot reach Flock puts back everything that was typed', asy
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE SERVER ANSWERS, BADLY
-// ---------------------------------------------------------------------------
 
 test('a 502 and a 500 both mark the message as not sent instead of leaving it looking delivered', async ({ browser }) => {
   test.slow();
@@ -552,9 +435,6 @@ test('a 502 and a 500 both mark the message as not sent instead of leaving it lo
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// A REQUEST THAT HANGS, WHICH IS NOT THE SAME AS ONE THAT FAILS
-// ---------------------------------------------------------------------------
 
 test('a send that hangs is given up on and reported, and the composer works again', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -579,10 +459,7 @@ test('a send that hangs is given up on and reported, and the composer works agai
   expect(waited, 'seconds a person waited before being told').toBeLessThan(25);
   await expect(failedMark(ada.page).first()).toBeVisible();
 
-  // And the screen is usable afterwards: no spinner still running and no dead
-  // composer. Send is disabled while the box is empty by design, so this types
-  // first; asserting it enabled on an empty composer was a spec bug, not a
-  // product one, and it cost a run to find out.
+  // And the screen is usable afterwards: no spinner still running and no dead composer.
   await composer(ada.page).fill('typing again');
   await expect(composer(ada.page)).toHaveValue('typing again');
   await expect(ada.page.getByRole('button', { name: 'Send message' })).toBeEnabled();
@@ -611,9 +488,6 @@ test('a hung write hands the control back instead of leaving it disabled', async
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// OPTIMISTIC UI THAT HAS TO BE RECONCILED
-// ---------------------------------------------------------------------------
 
 test('a reaction the server never got is taken back off the screen, and the toast names it', async ({ browser }) => {
   test.slow();
@@ -634,9 +508,7 @@ test('a reaction the server never got is taken back off the screen, and the toas
   await expect(heart).toBeVisible({ timeout: 10_000 });
   await heart.click();
 
-  // The reaction moves on the tap. Then it has to move back, and the sentence
-  // has to name the action, or the movement reads as a bug rather than a
-  // refusal.
+  // The reaction moves on the tap.
   await expect(ada.page.getByText(/your reaction didn.t save\./i)).toBeVisible({ timeout: 20_000 });
   await expect(ada.page.getByText(/couldn.t reach flock/i)).toBeVisible();
 
@@ -673,9 +545,6 @@ test('the Tonight control does not light up for a write that never landed', asyn
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// COMING BACK
-// ---------------------------------------------------------------------------
 
 test('coming back online sends nothing by itself, and a tapped retry sends exactly once', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -689,9 +558,6 @@ test('coming back online sends nothing by itself, and a tapped retry sends exact
   await sendInFlock(ada.page, 'we are at the bar upstairs');
   await expect(failedMark(ada.page).first()).toBeVisible({ timeout: 20_000 });
 
-  // Signal returns. Nothing is tapped. A write that re-fires itself on
-  // reconnect is how one message becomes two, and a duplicate is worse than a
-  // failure because nobody can tell which one the group answered.
   await ada.page.unroute('**/api/**');
   await ada.page.waitForTimeout(8000);
   await expect(failedMark(ada.page).first()).toBeVisible();
@@ -711,9 +577,7 @@ test('coming back online sends nothing by itself, and a tapped retry sends exact
 });
 
 test('a message the server stored but never got to answer for is not stored again by the retry', async ({ browser }) => {
-  // The connection that drops AFTER the insert: the row is there and the
-  // answer is not. The app can only say it did not send, and the retry it
-  // offers used to be a second message for everybody else in the chat.
+  // The connection that drops AFTER the insert: the row is there and the answer is not.
   test.setTimeout(150_000);
   const ada = await newPerson(browser, 'offline-stored');
   const name = `Stored ${ada.surname}`;
@@ -754,9 +618,6 @@ test('a message the server stored but never got to answer for is not stored agai
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE SOCKET
-// ---------------------------------------------------------------------------
 
 test('the chat header does not claim you are online when nothing is connected', async ({ browser }) => {
   test.slow();
@@ -769,11 +630,7 @@ test('the chat header does not claim you are online when nothing is connected', 
   await cutTheWire(ada.page);
   await ada.page.waitForTimeout(2000);
 
-  // Nothing is connected: no socket, no HTTP. Real-time delivery is dead, so
-  // anything the rest of the flock says will not arrive, and there is no other
-  // channel that would catch it up. The header is the one place a person
-  // looks, and it carries a green dot and the word "online" that are a
-  // hardcoded literal in screens/ChatDetail.js, wired to nothing at all.
+  // Nothing is connected: no socket, no HTTP.
   await expect(ada.page.getByText('online', { exact: true }),
     'the header claims a live connection that does not exist')
     .toHaveCount(0);
@@ -781,9 +638,6 @@ test('the chat header does not claim you are online when nothing is connected', 
   await ada.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE PAGE PEOPLE ACTUALLY OPEN IN A VENUE
-// ---------------------------------------------------------------------------
 
 test('a guest RSVP that never reached Flock is not reported back as done', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -825,19 +679,6 @@ test('a guest RSVP that never reached Flock is not reported back as done', async
   await host.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE BACKEND COMES BACK, AND NOBODY TOUCHES ANYTHING
-//
-// 2026-08-27: two real deploy blips stranded a signed-in person twice, once on
-// the boot screen and once behind the flock list's failure card, and in both
-// cases the app only recovered when a human acted. The boot screen literally
-// says "It keeps trying on its own" and the list card implies a moment's
-// patience is enough, so these hold both to their word: the server returns,
-// and the app must come back with zero clicks, zero reloads, zero tab
-// switches. The boot spec rides the 15s auth retry interval; the list spec
-// rides the error-gated recovery tick, because in its scenario the socket
-// never dropped and no reconnect, online or visibility signal is ever coming.
-// ---------------------------------------------------------------------------
 
 test('the boot screen recovers by itself when the server comes back', async ({ browser }) => {
   test.slow();
@@ -860,16 +701,11 @@ test('a flock list that failed to load heals itself once the server is back', as
   test.setTimeout(120_000);
   const ada = await newPerson(browser, 'list-recover');
 
-  // One bad gateway on exactly the list request, socket untouched. The
-  // request wrapper retries a 502 twice in-layer, so the route stays bad
-  // until unrouted or the card could never appear at all.
+  // One bad gateway on exactly the list request, socket untouched.
   await ada.page.route('**/api/flocks', (route) => route.fulfill({
     status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Bad gateway' }),
   }));
   await ada.page.reload();
-  // The Nest's note says the fact once ("Your plans are still there.") where
-  // it said what the screen was not ("This is the list failing to load, not
-  // the list being empty."); the note is the same card with the same Try again.
   await expect(ada.page.getByText(/your plans are still there/i).first()).toBeVisible({ timeout: 30_000 });
 
   await ada.page.unroute('**/api/flocks');

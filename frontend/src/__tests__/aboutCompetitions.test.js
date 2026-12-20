@@ -1,36 +1,4 @@
-/**
- * /about's Competitions and Honors (2026-11-06), from src/website/competitions.js.
- *
- * What this pins:
- *   1. the data keeps to its rules: every entry names its organizer, who
- *      entered it and a status that is a past or present fact, never a
- *      result (finalist, winner, award) and never a prize, fee or deadline; the
- *      date behind a status says the same month as the words, and none is in
- *      the future, except the main ones being entered next ("Entering,
- *      <month>"), which are never in the past; Asad is
- *      on DECA, the Diamond Challenge and Conrad; every credit says "By";
- *   2. the page renders every entry as a row of the Competitions ledger on the
- *      navy band, between the milestones (or the honors) and where things
- *      stand: the name, who runs it and who entered it, beside the status. The
- *      middle column, a line on what went in, came off on 2026-11-11, and the data no longer carries it;
- *   3. the Honors section is there only when HONORS has an entry. Empty, the
- *      page says nothing about honors at all (no heading, no "coming soon");
- *      with one, it is the dated log on the stone band before the
- *      competitions, and no two neighbouring sections share a band;
- *   4. the DECA result the site has claimed since August is an honor, not a
- *      milestone labelled "Award", and the JSON-LD `award` says it in the
- *      same words as the Honors entry.
- *
- * Both Honors states render the real AboutPage with competitions.js mocked
- * inside jest.isolateModules, to static markup from that fresh registry.
- *
- * "In the future" is measured against the real clock on purpose: a status is
- * a fact about the past or present whenever the suite runs, and a pinned
- * clock would fail the day an honor from after 2026-11-06 is added.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false aboutCompetitions
- */
+/** the Honors section is there only when HONORS has an entry. */
 
 const fs = require('fs');
 const path = require('path');
@@ -66,10 +34,7 @@ const startOf = (date) => {
 const RESULT_WORDS = /finalist|semi-?final|winner|\bwon\b|\bwin\b|award|\bplace[ds]?\b|prize|honou?r/i;
 const MONEY_AND_DATES = /\$|\bprize|\bfee\b|deadline|\bdue\b|scholarship/i;
 
-// Renders the real page with competitions.js replaced, from a fresh registry,
-// to static markup (the testing library registers hooks when it is required,
-// so it cannot be required again inside a test). The effect that sets the
-// title does not run; nothing here reads it.
+// The effect that sets the title does not run; nothing here reads it.
 function renderWith(data) {
   let markup;
   jest.isolateModules(() => {
@@ -119,10 +84,6 @@ describe('competitions.js keeps to its rules', () => {
     }
   });
 
-  /* the main competitions Flock is entering next are
-     listed too ("Entering, <month>"). An upcoming one is never in the past:
-     when its month goes by, this fails until the status says what happened,
-     which keeps the page from claiming a plan that already ran. */
   test('the date behind a status says the same thing as its words; what is in is not in the future, and what is next is not in the past', () => {
     const now = Date.now();
     const thisMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -154,10 +115,8 @@ describe('competitions.js keeps to its rules', () => {
     }
   });
 
-  /* each competition shows its organizer's logo. The
-     file must be in public/, be the size the entry says (so the tile keeps
-     its shape before it loads), and stay small; and nothing claims more than
-     the status does. */
+  /* The file must be in public/, be the size the entry says (so the tile keeps its shape
+     before it loads), and stay small; and nothing claims more than the status does. */
   test('every entry has its organizer\'s logo, a real file of the size it says', () => {
     const PUBLIC = path.join(__dirname, '..', '..', 'public');
     for (const c of COMPETITIONS) {
@@ -348,9 +307,7 @@ describe('Honors appear only when there is one', () => {
     expect(items[3].querySelector('time')).toBeNull();
     expect(flat(items[3].querySelector('.ab-when').textContent)).toBe('2026');
 
-    // The timeline (2026-11-11) has a dot for each, as a stage of the
-    // company's story, and each carries its competition's logo, the same
-    // file the Competitions ledger uses. The honor's own words stay in Honors alone.
+    // The honor's own words stay in Honors alone.
     const dots = Array.from(container.querySelectorAll('.ab-timeline li'));
     const deca = dots.find((li) => /DECA/.test(li.textContent));
     const lion = dots.find((li) => /LionCage/.test(li.textContent));

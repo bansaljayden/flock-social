@@ -1,21 +1,6 @@
 import { useEffect } from 'react';
 
-// LANDING ON A SECTION LINK. Every site page is a lazy chunk (index.js), so
-// when a visitor opens /#pricing or /privacy#ai the browser looks for the id
-// while #root is still empty, finds nothing, and leaves the page at the top:
-// 1,900-8,500px above the pricing section, 17,000px above Privacy's AI section
-// (the app's "What Birdie sends, in full" link opens that one). Six of the
-// seven menu links on /research go through it.
-//
-// Rendered after the page inside its Suspense boundary, so its effect runs
-// once the page's sections exist. It scrolls the target into view, then keeps
-// it there while the page settles: the live demo, fonts and images can still
-// grow above the target after the first scroll, and a section link that lands
-// 300px short is the same failure as one that never moved. The watch ends the
-// moment the visitor scrolls, taps or types, and after SETTLE_MS regardless.
-//
-// A back/forward or reload visit is left alone: the browser restores where
-// the visitor was, and jumping to the hash would undo that.
+// Six of the seven menu links on /research go through it.
 const SETTLE_MS = 4000;
 const USER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
 
@@ -72,9 +57,7 @@ export function holdHashInView(win = window, { alignNow = true } = {}) {
   for (const type of USER_INPUT) win.addEventListener(type, stop, { capture: true, passive: true });
   timer = win.setTimeout(stop, SETTLE_MS);
   if (typeof win.ResizeObserver === 'function' && doc.body) {
-    // observe() reports the current size once straight away. That first
-    // report is not a shift, so it moves nothing: for an in-page link it
-    // would cut the native smooth scroll short with a jump.
+    // observe() reports the current size once straight away.
     let lastHeight = null;
     observer = new win.ResizeObserver((entries) => {
       const height = entries[entries.length - 1].contentRect.height;

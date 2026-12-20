@@ -1,27 +1,4 @@
-// Run: node --test __tests__/pushLateSendsAndSlots.test.js  (from backend/)
-//
-// Five delivery defects, pinned.
-//
-//   1. A SEND THE DEADLINE GAVE UP ON IS NOT A FAILED SEND. firebase-admin has
-//      no way to cancel a request, so a send still out at the 8 second
-//      deadline carried on and very often landed. It came back as a plain
-//      failure, so pushHelper queued a retry and a second copy followed a
-//      minute later, and services/crowdAlerts.js released its once-per-flock
-//      claim so the next sweep sent the whole alert again. The deadline now
-//      answers `late`, and every decision waits for it.
-//   2. A RETRY GOES TO THE DEVICES THAT FAILED. It used to be all or nothing: a
-//      batch where the laptop accepted and the phone got a 5xx was never
-//      retried, because a second send to every device would have told the
-//      laptop twice. The retry row now names the phone (push_outbox.token_ids).
-//   3. ONE LOCK-SCREEN SLOT PER PERSON, NOT PER TYPE. fromUserId was not a
-//      conversation scope, so every friend request, "you are now friends" and
-//      free-tonight pulse shared one slot, and two payers on one bill replaced
-//      each other. The quiet-hours merge keys on the same scope.
-//   4. THE SOS ALARM AND ITS ALL-CLEAR SHARE ONE SLOT PER SENDER, so the
-//      all-clear replaces the "needs help" notification instead of leaving it
-//      in the tray to redraw the alarm when tapped.
-//   5. AN SOS WHOSE VISIBILITY CHECK CANNOT BE ANSWERED IS QUEUED, NOT DROPPED.
-//      A message waits in the app; an alarm is never replayed.
+// Run: node --test __tests__/pushLateSendsAndSlots.test.js (from backend/)
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
@@ -95,9 +72,6 @@ function lateResult(atDeadline, final) {
   return { result: { ...atDeadline, inFlight: 1, settled }, answer };
 }
 
-// ---------------------------------------------------------------------------
-// 1. The deadline ends the wait, not the send
-// ---------------------------------------------------------------------------
 test('a send still out at the deadline answers late with what it really came to', async () => {
   reset();
   let land;
@@ -207,9 +181,6 @@ test('a slow crowd alert keeps its claim until the sends answer, and loses it on
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. A retry goes to the devices that failed
-// ---------------------------------------------------------------------------
 test('a batch the laptop took and the phone did not is retried to the phone', async () => {
   reset();
   const { queued } = deliverable();
@@ -277,9 +248,6 @@ test('a row whose send is still out at the deadline is parked, and forgotten onc
   assert.deepStrictEqual(forgotten, [31]);
 });
 
-// ---------------------------------------------------------------------------
-// 3 and 4. One slot per conversation, and per person where a person is it
-// ---------------------------------------------------------------------------
 test('every person\'s request, acceptance and free-tonight pulse keeps its own slot', () => {
   const { collapseId } = firebaseService;
   for (const type of ['friend_request', 'friend_accepted', 'availability_pulse']) {
@@ -352,12 +320,6 @@ test('an overnight hold merges on the same conversation the lock screen collapse
   }
 });
 
-// An ops alert names no plan and no person, so it had ONE slot for every
-// alert there is. services/serverFaultAlert.js can raise two in one run, and
-// at 03:00 the second was merged over the first: the admin heard about the
-// stalled job at 08:00 and never about the errors, while services/opsAlert.js
-// counted both as delivered and held the day's claim for each. One slot per
-// alert key; the same alert raised again still replaces itself.
 test('two different ops alerts held overnight are two notifications, and one alert raised twice is one', async () => {
   const { collapseId } = firebaseService;
   const errors = { type: 'ops_alert', alert: 'server_errors' };
@@ -401,9 +363,6 @@ test('two different ops alerts held overnight are two notifications, and one ale
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// 5. An alarm is not lost to a database blip
-// ---------------------------------------------------------------------------
 test('an SOS whose visibility check cannot be answered is queued for retry, not dropped', async () => {
   for (const type of ['safety_alert', 'safety_alert_cancelled']) {
     reset();
@@ -458,9 +417,7 @@ test('the released SOS asks again and is kept while the answer is still unavaila
   assert.strictEqual(requeued, 0, 'a released row queued a second copy of itself');
 });
 
-// ---------------------------------------------------------------------------
 // The badge, pinned against the SQL (deviceTokenClaims.test.js runs it)
-// ---------------------------------------------------------------------------
 test('the icon badge leaves out a banned sender in both halves of the count', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'pushHelper.js'), 'utf8');
   const fn = src.slice(src.indexOf('async function unreadBadge('), src.indexOf('async function deliver('));

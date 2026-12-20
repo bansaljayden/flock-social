@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE STRIP STOPS CLAIMING AN ORDERING IT CANNOT DEFEND.
-//
-// /api/venue-dashboard/strip scores the owner's venue and its neighbours with
-// the same model and lays the numbers side by side — which is implicitly a
-// RANKING, and the ranking was measured: pairwise ordering on held-out rows
-// came back 43.1% BACKWARDS (2026-08-19 model-defect hunt). A coin flip is
-// 50%. So a raw "they're busier than you tonight" read off two model scores is
-// slightly worse than guessing, delivered to a paying business owner as
-// analytics.
-//
-// The hedge, pinned here:
-//   1. Every row carries its predictionMethod, so a rule-engine number (a
-//      category prior, identical for every same-category venue) is never
-//      dressed as a model reading.
-//   2. An ordering claim ('busier' / 'quieter') is only drawn when BOTH sides
-//      are model-scored AND the gap clears STRIP_ORDERING_MIN_GAP. Below the
-//      threshold the honest answer is no claim at all — the numbers still
-//      show, the ranking sentence does not.
-//   3. Rule-engine rows can never be part of a claim, whatever the gap: the
-//      gap between two category priors is a fact about the categories, not
-//      about tonight.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -81,9 +57,7 @@ test('missing scores and missing rows draw no claim', () => {
 });
 
 test('the threshold is meaningfully wide — at least a full label band', () => {
-  // Labels change every 20 points (crowdEngine.getLabel). A claim drawn inside
-  // one band would rank two venues the product itself describes with the same
-  // word. 43.1% of orderings measured backwards; the gap is the only hedge.
+  // Labels change every 20 points (crowdEngine.getLabel).
   assert.ok(STRIP_ORDERING_MIN_GAP >= 20,
     `STRIP_ORDERING_MIN_GAP=${STRIP_ORDERING_MIN_GAP} is inside one label band`);
 });

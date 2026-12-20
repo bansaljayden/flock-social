@@ -1,43 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// NOBODY GETS MAILED WHO ASKED NOT TO BE, OR WHOSE MAILBOX IS GONE.
-// ===========================================================================
-// The audit of the outbound-mail lane found three holes, and this file
-// pins all three shut:
-//
-//   1. THERE WAS NO SUPPRESSION LIST. Every sender checked whether an address
-//      LOOKED deliverable and whether a feature switch was on. Neither is the
-//      question "did the last message to this address hard bounce". So a dead
-//      mailbox kept getting the Monday digest every week forever, billed each
-//      time, each bounce charged against flockcorp.com's reputation with the
-//      receiving providers, which is what eventually puts everyone else's
-//      password reset in spam.
-//
-//   2. THE WAITLIST CONFIRMATION HAD NO UNSUBSCRIBE. It announces a future
-//      mailing ("We'll let you know as soon as it's ready") to addresses
-//      collected on a public marketing page, and carried no link, no RFC 8058
-//      header, and no column that could have recorded a request to stop.
-//
-//   3. NOTHING EVER HEARD ABOUT A BOUNCE. `sent: true` was the end of the
-//      story; Resend's delivery webhook had no endpoint to call.
-//
-// The properties that matter, in the order the code meets them:
-//   * the suppression check is INSIDE sendEmail, so no caller can skip it;
-//   * a hard bounce blocks everything EXCEPT an emergency, an unsubscribe
-//     blocks optional mail only, marketing and the share-my-location email
-//     (unsubscribing from the waitlist must not break a password reset; see
-//     __tests__/locationShareOptOut.test.js), and the emergency exception is
-//     the SOS alert and nothing else: a bounce is a fact about a mailbox and a
-//     complaint about a venue digest is not a refusal of an ambulance;
-//   * the check FAILS OPEN, because a Postgres blip swallowing an SOS is a
-//     worse outcome than one wasted send;
-//   * an unsubscribe token is scoped to one address and cannot be edited into
-//     another recipient's;
-//   * the emailed GET renders and only a POST writes, so Safe Links cannot
-//     unsubscribe anyone;
-//   * the webhook refuses everything without a verified Svix signature.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -133,9 +94,6 @@ function silence() {
   return { text: () => lines.join('\n'), restore() { Object.assign(console, real); } };
 }
 
-// ===========================================================================
-// 1. The check is on the send path
-// ===========================================================================
 
 test('a hard-bounced address is refused by sendEmail itself, before the provider', async () => {
   resetWorld();
@@ -212,14 +170,8 @@ test('a complaint blocks transactional mail too: it is the strongest instruction
 });
 
 test('an EMERGENCY walks past every suppression reason, because a bounce is not consent', async () => {
-  // The defect: HARD_REASONS blocked every category, so a trusted contact whose
-  // address once hard bounced, or who once hit "spam" on a Monday venue digest,
-  // received no SOS alert and nobody was told. A trusted contact is a third
-  // party who never signed up, typically a parent, on a product whose floor is
-  // 13. A bounce is a fact about a mailbox on one past day; a complaint is a
-  // refusal of the thing complained about. Neither is a refusal of an
-  // emergency from the person who named that contact, and the cost of being
-  // wrong the other way is an alert that is never sent and never seen to fail.
+  // A trusted contact is a third party who never signed up, typically a parent, on a
+  // product whose floor is 13.
   for (const reason of ['bounce', 'complaint', 'unsubscribe']) {
     resetWorld();
     suppressionRows.set('parent@example.com', reason);
@@ -302,9 +254,6 @@ test('a suppression that could not be written is reported as a failure, not swal
   } finally { cap.restore(); }
 });
 
-// ===========================================================================
-// 2. The per-recipient daily cap
-// ===========================================================================
 
 test('a send loop is stopped at the per-recipient daily cap, whatever the caller does', async () => {
   resetWorld();
@@ -343,9 +292,6 @@ test('the cap is per recipient, so one busy address does not mute another', asyn
   } finally { cap.restore(); r.restore(); }
 });
 
-// ===========================================================================
-// 3. The unsubscribe token
-// ===========================================================================
 
 test('the token round-trips the address it was minted for', () => {
   const t = unsub.mintUnsubscribeToken('Person@Example.com');
@@ -381,9 +327,6 @@ test('the unsubscribe key is DERIVED, so a session token cannot verify as one', 
   assert.strictEqual(unsub.verifyUnsubscribeToken(session), null);
 });
 
-// ===========================================================================
-// 4. The unsubscribe route: GET renders, POST writes
-// ===========================================================================
 
 function serveRouter(mountPath, router) {
   const app = express();
@@ -393,9 +336,8 @@ function serveRouter(mountPath, router) {
   return app;
 }
 
-// `bodiless` sends a POST with neither Content-Length nor Transfer-Encoding,
-// which is a request with no body at all. Left to itself Node's client adds
-// `Content-Length: 0`, which is a body, just an empty one.
+// `bodiless` sends a POST with neither Content-Length nor Transfer-Encoding, which is a
+// request with no body at all.
 function request(app, method, path, { headers = {}, body, bodiless = false } = {}) {
   return new Promise((resolve, reject) => {
     const server = app.listen(0, () => {
@@ -487,16 +429,11 @@ test('a write that failed answers 500, not the page that says it worked', async 
   } finally { cap.restore(); }
 });
 
-// ===========================================================================
-// 5. The Resend webhook
-// ===========================================================================
 
 const WEBHOOK_SECRET_RAW = crypto.randomBytes(24).toString('base64');
 
-// server.js counts every 5xx other than 502-504 as a server fault, and ten in
-// fifteen minutes send the day's one server_errors alert. The apps below mount
-// the same counter first, as server.js does, so a test can read what a
-// request would have cost.
+// server.js counts every 5xx other than 502-504 as a server fault, and ten in fifteen
+// minutes send the day's one server_errors alert.
 const { faultMiddleware, serverFaultStatus, __resetServerFaults } = require('../utils/serverFault');
 // 'finish', where a response is counted, can land after the client has it.
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -518,9 +455,7 @@ function signedPost(app, payload, {
   secret = WEBHOOK_SECRET_RAW, id = 'msg_1', timestamp, tamper,
   path = '/api/email-events', contentType = 'application/json', signatureHeader,
 } = {}) {
-  // Indented, so these bytes differ from what JSON.stringify gives back after
-  // a parse. A route that verified a re-serialised object instead of the raw
-  // bytes would refuse every event below that expects a 200.
+  // Indented, so these bytes differ from what JSON.stringify gives back after a parse.
   const body = JSON.stringify(payload, null, 2);
   const ts = String(timestamp != null ? timestamp : Math.floor(Date.now() / 1000));
   const signed = `${id}.${ts}.${body}`;
@@ -633,9 +568,7 @@ test('a timestamp from the future is refused too, not only one from the past', a
   const cap = silence();
   try {
     await withEnv({ RESEND_WEBHOOK_SECRET: `whsec_${WEBHOOK_SECRET_RAW}` }, async () => {
-      // A day ahead, the mirror of the case above. The exact edge is pinned on a
-      // fixed clock below; over HTTP a margin is needed that no tick of the
-      // clock between this line and the route's own reading can close.
+      // A day ahead, the mirror of the case above.
       const ahead = Math.floor(Date.now() / 1000) + 24 * 3600;
       const res = await signedPost(webhookApp(), bounced('dead@example.com'), { timestamp: ahead });
       assert.strictEqual(res.status, 400);
@@ -655,10 +588,8 @@ test('the replay window is five minutes either side, to the second', () => {
 });
 
 test('during a secret rotation the matching signature is found wherever it sits in the header', async () => {
-  // While a rotation is under way the sender signs with both secrets, so the
-  // header carries two entries and the one that matches is not always first.
-  // Checking only the first, or only the last, refuses real events until the
-  // rotation ends.
+  // While a rotation is under way the sender signs with both secrets, so the header
+  // carries two entries and the one that matches is not always first.
   const otherKey = crypto.randomBytes(24);
   const otherMac = (signed) => crypto.createHmac('sha256', otherKey).update(signed).digest('base64');
   const cap = silence();
@@ -702,15 +633,6 @@ test('a delivered event is acknowledged and changes nothing', async () => {
   } finally { cap.restore(); }
 });
 
-// ---------------------------------------------------------------------------
-// 5b. What an outsider can make the webhook answer, and what that costs
-// ---------------------------------------------------------------------------
-// The svix headers are not secret and a current timestamp is free, so every
-// check ahead of the body passes for anybody who sends three made-up headers.
-// A body that never reached the raw-body parser was then answered 500 with a
-// line blaming server.js. A 500 is a counted server fault, so ten of those
-// requests sent the day's one server_errors alert, with the wrong diagnosis,
-// and left nothing to send when a real storm of 500s came later that day.
 
 function madeUpSvixHeaders(extra = {}) {
   return {
@@ -762,9 +684,8 @@ test('a body that is not JSON, or no body at all, is a client error: 415, never 
 });
 
 test('a JSON body with no raw bytes beside it is still the mount bug: a counted 500 and the line that says so', async () => {
-  // The two ways server.js could lose the bytes: a parser that does not keep
-  // them, or no parser at all. Either turns every genuine event into this, so
-  // it has to stay loud.
+  // The two ways server.js could lose the bytes: a parser that does not keep them, or no
+  // parser at all.
   const behindPlainJson = express();
   behindPlainJson.use(faultMiddleware);
   behindPlainJson.use(express.json());
@@ -792,9 +713,7 @@ test('a JSON body with no raw bytes beside it is still the mount bug: a counted 
 });
 
 // server.js's own parser table, lifted out of the source the way
-// __tests__/bodyLimitAudit.test.js lifts it. The 500 above is out of an
-// outsider's reach only if every JSON request that gets through the real table
-// to this route carries its bytes, so the two halves are tested together.
+// __tests__/bodyLimitAudit.test.js lifts it.
 function appBehindServerParsers() {
   const src = require('node:fs').readFileSync(require.resolve('../server.js'), 'utf8');
   const start = src.indexOf('const JSON_BODY_ENVELOPE_BYTES');
@@ -848,19 +767,9 @@ test('behind the parsers server.js really mounts, a genuine event verifies at ev
   } finally { cap.restore(); }
 });
 
-// ---------------------------------------------------------------------------
-// 5c. The secret is judged by what it decodes to
-// ---------------------------------------------------------------------------
-// The route used to count the characters after `whsec_` and hand the rest to
-// Buffer.from(_, 'base64'), which never throws and skips what it cannot read.
-// Every value below got past that, became a key that is not the real one, and
-// said nothing. A genuine event then failed its signature, or, where the value
-// was typed junk, anybody who signed with what it decodes to could suppress
-// any address they liked. Each one now answers 503 and says what is wrong.
 
-// A fresh copy of the route module, so its require-time check and its
-// once-per-process warning run again under the environment given. The cached
-// copy every other test uses is put back.
+// A fresh copy of the route module, so its require-time check and its once-per-process
+// warning run again under the environment given.
 function freshEmailWebhook(env) {
   const id = require.resolve('../routes/emailWebhook');
   const kept = require.cache[id];
@@ -910,9 +819,6 @@ test('a secret that is set but malformed is refused with 503 and named as malfor
         assert.strictEqual(state.key, null, `${what} was accepted as a key`);
         assert.match(state.problem, /^is set but /, what);
         assert.match(state.problem, why, what);
-        // Signed with what Node's decoder makes of the value, which is the key
-        // the route used to verify with. For the junk values, that was a forged
-        // suppression of somebody else's address.
         const lenient = Buffer.from(value.trim().replace(/^whsec_/, ''), 'base64');
         const res = await signedPost(app, bounced('victim@example.com'), { secret: lenient.toString('base64') });
         assert.strictEqual(res.status, 503, `${what} answered ${res.status} ${res.text}`);
@@ -994,9 +900,6 @@ test('at boot in production a missing secret and a malformed one are each named 
     'a usable secret says nothing at boot');
 });
 
-// ===========================================================================
-// 6. server.js wiring — the same class of miss that 401'd the digest link
-// ===========================================================================
 
 test('server.js mounts /api/unsubscribe and /api/email-events ahead of the bare /api catch-alls', () => {
   const src = require('node:fs').readFileSync(require.resolve('../server.js'), 'utf8');
@@ -1018,17 +921,8 @@ test('the webhook path gets a parser that keeps the raw bytes, or its signature 
     'the webhook parser must capture the raw body via body-parser verify');
 });
 
-// ===========================================================================
-// 7. The confirm button gets past server.js's cors, not just past the router
-// ===========================================================================
-// Every test above mounts the router on a bare app, which is how the button
-// was found broken in the product while this file stayed green. A browser puts
-// an Origin header on every form POST, same-origin included: `null` under
-// helmet's `Referrer-Policy: no-referrer`, or the API's own origin. Neither is
-// on the allowlist, so the real cors mount answered 403 {"error":"Not allowed
-// by CORS"} and the opt-out never ran. Only a provider's one-click POST, which
-// carries no Origin, got through. These tests run server.js's own allowlist and
-// cors mount, lifted from the source, in front of the real routers.
+// A browser puts an Origin header on every form POST, same-origin included: `null` under
+// helmet's `Referrer-Policy: no-referrer`, or the API's own origin.
 
 function appBehindServerCors() {
   const src = require('node:fs').readFileSync(require.resolve('../server.js'), 'utf8');
@@ -1079,10 +973,8 @@ test('the confirm button works from the page: Origin null and the API origin bot
 });
 
 test("the location email's stop button gets past the same cors mount: it lives under /api/unsubscribe/", async () => {
-  // routes/unsubscribe.js /location-share, the link every share-my-location
-  // email carries (routes/safety.js). Its page posts to itself exactly like the
-  // waitlist page, so it needs the same exemption, which covers the prefix and
-  // anything under it and nothing that only starts with the same letters.
+  // routes/unsubscribe.js /location-share, the link every share-my-location email carries
+  // (routes/safety.js).
   for (const headers of [
     { ...FORM, origin: 'null' },
     { ...FORM, host: 'api.flockcorp.com', origin: 'https://api.flockcorp.com' },

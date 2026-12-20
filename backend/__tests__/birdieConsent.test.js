@@ -1,42 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// BIRDIE ASKS BEFORE ANYTHING GOES TO GEMINI, AND THE SERVER HOLDS THE LINE
-// FOR EVERY CLIENT THAT ASKS.
-//
-// Every Birdie turn sends the user's messages, first name, age range, what they
-// have open in the app, their area when location is on, and on request their
-// plans and friends' names to Google's Gemini. App Store Guideline 5.1.2(i)
-// asks for explicit permission before personal data goes to a third-party AI.
-// The app asks once, before the first message (components/birdie/BirdiePanel
-// .js), and the answer is users.birdie_ai_consent_at (migration 100).
-//
-// TWO KINDS OF CLIENT, AND BOTH DIRECTIONS ARE PINNED HERE.
-//
-// A client that runs the question sends consentFlow: 'ask' on every turn
-// (sendAiChat in the frontend's services/api.js). For it the server holds the
-// line on its own, so a stale copy of the answer or a direct call cannot skip
-// the question:
-//   1. no recorded consent: 403 BIRDIE_CONSENT_REQUIRED, Gemini never called,
-//      no chat created, the user's name and birthday never even read
-//   2. a refusal costs no message from the user's day
-//   3. Allow records a time, a repeated Allow keeps the first one, withdraw
-//      clears it, and /chat follows each change on the very next turn
-//   4. nothing else the client sends can stand in for the recorded answer
-//
-// An iOS build installed before the question existed sends no flag. It has no
-// question to show and no way to record an answer, and every account starts
-// with the column NULL, so refusing it would switch Birdie off for every
-// person on that build, including the one App Review is testing. It is served
-// exactly as before:
-//   5. an answer with no consent on record, and the column is never read, not
-//      even when reading it would fail
-//   6. the flag takes one value, and the frontend sends that value
-//
-// Allow also says which question it answered (migration 122), and /chat reads
-// the zone a turn carries only on a yes to one that names it. The app's half
-// is pinned at the bottom; the route's, on a real database, is
-// birdieConsentCopyRealDb.test.js. A turn that sends a zone without the flag
-// is held to that same yes, and a turn with neither still reads nothing.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -51,10 +13,8 @@ process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.NODE_ENV;
 
-// --- a users table with the two columns that matter -------------------------
-// The consent time (migration 100) and which question it answered (migration
-// 122). The statements' own Postgres semantics are run for real in
-// birdieConsentCopyRealDb.test.js; this file is about who is held to them.
+// a users table with the two columns that matter The consent time (migration 100) and
+// which question it answered (migration 122).
 const pool = require('../config/database');
 const consentAt = new Map(); // user id -> Date | null
 const consentCopy = new Map(); // user id -> number | null
@@ -95,9 +55,6 @@ const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
 
-// --- Gemini, faked, and counted ---------------------------------------------
-// Every chat it is asked to open is kept, because the system instruction is
-// where a zone that got through would show.
 const genaiMod = require('@google/genai');
 let chatsCreated = 0;
 let sendCalls = 0;
@@ -323,13 +280,8 @@ test('the flag takes one value; anything else is refused before any spend', asyn
   assert.strictEqual(chatsCreated, 1, 'only the null turn reached Gemini');
 });
 
-// --- a zone sent without the flag -------------------------------------------
-// Every client that sends a zone also sends the flag: the zone joined the turn
-// together with the question that names it. A turn with a zone and no flag is
-// made by hand, and leaving the flag off must not be the way past the answer.
-// The zone is read only on the account's recorded yes to the question that
-// names it. On anything else Birdie is told the zone is unknown, and the turn
-// is still answered, since no flag is also how an installed build looks.
+// a zone sent without the flag Every client that sends a zone also sends the flag: the
+// zone joined the turn together with the question that names it.
 
 const ZONE = 'America/New_York';
 const nowLine = () => (chatParams[0]?.config?.systemInstruction || '').split('\n').find((l) => l.startsWith('- Now: ')) || '';
@@ -343,9 +295,8 @@ function assertZoneWithheld(res) {
 }
 
 test('a zone sent without the flag stays out of Gemini on an account with no yes on record', async () => {
-  // The second row cannot be written by the consent routes (withdrawing
-  // clears both columns); it is here so the time is what decides, not the
-  // number alone.
+  // The second row cannot be written by the consent routes (withdrawing clears both
+  // columns); it is here so the time is what decides, not the number alone.
   for (const [at, copy] of [[null, null], [null, 2]]) {
     consentAt.set(CURRENT_USER.id, at);
     consentCopy.set(CURRENT_USER.id, copy);
@@ -408,9 +359,7 @@ test('a zone sent without the flag is never let through by a consent read that f
 });
 
 test('the frontend sends exactly the flag this route holds to the answer', () => {
-  // The two halves meet on one literal. If the app sent a different spelling,
-  // every new client would be served as an installed build and the question
-  // would be the only thing standing between a turn and Gemini.
+  // The two halves meet on one literal.
   const api = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'src', 'services', 'api.js'), 'utf8');
   const start = api.indexOf('export async function sendAiChat(');
   assert.ok(start > -1, 'sendAiChat moved; point this test at it');
@@ -421,9 +370,6 @@ test('the frontend sends exactly the flag this route holds to the answer', () =>
 });
 
 test("the app's Allow names the question this route reads the zone on, and that question names the zone", () => {
-  // Migration 122. The number the app sends with Allow is what lets /chat
-  // read the zone the app sends on every turn, so it has to be the route's,
-  // and it has to be sent from a build whose question says the zone goes.
   const frontend = path.join(__dirname, '..', '..', 'frontend', 'src');
   const api = fs.readFileSync(path.join(frontend, 'services', 'api.js'), 'utf8');
   const sent = api.match(/export const BIRDIE_CONSENT_COPY = (\d+);/);

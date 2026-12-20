@@ -1,17 +1,4 @@
-/**
- * WHAT scripts/check-purchase-bundle.js LOOKS FOR, AND THAT IT FINDS IT.
- *
- * The script reads a real production build (`node scripts/check-purchase-bundle.js
- * iap --build` makes one with REACT_APP_PURCHASES=iap) and fails unless the
- * bundle holds what its mode allows: for iap, the App Store build, the
- * RevenueCat SDK and the Pro sheet, and none of the web's ways to pay. A build
- * takes minutes, so the suite does not make one; it pins the list and runs the
- * checker on small bundles written here, so a pattern that stops matching, or
- * a check that stops failing, shows up on every run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test purchaseBundleCheck --watchAll=false
- */
+/** WHAT scripts/check-purchase-bundle.js LOOKS FOR, AND THAT IT FINDS IT. */
 const path = require('path');
 
 const check = require(path.join(__dirname, '..', '..', 'scripts', 'check-purchase-bundle.js'));

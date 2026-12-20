@@ -1,29 +1,3 @@
-/**
- * SIGN IN WITH APPLE ON THE WEBSITE.
- *
- * flockcorp.com signs in with Apple through Apple's own JS in a popup, under
- * the Services ID com.flockcorp.flock.web (grouped with the app's bundle id,
- * so an Apple ID is one Flock account on both; the server half is pinned in
- * backend/__tests__/appleWebSignIn.test.js). What is pinned here:
- *   - the button exists on the two hosts Apple has a return URL for, and on
- *     no other website host, so no preview or laptop shows a dead button;
- *   - Apple's script comes from Apple's CDN, once;
- *   - the nonce is fetched when the person reaches for the button, not on
- *     page load (the nonce route is a metered sign-in door), and the popup
- *     opens inside the tap once it is ready;
- *   - the popup is configured with the Services ID, this host's return URL,
- *     the nonce and a state, and the token goes to the server with the nonce;
- *   - a dismissed popup says nothing, a blocked one says how to fix it, and an
- *     answer whose state does not match is never posted;
- *   - the sign-in screen asks before it makes a new account, the account is
- *     then asked for its year, and it finishes from the same popup;
- *   - on the website the screens order the ways in Apple, Google, email, and
- *     the "use the iPhone app" stopgap is gone.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=appleWebSignIn
- */
-
 const React = require('react');
 const { render, fireEvent, waitFor, act } = require('@testing-library/react');
 
@@ -114,13 +88,8 @@ const googleButton = (utils) => utils.queryByRole('button', { name: /continue wi
 const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-// The sign-in screen's tap says intent 'signin', and the server answers an
-// Apple ID with no account behind it that there is none, ahead of any year
-// question and whatever year came with it (`intent` in backend/routes/auth.js).
-// Only Create account's 'create', the same credentials again, is asked for
-// the year. A test that answers the first tap with the year ask is pinning a
-// conversation the server never has. userFacing as api.js marks any refusal
-// the server wrote a sentence for.
+// A test that answers the first tap with the year ask is pinning a conversation the
+// server never has.
 const noAccount = () => Object.assign(
   httpError(409, 'No Flock account uses this Apple ID yet.', { noAccount: true, canCreate: true }),
   { userFacing: true },
@@ -342,13 +311,8 @@ describe('a new account from the website', () => {
     expect(withYear[4]).toEqual({ dobGranularity: 'year', intent: 'create', nonce: 'n-1' });
   });
 
-  // Create account's year step leaves the Apple button finishing the account
-  // once the step has lost its hold. A tap of it with the year emptied is a
-  // 'create' with no year, which the website asks for the year again, so the
-  // step that opens is the button's own. A warning answered to its Continue
-  // says to tap Continue with Apple again, and that tap has to start the new
-  // account: it used to send 'signin', because the button's tap had spent the
-  // 'create' and the step kept nothing of it.
+  // Create account's year step leaves the Apple button finishing the account once the
+  // step has lost its hold.
   it('a year step the Apple button itself opened keeps its next tap starting over after the warning', async () => {
     const UNCONFIRMED = 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.';
     const onLoginSuccess = jest.fn();
@@ -389,9 +353,6 @@ describe('a new account from the website', () => {
 describe('the order of the ways in', () => {
   const emailField = (utils) => utils.container.querySelector('input[type="email"]');
 
-  // The standing "Signed up with Google or Apple? Use that button." hint was
-  // fine print and is gone; what these still hold is that no line on the
-  // screen names a button or an app that is not there.
   it('the sign-in screen offers Apple, then Google, then email, with no hint line under them', () => {
     const utils = render(React.createElement(LoginScreen, {
       onLoginSuccess: jest.fn(), onSwitchToSignup: jest.fn(), onSwitchToVenueLogin: jest.fn(),
@@ -477,10 +438,7 @@ describe('registration says what it needs before it needs it', () => {
   });
 
   it('the confirm-your-email screens name no address but the one the server really uses', () => {
-    // sendVerificationEmail takes sendEmail's default sender. The "It comes
-    // from" line on the confirm screens went with the rest of their fine
-    // print; any address they still name (the do-not-mail line) must be that
-    // one, so nobody is sent looking for mail from the wrong address.
+    // sendVerificationEmail takes sendEmail's default sender.
     const backend = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'services', 'emailService.js'), 'utf8');
     expect(backend).toMatch(/from = 'Flock <social@flockcorp\.com>'/);
     const verification = backend.slice(backend.indexOf('async function sendVerificationEmail'));

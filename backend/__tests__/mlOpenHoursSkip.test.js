@@ -1,34 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// The open-hours call filter in scripts/ml/collectRealtime.js, against a REAL
-// Postgres, with BestTime stubbed. Zero paid calls.
-//
-// WHAT IS BEING PINNED. The collector paces at one call per second and that
-// pacing is not negotiable (two account-wide 403s bought it), so the only way
-// to run the sweep more often is to stop making calls that cannot return
-// anything. A venue that is shut has one possible answer, and before
-// 2026-09-03 we spent a second of the cron's wall clock asking for it: the last
-// unfiltered run reported 245 rows against 1,149 skips.
-//
-// The filter reads the venue's OWN weekly forecast curve — the rows the model
-// trains on, on the venue_local axis since migration 023 — and treats a venue
-// as open at local hour H when that curve rises above zero anywhere in
-// H-2..H+2 on any day of the week. Everything unknown resolves toward spending
-// the call: no weekly rows means call, a curve that does not cover all 24 hours
-// means call, a failed lookup means call everything, a clock disagreement means
-// call.
-//
-// The tests below are written so the wall clock cannot make them flake. The
-// fixtures are seeded RELATIVE to the venue's current local hour: one venue is
-// open now, one is open twelve hours from now (so it is shut now, and stays
-// shut across any minute this suite could straddle, because the padding is two
-// hours), one has no weekly curve at all, and one has a curve covering only
-// three hours of the day.
-//
-// What must NOT change is what a row contains. The last test reads the row the
-// open venue produced and asserts hour, hour_axis and label_source are exactly
-// what the collector wrote before this filter existed.
-// ---------------------------------------------------------------------------
+// The open-hours call filter in scripts/ml/collectRealtime.js, against a REAL Postgres,
+// with BestTime stubbed.
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -45,10 +17,8 @@ const { removeTempDir } = require('./helpers/removeTempDir');
 const PG_PORT = pickEmbeddedPgPort('mlOpenHoursSkip');
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_openhours_test`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database, and dotenv never overwrites an already-set variable. These
-// three lines before the requires are the only thing standing between this
-// suite and production.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database, and dotenv never overwrites an already-set variable.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
 delete process.env.BESTTIME_API_KEY;
@@ -56,9 +26,6 @@ delete process.env.BESTTIME_API_KEY;
 // Every besttime id this run asked about, in order. The whole suite is an
 // assertion about the CONTENTS of this array.
 let CALLED = [];
-// Section 4 makes the stubbed answers slow, so the collector's calls overlap
-// the way BestTime's slow hours make them overlap in production, and counts
-// how many were open at once. Zero delay everywhere else.
 let LIVE_DELAY_MS = 0;
 let OPEN_CALLS = 0;
 let PEAK_OPEN_CALLS = 0;
@@ -93,9 +60,6 @@ stubModule('../scripts/ml/eventService', {
   }),
 });
 // The one-second pacing is load-bearing in production and pure latency here.
-// Stubbing sleep leaves the pacing line untouched in the collector (a test that
-// edited it would be a test that changed the thing it guards) while keeping the
-// suite to seconds rather than minutes.
 const realConfig = require('../scripts/ml/config');
 stubModule('../scripts/ml/config', { ...realConfig, sleep: async () => {} });
 
@@ -110,10 +74,6 @@ function freshCollector() {
   return require('../scripts/ml/collectRealtime');
 }
 
-// philly is one of the two cities the collector sweeps BY DEFAULT, so this
-// suite exercises the scoped mask query (the `city = ANY($2)` branch) rather
-// than the --all-cities one. Its timezone comes from config.CITIES, which is
-// also where the collector gets it.
 const CITY = 'philly';
 const TZ = realConfig.CITIES[CITY].tz;
 
@@ -139,9 +99,8 @@ async function activeVenue(place, name) {
   return rows[0].id;
 }
 
-// A full 24-hour weekly curve for one day of the week: `busyHours` carry real
-// traffic, every other hour is the zero BestTime writes for a shut venue. That
-// is the exact shape of the production corpus, which is what the filter reads.
+// A full 24-hour weekly curve for one day of the week: `busyHours` carry real traffic,
+// every other hour is the zero BestTime writes for a shut venue.
 async function seedWeeklyCurve(venueId, busyHours, hoursCovered = 24) {
   for (let hour = 0; hour < hoursCovered; hour++) {
     await pool.query(
@@ -170,15 +129,11 @@ test.before(async () => {
   venueIds.blind = await activeVenue(BLIND_PLACE, 'No Weekly Curve Bar');
   venueIds.partial = await activeVenue(PARTIAL_PLACE, 'Half a Curve Bar');
 
-  // Open now, and only now. Twelve hours away is ten hours clear of the two
-  // hours of padding, so neither fixture can drift into the other's band while
-  // the suite runs.
+  // Twelve hours away is ten hours clear of the two hours of padding, so neither fixture
+  // can drift into the other's band while the suite runs.
   await seedWeeklyCurve(venueIds.open, [nowHour]);
   await seedWeeklyCurve(venueIds.closed, [(nowHour + 12) % 24]);
   // venueIds.blind gets no weekly rows at all, on purpose.
-  // venueIds.partial gets THREE hours of curve, none of them now. Judged on
-  // that, it would look shut; it must be called anyway, because three hours of
-  // rows is a hole in our collection rather than a fact about the venue.
   await seedWeeklyCurve(venueIds.partial, [(nowHour + 12) % 24], 3);
 });
 
@@ -192,9 +147,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'mlOpenHoursSkip');
 });
 
-// ---------------------------------------------------------------------------
-// 1. The rule itself, with no database in the way
-// ---------------------------------------------------------------------------
 
 test('a venue shut in its local small hours is not callable; the same venue in the evening is', () => {
   const { buildOpenHourMask, isOpenAtHour } = collectRealtime;
@@ -236,9 +188,6 @@ test('no evidence means call: an unknown never costs a reading', () => {
   assert.strictEqual(isOpenAtHour(0, 20), false);
 });
 
-// ---------------------------------------------------------------------------
-// 2. The collector, end to end, against a real database
-// ---------------------------------------------------------------------------
 
 test('the sweep calls the open venue and the unknown one, and never calls the shut one', async () => {
   CALLED = [];
@@ -264,11 +213,6 @@ test('the sweep calls the open venue and the unknown one, and never calls the sh
     + `${nowHour}:00 local; that call can only ever return "no live data"`);
   assert.strictEqual(CALLED.length, 3, 'exactly three of the four venues are worth a call right now');
 
-  // NARROWER OPEN-HOURS RULES, counted on these calls: only the open venue has
-  // a full curve to judge by (Wednesday, busy at nowHour), and it came back
-  // live. The week-wide band keeps it; a same-weekday band keeps it only on a
-  // Wednesday (or across midnight into one), so the expectation is computed
-  // on the venue's local clock as the run ends.
   const { NARROWER_OPEN_HOUR_RULES, narrowRuleCalls, weekDayMasks } = fresh;
   const local = getLocalTime(TZ);
   const days = weekDayMasks([3 * 24 + nowHour]);
@@ -304,9 +248,6 @@ test('the row the open venue produced is unchanged by the filter', async () => {
 });
 
 test('--no-open-hours calls everything, so the filter can always be stood down', async () => {
-  // The sweep above recorded this hour's rows, and a venue that already holds
-  // its row for the hour is not called again (ALREADY RECORDED THIS HOUR), so
-  // the hour starts clean here: this test is about the open-hours filter.
   const fixtures = [venueIds.open, venueIds.closed, venueIds.blind, venueIds.partial];
   await pool.query(`DELETE FROM ml_training_data WHERE collection_mode = 'realtime' AND venue_id = ANY($1::int[])`, [fixtures]);
   const sweepNoFilter = async () => {
@@ -325,11 +266,8 @@ test('--no-open-hours calls everything, so the filter can always be stood down',
     'with the filter off every venue in scope is called, including the shut one');
   assert.ok(CALLED.includes('bt_' + CLOSED_PLACE));
 
-  // Swept again inside the same local hour, every venue already holds the
-  // row its answer would make, so none is called, and a run that wrote
-  // nothing for that reason is not refused as empty. (If the hour turned at
-  // any point across the two sweeps the rows can be in different hours, and
-  // the second sweep rightly calls.)
+  // (If the hour turned at any point across the two sweeps the rows can be in different
+  // hours, and the second sweep rightly calls.)
   try {
     await sweepNoFilter();
     if (slot() === slotBefore) {
@@ -342,15 +280,10 @@ test('--no-open-hours calls everything, so the filter can always be stood down',
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. The refusal that an all-closed sweep would otherwise trip
-// ---------------------------------------------------------------------------
 
 test('a sweep where every venue is shut writes nothing and does NOT refuse', async () => {
-  // The old zero-rows guard refused any completed run that wrote no rows unless
-  // every venue had been called and skipped. A 4 AM sweep under this filter
-  // calls nobody, so that guard would have exited non-zero every night. The
-  // guard is still there — it just counts the uncalled venues as accounted for.
+  // A 4 AM sweep under this filter calls nobody, so that guard would have exited non-zero
+  // every night.
   await pool.query('UPDATE ml_venues SET is_active = (id = $1)', [venueIds.closed]);
   CALLED = [];
   try {
@@ -361,21 +294,10 @@ test('a sweep where every venue is shut writes nothing and does NOT refuse', asy
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. Overlapping calls, through the real write path
-//
-// Since 2026-09-25 the sweep lets several calls wait on BestTime at once
-// (collectRealtimeConcurrency.test.js pins the scheduling on a simulated
-// clock). What only a real database can show is that the overlap reaches the
-// write path intact: each venue is written once, through the corpus lock, and
-// the counters the summary prints are the rows the audit reads back.
-// ---------------------------------------------------------------------------
 
 test('overlapping calls write exactly one row per venue, and the summary agrees with the table', async () => {
-  // Twelve more venues with no weekly curve, so the filter calls every one of
-  // them at any hour. Answers take 150 ms, and this suite's sleep stub makes
-  // the start pace instant, so the only thing bounding how many calls are open
-  // at once is the collector's in-flight limit.
+  // Twelve more venues with no weekly curve, so the filter calls every one of them at any
+  // hour.
   const extra = [];
   for (let i = 0; i < 12; i++) {
     extra.push(await activeVenue(`ChIJoverlapVenue${String(i).padStart(4, '0')}`, `Overlap Bar ${i}`));
@@ -420,15 +342,7 @@ test('overlapping calls write exactly one row per venue, and the summary agrees 
 });
 
 test('a venue whose clock cannot be read fails the run only after the calls in flight are written', async () => {
-  // A time zone Intl does not know makes getLocalTime throw RangeError. Six
-  // venues ahead of it are still waiting on (stubbed, slow) BestTime when the
-  // sweep reaches it. The run must still fail, as it always has, but only
-  // after those six answers are written: before, the error left the sweep at
-  // once, run() ended the pg pool, and the answers came back to a pool that
-  // was gone.
-  //
-  // The order is pinned by demand: the six are served venues, so they lead
-  // the city, and the broken one is the only venue nobody was shown.
+  // A time zone Intl does not know makes getLocalTime throw RangeError.
   await pool.query('UPDATE ml_venues SET is_active = false');
   const { rows: [user] } = await pool.query(
     "INSERT INTO users (email, password, name) VALUES ('clock-test@example.invalid', 'x', 'Clock Test') RETURNING id"
@@ -478,17 +392,7 @@ test('a venue whose clock cannot be read fails the run only after the calls in f
     `a write reached an ended pool: ${errors.find((e) => /after calling end/.test(e))}`);
 });
 
-// ---------------------------------------------------------------------------
-// 5. The post-sweep precompute the nowcast reads (migration 092)
-//
-// run() ends every completed sweep with scripts/ml/buildRecentDeviation.js,
-// which now also stores each venue's newest live readings beside its offset
-// for services/mlPredictor.js (CROWD_NOWCAST_ENABLED). Pinned here, against the
-// real schema: which readings are stored and in what order, that a venue whose
-// readings aged out is set back to NULL, and that a database without the
-// column (the collector deployed before the main service booted 092) still
-// gets its offsets. The venues below are inactive, so no sweep calls them.
-// ---------------------------------------------------------------------------
+// The post-sweep precompute the nowcast reads (migration 092)
 
 const PRECOMPUTE_PLACE = 'ChIJprecomputeNowcast';
 const STALE_PLACE = 'ChIJprecomputeStaleOne';
@@ -540,9 +444,6 @@ test('the precompute stores each venue\'s newest live readings, newest first, an
   console.error = () => {};
   let res;
   try {
-    // The readings statement runs before the offsets since 2026-11-22 and only
-    // updates rows that exist, so a venue whose row the offsets statement is
-    // creating gets its readings on the next run.
     const first = await buildRecentDeviation();
     assert.strictEqual((await pool.query(
       'SELECT recent_readings FROM ml_venue_recent_deviation WHERE google_place_id = $1', [PRECOMPUTE_PLACE])).rows[0].recent_readings,
@@ -575,11 +476,6 @@ test('the precompute stores each venue\'s newest live readings, newest first, an
   assert.strictEqual(stale.n_readings, 2, 'three-day-old readings still make an offset');
   assert.strictEqual(stale.recent_readings, null, 'but nothing the nowcast could use');
 
-  // The offset and the readings behind it (migration 093), each venue's own:
-  // every live reading on a positive curve, newest slot first, each as its
-  // distance from that slot's curve of 40. Two venues side by side are what
-  // shows a reading filed under the wrong place, whichever key the statements
-  // rank on.
   assert.strictEqual(fresh.offset_pct, -5, 'the median of -20, -10, 0 and 10');
   assert.deepStrictEqual(fresh.offset_readings.map((r) => [r.h, r.dev, r.d]),
     [[13, 10, date], [12, 0, date], [11, -10, date], [10, -20, date]]);
@@ -617,9 +513,6 @@ test('without the column (092 not yet booted), the offsets are still rebuilt', a
   }
 });
 
-// 2026-11-21: from 17:01 UTC the offset statement passed its two-minute cap every
-// hour in production, and because it threw first the two readings statements
-// never ran, so the nowcast's stored readings aged out and every card lost it.
 test('when the offset statement fails, both readings statements still run, and the run ends in its error', async () => {
   const { buildRecentDeviation } = require('../scripts/ml/buildRecentDeviation');
   const place = 'ChIJdeviationOffsetFails';
@@ -672,9 +565,7 @@ test('when the offset statement fails, both readings statements still run, and t
 });
 
 test('each of the three aggregates gets the job\'s two minutes in its own transaction, and the pool keeps the API\'s cap', async () => {
-  // From 2026-10-27 the API's 15-second cap on config/database.js's pool, which
-  // this file runs on inside the hourly collector, cancelled the offset
-  // statement in 22 of 52 runs. SET LOCAL lifts it for one statement only.
+  // Set local lifts it for one statement only.
   const {
     buildRecentDeviation, describeStatementSeconds, JOB_STATEMENT_TIMEOUT_MS,
   } = require('../scripts/ml/buildRecentDeviation');
@@ -714,10 +605,6 @@ test('each of the three aggregates gets the job\'s two minutes in its own transa
   assert.strictEqual(describeStatementSeconds({ offset: 24.94, recentReadings: 13.06, offsetReadings: 31.8 }),
     'offsets 24.9s, recent readings 13.1s, offset readings 31.8s');
   assert.strictEqual(sessions.length, 3, 'the recent readings, the offset and the offset readings, one transaction each');
-  // Each statement's planner settings (from production's plans, 12 and 22
-  // November) are SET LOCAL inside its own transaction, after the cap and
-  // before the statement; the offsets statement has none. The recent readings
-  // run first since 2026-11-22 (buildRecentDeviation says why).
   const { RECENT_READINGS_SETTINGS, OFFSET_READINGS_SETTINGS } = require('../scripts/ml/buildRecentDeviation');
   assert.deepStrictEqual(RECENT_READINGS_SETTINGS, ['SET LOCAL enable_nestloop = off']);
   assert.deepStrictEqual(OFFSET_READINGS_SETTINGS, ['SET LOCAL enable_nestloop = off']);
@@ -737,9 +624,6 @@ test('each of the three aggregates gets the job\'s two minutes in its own transa
   }
 });
 
-// Once a day the collector runs the three statements under EXPLAIN (ANALYZE,
-// BUFFERS) in place of the ordinary run (2026-11-12), so what they store and
-// the counts they report must be the ordinary run's exactly.
 test('the daily plan run stores exactly what the ordinary run stores, and says where the time went', async () => {
   const { buildRecentDeviation } = require('../scripts/ml/buildRecentDeviation');
   const rows = async () => (await pool.query(
@@ -808,9 +692,8 @@ test('a plan reads as one line: the time, the reads, the slowest steps; and its 
     'an UPDATE: the rows its input hands it');
 });
 
-// The offset readings statement reads its window in a MATERIALIZED CTE
-// (2026-11-22). The CTE's plan hangs from the top node, listed before the
-// UPDATE's input, and runs inside the CTE Scan that pulls its rows.
+// The CTE's plan hangs from the top node, listed before the UPDATE's input, and runs
+// inside the CTE Scan that pulls its rows.
 test('a CTE\'s plan is neither the statement\'s row count nor counted twice in its time', () => {
   const { describePlan, rowCountOfPlan } = require('../scripts/ml/buildRecentDeviation');
   const top = {
@@ -837,15 +720,6 @@ test('a CTE\'s plan is neither the statement\'s row count nor counted twice in i
     + 'CTE Scan on win 0.1s (10%, 30 rows); ModifyTable on ml_venue_recent_deviation 0.1s (5%, 0 rows)');
 });
 
-// ---------------------------------------------------------------------------
-// 5. The fill's open share reads the same weekly rows (2026-10-30)
-// ---------------------------------------------------------------------------
-// loadBusyNow decides which fill cities a run reaches first, so its query is
-// pinned against real rows: a venue counts only when its own weekly row at its
-// city's local day and hour is above zero on the venue_local axis, and only
-// when the venue is active and has a BestTime id. A fixed instant keeps the
-// wall clock out of it: 12:30 UTC on Friday 30 October 2026 is Friday 19:30 in
-// Bangkok and Friday 12:30 in London, day 5 by config.getLocalTime.
 
 test('loadBusyNow returns each fill city\'s venues busy at its own local day and hour, and nothing else', async () => {
   const at = new Date('2026-10-30T12:30:00Z');
@@ -929,9 +803,6 @@ test('loadOpenHourMasks also gives each judged venue its busy hours by weekday, 
   assert.deepStrictEqual([...plain.entries()].sort(), [...masks.entries()].sort());
 });
 
-// ALREADY RECORDED THIS HOUR: the lookup returns exactly the venues whose
-// realtime row for that local day, hour and date exists, which are exactly
-// the rows storeReading's ON CONFLICT would refuse a second time.
 test('loadRecordedThisHour finds the venues holding this local hour\'s realtime row, and nothing else', async () => {
   const { loadRecordedThisHour } = collectRealtime;
   const venue = async (place) => (await pool.query(
@@ -967,17 +838,8 @@ test('loadRecordedThisHour finds the venues holding this local hour\'s realtime 
   assert.deepStrictEqual([...(await loadRecordedThisHour([], local, { db: pool }))], []);
 });
 
-// buildBaselines.collectedBaselinesDue decides whether the hourly run rebuilds
-// the baselines (targeted before its sweep, full at its tail), and so when its
-// fill stops, so it is pinned against
-// real rows: due before any rebuild has left a mark, not due once one has,
-// due for any week written after it however soon (a tolerance once hid
-// those), not due again for production's 0.495 s late stamp once a rebuild
-// has recorded it, due when the newest stamp moves backwards, due at the
-// daily hour whatever the stamps say, and not due for a harvested venue's week
-// until the venue is promoted. Explicit instants, an hour ahead of
-// anything the tests above seeded, keep the order independent of how fast
-// this runs.
+// Explicit instants, an hour ahead of anything the tests above seeded, keep the order
+// independent of how fast this runs.
 test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the last rebuild\'s mark', async () => {
   const {
     collectedBaselinesDue, refreshCollectedBaselines, DAILY_REBUILD_UTC_HOUR,
@@ -986,9 +848,8 @@ test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the
   const dailyHour = new Date(Date.UTC(2026, 9, 30, DAILY_REBUILD_UTC_HOUR, 30, 0));
   const base = Date.now() + 3600 * 1000;
   const at = (ms) => new Date(base + ms);
-  // A week written the way the weekly writers write one: the rows, and the
-  // venue's last_collected_at, in one transaction. `stampAt` defaults to the
-  // rows' own instant, which is what one NOW() gives.
+  // A week written the way the weekly writers write one: the rows, and the venue's
+  // last_collected_at, in one transaction.
   const writeWeek = async (place, rowsAt, stampAt = rowsAt, status = null) => {
     const client = await pool.connect();
     try {
@@ -1036,9 +897,7 @@ test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the
   assert.deepStrictEqual(await collectedBaselinesDue(pool, { at: dailyHour }),
     { due: true, full: false, reason: `the daily rebuild hour (${DAILY_REBUILD_UTC_HOUR}:00 UTC)` });
 
-  // Production on 2026-10-31: rows at one instant, the stamp 0.495 s after
-  // them (a stamp written after COMMIT). A rebuild records that stamp, so
-  // afterwards it reads as caught up, as it should.
+  // A rebuild records that stamp, so afterwards it reads as caught up, as it should.
   await writeWeek('ChIJbaselineLateStamp', at(60 * 1000), at(60 * 1000 + 495));
   assert.strictEqual((await due()).due, true);
   await rebuild();
@@ -1058,10 +917,6 @@ test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the
     `SELECT COUNT(*)::int AS n FROM ml_venue_baselines WHERE google_place_id = 'ChIJbaselineDueWeek2'`);
   assert.strictEqual(n, 168, 'the week written after the mark was not rebuilt');
 
-  // Production's stamps come from NOW(), which keeps microseconds, and a mark
-  // that passed through a JS Date (milliseconds) never equalled one: the
-  // first night read "due" every hour (2026-10-31 00:07 EDT). A stamp with
-  // microseconds, rebuilt, must read as caught up.
   await writeWeek('ChIJbaselineMicroStmp', at(120 * 1000));
   await pool.query(`UPDATE ml_venues SET last_collected_at = $1::timestamptz + interval '0.000123 seconds'
                      WHERE google_place_id = 'ChIJbaselineMicroStmp'`, [at(120 * 1000)]);
@@ -1083,10 +938,8 @@ test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the
   await rebuild();
   assert.strictEqual((await due()).due, false);
 
-  // A harvested venue's week does not make the hourly run rebuild: on
-  // 2026-11-18 each city's harvest commit cost the next hourly sweep. The
-  // rebuild still averages it (the daily hour runs one whatever the stamps
-  // say), and promoting the venue out of 'harvested' brings its stamp back in.
+  // The rebuild still averages it (the daily hour runs one whatever the stamps say), and
+  // promoting the venue out of 'harvested' brings its stamp back in.
   const baselineRows = async (place) => (await pool.query(
     'SELECT COUNT(*)::int AS n FROM ml_venue_baselines WHERE google_place_id = $1', [place])).rows[0].n;
   await writeWeek('ChIJbaselineHarvested', at(180 * 1000), at(180 * 1000), 'harvested');
@@ -1107,14 +960,6 @@ test('collectedBaselinesDue: due exactly when the newest weekly stamp is not the
   assert.strictEqual((await due()).due, false);
 });
 
-// THE TARGETED REBUILD (buildBaselines, 2026-11-19). It averages exactly the
-// places whose venue stamp is newer than their own baselines, or that have
-// none, harvested or not: a place whose stamp is not newer keeps its rows as
-// they are, even a wrong value and a stale slot, which only the full rebuild
-// (after a repair) corrects; it deletes stale slots of the places it averages;
-// it lists the places that serve the stamp first; a deadline already passed
-// averages nothing and leaves the mark, so the hour stays due; and once the
-// stamp's places are done the mark moves and nothing is due.
 test('the targeted rebuild averages only the places whose stamp is newer than their baselines', async () => {
   const {
     refreshCollectedBaselines, collectedBaselinesDue, TARGETS_SQL, DAILY_REBUILD_UTC_HOUR,
@@ -1231,9 +1076,6 @@ test('the targeted rebuild averages only the places whose stamp is newer than th
   assert.strictEqual((await slot('ChIJtargetUntouched', 0, 0)).baseline, 30);
   assert.strictEqual(await slot('ChIJtargetUntouched', 0, 1), undefined);
 
-  // A lock held past the overrun (a harvest commit, say): the chunk's wait is
-  // cancelled at the overrun, it rolls back, the pass returns, and the mark
-  // stays where it was, so the next hour is due again.
   await writeWeek('ChIJtargetBlocked', at(9000));
   const holder = await pool.connect();
   try {
@@ -1272,10 +1114,6 @@ test('the targeted rebuild averages only the places whose stamp is newer than th
 
 });
 
-// 2026-11-21: the harvested venues' curves were set aside until the ship step
-// (setAsideHarvestedCurves.js) and the hourly collector's rebuilds pass
-// includeHarvested false. Neither rebuild may then write or delete a harvested
-// venue's slot; a by-hand run, the ship step's, still includes them.
 test('with includeHarvested false neither rebuild writes or deletes a harvested venue\'s slots', async () => {
   const { refreshCollectedBaselines } = require('../scripts/ml/buildBaselines');
   const base = Date.now() + 4 * 3600 * 1000;
@@ -1307,9 +1145,6 @@ test('with includeHarvested false neither rebuild writes or deletes a harvested 
     await writeWeek(places[2], at(20000), null, 30);
     assert.strictEqual((await refreshCollectedBaselines(pool, { targeted: true })).ok, true);
     await pool.query('DELETE FROM ml_venue_baselines WHERE google_place_id = $1', [places[1]]);
-    // Then every week moves, to new values under stamps a minute or more newer
-    // (the target list allows a second of slack), and the first venue loses a
-    // weekly row, so a rebuild that reached it would delete a slot.
     await writeWeek(places[0], at(100000), 'harvested', 50);
     await pool.query('DELETE FROM ml_training_data WHERE venue_id = $1 AND day_of_week = 0 AND hour = 0', [hasCurve]);
     await writeWeek(places[1], at(110000), 'harvested', 50);
@@ -1358,10 +1193,6 @@ test('with includeHarvested false neither rebuild writes or deletes a harvested 
   }
 });
 
-// The target list asks each venue's own slots (2026-11-19) instead of joining
-// MAX(updated_at) grouped over the whole table, which ran past 90 s on
-// production. Same list, same order, edges included: slots that are all
-// undated, evidence exactly a second before the stamp, and a thousandth past.
 test('the per-venue target list equals the grouped one it replaced', async () => {
   const { TARGETS_SQL } = require('../scripts/ml/buildBaselines');
   const GROUPED_SQL = `

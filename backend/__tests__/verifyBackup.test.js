@@ -1,23 +1,10 @@
-// Pins the dump-format contract between scripts/dump-db.js and
-// scripts/verify-backup.js: the manifest comment shape and the statement
-// reassembly that verify-backup uses to replay a dump with ON_ERROR_STOP
-// semantics. The parser only has to be right about what dump-db.js emits —
-// single-quoted literals with '' escaping (which may span lines), line
-// comments at statement boundaries, statements ending with `;` at end of
-// line — but being wrong about any of it silently mis-splits a restore, so
-// the hostile cases live here. The full restore-and-check path is exercised
-// for real by running the script against a fixture dump (see
-// BACKUP-AND-VERIFICATION.md); embedded Postgres is deliberately kept out of
-// the unit suite to keep `npm test` fast.
 const { test } = require('node:test');
 const assert = require('node:assert');
 
 const { parseManifestLine, StatementAssembler } = require('../scripts/verify-backup');
 
-// --------------------------------------------------------------------------
-// Manifest comments: `-- users (12)` is a manifest entry, everything else a
-// dump emits as a comment is not.
-// --------------------------------------------------------------------------
+// Manifest comments: `-- users (12)` is a manifest entry, everything else a dump emits as
+// a comment is not.
 test('parseManifestLine reads the row-count manifest dump-db.js writes', () => {
   assert.deepStrictEqual(parseManifestLine('-- users (12)'), { table: 'users', count: 12 });
   assert.deepStrictEqual(parseManifestLine('-- ml_training_data (3993762)'),
@@ -36,9 +23,6 @@ test('parseManifestLine ignores the other comments a dump contains', () => {
   assert.strictEqual(parseManifestLine('  -- users (12)'), null);
 });
 
-// --------------------------------------------------------------------------
-// Statement reassembly.
-// --------------------------------------------------------------------------
 function assemble(text) {
   const comments = [];
   const asm = new StatementAssembler((c) => comments.push(c));

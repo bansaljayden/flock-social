@@ -1,12 +1,4 @@
-// ---------------------------------------------------------------------------
 // Validate ml_venues.is_active using Google Places (New) businessStatus.
-// Marks CLOSED_PERMANENTLY / CLOSED_TEMPORARILY venues inactive so they
-// don't waste BestTime slots.
-//
-// Cost: $17 per 1,000 calls (Basic Data SKU). Default cap = $180 of credit.
-//
-// Run:   node scripts/ml/validateBusinessStatus.js [--max=N] [--cities=a,b]
-// ---------------------------------------------------------------------------
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 

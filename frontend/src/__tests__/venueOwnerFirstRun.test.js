@@ -24,9 +24,8 @@ test('billing off is said as one sentence, not a plan the owner holds', () => {
   expect(app).toMatch(/setVenueBillingOn\(p\.billing_enabled !== false\);/);
   expect(dash).toMatch(/\{venueBillingOn && \(process\.env\.REACT_APP_PURCHASES !== 'off' && process\.env\.REACT_APP_PURCHASES !== 'iap'\) && \(\s*<span style=\{\{ \.\.\.tierBadge\[venueData\.tier\]/);
   expect(dash).toMatch(/Every feature is on while venue plans are being set up\. Nothing is charged, and we will email you before anything is\./);
-  // The Roost card's 'Current plan' may sit in a fragment beside its Manage
-  // billing control (components/venue/VenueBillingControl.js). onRoost counts
-  // both stored words for Roost, 'pro' and the retired 'premium'.
+  // The Roost card's 'Current plan' may sit in a fragment beside its Manage billing
+  // control (components/venue/VenueBillingControl.js).
   expect(dash).toMatch(/\{venueBillingOn && onRoost \? (<>)?<span/);
   expect(dash).toMatch(/\{venueBillingOn && venueTier === 'free' && <span/);
 });
@@ -45,10 +44,6 @@ test('a claimed place is said at step one, with an address to write to', () => {
 
 test('Roost shows the server\'s one reason instead of chips that all refuse', () => {
   expect(chat).toMatch(/setOffReason\(typeof data\?\.reason === 'string' \? data\.reason : ''\);/);
-  // 2026-10-20: an unverified venue's dashboard hands in a short note to print
-  // in the reason's place, because the intel card above already prints it.
-  // The lead-in paragraph that stood there otherwise went with the fine print
-  // (2026-11-28), so the greeter prints a line only for a reason.
   expect(chat).toMatch(/\{offReason && \(\s*<p [^>]*>\s*\{unverifiedNote \|\| offReason\}\s*<\/p>\s*\)\}/);
   expect(chat).not.toMatch(/LEAD_IN_FREE|LEAD_IN_CHIPS/);
 });

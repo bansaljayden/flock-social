@@ -1,15 +1,4 @@
-// Demo accounts: the two persistent review accounts the recording workflow
-// stages before it films (tools/seed-demo.js). Their plans, votes and reviews
-// are real rows, because the recording has to show a lived-in account, but a
-// five-star review that a script wrote about a real bar must not shape what
-// anyone else sees. DEMO_USER_IDS lists those accounts; a review by one of
-// them is left out of every list and every average unless the viewer is one
-// of them too, which is exactly the case the recording needs.
-//
-// Unset, the list is empty and nothing changes. A token counts only if it is
-// a whole decimal number that fits a Postgres int4; "7.5" or "12junk" are
-// dropped rather than rounded into somebody else's id, and nothing but those
-// integers is ever interpolated.
+// Unset, the list is empty and nothing changes.
 
 const INT4_MAX = 2147483647;
 
@@ -26,9 +15,8 @@ function demoUserIds() {
   return ids;
 }
 
-// A SQL fragment for a query over venue_reviews aliased `vr`: empty when
-// there are no demo accounts or the viewer is one; otherwise it removes their
-// rows. `viewerId` may be null for a read with no viewer (a digest).
+// A SQL fragment for a query over venue_reviews aliased `vr`: empty when there are no
+// demo accounts or the viewer is one; otherwise it removes their rows.
 function hideDemoReviews(viewerId) {
   const ids = demoUserIds();
   if (ids.length === 0) return '';

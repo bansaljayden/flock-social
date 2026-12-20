@@ -1,39 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// App Review 4.5.4 — push notification compliance.
-//
-// The guideline's operative sentence: "Push Notifications should not be used
-// for promotions or direct marketing purposes unless customers have explicitly
-// opted in to receive them via consent language displayed in your app's UI,
-// and you provide a method in your app for a user to opt out." Plus: push must
-// not be REQUIRED for the app to function.
-//
-// Every push this app sends is classified transactional (the inventory lives
-// at the top of services/pushHelper.js). This file pins the properties that
-// keep that classification true, so a rejection-shaped drift fails a test
-// instead of an App Review:
-//
-//   1. THE SWITCH WORKS AT THE CHOKEPOINT. The crowd-alert opt-out used to be
-//      enforced only inside the one producer's recipient filter; a second
-//      producer reusing type 'crowd_alert' would have bypassed the user's
-//      switch entirely. pushHelper.deliver now re-checks it for every
-//      crowd_alert send, whoever built it.
-//   2. UNREADABLE MEANS UNSET, NOT OFF. The preference check fails open on a
-//      database error, per the switch's own doctrine; the fail-closed safety
-//      gate (blocks/bans/membership) still runs after it either way.
-//   3. NO MARKETING COPY. The crowd alert is transactional only while its copy
-//      states a forecast about the recipient's own plan. The moment a sentence
-//      names Pro, an upgrade, an offer, or a price, it is a promotion needing
-//      explicit opt-in — so the copy builder is scanned for that lexicon.
-//   4. THE PRO GATE DELIVERS THE PERK, NEVER ADVERTISES IT. With the paywall
-//      live, only premium members are even considered; free users get nothing,
-//      not an upsell.
-//   5. ONE PRODUCER. Only services/crowdAlerts.js may send type 'crowd_alert'.
-//      Anyone adding a second producer (the VENUE-BILLING.md "slow-night push
-//      offers" design is the known temptation) must confront this guard and
-//      the 4.5.4 block in pushHelper first.
-//   6. NOTHING REQUIRES PUSH. With delivery unconfigured, senders no-op
-//      without touching the database and without throwing into their callers.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
@@ -87,9 +52,6 @@ function on(re, fn) { handlers.push([re, fn]); }
 const io = { sockets: { adapter: { rooms: new Map() } } };
 const offline = io;
 
-// ---------------------------------------------------------------------------
-// 1 + 2. The opt-out is enforced at delivery time, for any producer
-// ---------------------------------------------------------------------------
 test('the delivery chokepoint refuses a crowd alert the recipient switched off', async () => {
   reset();
   on(/FROM user_settings/i, () => ({ rows: [{ settings: { crowdAlerts: false } }] }));
@@ -138,23 +100,14 @@ test('the safety gate still fails closed even when the preference read failed op
   on(/FROM user_settings/i, () => Promise.reject(new Error('connection terminated')));
   on(/FROM users u/i, () => Promise.reject(new Error('connection terminated')));
   const res = await pushHelper.pushAlways(1, 'T', 'B', { type: 'crowd_alert', flockId: 7 });
-  // Suppressed, which is the rule this test is about and it has not moved. The
-  // reason is 'visibility-uncheckable' rather than 'not-visible' because the
-  // lookup FAILED rather than answering no - a distinction the outbox sweep
-  // needs, since it deletes a row it reads as a permanent suppression and a
-  // Postgres blip used to destroy a queued notification outright.
+  // Suppressed, which is the rule this test is about and it has not moved.
   assert.strictEqual(sends.length, 0, 'block/ban enforcement keeps its own rules');
   assert.strictEqual(res.reason, 'visibility-uncheckable');
 });
 
 test('two crowd alerts for one recipient in flight together each keep their own answer', async () => {
-  // The sweep fans out with Promise.allSettled, and a person with two plans
-  // the same night sits in two of those fan-outs at once. The safety gate's
-  // "the check itself failed" answer used to be a module-level mark keyed by
-  // recipient, which the sibling delivery cleared when its own lookup settled
-  // first in the same tick. The outage was then filed as 'not-visible', the
-  // reason the outbox sweep treats as permanent, and the held alert was
-  // deleted rather than retried.
+  // The sweep fans out with Promise.allSettled, and a person with two plans the same
+  // night sits in two of those fan-outs at once.
   reset();
   on(/FROM user_settings/i, () => ({ rows: [] }));
   const parked = [];
@@ -184,9 +137,6 @@ test('transactional types do not pay the preference read', async () => {
   assert.ok(!log.some((q) => /user_settings/i.test(q.sql)), 'dm_message consulted the crowd switch');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Push is never required: no delivery config means no work and no throw
-// ---------------------------------------------------------------------------
 test('with push unconfigured the crowd-alert path does no database work at all', async () => {
   reset();
   pushEnabled = false;
@@ -198,14 +148,9 @@ test('with push unconfigured the crowd-alert path does no database work at all',
   assert.strictEqual(sends.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 3. Copy audit: no branch of the crowd-alert copy is a promotion
-// ---------------------------------------------------------------------------
 const { buildAlertMessage } = crowdAlerts.__testables;
 
-// The lexicon that turns a forecast into a promotion. Word-bounded so
-// "progress" does not trip "pro"; currency and percent are flat bans because
-// no honest crowd forecast contains a price.
+// The lexicon that turns a forecast into a promotion.
 const MARKETING = /\b(pro|premium|upgrade|subscribe|subscription|offer|deal|discount|sale|trial|unlock|paywall|buy|redeem|promo|exclusive|limited time|free)\b|[%$]/i;
 
 test('no branch of the crowd-alert copy promotes anything', () => {
@@ -232,9 +177,6 @@ test('no branch of the crowd-alert copy promotes anything', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. The Pro gate delivers the perk to subscribers; free users get silence
-// ---------------------------------------------------------------------------
 function scriptBusyFlock(memberRows) {
   on(/DELETE FROM crowd_alert_sends WHERE sent_at/i, () => ({ rowCount: 0 }));
   on(/FROM flocks f\s+WHERE f\.status/i, () => ({
@@ -329,11 +271,6 @@ test('the sweep only ever addresses members who accepted the flock', async () =>
     'an alert to someone who declined or was merely invited is unsolicited in the 4.5.4 sense');
 });
 
-// ---------------------------------------------------------------------------
-// 5. One producer: only services/crowdAlerts.js sends type 'crowd_alert'
-// ---------------------------------------------------------------------------
-// Strip the parts of a source line no send is built from: a // comment and a
-// SQL -- comment inside a template literal.
 function codeOnly(line) {
   let s = line;
   const slash = s.indexOf('//');
@@ -344,9 +281,8 @@ function codeOnly(line) {
 }
 
 test('no second producer of crowd_alert pushes exists', () => {
-  // pushHelper.js (the chokepoint) and firebaseService.js (the type registry
-  // and deep-link table) reference the type without producing it. Everything
-  // else that names it in code is building a send.
+  // pushHelper.js (the chokepoint) and firebaseService.js (the type registry and
+  // deep-link table) reference the type without producing it.
   const allowed = new Set([
     'services/crowdAlerts.js',
     'services/pushHelper.js',

@@ -1,57 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Nothing here was found by reading the code. Over four hundred
-// single-token edits were applied one at a time to routes/billing.js,
-// routes/auth.js and the calibration half of services/crowdEngine.js — clause
-// deletions, boundary flips, && for ||, Math.round for Math.floor — and after
-// each one the whole suite was re-run. The edits that no test noticed are the
-// ones pinned below. (The rule-engine half of crowdEngine.js, which is the
-// heuristic fallback for the ONNX model, was deliberately left unswept: its
-// several hundred thresholds are tuned constants, not invariants.)
-//
-// The sweep first confirmed the round-18 work held: the OAuth claim's
-// `token_version` bump, the squat eviction's payment-handle clearing, the equal
-// split's remainder distribution, the custom-share two-cent tolerance and the
-// roster's ORDER BY were all caught within a second of being deleted. What
-// survived was everything ADJACENT to them, in five families:
-//
-//   A. THE ROUNDING OF THE PUBLISHED CROWD SCORE. Every existing calibration
-//      fixture picks inputs that land on a whole number, so Math.round could be
-//      swapped for Math.floor (or Math.ceil) in all three outputs of
-//      buildCalibrationAdjustment and nothing went red. Not cosmetic: floor
-//      biases the number on every crowd card DOWN, on the same field an earlier change
-//      spent its effort bounding to 5 points.
-//
-//   B. THE >= IN SIX SEND BUDGETS. `budget.x >= LIMIT` could become `> LIMIT`
-//      unnoticed, letting the LIMIT+1-th verification or password-reset mail
-//      out. Several sit in one boolean whose OTHER operands were covered, so
-//      the file looked tested; only the exact operand at its boundary was not.
-//
-//   C. THREE GUARDS THAT ONLY A RACE REACHES. `AND used_at IS NULL`,
-//      `AND expires_at > NOW()` and `AND email_verified = FALSE` are the
-//      database's half of checks whose JavaScript half runs on a row read
-//      milliseconds earlier. Every fake in the suite re-implemented them beside
-//      the statement instead of reading them out of it, so all three could be
-//      deleted from the source with the tests still green.
-//
-//   D. FOUR PIECES OF BILL ARITHMETIC. The tip's rounding, a custom share's
-//      rounding, whether a zero share is allowed, and which of two tied shares
-//      absorbs the leftover cent. Each is a cent moving between two named
-//      people who can both read the number.
-//
-//   E. THREE AUTHORIZATION BRANCHES AND THE AGE GATE. Each authorization
-//      branch is an `&&` of two conditions with a fixture for only one side —
-//      the refusal was covered and the permission was not, or the reverse. And
-//      `age < MIN_AGE` could become `<=`, refusing every applicant of exactly
-//      the age the product is built for, with no error anyone could report.
-//
-// Nothing below asserts on a fake. The calibration half calls the real exported
-// function with no stub in the path. The route half drives the real Express
-// routers and asserts on what the route sent and which statements it ran; the
-// pg fake answers reads with values the test chose and never re-implements a
-// write. Where a WHERE clause has to be honoured (part B3b) it is EVALUATED
-// from the statement by a helper that has never heard of the columns involved,
-// so a clause deleted from the source stops being enforced here too.
+// Run: node --test (from backend/)
 
 process.env.JWT_SECRET = 'mutation-gaps-test-secret';
 process.env.PUBLIC_WEB_URL = 'https://flockcorp.com';
@@ -66,11 +13,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
-// ===========================================================================
-// PART A — the rounding of the number on the crowd card
-//
 // No mocks at all: the real exported function, called directly.
-// ===========================================================================
 
 const crowdEngine = require('../services/crowdEngine');
 const { buildCalibrationAdjustment, CROWD_LEVEL_TO_SCORE } = crowdEngine;
@@ -80,9 +23,8 @@ const { buildCalibrationAdjustment, CROWD_LEVEL_TO_SCORE } = crowdEngine;
 const reporters = (levels) => levels.map((crowd_level, i) => ({ crowd_level, user_id: 900 + i }));
 
 test('the published score is ROUNDED, not truncated toward the quiet end', () => {
-  // n=4 at weight 0.30 against engine 61: the blend lands on 50.95 and the mean
-  // on 27.5, so every output has a fraction and every output rounds UP.
-  // Math.floor would answer 50 / 27 / -34 here.
+  // n=4 at weight 0.30 against engine 61: the blend lands on 50.95 and the mean on 27.5,
+  // so every output has a fraction and every output rounds UP.
   const r = buildCalibrationAdjustment(reporters([1, 1, 1, 2]), 61);
 
   assert.strictEqual(r.reportCount, 4);
@@ -93,9 +35,8 @@ test('the published score is ROUNDED, not truncated toward the quiet end', () =>
 });
 
 test('and it is not rounded UP either', () => {
-  // The mirror fixture. n=8 at weight 0.50 against engine 61: the blend lands
-  // on 46.125 and the mean on 31.25, so every output rounds DOWN.
-  // Math.ceil would answer 47 / 32 / -29 here.
+  // n=8 at weight 0.50 against engine 61: the blend lands on 46.125 and the mean on
+  // 31.25, so every output rounds DOWN.
   const r = buildCalibrationAdjustment(reporters([1, 1, 1, 1, 1, 2, 2, 2]), 61);
 
   assert.strictEqual(r.reportCount, 8);
@@ -106,11 +47,7 @@ test('and it is not rounded UP either', () => {
 });
 
 test('every published calibration number is an integer, at every crowd size', () => {
-  // The card renders these directly. A fractional score would print as
-  // "46.125% busy", and predictionDrift feeds the venue dashboard's accuracy
-  // readout. Swept rather than sampled, because the fractions only appear for
-  // some (engine, crowd) combinations — which is exactly how the three
-  // Math.round calls came to have no test on them.
+  // The card renders these directly.
   const levels = Object.keys(CROWD_LEVEL_TO_SCORE).map(Number);
   for (let n = 3; n <= 24; n++) {
     for (let engine = 0; engine <= 100; engine += 7) {
@@ -127,25 +64,15 @@ test('every published calibration number is an integer, at every crowd size', ()
 });
 
 test('the drift the dashboard shows is the mean minus the model, at that same precision', () => {
-  // predictionDrift is not recomputable by the caller from the other two
-  // fields once both have been rounded, so it is its own assertion. A crowd
-  // reading 68.75 against a model reading 60 is a drift of 9, not 8.
+  // predictionDrift is not recomputable by the caller from the other two fields once both
+  // have been rounded, so it is its own assertion.
   const r = buildCalibrationAdjustment(reporters([3, 3, 3, 3, 3, 2, 2, 2]), 60);
   assert.strictEqual(r.avgFeedbackScore, 69);
   assert.strictEqual(r.predictionDrift, 9);
   assert.strictEqual(r.adjustedScore, 64);
 });
 
-// ===========================================================================
-// PART B — routes/auth.js
-// ===========================================================================
-//
-// A deliberately small pg fake. It answers exactly the SELECTs these routes
-// make, with values the test supplies, and it records every statement. It does
-// NOT model rows: no handler here mutates state, so no assertion below can be
-// satisfied by this file instead of by routes/auth.js. What is asserted is
-// which statements the route chose to run.
-// ---------------------------------------------------------------------------
+// A deliberately small pg fake.
 const pool = require('../config/database');
 
 let handlers = [];
@@ -165,9 +92,8 @@ function dispatch(sql, params) {
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({
   query: (sql, params) => {
-    // The mail budgets are claimed under an advisory lock inside a
-    // transaction (routes/auth.js claimResetRequest, claimVerificationSend).
-    // Logged like BEGIN, answered with nothing: no concurrency here.
+    // The mail budgets are claimed under an advisory lock inside a transaction
+    // (routes/auth.js claimResetRequest, claimVerificationSend).
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || String(sql).includes('pg_advisory_xact_lock')) {
       log.push({ sql: String(sql).trim(), params: params || [] });
       return Promise.resolve({ rows: [] });
@@ -239,23 +165,12 @@ async function call(method, path, body) {
 
 const ran = (prefix) => log.filter((q) => q.sql.startsWith(prefix));
 
-// This file has no provider key, so the mail of every link issued here is a
-// skip, and the route notes that on the link's row (migration 137,
-// markVerificationMailFailed). Scripted wherever a link is issued, so the note
-// is answered like the statements around it instead of being refused, caught
-// and warned about.
+// Scripted wherever a link is issued, so the note is answered like the statements around
+// it instead of being refused, caught and warned about.
 const MAIL_DID_NOT_LEAVE = [/^UPDATE email_verifications SET mail_failed_at/, () => ({ rows: [], rowCount: 1 })];
 
-// ---------------------------------------------------------------------------
-// B1. The verification-resend budget, at its exact ceiling
-// ---------------------------------------------------------------------------
-// `budget.accountHour >= RESEND_MAX_PER_HOUR_ACCOUNT` is one of four operands
-// in one `if`. The other three were covered; this one was not, so `>=` could
-// become `>` and the account got one extra link — and one extra mail — every
-// hour, for ever. Each of the three counters is driven to its own ceiling with
-// the other two slack, so no assertion can be satisfied by a different operand
-// tripping.
-// ---------------------------------------------------------------------------
+// The verification-resend budget, at its exact ceiling `budget.accountHour >=
+// RESEND_MAX_PER_HOUR_ACCOUNT` is one of four operands in one `if`.
 
 function scriptResend({ accountHour = 0, accountDay = 0, ipHour = 0, accountLast = null }) {
   log = [];
@@ -306,12 +221,6 @@ for (const [counter, limitOf] of RESEND_CEILINGS) {
 }
 
 test('the same IP ceiling is checked at SIGNUP, at the same boundary', async () => {
-  // A second, separate `budget.ipHour >= RESEND_MAX_PER_HOUR_IP` lives on the
-  // signup path, and it was the one the resend tests above do NOT reach: the
-  // mutation sweep flipped it to `>` on its own and the whole 1413-test suite
-  // stayed green. It decides whether a brand new account is mailed its link at
-  // all, so the boundary is the difference between "the mail cannon is capped
-  // at 30 an hour per IP" and "at 31".
   const signup = (ipHour) => {
     log = [];
     handlers = [
@@ -347,18 +256,7 @@ test('the same IP ceiling is checked at SIGNUP, at the same boundary', async () 
     'at exactly the ceiling no token is minted and no mail is queued');
 });
 
-// ---------------------------------------------------------------------------
-// B2. The password-reset request budget, at its exact ceiling
-// ---------------------------------------------------------------------------
-// Same shape, one file down. `budget.ipHour >= RESET_MAX_PER_HOUR_IP` is the
-// operand that stops one IP spraying reset mail at addresses it does not own,
-// and it was the one operand of the three with no test at its boundary.
-//
-// The observable is `INSERT INTO password_reset_requests`: the route records
-// the attempt only AFTER the budget lets it through, and it does so whether or
-// not the address has an account — which is the property that keeps this
-// endpoint from answering "does this address exist".
-// ---------------------------------------------------------------------------
+// The password-reset request budget, at its exact ceiling Same shape, one file down.
 
 function scriptForgot({ emailHour = 0, emailDay = 0, ipHour = 0, emailLast = null, accountRows = [] }) {
   log = [];
@@ -403,21 +301,15 @@ for (const [counter, limitOf] of RESET_CEILINGS) {
 }
 
 test('the throttled reset answers the same shape as the allowed one, minus the send', async () => {
-  // The budget exists to stop a mail cannon, and it must not have become an
-  // account-existence oracle on the way: the refusal is identical whether or
-  // not the address has an account behind it.
   const bodies = [];
   for (const accountRows of [[], [{ id: 3, email: 'real@example.com', name: 'R' }]]) {
     scriptForgot({ ipHour: RESET_MAX_PER_HOUR_IP, accountRows });
     const res = await call('POST', '/api/auth/forgot-password', { email: 'real@example.com' });
     await flushResetMail();
     assert.strictEqual(res.status, 429);
-    // The refusal now carries when it lifts, and `resetsAt` is an instant: two
-    // calls a millisecond apart differ in it for reasons that have nothing to
-    // do with the mailbox. Everything else must be byte-identical, so the
-    // timestamp is normalised out rather than the comparison being weakened.
-    // The window itself is safe to compare: it is read from a budget keyed on
-    // the ADDRESS HASH, which counts the same for an address with no account.
+    // The refusal now carries when it lifts, and `resetsAt` is an instant: two calls a
+    // millisecond apart differ in it for reasons that have nothing to do with the
+    // mailbox.
     bodies.push(res.text.replace(/"resetsAt":"[^"]+"/, '"resetsAt":"<instant>"'));
     assert.strictEqual(ran('INSERT INTO password_resets').length, 0, 'nothing is minted for a throttled request');
   }
@@ -426,16 +318,8 @@ test('the throttled reset answers the same shape as the allowed one, minus the s
     'a refusal on the account-recovery path must say when it lifts');
 });
 
-// ---------------------------------------------------------------------------
-// B3. A link is dead AT its expiry instant, not one millisecond after it
-// ---------------------------------------------------------------------------
-// `new Date(row.expires_at).getTime() <= Date.now()`. With `<` the tie goes to
-// the token, and "expires at T" quietly means "works at T". The clock is
-// frozen for the request so the tie is real and not a race — an unfrozen clock
-// advances past expires_at between the fake answering and the comparison
-// running, and both operators then agree, which is why no existing test
-// distinguishes them.
-// ---------------------------------------------------------------------------
+// A link is dead AT its expiry instant, not one millisecond after it `new
+// Date(row.expires_at).getTime() <= Date.now()`.
 
 async function atFrozenClock(fn) {
   const real = Date.now;
@@ -510,21 +394,8 @@ test('a password-reset link is expired at the exact instant it expires', async (
   });
 });
 
-// ---------------------------------------------------------------------------
-// B3b. The two WHERE guards that only a race can reach
-// ---------------------------------------------------------------------------
-// `AND used_at IS NULL` on the verification claim, and `AND email_verified =
-// FALSE` on the squat eviction. Both exist because the JS check above them
-// happens on a row that was read a few milliseconds earlier, and both could be
-// deleted from routes/auth.js without a test noticing — because every fake in
-// the suite decides for itself whether the row matches, using a condition
-// written in JavaScript next to the statement rather than read out of it.
-//
-// The evaluator below is the fix for that. It knows about `=`, `IS NULL` and
-// `> NOW()`; it has never heard of used_at or email_verified, so it cannot
-// supply a guard the route stopped emitting. Delete the clause from the source
-// and the clause stops being enforced here, exactly as in Postgres.
-// ---------------------------------------------------------------------------
+// The two WHERE guards that only a race can reach `AND used_at IS NULL` on the
+// verification claim, and `AND email_verified = FALSE` on the squat eviction.
 
 function whereMatches(sql, row, params) {
   const at = sql.search(/\bWHERE\b/i);
@@ -545,10 +416,7 @@ function whereMatches(sql, row, params) {
 }
 
 test('a verification link spent by a racing click cannot be spent again', async () => {
-  // Both requests read the row while used_at was still NULL, so the JS check
-  // above the claim passes in both. The database decides, and it decides with
-  // `AND used_at IS NULL`. Without that clause the loser of the race also
-  // succeeds, and a single-use link has been used twice.
+  // The database decides, and it decides with `AND used_at IS NULL`.
   const minted = mintVerificationToken();
   const row = {
     id: 21, user_id: 1, verifier_hash: minted.verifierHash, email: 'ava@example.com',
@@ -578,11 +446,6 @@ test('a verification link spent by a racing click cannot be spent again', async 
 });
 
 test('the expiry that decides is the database clock, not this process\'s', async () => {
-  // The TTL is written as `NOW() + interval` by Postgres, so the row's lifetime
-  // is measured on the database clock — and `AND expires_at > NOW()` is the
-  // only check that consults it. The JS guard above compares against THIS
-  // machine's clock, which on a container that has drifted (or simply during a
-  // request slow enough to straddle the boundary) says the link is still good.
   // Drop the SQL clause and a link the database considers dead is accepted.
   const minted = mintVerificationToken();
   const row = {
@@ -610,10 +473,6 @@ test('the expiry that decides is the database clock, not this process\'s', async
 });
 
 test('a squat that verifies itself mid-request is not evicted', async () => {
-  // The address was unverified when claimDecision read it, so this request is
-  // on the eviction path. By the time the UPDATE runs the row has proved the
-  // address, and `AND email_verified = FALSE` is the only thing standing
-  // between a now-legitimate account and losing its email to someone else.
   const squat = {
     id: 42, email: 'victim@gmail.com', email_verified: false, oauth_provider: null,
     is_banned: false, verified_email: null, password: 'hash', date_of_birth: '2000-01-01',
@@ -665,14 +524,6 @@ test('a squat that verifies itself mid-request is not evicted', async () => {
     'and no second account is created on an address the first one still holds');
 });
 
-// ---------------------------------------------------------------------------
-// B4. The budget constants themselves
-// ---------------------------------------------------------------------------
-// Every boundary above is written against the exported constant rather than a
-// literal, which is the right way round — but it also means all six tests
-// would still pass if a limit were raised to a number that makes the budget
-// meaningless. These are the values the tests are meaningful at.
-// ---------------------------------------------------------------------------
 
 test('the send budgets are still small enough to be budgets', () => {
   assert.deepStrictEqual(
@@ -702,21 +553,7 @@ test('the send budgets are still small enough to be budgets', () => {
   assert.ok(RESET_MAX_PER_HOUR_EMAIL < RESET_MAX_PER_DAY_EMAIL);
 });
 
-// ---------------------------------------------------------------------------
-// B5. The age gate, at exactly the age it is set to
-// ---------------------------------------------------------------------------
-// `if (age < MIN_AGE)`. utils/age.js is well tested and age.test.js pins
-// "the 13th birthday returns 13", but nothing signed a 13-year-old up through
-// the ROUTE, so `<` could become `<=` and the app would refuse the exact
-// audience floor the product is built around. There is no error a 13-year-old
-// could report that would tell anyone why.
-//
-// Creation judges the birth YEAR, as 31 December of it (utils/age.js
-// yearEndDob), so "exactly MIN_AGE" is the youngest year whose own 31 December
-// is MIN_AGE years back. Every day of that year is exactly MIN_AGE today, and
-// every day of the year after is one short, including 1 January, which the
-// full date in the body would have let through.
-// ---------------------------------------------------------------------------
+// The age gate, at exactly the age it is set to `if (age < MIN_AGE)`.
 
 test('the youngest birth year that is exactly MIN_AGE today can sign up; the next year cannot, whatever the day', async () => {
   const { MIN_AGE, ageFromDob } = require('../utils/age');
@@ -759,15 +596,8 @@ test('the youngest birth year that is exactly MIN_AGE today can sign up; the nex
   assert.strictEqual(ran('INSERT INTO users').length, 0, 'and no row is created for them');
 });
 
-// ---------------------------------------------------------------------------
-// B6. canonicalEmail and the one-character local part
-// ---------------------------------------------------------------------------
-// `if (at < 1) return trimmed.toLowerCase();` — the early return for "no @, or
-// an @ at position 0". With `<=` it also swallows every address whose local
-// part is ONE character, which then skips the googlemail -> gmail folding. The
-// canonical form is what every duplicate-account and squat check compares on,
-// so an address that stops folding is an address that can hold two accounts.
-// ---------------------------------------------------------------------------
+// canonicalEmail and the one-character local part `if (at < 1) return
+// trimmed.toLowerCase();` — the early return for "no @, or an @ at position 0".
 
 test('a one-character local part is still canonicalized', () => {
   const { canonicalEmail } = authRouter.__testing;
@@ -780,15 +610,7 @@ test('a one-character local part is still canonicalized', () => {
   assert.strictEqual(canonicalEmail('nope'), 'nope');
 });
 
-// ===========================================================================
-// PART C — routes/billing.js
-// ===========================================================================
-// Money arithmetic the sweep could change without a test noticing, and three
-// authorization branches that had no test at all.
-//
-// The fake answers the reads and records the writes. It never computes a
-// share, so nothing below can be satisfied by this file.
-// ---------------------------------------------------------------------------
+// The fake answers the reads and records the writes.
 
 const membersOf = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `M${i + 1}` }));
 
@@ -818,11 +640,8 @@ function scriptBill({
 const createBill = (body) => call('POST', '/api/billing/42/create', body);
 
 test('the tip is applied to the nearest cent, not truncated', async () => {
-  // `Math.round(billTotal * (1 + tipPct / 100) * 100) / 100`. Every existing
-  // fixture picks a total and tip whose product is already whole cents, so
-  // Math.floor here changed nothing anywhere in the suite. It is a cent off the
-  // bill, every time the product has a fraction — and the shares are divided
-  // against the wrong number, so the sheet is internally consistent and wrong.
+  // Every existing fixture picks a total and tip whose product is already whole cents, so
+  // Math.floor here changed nothing anywhere in the suite.
   const cases = [
     { totalAmount: 33.33, tipPercent: 18, totalWithTip: 39.33 },  // 39.3294
     { totalAmount: 19.99, tipPercent: 15, totalWithTip: 22.99 },  // 22.9885
@@ -839,10 +658,6 @@ test('the tip is applied to the nearest cent, not truncated', async () => {
 });
 
 test('a custom share is read to the nearest cent, not truncated', async () => {
-  // `cents: Math.round(parseFloat(s.amount) * 100)`. A client that computes a
-  // share by dividing (or a venue receipt with three decimals) sends fractions
-  // of a cent; truncating them turns a balanced bill into one that needs a cent
-  // absorbed, and moves the absorbed cent onto a different person.
   scriptBill();
   const res = await createBill({
     totalAmount: 100,
@@ -856,17 +671,8 @@ test('a custom share is read to the nearest cent, not truncated', async () => {
 });
 
 test('the total a custom split is checked against is the bill, not a cent under it', async () => {
-  // The custom branch re-derives `totalCents` from `totalWithTip`, and roughly
-  // one bill total in eight is a value whose ×100 lands JUST BELOW its integer
-  // in binary floating point ($1.13 × 100 is 112.99999999999999). Truncating
-  // there makes the bill a cent smaller than it is: shares that add up exactly
+  // Truncating there makes the bill a cent smaller than it is: shares that add up exactly
   // are declared a cent over, and one of them is quietly reduced.
-  //
-  // The dollar amounts here are small on purpose — this is the arithmetic, not
-  // the size of the bill — and they are the smallest ones that show it.
-  // $1.13 lands BELOW (112.99999999999999) and $1.11 lands ABOVE
-  // (111.00000000000001), so the pair rules out truncating in either
-  // direction. In both cases the shares already add up and must be untouched.
   const cases = [
     { totalAmount: 1.13, shares: [0.57, 0.56] },
     { totalAmount: 1.11, shares: [0.55, 0.56] },
@@ -887,10 +693,7 @@ test('the total a custom split is checked against is the bill, not a cent under 
 });
 
 test('the bill-created push names the flock, not the word "Flock"', async () => {
-  // `flockResult.rows[0]?.name || 'Flock'` is a fallback for a flock with no
-  // name. Nothing asserted the non-fallback side, so the expression could be
-  // changed to always take the fallback and every debtor would be told they
-  // owe money "for Flock".
+  // `flockResult.rows[0]?.name || 'Flock'` is a fallback for a flock with no name.
   scriptBill();
   const res = await createBill({ totalAmount: 90 });
   assert.strictEqual(res.status, 201, res.text);
@@ -905,9 +708,6 @@ test('the bill-created push names the flock, not the word "Flock"', async () => 
 });
 
 test('a member who owes nothing can be given a zero share', async () => {
-  // `if (parsed.some(s => ... || s.cents < 0))`. With `<= 0` the designated
-  // driver who ordered nothing cannot be put on the bill at all, and the error
-  // says their amount is invalid.
   scriptBill();
   const res = await createBill({
     totalAmount: 100,
@@ -919,10 +719,6 @@ test('a member who owes nothing can be given a zero share', async () => {
 });
 
 test('when two shares tie for largest, the absorbed cent has one settled owner', async () => {
-  // `if (parsed[i].cents > parsed[biggest].cents)`. With `>=` the last of the
-  // tied shares absorbs instead of the first. Either rule is defensible; having
-  // no rule is not, because re-saving the same bill would move a cent between
-  // two people and neither would know why.
   scriptBill();
   const res = await createBill({
     totalAmount: 100.01,
@@ -935,18 +731,7 @@ test('when two shares tie for largest, the absorbed cent has one settled owner',
 });
 
 test('an empty custom-share list is an equal split, and is recorded as one', async () => {
-  // `customShares.length > 0` decides which branch runs. With `>= 0` an empty
-  // array takes the custom branch, whose sum is 0 against the bill total — so
-  // a client that sends `splitType: 'custom'` before the user has typed
-  // anything gets a 400 instead of the sensible default.
-  //
-  // What it RECORDS is the branch it ran (money audit 2026-09-04). The guard
-  // above decided the arithmetic and the UPSERT then wrote the requested split
-  // type whatever the arithmetic had been, so this bill was stored as 'custom'
-  // over three identical $30 shares nobody had typed. GET /:flockId serves that
-  // column back as the split type the client renders, so the sheet offered to
-  // edit amounts the payer had never chosen and the record of how the bill was
-  // actually divided was wrong on a row nobody would think to doubt.
+  // `customShares.length > 0` decides which branch runs.
   scriptBill();
   const res = await createBill({ totalAmount: 90, splitType: 'custom', customShares: [] });
   assert.strictEqual(res.status, 201, res.text);
@@ -961,9 +746,8 @@ test('an empty custom-share list is an equal split, and is recorded as one', asy
 });
 
 test('a split the payer really did type is still recorded as custom', async () => {
-  // The other side of the same rule: effectiveSplit must not flatten every bill
-  // to 'equal'. These amounts were typed, they are not an even division of $90,
-  // and the column has to say so.
+  // The other side of the same rule: effectiveSplit must not flatten every bill to
+  // 'equal'.
   scriptBill();
   const res = await createBill({
     totalAmount: 90,
@@ -975,13 +759,6 @@ test('a split the payer really did type is still recorded as custom', async () =
   assert.strictEqual(ran('INSERT INTO bill_splits')[0].params[2], 'custom');
 });
 
-// ---------------------------------------------------------------------------
-// C2. The three authorization branches
-// ---------------------------------------------------------------------------
-// Each is an `&&` of two conditions, and swapping either for `||` broke no
-// test. The reason is that only ONE side of each branch had a fixture: the
-// refusals were covered and the permissions were not, or the other way round.
-// ---------------------------------------------------------------------------
 
 test('a ghost-commit shell belongs to nobody, so the payer can still open the bill', async () => {
   // paid_by NULL means no one has claimed the bill. An earlier change fixed this branch
@@ -1001,9 +778,7 @@ test('a ghost-commit shell belongs to nobody, so the payer can still open the bi
 });
 
 test('the flock creator can rewrite a bill someone else opened', async () => {
-  // `userId !== prevPayer && userId !== flockCreatorId`. The refusal (a third
-  // member) was covered; the permission (the creator) was not, so `||` would
-  // have locked the creator out of the bill they are meant to be able to fix.
+  // `userId !== prevPayer && userId !== flockCreatorId`.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptBill({ creatorId: 1, existingBill: [{ id: 5, paid_by: 2 }] });
   const asCreator = await createBill({ totalAmount: 60, paidBy: 2 });
@@ -1016,27 +791,9 @@ test('the flock creator can rewrite a bill someone else opened', async () => {
 });
 
 test('a settled debt survives an edit with its time, and a bill somebody has paid on is not handed on', async () => {
-  // Two clauses, neither pinned before:
-  //   `const payerArtifact = row.user_id === prevPayer && prevPayer !== payerId;`
-  //     — drops ONLY the outgoing payer's auto-settled flag on a handoff (the
-  //       flag is the artifact, the money on it is not, see the loop).
-  //   `existingSettled.set(row.user_id, row.settled_at || new Date())`
-  //     — with `&&` the ORIGINAL settlement time is replaced by now, so the
-  //       receipt says the debt was paid at the moment the bill was edited.
-  //
-  // This case used to hand the bill to Ben with Cy's payment on it and pin
-  // that Cy stayed settled. Cy had paid AVA, so on Ben's bill his row read as
-  // paid to Ben while Ava held the $30. Once anybody has paid the current
-  // payer the bill is no longer handed on (409 PAYMENTS_RECORDED), which is
-  // also what now stands in front of the damage an `||` in the first clause
-  // used to do; the payer can still edit it, which is where the second clause
-  // lives.
   const paidAt = new Date('2026-08-01T18:30:00Z');
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
-  // The rows carry their amounts because the route decides a settled row's
-  // fate from what it paid (bill_split_shares.amount and paid_amount,
-  // migration 061), not from the flag alone. $90 three ways is $30 each, and
-  // Cy paid his.
+  // $90 three ways is $30 each, and Cy paid his.
   const withCyPaid = () => [
     { user_id: 1, committed: false, settled: true, settled_at: new Date(), amount: '30.00' }, // Ava, payer
     { user_id: 3, committed: false, settled: true, settled_at: paidAt, amount: '30.00' },     // Cy, really paid

@@ -1,30 +1,4 @@
-/**
- * IN THE APP, ANALYTICS FOLLOWS THE ACCOUNT'S OWN SETTING.
- *
- * The app asks no analytics question on screen. Signed-in product analytics is
- * part of the service agreed to at signup, and the account switches it off in
- * Settings (You, Share usage analytics), where the answer is kept on the
- * server (GET and PUT /api/users/me/analytics). Driven here through the real
- * index.js booted at /app, the real services/api.js and a stand-in PostHog:
- *
- *   - signed out, nothing: no read of the setting, no SDK, no event
- *   - signed in, nothing is sent before the account's answer is known; what
- *     was captured meanwhile is held, and goes only once the answer is on
- *   - on: PostHog starts with the memory config (nothing stored on the
- *     device), the account is named by its number, then the held captures
- *   - off: PostHog is never started for that account
- *   - an explicit "no" left on the device by the old question is moved onto
- *     the account once, then removed from the device, and nothing is sent
- *   - sign-out and the Settings switch stop PostHog without writing a record
- *     of the choice, and switching off clears what PostHog kept
- *   - an explicit yes from the website's bar keeps the local-storage config
- *
- * posthog-js's own storage behaviour under the memory config is pinned against
- * the real SDK in analyticsPrivacy.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false accountAnalytics
- */
+/** The app asks no analytics question on screen. */
 
 process.env.REACT_APP_POSTHOG_KEY = 'phc_account_analytics_test';
 // jsdom's origin is http://localhost, which index.js refuses to report from.
@@ -213,10 +187,8 @@ describe('signed in, the account\'s own setting decides', () => {
   });
 
   test('a page-speed number measured under one account is not sent under the next', async () => {
-    // index.js records the run in progress when it starts measuring and hands
-    // it back with every metric (attachWebVitals). Its lazy import of api.js
-    // is a separate module instance under jest.isolateModules, so the gate is
-    // driven here on this page's own api.js, and the wiring is pinned below.
+    // index.js records the run in progress when it starts measuring and hands it back
+    // with every metric (attachWebVitals).
     const { api } = await boot();
     await signIn(api, 42);
     const run42 = api.analyticsRunToken();
@@ -392,10 +364,8 @@ describe('stopping writes no record, and the next account starts for itself', ()
 
 describe('a sign-out on a page where PostHog never started', () => {
   test('still clears what an earlier page left on the device', async () => {
-    // An earlier page ran under a website yes and saved the account in
-    // PostHog's record; this page reads the account as off, so PostHog never
-    // starts here. Signing out must not leave that record for the next
-    // anonymous visitor to load.
+    // An earlier page ran under a website yes and saved the account in PostHog's record;
+    // this page reads the account as off, so PostHog never starts here.
     localStorage.setItem('flock_analytics_consent', 'yes');
     serverOptOut.set(42, true);
     const { api } = await boot();

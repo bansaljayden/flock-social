@@ -1,46 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// ONLY THE CURRENT VERIFIED, UNBANNED OWNER OF A PLACE SPEAKS AS IT OR READS
-// ITS OWNER DATA. Against a real, migrated Postgres.
-// ---------------------------------------------------------------------------
-//
-// venue_profiles allows one VERIFIED claim per Google place (the partial
-// unique index from migration 002) and any number of unverified ones, and
-// verification can move: an admin un-verifies one account and verifies
-// another, an owner re-points a claim, an account is deleted. Every read
-// below used to key on the place alone, so whatever the place's history held
-// was handed to whoever held a claim on it now:
-//
-//   1. a review reply stayed on the card as the business after its author
-//      stopped being the owner, under the next owner's badge (migration 083
-//      records the author);
-//   2. an unverified co-claim read the reviews tab's replies, including a
-//      retired one the public card withholds;
-//   3. the new owner's "your own numbers" (the weekly summary, Roost's
-//      readings card, the day's verdict) were the previous account's slider
-//      posts, and the cohort counted readings under whoever now held the
-//      place, a banned owner's included;
-//   4. the NFC tap screen named the venue after any claim, unverified or
-//      banned;
-//   5. an unverified co-claim read the venue's sensor hardware and whether it
-//      is online.
-//
-// And two things about who wrote a reply: 6. the replies migration 083 gave
-// out on the day it ran, decided again by 087, and 7. a reply sent while its
-// author's account is being deleted.
-//
-// And one about who becomes the owner: 8. an admin's verify lands only on the
-// listing the admin checked. An owner who re-pointed the claim at another
-// business after asking used to be verified as that business.
-//
-// And one about whose plans an owner reads: 9. the incoming feed shows a
-// confirmed plan only to the venue it is going to, and a plan still deciding
-// only through the votes of members who are still in it.
-//
-// These are properties of SQL (which rows a join keeps), so a scripted fake
-// cannot prove them: it answers whatever it was told to. The routes and
-// services run here unmodified against the real schema.
-// ---------------------------------------------------------------------------
+// Against a real, migrated Postgres.
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -63,11 +22,8 @@ delete process.env.VENUE_BILLING_ENABLED;
 
 const PG_PORT = pickEmbeddedPgPort('venueCurrentOwner');
 const DB_NAME = 'flock_venue_owner_test';
-// Before config/database is required: its Pool reads these at require time,
-// and backend/.env points at the live database. The shared pool's query and
-// connect are also routed to the test database below, but this suite mounts
-// the account deletion route, so the pool must not be able to reach anything
-// else even through a path that skips them.
+// Before config/database is required: its Pool reads these at require time, and
+// backend/.env points at the live database.
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
 for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
 let pg;
@@ -251,9 +207,8 @@ test('a reply speaks for the business only while its author is the verified, unb
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual((await card()).venue_reply, 'Thanks from B');
 
-  // The reviewer rewrites the review, which retires B's reply (submit-review
-  // clears the timestamp and keeps the words). B keeps its own retired words
-  // to reuse; C, an unverified claim on the same place, reads none of them.
+  // B keeps its own retired words to reuse; C, an unverified claim on the same place,
+  // reads none of them.
   await testPool.query('UPDATE venue_reviews SET text = $2, venue_replied_at = NULL WHERE id = $1', [reviewId, 'Changed my mind']);
   await claim(c, PLACE, { verified: false, name: 'C Bar' });
   t = await tab(b);
@@ -444,15 +399,6 @@ test("an unverified claim on the venue does not read its sensor hardware; the ve
   assert.strictEqual(served.body.devices[0].online, true);
 });
 
-// ── 6. the replies 083 gave out, decided again by 087 ───────────────────────
-//
-// 083 gave each reply written before its column existed to the place's
-// verified owner on the day it ran, and it ran in production with a rule that
-// left an owner's own replies from before a later verification with no author
-// and handed an undated reply to whoever held the place. 087 corrects what it
-// wrote. It runs here the way it ran there: 083 alone over replies with no
-// author, the reply route writing its own afterwards, then 087, read back
-// through the card and the owner's Reviews tab.
 
 test('087: a re-verified owner gets its earlier reply back, an undated reply goes to nobody, and replies the route wrote are left alone', async () => {
   const PLACE = 'ChIJcurrentOwner087a01';
@@ -477,9 +423,6 @@ test('087: a re-verified owner gets its earlier reply back, an undated reply goe
   // The previous owner held the place first and was un-verified.
   await audit(previous, previousProfile, 'venue_verified', '60 days');
   await audit(previous, previousProfile, 'venue_unverified', '40 days');
-  // The owner was verified; its claim then moved off the place and back, which
-  // clears the badge and writes no audit row (routes/venueProfile.js); an
-  // admin verified it again.
   await audit(owner, ownerProfile, 'venue_verified', '20 days');
   await audit(owner, ownerProfile, 'venue_verified', '5 days');
   await audit(otherOwner, otherProfile, 'venue_verified', '30 days');
@@ -573,16 +516,8 @@ test('087: a re-verified owner gets its earlier reply back, an undated reply goe
   assert.ok(index && index.indisvalid, '087 did not build the index that marks it as applied');
 });
 
-// ── 7. an owner deleting their account while replying ───────────────────────
-//
-// deleteAccount erases the account's replies and then deletes the account
-// row, in one transaction. A reply to a review the erase had not touched could
-// commit between the two, and the row's SET NULL then emptied its author and
-// kept its words. The account row is now locked before the erase, so a reply
-// that has not committed by then waits on the lock and fails when the account
-// is gone. The interleaving is made with a row lock the test holds: the
-// deletion is parked on the erase, the reply is sent, and the lock is let go
-// only once the reply is seen waiting.
+// deleteAccount erases the account's replies and then deletes the account row, in one
+// transaction.
 
 // Assembled at runtime so the secret scanners do not read a test fixture as a
 // credential.
@@ -652,14 +587,8 @@ test("an owner's reply cannot land between their account deletion's erase and th
   }
 });
 
-// ── 8. a verify lands on the listing the admin checked ──────────────────────
-//
-// The whole path, through the real routes: the owner asks to be verified for
-// the place they run, the admin loads the queue and checks that place, and in
-// between the owner re-points the claim at a competitor nobody has verified
-// and asks again. The decision the admin sends names the place they checked,
-// so it must refuse, and the competitor must still be claimable by the person
-// who actually runs it.
+// The decision the admin sends names the place they checked, so it must refuse, and the
+// competitor must still be claimable by the person who actually runs it.
 
 test('a verify decided on one listing never makes the claimant owner of another', async () => {
   // The two notices this path sends (to the operator, then to the owner) are
@@ -737,13 +666,6 @@ test('a verify decided on one listing never makes the claimant owner of another'
   }
 });
 
-// ── 9. the incoming feed follows where the plan is going ────────────────────
-//
-// GET /incoming-flocks used to be every flock with a vote naming the place.
-// Votes survive the host locking the plan in somewhere else, a plan made from
-// a venue's card carries flocks.venue_id and no vote, and a departed or banned
-// member's vote stayed on the feed after the tally dropped it. Which rows the
-// join keeps is the whole question, so it runs on the real schema.
 
 test('the incoming feed shows a confirmed plan only to the venue it is going to', async () => {
   const PLACE_A = 'ChIJincomingFeedBarA01';

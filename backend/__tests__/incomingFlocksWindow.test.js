@@ -1,48 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE INCOMING-FLOCKS FEED IS A WINDOW, NOT AN ARCHIVE.
-//
-// GET /api/venue-dashboard/incoming-flocks shipped with NO `event_time`
-// predicate and `ORDER BY f.event_time DESC`, so what a venue owner read under
-// the heading "Incoming Flocks" was "the furthest-future non-cancelled flock
-// that ever voted for my place id", forever. In production that is flock 117, a
-// confirmed Birthday Dinner dated 2026-04-26, which would still have been
-// sitting at the top of that card in December. An owner staffing against it
-// would be staffing for a party that already happened.
-//
-// Two properties are pinned here, and they are the two the defect broke:
-//
-//   1. THE WINDOW. Nothing outside [NOW() - 12h, NOW() + 7d] is served. The
-//      lower bound is the tail of the check-in window routes/checkin.js already
-//      defines ("NOW() BETWEEN event_time - 3h AND event_time + 12h"), so the
-//      feed stops showing a group at exactly the moment the app stops letting
-//      that group check in — a flock two hours past its start is IN the
-//      building and must stay on the card. The upper bound is measured: of the
-//      eight production flocks that have ever carried an event_time the longest
-//      created_at -> event_time gap is 2.7 days, so 7 days covers every plan
-//      this product has seen with 2x headroom.
-//
-//   2. THE ORDER. Ascending. `DESC` put the furthest-away plan first, which is
-//      backwards for a feed whose job is "what is about to hit me".
-//
-// AND THE GAP THAT IS PUBLISHED RATHER THAN GUESSED AT. `venue_votes.venue_id`
-// is nullable and best-effort — sockets/handlers.js writes it with COALESCE
-// precisely because ids arrive missing — so votes carrying only `venue_name`
-// never reach the owner they belong to. Measured read-only against production
-// 2026-08-18: 6 rows in venue_votes, 2 with a NULL venue_id. Matching those on
-// the name would be an AUTHORIZATION decision made on a free-text string that
-// is neither unique nor scoped to a city, so the route publishes a COUNT of
-// them and nothing else. This file pins that the count is a count: no flock id,
-// no name, no date, no member count can ride out on that query.
-//
-// THE FAKE FILTERS ONLY WHAT THE SQL ASKS IT TO. It extracts the window and the
-// sort direction out of the statement the route actually sent, exactly the way
-// __tests__/venueDashboardAuthz.test.js extracts ownership predicates. If the
-// route drops the window, the fake stops filtering, the stale row comes back,
-// and the assertion fails — the fake cannot supply the correctness the route
-// forgot.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -88,23 +44,9 @@ function resetTables() {
 
 const UNIT_MS = { hours: HOUR, hour: HOUR, days: DAY, day: DAY };
 
-// Pull the window out of the statement the route actually sent. Returns nulls
-// when a bound is absent, in which case that side is not filtered — which is
-// what a real database would do, and is how the pre-fix query fails this file.
+// Pull the window out of the statement the route actually sent.
 function windowFrom(sql) {
-  // NOW_UTC matches both the bare NOW() this feed used to carry and the
-  // (NOW() AT TIME ZONE 'UTC') it carries now. The rewrite was a real fix:
-  // event_time is TIMESTAMP WITHOUT TIME ZONE holding a UTC wall clock, and a
-  // bare NOW() casts it at the database session zone, so the window was correct
-  // only because Railway runs UTC. The offset from now is identical either way,
-  // which is why the expected math below is unchanged; only the spelling moved,
-  // and this helper had pinned the spelling.
-  // The zone NAME is read in either case, and that is not laxity. Postgres
-  // resolves time zone names case-insensitively, services/photoStore.js already
-  // writes AT TIME ZONE 'utc' in lower case, and flockCompletionSweep.test.js
-  // already reads this same literal with the i flag. Pinning the capitals would
-  // fail a correct rewrite on the case of three letters, which is the defect
-  // this pattern was widened to stop making.
+  // The zone NAME is read in either case, and that is not laxity.
   const NOW_UTC = "(?:NOW\\(\\)|\\(NOW\\(\\) AT TIME ZONE '[Uu][Tt][Cc]'\\))";
   const past = sql.match(new RegExp(`event_time > ${NOW_UTC} - INTERVAL '(\\d+) (hours?|days?)'`));
   const ahead = sql.match(new RegExp(`event_time < ${NOW_UTC} \\+ INTERVAL '(\\d+) (hours?|days?)'`));
@@ -134,10 +76,6 @@ function dispatch(rawSql, params = []) {
     return { rows: UNATTRIBUTED_ROWS };
   }
 
-  // The feed. Each row here is a plan whose own venue_id is the place it is
-  // going to; which votes keep a plan still deciding on the card is a
-  // question of joins, so it is answered on the real schema in
-  // venueCurrentOwner.test.js (section 9), not by this fake.
   if (FEED_SQL.test(sql)) {
     const m = sql.match(/f\.venue_id = \$(\d+)/);
     const placeIdx = m ? Number(m[1]) - 1 : null;
@@ -152,11 +90,8 @@ function dispatch(rawSql, params = []) {
         const bt = b.event_time ? b.event_time.getTime() : (w.desc ? -Infinity : Infinity);
         return w.desc ? bt - at : at - bt;
       })
-      // THE FAKE HANDS BACK ONLY WHAT THE STATEMENT ASKED FOR. `flocks.name` is
-      // the group's own name for their night, typed on the create screen for
-      // their own use, and it must not cross into a venue's dashboard. A fake
-      // that returns it unconditionally would keep serving it after the route
-      // stopped selecting it, and the redaction below would pass on a lie.
+      // `flocks.name` is the group's own name for their night, typed on the create screen
+      // for their own use, and it must not cross into a venue's dashboard.
       .map(({ id, name, event_time, status, member_count, guest_count = 0 }) => {
         const row = { id, event_time, status, member_count };
         if (/AS guest_count/.test(sql)) row.guest_count = guest_count;
@@ -277,9 +212,8 @@ test('the lower bound is the tail of the check-in window, not an invented number
 });
 
 test('the published window is the window the SQL actually applies', async () => {
-  // The interval literals and the numbers in the payload are written
-  // separately, so they can drift. If they do, the card captions itself with a
-  // horizon it does not have.
+  // The interval literals and the numbers in the payload are written separately, so they
+  // can drift.
   const res = await get('/api/venue-dashboard/incoming-flocks');
   const w = windowFrom(feedQuery().sql);
   assert.ok(Math.abs((Date.now() - w.from) - res.body.window.pastHours * HOUR) < 5000,
@@ -289,22 +223,7 @@ test('the published window is the window the SQL actually applies', async () => 
 });
 
 test('the group\'s own name for their night never reaches the venue', async () => {
-  // SECURITY ROUND 5, 2026-08-20. This feed used to select `f.name AS title`
-  // and App.js rendered it as the card's heading. Group names are not neutral
-  // strings: "Emma's 21st", "Sarah's leaving do", "Dan + Priya anniversary" are
-  // the normal case, and each pairs a real first name with a venue, a date and
-  // a time, delivered to a business that will be at the door when those people
-  // walk in.
-  //
-  // Three things make it worse than it first reads. NOBODY IN THE GROUP CHOSE
-  // IT — the name is typed on the create screen for the group's own use and
-  // nothing there says a business will read it. THE PRIVACY POLICY DOES NOT SAY
-  // IT HAPPENS — "Who we share with" names service providers, other flock
-  // members and trusted contacts, and venue owners are not on that list. And
-  // THE PRODUCT'S OWN VOICE ALREADY FORBIDS IT — Roost refuses this in so many
-  // words (advisorFreeText REFUSAL_BY_REASON.private_people: "We never report
-  // anything about the individual people who use Flock ... or what they
-  // planned"). The chat refused it while the card above the chat printed it.
+  // Three things make it worse than it first reads.
   const r = await get('/api/venue-dashboard/incoming-flocks');
   assert.strictEqual(r.status, 200);
   assert.ok(r.body.flocks.length > 0, 'there is something in the window to check');
@@ -320,9 +239,8 @@ test('the group\'s own name for their night never reaches the venue', async () =
 });
 
 test('the heading the venue reads is the party size, derived from a count', async () => {
-  // What a door actually needs is the operational shape of the night: how many
-  // people, when, and whether it is confirmed. `title` stays as a KEY so the
-  // dashboard needs no change, but the server writes it now, from a COUNT.
+  // What a door actually needs is the operational shape of the night: how many people,
+  // when, and whether it is confirmed.
   const r = await get('/api/venue-dashboard/incoming-flocks');
   assert.strictEqual(r.status, 200);
   for (const f of r.body.flocks) {

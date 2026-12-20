@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// GAME NIGHTS IN BIRDIE AND ROOST, AS THE CARD STATES THEM: FACTS ONLY.
-//
-// The card has carried tonight's game since 2026-08-30 (services/gameNights.js,
-// __tests__/gameNightFact.test.js): which tracked teams play, and the nearest
-// home game's arena when it is within HOME_NEAR_KM of the venue. Never
-// "busier": the sports ablation of that day found no crowd effect to stand
-// behind. What this file pins:
-//
-//   * Birdie's get_crowd_prediction carries it as `game_night`, with the home
-//     game only as close as the card names one, the schedule feed's strings
-//     made prompt-safe, the key absent when there is no game, kept on a locked
-//     result like the card keeps it, and a rule telling Birdie never to read a
-//     crowd effect into it;
-//   * Roost's Around you card carries it as one fact dated with the market's
-//     day, source 'events', with a note that it measures nothing, the arena
-//     name made safe like a listing title, and no fact when there is no game.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

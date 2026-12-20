@@ -1,48 +1,4 @@
-/**
- * VENUE ONBOARDING SCREEN
- *
- * This was the twelve-step venue signup, several hundred lines of `App.js`,
- * declared as an arrow function inside `FlockAppInner` and CALLED rather than
- * mounted. It moved out for the same reason the venue owner dashboard, the
- * flock chat screen and Add Friends did: a single file holding every screen in
- * the product is a file nobody can review.
- *
- * It is what a venue-mode login lands on the first time, before the dashboard
- * exists. The first five steps set up the listing (the Google Places pick,
- * category, location, goals, a one-line description); steps six through eleven
- * are the things about a room that no dataset holds, every one of them
- * skippable.
- *
- * WHY IT IS A STATIC IMPORT, NOT React.lazy. Only a venue-mode login reaches
- * it, and it reaches it once. The dashboard behind it is the paid product and
- * is lazy for a real audience reason; this is the small screen in front of that
- * gate, and splitting a screen this size behind a chunk fetch would charge a
- * venue owner a round trip in the middle of their own signup to buy back a few
- * kilobytes a consumer never downloads anyway. It is imported the way
- * AddFriends and ChatDetail are, and mounts in the app chunk.
- *
- * WHY EVERYTHING ARRIVES AS A PROP. The old arrow closed over FlockAppInner's
- * state, its setters and a handful of that component's own helpers and
- * constants: the venue-field renderers, the option lists, and the Google-hours
- * parser. None of those moved, because FlockAppInner does not unmount when the
- * owner leaves this screen, so the search box, the debounce timer and every
- * answer typed so far survive a trip elsewhere exactly as before. They are
- * parameters now, so the whole dependency surface of this file is its parameter
- * list plus its imports, and a name it reads and does not receive is an
- * undefined identifier `no-undef` fails the build on, rather than a prop that
- * is silently `undefined` at runtime and renders as nothing.
- *
- * The names below were not read off the page. They are the free identifiers of
- * the block from a Babel scope walk, minus the platform globals and the five
- * module imports, and the props object at the call site in `renderScreen` was
- * built from the same list, so the two cannot drift apart.
- *
- * The body is the old block verbatim, including its original four-space
- * indentation, so it diffs against the deleted lines character for character.
- * The one thing it holds of its own is the guard on Launch Dashboard (a ref
- * and a state, beside handleNext); everything else is a pure function of its
- * props.
- */
+/** It is what a venue-mode login lands on the first time, before the dashboard exists. */
 import React, { useRef, useState } from 'react';
 import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues } from '../services/api';
 import { forgetVenueIntent } from '../services/venueIntent';
@@ -98,42 +54,23 @@ export default function VenueOnboarding({
   venueWeekdays,
 }) {
 
-    // Launch Dashboard creates the venue profile, and nothing stopped a second
-    // tap while that request was out from sending a second create. The ref
-    // stops it at once, before a render could disable the button; the state
-    // draws the pending label and keeps the button disabled.
+    // The ref stops it at once, before a render could disable the button; the state draws
+    // the pending label and keeps the button disabled.
     const launchingRef = useRef(false);
     const [launching, setLaunching] = useState(false);
 
-    // Every step starts at the top, under the progress bar. Steps 0 to 5 were
-    // centred and 6 to 11 top-aligned, so the heading sat at a different
-    // height on each step and jumped on Continue. A step taller than the room
-    // above the footer (the keyboard is up, say) scrolls inside itself.
+    // Every step starts at the top, under the progress bar.
     const steps = [
       // Step 0: Welcome
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px', textAlign: 'center' }}>
           <img src="/flock-logo.png" alt="Flock" style={{ width: '120px', height: '120px', borderRadius: '50%', objectFit: 'cover', marginBottom: '24px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)' }} />
           <h1 style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: '#f0ead8', margin: '0 0 8px' }}>Welcome to Flock for Venues</h1>
-          {/* Was "so you can start reaching customers and tracking
-              performance", which is the register of a plan page rather than a
-              first screen, and names two outcomes nothing here delivers on its
-              own. This says what the next twelve steps actually are. */}
+          {/* This says what the next twelve steps actually are. */}
           <p style={{ fontSize: 'var(--t-body)', color: 'rgba(148,163,184,0.7)', lineHeight: 1.5, maxWidth: '300px' }}>A few questions about your venue. The first five set up your listing. The rest are details about the room that only you know, and you can skip any of them.</p>
         </div>
       ),
-      // Step 1: pick the venue out of Google Places. THE PLACE ID IS THE POINT.
-      //
-      // This step used to accept a typed name and move on, and googlePlaceId
-      // was set only if the owner happened to tap a suggestion. That made the
-      // join key optional, and the join key is what everything downstream is
-      // keyed on: ml_venue_baselines and ml_venues (so, whether the crowd model
-      // can say anything at all about this venue), the venue badge, NFC taps,
-      // incoming flocks, and the one-owner-per-place claim check. A profile
-      // with no place id is a profile that can never receive any of it, and
-      // nothing in the old flow told the owner that.
-      //
-      // So the pick is now required, and canAdvance() below enforces it.
+      // Step 1: pick the venue out of Google Places.
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Find your venue</h2>
@@ -149,10 +86,8 @@ export default function VenueOnboarding({
                 setVenueSearchState('idle');
                 setVenueSearchError('');
               }} style={{ background: 'none', border: 'none', padding: '8px 0 0', color: 'rgba(148,163,184,0.75)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', textDecoration: 'underline' }}>Not this one</button>
-              {/* The claim check answers after the pick, and the pick swaps
-                  the search box for this card. The sentence was drawn only
-                  beside the search box, so it was never seen: the owner went
-                  through every later step and was refused at the last one. */}
+              {/* The claim check answers after the pick, and the pick swaps the search
+                  box for this card. */}
               {venueSearchError && (
                 <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#fca5a5', margin: '10px 0 0', lineHeight: 1.5 }}>{withSupportAddress(venueSearchError)}</p>
               )}
@@ -167,12 +102,8 @@ export default function VenueOnboarding({
               if (val.length < 2) { setVenueSearchResults([]); setVenueSearchState('idle'); setVenueSearchError(''); return; }
               setVenueSearchState('searching');
               setVenueSearchError('');
-              // 300ms debounce, and it is a SPENDING control as much as a UX
-              // one: GET /api/venues/search is a paid Google Text Search behind
-              // backend/utils/placesBudget.js at 30 per user per hour. One call
-              // per keystroke would burn an owner's whole hourly allowance
-              // inside one venue name. The backend also caches each distinct
-              // query for five minutes, so backspacing costs nothing.
+              // The backend also caches each distinct query for five minutes, so
+              // backspacing costs nothing.
               venueSearchTimer.current = setTimeout(async () => {
                 try {
                   const loc = userLocation ? `${userLocation.lat},${userLocation.lng}` : null;
@@ -193,10 +124,7 @@ export default function VenueOnboarding({
             autoComplete="off" data-lpignore="true" data-form-type="other"
             style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white' }} autoFocus />
             {venueSearchResults.length > 0 && (
-              /* The 95% face carries this on its own. A blur used to sit under
-                 it, reading a flat navy onboarding background and returning the
-                 same flat navy, for the cost of a compositing layer that
-                 re-rasterised on every keystroke in the field above it. */
+              /* The 95% face carries this on its own. */
               <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px', borderRadius: 'var(--r-md)', overflow: 'hidden', border: '1px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(15,23,42,0.95)', zIndex: 10 }}>
                 {venueSearchResults.map((v, i) => (
                   <button className="hit44" key={v.place_id || i} onClick={() => {
@@ -249,10 +177,7 @@ export default function VenueOnboarding({
               </div>
             )}
             {venueSearchState === 'searching' && (
-              /* Two result rows drawn in outline while the search runs, in
-                 the skeleton's dark tone for this navy (.skeleton-dark,
-                 index.css), where a grey "Looking..." used to sit. The words
-                 are for a screen reader; the shapes say it to the eye. */
+              /* The words are for a screen reader; the shapes say it to the eye. */
               <div role="status" style={{ margin: '10px 0 0', display: 'grid', gap: '8px' }}>
                 <span className="sr-only">Searching for your venue</span>
                 {[0, 1].map((i) => (
@@ -292,14 +217,10 @@ export default function VenueOnboarding({
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Where are you located?</h2>
-          {/* maxLength mirrors the server's bounds (venueProfile.js: location
-              255, description 2000). Without them the form let someone type
-              past the limit and only found out at the very last step. */}
-          {/* Every free-text answer in this flow holds its own characters and
-              publishes them into the draft when the typing pauses, because a
-              keystroke here used to re-render the whole app behind the step.
-              Continue reads the draft on the tap, and the box publishes
-              anything pending on pointerdown, before the click lands. */}
+          {/* maxLength mirrors the server's bounds (venueProfile.js: location 255,
+              description 2000). */}
+          {/* Continue reads the draft on the tap, and the box publishes anything pending
+              on pointerdown, before the click lands. */}
           <SearchInputLocal aria-label="Venue address" maxLength={255} initialValue={venueOnboardingData.location} onCommit={(v) => setVenueOnboardingData(d => ({ ...d, location: v }))} placeholder="e.g. Austin, TX or 123 Main St" autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white' }} autoFocus />
         </div>
       ),
@@ -329,17 +250,8 @@ export default function VenueOnboarding({
           <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} initialValue={venueOnboardingData.description} onCommit={(v) => setVenueOnboardingData(d => ({ ...d, description: v }))} placeholder="e.g. Craft cocktail bar with live jazz on weekends" rows={3} autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
         </div>
       ),
-      // ── Steps 6 to 11: the things only the owner knows ──────────────────────
-      //
-      // The crowd model is blind to venue identity on purpose (place id and
-      // coordinates are on the forbidden-features list, so two bars of the same
-      // price and rating band get the same prediction). Everything below is
-      // context that no dataset holds and that turns a category-level number
-      // into a sentence about THIS room.
-      //
-      // Every one of these steps is skippable, and the Skip button is on screen
-      // rather than implied. A skipped answer means we stay quiet on that
-      // subject; a guessed one would read as measurement.
+      // Everything below is context that no dataset holds and that turns a category-level
+      // number into a sentence about THIS room.
 
       // Step 6: the room
       () => (
@@ -460,10 +372,8 @@ export default function VenueOnboarding({
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Anything a stranger would not guess?</h2>
-          {/* The last box in the flow, and the one Launch Dashboard is tapped
-              straight after. The tap publishes what is still pending before
-              the click reaches the button, so the profile is created with the
-              whole note. */}
+          {/* The last box in the flow, and the one Launch Dashboard is tapped straight
+              after. */}
           <SearchInputLocal as="textarea" aria-label="What a stranger would not guess" maxLength={1000} rows={6}
             initialValue={venueOnboardingData.quirks}
             onCommit={(v) => setVenueOnboardingData(d => ({ ...d, quirks: v }))}
@@ -475,18 +385,12 @@ export default function VenueOnboarding({
       ),
     ];
 
-    // Steps whose answers are optional. They get a visible Skip (DESIGN-STANDARD
-    // §G10) rather than relying on the owner guessing that Continue works on an
-    // empty screen. Index 5 is the description, 6 to 11 are the intake steps.
+    // Steps whose answers are optional.
     const skippableSteps = new Set([5, 6, 7, 8, 9, 10, 11]);
 
     const canAdvance = () => {
       if (venueOnboardingStep === 0) return true;
-      // The place id, not the typed name. See the note on step 1: a profile
-      // with no place id can never be matched to crowd history, claimed,
-      // badged, or reached by an NFC tap, and the old check let one through.
-      // And not a place the claim check has just refused: Continue from
-      // there only led to the same refusal eleven steps later.
+      // The place id, not the typed name.
       if (venueOnboardingStep === 1) return !!venueOnboardingData.googlePlaceId && !venueSearchError;
       if (venueOnboardingStep === 2) return venueOnboardingData.category !== '';
       if (venueOnboardingStep === 3) return venueOnboardingData.location.trim().length > 0;
@@ -501,11 +405,6 @@ export default function VenueOnboarding({
         setVenueOnboardingStep(s => s + 1);
       } else {
         // Complete onboarding — save to backend.
-        // The failure used to go to console.error and nowhere else: the flow
-        // marched on to the dashboard, wrote the "onboarding complete" flag,
-        // and the owner never learned their profile had not saved. The server
-        // validates and bounds these fields, so a rejection is a real outcome.
-        // One create at a time (launchingRef, at the top).
         if (launchingRef.current) return;
         launchingRef.current = true;
         setLaunching(true);
@@ -514,13 +413,7 @@ export default function VenueOnboarding({
           created = await createVenueProfile(venueOnboardingData);
         } catch (err) {
           console.error('Failed to save venue profile:', err);
-          // An unverified email is not a detail to check: say what to do. It
-          // used to send the owner to a link already in their inbox, which
-          // nothing here knows (the venue login screen is the one that knows
-          // whether its mail left, and says "did not go out" when it did
-          // not), and it offered no way to ask for the link.
-          // needsEmailVerification raises the app's confirm sheet, which can
-          // send one and re-check.
+          // An unverified email is not a detail to check: say what to do.
           const unconfirmed = needsEmailVerification(err, 'launch your dashboard');
           setVenueOnboardingError(unconfirmed
             ? 'Confirm your email first, then finish this step. Every answer here is kept.'
@@ -531,18 +424,13 @@ export default function VenueOnboarding({
           return; // stay on the last step with every answer still filled in
         }
         setVenueOnboardingError('');
-        // The claim is already saved on the server by this line. A storage
-        // that throws here used to stop the screen change below, so "Launch
-        // Dashboard" did nothing and a retry said the venue was already claimed.
+        // The claim is already saved on the server by this line.
         lsSet('flockVenueOnboardingComplete', 'true');
         forgetVenueIntent();
         // Saved on the server, so the device's copy of the answers
         // (lib/venueOnboardingDraft.js) has done its job.
         clearVenueDraft();
-        // The server just made this account an owner and says so in its
-        // answer. Without this the dashboard's role guard bounced a brand-new
-        // owner to the consumer feed, and the auto-mode effect had written
-        // 'user' to disk, so relaunching did the same.
+        // The server just made this account an owner and says so in its answer.
         if (created?.role && typeof onUserPatch === 'function') onUserPatch({ role: created.role });
         setUserMode('venue');
         try { localStorage.setItem('flockUserMode', 'venue'); } catch (e) { /* storage blocked */ }
@@ -568,18 +456,9 @@ export default function VenueOnboarding({
             {venueOnboardingStep > 0 ? (
               <button className="hit44" onClick={() => setVenueOnboardingStep(s => s - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Back</button>
             ) : (
-              /* THE EXIT (2026-08-27). A consumer who tapped "Run a venue?
-                 Sign in here" out of curiosity was trapped: step 0's only
-                 control was Let's Go, advancing requires claiming a real
-                 Google Places business, and the true escapes were
-                 force-quitting the app or crashing the screen. This walks
-                 them back to the consumer app they came from; a real owner
-                 just doesn't tap it. */
               <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
             )}
-            {/* Visible skip on every optional step. The owner can fill any of
-                these in later from Settings, and saying so here is what stops
-                the longer form reading as a wall. */}
+            {/* Visible skip on every optional step. */}
             {skippableSteps.has(venueOnboardingStep) && venueOnboardingStep < steps.length - 1 && (
               <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
             )}
@@ -589,21 +468,8 @@ export default function VenueOnboarding({
         {/* Step content */}
         {steps[venueOnboardingStep]()}
 
-        {/* Next button. The 24px bottom is a design gap ABOVE the home
-            indicator, not a substitute for the inset: onboarding renders no
-            BottomNav either, so this footer is the last row in a 100dvh
-            container and a flat 24px leaves the lower third of the primary
-            CTA inside the strip iOS reserves for the swipe-up gesture. Adding
-            var(--safe-bottom) keeps the same visual gap on every device and
-            collapses to the original 24px on the web (SAFE-AREA CONTRACT,
-            index.css).
-            THE KEYBOARD. The WebView does not resize for it (resize: 'none',
-            capacitor.config.ts), so the keys covered Continue on every step
-            with a field. The footer also pads by --kb-inset, the keyboard's
-            height less the home indicator strip the inset above already
-            clears (index.css, written by useKeyboardInset in the signed-in
-            shell), which puts Continue 24px above the keys; the step above
-            shrinks and scrolls. Same curve as .kb-lift. Zero on the web. */}
+        {/* Adding var(--safe-bottom) keeps the same visual gap on every device and
+            collapses to the original 24px on the web (SAFE-AREA CONTRACT, index.css). */}
         <div style={{ padding: '16px 24px calc(24px + var(--safe-bottom) + var(--kb-inset, 0px))', flexShrink: 0, transition: 'padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)' }}>
           {venueOnboardingError && (
             <p role="alert" style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: '#fca5a5', margin: '0 0 10px', lineHeight: 1.5 }}>{venueOnboardingError}</p>

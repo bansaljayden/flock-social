@@ -1,21 +1,3 @@
-// ---------------------------------------------------------------------------
-// UGC content moderation (Apple 1.2 / Google UGC policy)
-//
-// TEXT: synchronous, offline, zero-cost profanity/intent filter via
-//   content-checker (bad-words based). No API key required. Every user-writable
-//   text field is screened before it is stored.
-//
-// IMAGE: synchronous, FAIL-CLOSED (build-time decision). Every image/story upload
-//   is screened before it becomes visible via Google Cloud Vision SafeSearch; if
-//   the provider errors, times out, or exhausts quota, the upload is REJECTED
-//   rather than letting unmoderated imagery through during a degradation.
-//
-// IMAGE SPEND: Vision is a PAID upstream and every screen is an invoice line.
-//   utils/visionBudget.js holds the two ceilings (per-account and process-wide
-//   daily) and the arithmetic behind them. Exhausting either one REJECTS the
-//   upload for the same reason every other failed screen does — read the
-//   FAIL CLOSED block in that file before changing it.
-//
 // LEGAL POSTURE (18 U.S.C. § 2258A — see MODERATION-LEGAL.md in the repo root):
 //   this screening is VOLUNTARY. § 2258A(f) imposes no duty to scan, and
 //   SafeSearch is NOT a CSAM detector — its 'adult' category cannot judge age,
@@ -26,7 +8,6 @@
 //   moderator review. What this file owes that pipeline is visibility: a hard
 //   adult flag from the screen must not be indistinguishable from a timeout in
 //   the logs. See the [CHILD-SAFETY] line in moderateImage.
-// ---------------------------------------------------------------------------
 const { Filter } = require('content-checker');
 
 // Text screening only. content-checker's hosted image endpoint pointed at
@@ -39,16 +20,6 @@ const filter = new Filter();
 // and "Butt Rd", every one of them a real business or street that Google
 // Places hands the app verbatim, and the refusal told the person who picked
 // it that THEY had written something objectionable, with nothing to rephrase.
-// The Create screen is the first thing a new account is pointed at, so this
-// was a first-session dead end on a real venue.
-//
-// So a venue name or address that arrives WITH a place id is screened by this
-// second instance: the same list, less the words that are also surnames,
-// street names and ordinary English. A slur or an explicit term is still on
-// it, because a crafted request can put any string under a place-id-shaped
-// value and the card renders to the whole flock. Text with no place id (a
-// venue somebody typed) keeps the full list. The allow-list is short and
-// deliberate; add to it from a real venue, not a guess.
 const PROVIDER_ALLOWED = [
   'dick', 'dicks', 'cox', 'wang', 'wangs', 'willy', 'willys', 'willie', 'fanny', 'fannys',
   'sexy', 'hell', 'hells', 'god', 'damn', 'bloody', 'butt', 'butts', 'crap', 'screw',
@@ -69,18 +40,7 @@ const CHAT_ALLOWED = [
   'arse', 'bitch', 'bitches', 'bitching', 'bastard', 'bastards', 'crap', 'piss', 'pissed',
   'dick', 'dickhead', 'screw', 'balls', 'bloody', 'prick', 'turd', 'butt',
 ];
-// CHAT BLOCKS FIVE SLURS AND NOTHING ELSE (2026-11-14). Removing the curse
-// family was not enough: the rest of the 714-word list still refused "oh my
-// god", "sexy", "horny", "fart", "fuckin" (while "fucking" passed), "sex" and
-// dozens of foreign words, and a message between friends that said one came back
-// as not fitting the guidelines. The owner asked for "only 5 words are blocked
-// or nothing at all". Nothing at all would leave chat without the filter Apple
-// 1.2 asks of user content, so it is five: the five slurs below, each with its
-// plural and the digit spellings people use to get round a filter, which are the
-// same word. Every message still carries Report and every sender can be blocked.
-// Names, bios, flock names, venue text and reviews, which strangers read, keep
-// the full list. CHAT_ALLOWED above stays as the record of the swearing that has
-// always passed here, and the tests hold it.
+// Every message still carries Report and every sender can be blocked.
 const CHAT_BLOCKED = [
   'nigger', 'niggers', 'n1gger', 'n1ggers', 'nigg3r', 'nigg3rs',
   'faggot', 'faggots', 'fagg0t', 'fagg0ts',
@@ -91,17 +51,6 @@ const CHAT_BLOCKED = [
 const chatFilter = new Filter({ emptyList: true });
 chatFilter.addWords(...CHAT_BLOCKED);
 
-// ONE COMPILE, NOT ONE PER CALL (2026-09-30). content-checker's isProfane
-// builds a new RegExp for every word on its list, about 715 of them, and
-// searches the exclude list for each one, on every call: 433 µs for a clean
-// chat message, a third of a message send's CPU under load. The screens below
-// run the same test, compiled once after the allow-lists above are applied:
-// for each listed word that is not excluded, `\bword(?:word)*\b` without
-// regard to case, and any hit refuses. Same list, same order, same
-// exclusions, so the same verdict; __tests__/profanityScreenCompiled.test.js
-// holds each screen to the library's own answer over every word on the list.
-// The three filters are never changed after this point, and one that was
-// would need its screen compiled again.
 function compileScreen(f) {
   // The library asks exclude.includes(word.toLowerCase()), so the entries are
   // compared as stored (removeWords lowercases them on the way in).
@@ -119,9 +68,6 @@ function compileScreen(f) {
 const screenFull = compileScreen(filter);
 const screenChat = compileScreen(chatFilter);
 const screenProvider = compileScreen(providerFilter);
-// Enforced, not only stated: a screen is a snapshot of its filter, and the
-// library's addWords or removeWords would change the filter without changing
-// the screen, so the two would disagree from then on (`filter` is exported).
 // Frozen, either call throws instead.
 for (const f of [filter, chatFilter, providerFilter]) {
   Object.freeze(f.list);
@@ -132,11 +78,7 @@ for (const f of [filter, chatFilter, providerFilter]) {
 const TEXT_REJECTED_MESSAGE =
   "That doesn't fit our community guidelines. Rephrase and try again.";
 
-/**
- * Screen user-supplied text before storing it. Synchronous + offline.
- * @param {string} text
- * @returns {{ allowed: boolean, flagged: boolean, reason: string|null }}
- */
+/** Screen user-supplied text before storing it. */
 function moderateText(text) {
   if (typeof text !== 'string' || text.trim() === '') {
     return { allowed: true, flagged: false, reason: null };
@@ -171,7 +113,6 @@ function rejectIfProfaneChat(res, text) {
 }
 
 /**
- * Express helper: returns true and sends a 400 if the text is rejected.
  * Usage: if (rejectIfProfane(res, req.body.content)) return;
  */
 function rejectIfProfane(res, text) {
@@ -183,21 +124,13 @@ function rejectIfProfane(res, text) {
   return false;
 }
 
-/**
- * Screen a venue name or address. With a place id (Google's text) the
- * provider list applies; without one (typed) the full list does. Same
- * verdict shape as moderateText.
- */
+/** Screen a venue name or address. */
 function moderateVenueText(text, placeId) {
   if (typeof text !== 'string' || text.trim() === '') {
     return { allowed: true, flagged: false, reason: null };
   }
-  // Any six characters used to count as provider provenance, so a fabricated
-  // card with place_id "abcdef" got the relaxed list (hardening review,
-  // 2026-09-05). A Google place id is a long token of URL-safe characters;
-  // anything else is typed text and takes the full list. This is a shape
-  // check, not a lookup: a crafted id of the right shape still passes, which
-  // is the residual risk until cards are verified against the details cache.
+  // A Google place id is a long token of URL-safe characters; anything else is typed text
+  // and takes the full list.
   const fromProvider = typeof placeId === 'string' && /^[A-Za-z0-9_-]{20,}$/.test(placeId.trim());
   if ((fromProvider ? screenProvider : screenFull)(text)) {
     return { allowed: false, flagged: true, reason: 'profanity' };
@@ -217,33 +150,12 @@ function rejectIfProfaneVenue(res, text, placeId) {
   return false;
 }
 
-// ---------------------------------------------------------------------------
-// Image moderation — fail-closed
-// ---------------------------------------------------------------------------
-// this was `=== 'true'` and nothing else, so "fail-closed" was opt-IN
-// via an environment variable that lives only in the Railway dashboard. Forget
-// to set it on the production service — or lose it in a service re-create, an
-// env import, a new environment for a staging build — and every image upload
-// path in the app silently reverts to allow-with-a-console-warning. That is a
-// teen social app shipping unscreened photo UGC, and the only evidence would be
-// one line in a log nobody reads.
-//
-// A safety default has to be the DEFAULT. In production the answer is now
-// "required" unless someone explicitly writes IMAGE_MODERATION_REQUIRED=false,
-// which is a deliberate, greppable act rather than an omission. Dev and test
-// are unchanged: no variable, no requirement.
+// A safety default has to be the DEFAULT.
 const IMAGE_MODERATION_REQUIRED =
   process.env.IMAGE_MODERATION_REQUIRED === 'true' ||
   (process.env.NODE_ENV === 'production' && process.env.IMAGE_MODERATION_REQUIRED !== 'false');
 
 // Provider: Google Cloud Vision SafeSearch.
-//
-// This replaced OpenModerator, whose hosted service was shut down by its owner
-// (the domain now serves a paused-deployment 503, so the old key path could
-// never have worked). Cloud Vision runs in the Google Cloud project this app
-// already uses for Places and Gemini: enable the Vision API on that project and
-// set VISION_API_KEY. A separate key is supported so the browser-restricted
-// Maps key is never reused server-side.
 const VISION_API_KEY = process.env.VISION_API_KEY || process.env.GOOGLE_VISION_API_KEY;
 const IMAGE_PROVIDER_CONFIGURED = !!VISION_API_KEY;
 
@@ -251,9 +163,7 @@ const IMAGE_PROVIDER_CONFIGURED = !!VISION_API_KEY;
 // because the numbers and the reasoning behind them belong in one file.
 const { allowVisionCall } = require('./visionBudget');
 
-// Say it once, at boot, where a deploy log will show it. Previously the only
-// signal that image moderation was misconfigured arrived one line at a time,
-// per upload, buried in request logs — after the fact.
+// Say it once, at boot, where a deploy log will show it.
 if (process.env.NODE_ENV === 'production' && !IMAGE_PROVIDER_CONFIGURED) {
   console.error(
     '🛡️ STARTUP: no image moderation provider is configured (VISION_API_KEY unset). ' +
@@ -264,72 +174,18 @@ if (process.env.NODE_ENV === 'production' && !IMAGE_PROVIDER_CONFIGURED) {
 }
 
 // SafeSearch returns a likelihood enum per category rather than a score.
-// LIKELY and VERY_LIKELY are refused. POSSIBLE is refused for the two
-// categories that carry real legal and App Store risk on a teen app, and
-// allowed for the softer ones so ordinary night-out photos are not eaten.
 const HARD_REJECT = new Set(['LIKELY', 'VERY_LIKELY']);
 const STRICT_CATEGORIES = ['adult', 'racy'];
 const OTHER_CATEGORIES = ['violence', 'medical'];
 
-// the only values SafeSearch is documented to return. Anything else —
-// a missing key, a null, a string we do not recognise — is a response we did not
-// understand, and "did not understand" has to mean the same thing as "no
-// annotation at all" (see below), not "clean". Before this, an annotation of
-// `{}` sailed through every category check and the image was ALLOWED, which is
-// the same fail-open the `if (!safe)` guard was written to close, one level down.
 const LIKELIHOODS = new Set([
   'UNKNOWN', 'VERY_UNLIKELY', 'UNLIKELY', 'POSSIBLE', 'LIKELY', 'VERY_LIKELY',
 ]);
 
-// ---------------------------------------------------------------------------
-// Multi-frame (animated) images — an earlier change
-// ---------------------------------------------------------------------------
-// THE HOLE. Cloud Vision SafeSearch screens an animated image by its FIRST
-// FRAME ONLY. So a GIF whose frame 1 is a sunset and whose frame 2 is anything
-// at all scored clean, was stored, and was then played in full to everyone who
-// opened the thread. Every image path in the app shares this function, so the
-// hole was app-wide: flock chat (REST + socket), DMs (REST + socket), avatars,
-// stories.
-//
-// Format allowlists cannot close it. An APNG is served as `image/png` and an
-// animated WebP as `image/webp`, so neither a file extension nor a
-// client-supplied MIME type distinguishes them from the still images we want.
-// Nothing here trusts either one: the decision is made from the BYTES.
-//
-// THE DECISION: REJECT anything with more than one frame. Not re-encode.
-//
-// The tradeoff, stated plainly, because the other option is genuinely stronger:
-//
-//   * Re-encoding to a single still frame before screening (and storing THAT)
-//     would keep the screen honest AND keep the feature. It needs a decoder for
-//     GIF, APNG and animated WebP. Nothing in backend/package.json can do it —
-//     there is no sharp, jimp, canvas or ImageMagick binding anywhere in the
-//     dependency tree, direct or transitive — so it means adding a native image
-//     library to a Railway deploy, plus real CPU per upload on a single
-//     instance that also serves ONNX inference. That is a large, permanent cost
-//     to carry for a feature nobody has shipped or promised.
-//
-//   * Rejecting costs users animated avatars and reaction GIFs, which some will
-//     expect. That is a real loss and it is worth naming rather than pretending
-//     otherwise. But this is a child-safety control on an app whose audience
-//     starts at 13, not a nicety: the failure mode it prevents is unscreened
-//     imagery reaching minors, and the failure mode it causes is "that GIF
-//     didn't post". Those are not the same size. Reject wins.
-//
-// If animated media is ever actually a product requirement, the correct move is
-// to add the decoder and re-encode — NOT to relax this gate.
-//
-// Detection is positive-only: we reject what we can PROVE is multi-frame (plus
-// the two cases where we cannot prove single-frame either — a GIF that stops
-// parsing as a GIF, and a container nested deeper than we will follow). An
-// unrecognised
-// container is left to the provider, which refuses formats it cannot decode and
-// therefore already fails closed through the catch below.
-// ---------------------------------------------------------------------------
+// Cloud Vision SafeSearch screens an animated image by its FIRST FRAME ONLY.
 
-// Every parser below walks length-prefixed structures under a step ceiling, so
-// a hostile file cannot spin the loop. In practice they exit within a few
-// iterations: the answer is always in the header region.
+// Every parser below walks length-prefixed structures under a step ceiling, so a hostile
+// file cannot spin the loop.
 const MAX_PARSE_STEPS = 5_000_000;
 
 function magicIs(buf, offset, ascii) {
@@ -341,9 +197,6 @@ function magicIs(buf, offset, ascii) {
 }
 
 // GIF sub-blocks: a chain of length-prefixed chunks ending in a zero byte.
-// Returns the offset just past the terminator, or the buffer length when the
-// stream is truncated (nothing beyond that point is reachable by any decoder
-// either), or -1 when the step ceiling is hit.
 function gifSkipSubBlocks(buf, start) {
   let p = start;
   for (let step = 0; step < MAX_PARSE_STEPS; step++) {
@@ -355,9 +208,8 @@ function gifSkipSubBlocks(buf, start) {
   return -1;
 }
 
-// Counts IMAGE DESCRIPTORS (0x2C). One is a still GIF; two or more is an
-// animation. Returns null when the byte stream stops making sense as a GIF,
-// which for this format is treated as animated — see gifs in inspectImageFrames.
+// Returns null when the byte stream stops making sense as a GIF, which for this format is
+// treated as animated — see gifs in inspectImageFrames.
 function gifIsAnimated(buf) {
   if (buf.length < 13) return null;
   const packed = buf[10];
@@ -392,10 +244,8 @@ function gifIsAnimated(buf) {
   return null;
 }
 
-// APNG is a PNG carrying an `acTL` animation-control chunk, which the spec
-// requires BEFORE the first IDAT. Chunks are walked by their length prefixes —
-// an indexOf('acTL') would be fooled by those four bytes appearing inside
-// compressed pixel data, which an attacker controls completely.
+// APNG is a PNG carrying an `acTL` animation-control chunk, which the spec requires
+// BEFORE the first IDAT.
 function pngIsAnimated(buf) {
   let p = 8; // past the 8-byte signature
   for (let step = 0; step < MAX_PARSE_STEPS; step++) {
@@ -413,11 +263,6 @@ function pngIsAnimated(buf) {
 }
 
 // Animated WebP is a RIFF file carrying ANIM/ANMF chunks, flagged in VP8X.
-// Both signals are checked: a file can carry frames without the flag set, and
-// the flag alone is enough for a decoder to treat it as an animation. Chunk
-// offsets are followed properly (RIFF pads odd-sized chunks to even), for the
-// same reason as the PNG walk — a raw scan for 'ANMF' hits attacker-controlled
-// bitstream bytes.
 function webpIsAnimated(buf) {
   let p = 12; // past 'RIFF' + size + 'WEBP'
   for (let step = 0; step < MAX_PARSE_STEPS; step++) {
@@ -432,19 +277,7 @@ function webpIsAnimated(buf) {
   return false;
 }
 
-// ICO/CUR is a DIRECTORY of images, and each entry may embed a whole PNG —
-// which may be an APNG. counting the directory entries answered only
-// half the question, so a one-entry ICO wrapping an animated PNG read as a
-// still image and sailed through the gate.
-//
-// This is reachable. Every call site's allowlist checks the CLIENT-DECLARED
-// prefix of a data: URL (`data:image/png;base64,`), while Blink and WebKit pick
-// an image decoder by SNIFFING the bytes, so `data:image/png` carrying ICO
-// bytes is decoded as an ICO by the very browsers this app ships in. The
-// declared type gates nothing; only the bytes do.
-//
-// Recursion is depth-limited and each step moves strictly forward into a
-// strictly shorter slice, so an ICO nested in an ICO terminates.
+// The declared type gates nothing; only the bytes do.
 function icoIsMultiFrame(buf, depth) {
   const count = buf.readUInt16LE(4);
   if (count > 1) return true;               // more than one image, by declaration
@@ -458,33 +291,16 @@ function icoIsMultiFrame(buf, depth) {
   return inspectImageFramesUnguarded(buf.subarray(offset, offset + size), depth + 1).animated;
 }
 
-// ISO base media containers (`....ftyp....`): animated AVIF and HEIF image
-// SEQUENCES both live here, and both are multi-frame images a browser plays in
-// a plain <img>. these landed in the `unknown` bucket and passed the
-// gate. Nothing bad reached users, because Cloud Vision cannot decode either
-// format and therefore threw into the fail-closed catch — but that is an
-// ACCIDENT of provider coverage, not a control. The day Vision learns to decode
-// AVIF, animated AVIF starts passing with only frame 1 screened, silently.
-//
-// It matters more than it looks on this app specifically: the iOS build is a
-// Capacitor WKWebView, and WebKit on Apple platforms decodes HEIF natively.
-//
-// Proven-positive only, same as everywhere else here: a STILL AVIF or HEIC is
-// left alone and handed to the provider. Two independent signals of a sequence:
-// a sequence brand in the ftyp box, or a top-level `moov` (a movie box only
-// exists for timed, multi-sample content).
+// ISO base media containers (`....ftyp....`): animated AVIF and HEIF image SEQUENCES both
+// live here, and both are multi-frame images a browser plays in a plain <img>.
 const ISOBMFF_SEQUENCE_BRANDS = new Set([
   'avis',                                                     // animated AVIF
   'msf1', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs',     // HEIF image sequences
 ]);
 
 function isobmffIsAnimated(buf) {
-  // Brands: major_brand at 8, minor_version at 12 (skipped — it is a number,
-  // not a brand), compatible_brands from 16 to the end of the ftyp box.
-  // Brands live in the FIRST box and nowhere else. When its declared size is
-  // not usable, cap the scan at a window big enough for ~60 brands instead of
-  // sweeping the whole file: a four-byte scan over megabytes of attacker-chosen
-  // sample data would eventually hit 'hevc' by luck and refuse a valid image.
+  // Brands: major_brand at 8, minor_version at 12 (skipped — it is a number, not a
+  // brand), compatible_brands from 16 to the end of the ftyp box.
   const ftypSize = buf.readUInt32BE(0);
   const brandEnd = (ftypSize >= 16 && ftypSize <= buf.length)
     ? ftypSize
@@ -493,9 +309,6 @@ function isobmffIsAnimated(buf) {
     if (p === 12) continue;
     if (ISOBMFF_SEQUENCE_BRANDS.has(buf.toString('latin1', p, p + 4))) return true;
   }
-  // Top-level box walk. Sizes are followed properly rather than scanned for,
-  // for the same reason as the PNG and RIFF walks: 'moov' as four raw bytes
-  // inside attacker-controlled sample data would otherwise be a false positive.
   let p = 0;
   for (let step = 0; step < 4096; step++) {
     if (p + 8 > buf.length) return false;
@@ -516,10 +329,7 @@ function isobmffIsAnimated(buf) {
   return false;
 }
 
-// TIFF pages are a linked list of IFDs; Vision screens the first one. Not
-// reachable through any current upload path (every call site's allowlist stops
-// well short of TIFF), but the check is four lines and the alternative is
-// trusting that no future caller widens its allowlist.
+// TIFF pages are a linked list of IFDs; Vision screens the first one.
 function tiffIsMultiPage(buf) {
   const le = buf[0] === 0x49;
   const u16 = (o) => (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o));
@@ -537,31 +347,19 @@ function tiffIsMultiPage(buf) {
   return false;
 }
 
-/**
- * What kind of file is this, and does it hold more than one frame?
- * Reads bytes only — never an extension, never a client-declared MIME type.
- * @param {Buffer} buf
- * @returns {{ format: string, animated: boolean }}
- */
+/** What kind of file is this, and does it hold more than one frame? */
 function inspectImageFrames(buf) {
   try {
     return inspectImageFramesUnguarded(buf, 0);
   } catch (err) {
-    // Re-audit: the parsers below index and readUInt* their way through
-    // attacker-supplied bytes, and this is called OUTSIDE the provider try/catch
-    // in moderateImage. An unexpected throw here would have escaped to the
-    // route's handler as a 500 — and, worse, any future refactor that caught it
-    // in the wrong place would turn a parser bug into "allowed". A bug in a
-    // safety parser has to land on the safe side of the fence explicitly.
+    // A bug in a safety parser has to land on the safe side of the fence explicitly.
     console.error('🛡️ Image frame inspection threw, treating the image as unscreenable:', err.message);
     return { format: 'unreadable', animated: true };
   }
 }
 
-// `depth` exists only for containers that embed a whole image inside themselves
-// (ICO today). A container nested past MAX_CONTAINER_DEPTH is a file nobody
-// sends by accident and one we can no longer prove anything about, so it takes
-// the same answer as an unparseable GIF: not provably single-frame.
+// `depth` exists only for containers that embed a whole image inside themselves (ICO
+// today).
 const MAX_CONTAINER_DEPTH = 4;
 
 function inspectImageFramesUnguarded(buf, depth = 0) {
@@ -573,9 +371,7 @@ function inspectImageFramesUnguarded(buf, depth = 0) {
   }
   if (magicIs(buf, 0, 'GIF87a') || magicIs(buf, 0, 'GIF89a')) {
     const animated = gifIsAnimated(buf);
-    // GIF is the format whose entire risk profile IS animation. If the stream
-    // stops parsing as a GIF we cannot claim it is a single frame, and a
-    // malformed GIF is worth nothing to a user, so indeterminate == reject.
+    // GIF is the format whose entire risk profile IS animation.
     return { format: 'gif', animated: animated === null ? true : animated };
   }
   if (magicIs(buf, 0, '\x89PNG\r\n\x1a\n')) {
@@ -592,9 +388,8 @@ function inspectImageFramesUnguarded(buf, depth = 0) {
   if (magicIs(buf, 0, '\x8aMNG\r\n\x1a\n')) {
     return { format: 'mng', animated: true };
   }
-  // ISO base media: animated AVIF, HEIF image sequences, and the video
-  // containers that share the box format. Tested BEFORE the ICO branch, whose
-  // signature is four loose bytes that a box-size field can imitate.
+  // ISO base media: animated AVIF, HEIF image sequences, and the video containers that
+  // share the box format.
   if (buf.length >= 12 && magicIs(buf, 4, 'ftyp')) {
     return { format: 'isobmff', animated: isobmffIsAnimated(buf) };
   }
@@ -606,39 +401,11 @@ function inspectImageFramesUnguarded(buf, depth = 0) {
   if (magicIs(buf, 0, 'II\x2a\x00') || magicIs(buf, 0, 'MM\x00\x2a')) {
     return { format: 'tiff', animated: tiffIsMultiPage(buf) };
   }
-  // Unrecognised container. Deliberately NOT rejected here: the provider
-  // refuses formats it cannot decode, which lands in the catch below and fails
-  // closed anyway, and a byte-level allowlist in this function would silently
-  // start refusing images the call sites already vetted.
-  //
-  // KNOWN RESIDUAL: JPEG XL (`FF 0A`, or an ISOBMFF file whose second box type
-  // is `JXL `) can be animated, and proving it would mean bit-parsing the
-  // codestream header rather than reading a magic number. It lands here. Today
-  // that is safe for the same reason animated AVIF was until an earlier change — Cloud
-  // Vision cannot decode JXL, so the call throws into the fail-closed catch —
-  // and that is provider coverage, not a control. It is left alone rather than
-  // banned by format because refusing a STILL JXL would have to be explained to
-  // the user as "animated images can't be posted", which would be a lie. If
-  // Vision ever learns JXL, this needs a real frame check before that ships.
+  // If Vision ever learns JXL, this needs a real frame check before that ships.
   return { format: 'unknown', animated: false };
 }
 
-/**
- * Screen an uploaded image before it becomes visible. FAIL-CLOSED.
- *
- * @param {string} imageUrl  data: URL or publicly-fetchable https URL
- * @param {object} [opts]
- * @param {number|string} [opts.userId]  the account the billed Vision call is
- *   charged to. OPTIONAL, and the omission is deliberate rather than lazy: a
- *   caller with no account (or one not yet wired) charges the process-wide
- *   daily ceiling only, exactly the way services/mlPredictor.js's
- *   allowEventFetch treats its background producers. Supplying a MALFORMED id
- *   is refused rather than waved through. Every call site that HAS a user
- *   should pass one — without it the per-account leg cannot bite and the only
- *   thing standing between one account and the whole day's global allowance is
- *   the 10-per-60s limiter in server.js.
- * @returns {Promise<{ allowed: boolean, reason: string|null }>}
- */
+/** Screen an uploaded image before it becomes visible. */
 async function moderateImage(imageUrl, { userId } = {}) {
   // No provider configured AND screening is mandatory: nothing below can change
   // the answer, so refuse before spending a fetch on it.
@@ -647,18 +414,11 @@ async function moderateImage(imageUrl, { userId } = {}) {
     return { allowed: false, reason: 'moderation_unavailable' };
   }
 
-  // Obtain the bytes ONCE, up front. The frame check below is a property of the
-  // file, not of the provider, so it runs whether or not a provider is
-  // configured — otherwise a dev/staging environment without VISION_API_KEY
-  // would still accept animated uploads and the gap would only close in prod.
+  // Obtain the bytes ONCE, up front.
   let bytes;
   try {
     const blob = await imageToBlob(imageUrl);
     bytes = Buffer.from(await blob.arrayBuffer());
-    // Re-audit: `data:image/png;base64,==` and a 0-byte 200 from a remote host
-    // both land here with nothing to screen. There is no verdict to be had on
-    // zero bytes, and "no verdict" is the one thing this function must never
-    // report as clean.
     if (bytes.length === 0) throw new Error('empty image data');
   } catch (err) {
     // Could not even obtain the bytes → FAIL CLOSED, in every environment.
@@ -679,29 +439,9 @@ async function moderateImage(imageUrl, { userId } = {}) {
     return { allowed: true, reason: null };
   }
 
-  // MONEY GATE — utils/visionBudget.js. Charged HERE and nowhere earlier, which
-  // is the placesBudget rule ("charge before the fetch, and only for a call you
-  // are actually going to make"): everything above this line refuses an image
-  // for free, and a free refusal must not spend a unit the user needs for a
-  // photo that would have worked.
-  //
-  // EXHAUSTION FAILS CLOSED — the upload is REFUSED, not allowed through
-  // unscreened. Do not "fix" this into an allow. Every other way this function
-  // can fail to obtain a verdict (no provider, unreadable bytes, provider 5xx,
-  // timeout, a 200 with no annotation) rejects the upload, and a spend ceiling
-  // that failed open would be strictly worse than all of them: it would be an
-  // image-moderation bypass that any attacker could buy for the price of the
-  // day's budget, on an app whose age floor is 13. The full argument, and the
-  // denial-of-service cost it accepts in exchange, is in visionBudget.js under
-  // "WHAT HAPPENS WHEN A CEILING IS HIT".
+  // Exhaustion fails closed — the upload is REFUSED, not allowed through unscreened.
   const budget = allowVisionCall(userId);
   if (!budget.allowed) {
-    // visionBudget already logged this loudly and greppably (with the account
-    // id, and throttled so it cannot be used to flood the logs), so this does
-    // not log a second line. The distinct `reason` exists so a route or a test
-    // can tell "we ran out of money" apart from "the provider broke"; both
-    // refuse the upload and both show the user the same sentence, because from
-    // the user's side they are the same event.
     return { allowed: false, reason: 'moderation_budget' };
   }
 
@@ -722,10 +462,6 @@ async function moderateImage(imageUrl, { userId } = {}) {
     );
 
     if (!response.ok) {
-      // Surface Google's own reason. A bare status is not actionable: 403
-      // alone could be SERVICE_DISABLED (API not enabled on the project),
-      // BILLING_DISABLED (no billing account, common on Firebase-created
-      // projects), or API_KEY_SERVICE_BLOCKED (key restricted to other APIs).
       let detail = '';
       try {
         const body = await response.json();
@@ -743,22 +479,14 @@ async function moderateImage(imageUrl, { userId } = {}) {
     // is not the same as it being clean.
     if (!safe || typeof safe !== 'object') throw new Error('no safeSearch annotation');
 
-    // the two categories the whole gate exists for must actually have
-    // been ANSWERED. `{ safeSearchAnnotation: {} }`, `{ adult: null }` and
-    // `{ adult: 'UNKNOWN' }` all used to read as "not LIKELY, not POSSIBLE →
-    // allowed", so a truncated, half-parsed or degraded provider response
-    // allowed the image through on the strength of a field that was never
-    // filled in. Same doctrine as `if (!safe)` one line up, applied per
-    // category: an unanswered strict category is a failed screen.
     for (const key of STRICT_CATEGORIES) {
       if (!LIKELIHOODS.has(safe[key]) || safe[key] === 'UNKNOWN') {
         throw new Error(`incomplete safeSearch annotation: ${key}`);
       }
     }
 
-    // The provider answered, completely. Recorded so the admin cost panel can
-    // tell a $0 that means "nobody uploaded" from a $0 that means "nothing
-    // works". See probeVisionEnabled below.
+    // Recorded so the admin cost panel can tell a $0 that means "nobody uploaded" from a
+    // $0 that means "nothing works".
     noteVisionOutcome(true);
     // CHILD-SAFETY VISIBILITY. A hard adult flag (LIKELY / VERY_LIKELY) used to
     // produce the same generic refusal as a quota error, so the one class of
@@ -784,9 +512,8 @@ async function moderateImage(imageUrl, { userId } = {}) {
         return { allowed: false, reason: `unsafe_${key}` };
       }
     }
-    // The softer categories stay best-effort: a missing `violence` must not
-    // eat an ordinary night-out photo, and neither of these is the reason the
-    // screen exists.
+    // The softer categories stay best-effort: a missing `violence` must not eat an
+    // ordinary night-out photo, and neither of these is the reason the screen exists.
     for (const key of OTHER_CATEGORIES) {
       if (HARD_REJECT.has(safe[key])) {
         return { allowed: false, reason: `unsafe_${key}` };
@@ -803,44 +530,7 @@ async function moderateImage(imageUrl, { userId } = {}) {
 
 const MAX_MODERATED_IMAGE_BYTES = 8 * 1024 * 1024;
 
-// ---------------------------------------------------------------------------
-// IS THE PROVIDER ACTUALLY REACHABLE. A separate question from "is a key set".
-// ---------------------------------------------------------------------------
-// IT LIVES BELOW moderateImage AND THAT IS DELIBERATE. It holds the second
-// reference to vision.googleapis.com in this file, and
-// __tests__/visionSpendBudget.test.js pins by file position that the spend
-// charge sits above the first one. Put this block higher up and that invariant
-// starts measuring the diagnostic instead of the call that costs money.
-// ---------------------------------------------------------------------------
-// A key can be set, well formed, and belong to a Google Cloud project on which
-// the Vision API was never enabled. Every call then returns 403 SERVICE_DISABLED,
-// moderateImage() fails closed, and EVERY IMAGE UPLOAD IN THE APP IS REFUSED.
-// From the outside that looks like a bug in uploads. On a cost panel it looks
-// like an API that bills nothing, which is true and is the least useful true
-// thing anybody could be told: the $0 is there because nothing was answered.
-//
-// Nothing in this repo could tell those apart before. The boot warning only
-// fires when the key is MISSING, and the per-upload error is one console line
-// inside a request log. So two readings are published here.
-//
-//   1. THE LAST REAL OUTCOME. moderateImage() records whether the most recent
-//      screen it attempted was answered, and Google's own reason when it was
-//      not. In-process and since boot, like every other in-memory meter here,
-//      and labelled that way rather than pretending to be a month.
-//
-//   2. A PROBE THAT COSTS NOTHING. images:annotate with an EMPTY request list
-//      carries zero image units, so it is not billable, and it still has to
-//      pass API-key auth and the service-enabled check before Google can look
-//      at the (absent) payload. A 403 SERVICE_DISABLED or an API_KEY_ error
-//      means the key cannot use Vision on its project. Anything that gets far
-//      enough to complain about the request itself, including a 400, proves the
-//      opposite: the key works and the API is enabled. The result is cached, so
-//      opening the admin panel repeatedly does not turn into a fetch loop.
-//
-// The detail string is scrubbed before it leaves this file. Google's
-// SERVICE_DISABLED message names the project, which is exactly the diagnostic
-// worth showing, and no Google error echoes the key back. The scrub is there so
-// that stays true if one ever does.
+// A separate question from "is a key set".
 
 const VISION_PROBE_TTL_MS = 10 * 60 * 1000;
 const VISION_PROBE_TIMEOUT_MS = 8000;
@@ -864,10 +554,7 @@ function noteVisionOutcome(ok, detail) {
   };
 }
 
-/**
- * Ask Google whether this key can use Vision at all, without buying a unit.
- * Never throws. Returns reachable true, false, or null when it cannot be known.
- */
+/** Ask Google whether this key can use Vision at all, without buying a unit. */
 async function probeVisionEnabled() {
   if (!IMAGE_PROVIDER_CONFIGURED) {
     return {
@@ -957,9 +644,6 @@ async function probeVisionEnabled() {
   return { ...base, ...r, cached: false };
 }
 
-// SSRF guard: remote fetches must resolve to PUBLIC addresses at
-// every hop — attacker-controlled redirects toward localhost / RFC1918 /
-// link-local (cloud metadata) are refused.
 const dns = require('dns').promises;
 const net = require('net');
 
@@ -975,13 +659,7 @@ function isPrivateIPv4(addr) {
     || a >= 224;
 }
 
-// the IPv6 branch spot-checked THREE ::ffff: prefixes by string —
-// 127., 10. and 192.168. — and every other private IPv4 range slipped through
-// in mapped form. `::ffff:169.254.169.254` is the cloud metadata endpoint, and
-// it was allowed; so were `::ffff:172.16.x.x` and `::ffff:100.64.x.x`. The fix
-// is to stop pattern-matching prefixes and instead UNWRAP a mapped address back
-// to its IPv4 form, then run the one IPv4 rule set over it. `::` (unspecified,
-// which routes to localhost on several stacks) was missing too.
+// — and every other private IPv4 range slipped through in mapped form.
 function isPrivateAddress(addr) {
   if (net.isIPv6(addr)) {
     const a = addr.toLowerCase();
@@ -1009,9 +687,6 @@ async function assertPublicHttpsUrl(rawUrl) {
   return u;
 }
 
-// Fetch with manual redirect following (each hop re-validated) and a
-// STREAMING size cap — the old arrayBuffer() buffered an endless body on the
-// heap before the size check ever ran.
 async function fetchPublicImage(rawUrl) {
   let url = rawUrl;
   for (let hop = 0; hop < 3; hop++) {
@@ -1049,16 +724,7 @@ async function imageToBlob(imageUrl) {
     const match = imageUrl.match(/^data:(image\/[\w+.-]+);base64,(.+)$/s);
     if (!match) throw new Error('unsupported data URL');
 
-    // what we screen has to be the ONLY thing the stored data URL can
-    // decode to. `Buffer.from(s, 'base64')` silently discards characters
-    // outside the alphabet and stops at padding, so `<clean bytes>=<payload>`
-    // and `<junk-interleaved payload>` both decoded to something here while a
-    // browser's atob() — which throws on stray characters — would decode
-    // differently or not at all. Two decoders disagreeing about the same string
-    // is a moderation bypass by construction: we approve one image and the app
-    // renders another. Requiring canonical base64 removes the ambiguity
-    // entirely. ASCII whitespace is stripped first because atob() ignores it
-    // too, so line-wrapped payloads are not a divergence and stay accepted.
+    // Requiring canonical base64 removes the ambiguity entirely.
     const b64 = match[2].replace(/\s+/g, '');
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) throw new Error('malformed image data');
     const bytes = Buffer.from(b64, 'base64');
@@ -1080,24 +746,10 @@ const IMAGE_REJECTED_MESSAGE =
   "We couldn't verify that image is safe to share, so it wasn't posted.";
 
 // A multi-frame image is refused by POLICY, not because it looked unsafe.
-// Telling the user their sunset GIF failed a safety check is both wrong and
-// unactionable; they need to know a still photo will work.
 const ANIMATED_IMAGE_REJECTED_MESSAGE =
   "Animated images can't be posted here. Try a still photo instead.";
 
-/**
- * The message that belongs with a moderateImage() verdict. Call sites should
- * use this rather than reaching for IMAGE_REJECTED_MESSAGE directly, so a new
- * reason cannot be introduced with a message that misdescribes it.
- *
- * 'moderation_budget' deliberately takes the generic message. "We couldn't
- * verify that image is safe to share" is literally what happened — we did not
- * screen it, so we did not post it — and it is the same sentence a provider
- * outage produces, which is right: telling a user we ran out of moderation
- * budget invites them to retry until it comes back, and tells an attacker
- * exactly when their spend attack landed.
- * @param {{ reason: string|null }|string|null} verdict
- */
+/** The message that belongs with a moderateImage() verdict. */
 function imageRejectionMessage(verdict) {
   const reason = typeof verdict === 'string' ? verdict : verdict?.reason;
   return reason === 'animated_image' ? ANIMATED_IMAGE_REJECTED_MESSAGE : IMAGE_REJECTED_MESSAGE;

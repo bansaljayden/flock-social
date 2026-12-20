@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE MODERATION CONSOLE, WALKED RATHER THAN READ.
-//
-// Four things this file pins, all of them found by following one report from
-// the tap that files it to the click that closes it:
-//
-//   1. TEN REPORTS, ONE MESSAGE. routes/moderation.js dedupes per REPORTER and
-//      not per content, deliberately, so ten people reporting one message is
-//      ten rows in the queue. Nothing told the moderator that, and nothing
-//      closed the other nine when the content came down: each of those cards
-//      was left with Dismiss as its only legal move, one click at a time. A
-//      takedown now closes them in the SAME transaction, one direction only,
-//      and the response says how many.
-//   2. THE CARD HAD NO MEMORY. No count of who else is waiting on this content,
-//      no count of what this account has already been reported for, no record
-//      of what was decided last time, and no name against a report somebody had
-//      already handled. Every one of those changes the decision, and every one
-//      of them was a psql prompt away.
-//   3. CHILD SAFETY LOOKED LIKE SPAM. services/moderationAlerts.js has always
-//      given a 'sexual' report its own subject line and its own log token, and
-//      the queue rendered it as an ordinary row beside the buttons
-//      MODERATION-LEGAL.md § 4 step 2 says not to press yet. The flag is
-//      derived from the alert path's own function so the two cannot drift.
-//   4. THERE WAS NO MIDDLE RUNG. 'user_warned' has been a legal value in the
-//      moderation_actions CHECK since migration 001 and nothing ever wrote one:
-//      the only account-level outcomes were "leave it" and "banned forever", on
-//      an app whose floor is 13. Warn sends a real email, BEFORE anything is
-//      written, and refuses the whole action if it cannot be delivered so no
-//      audit row ever claims a warning nobody received.
-//
-// Harness: scripted pg fake, same shape as adminEvidence.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -77,9 +46,7 @@ const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 9, name: 'Mod', role: 'admin' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
 
-// The warning email is the only network leg on this router. Replaced on the
-// module object, not destructured, because routes/admin.js holds the module for
-// exactly this reason.
+// The warning email is the only network leg on this router.
 const emailService = require('../services/emailService');
 const realSendEmail = emailService.sendEmail;
 let mail = [];
@@ -146,24 +113,17 @@ function reportRow(over = {}) {
   };
 }
 const reportLookup = (row) => [/SELECT \* FROM content_reports WHERE id/, () => ({ rows: row ? [row] : [], rowCount: row ? 1 : 0 })];
-// The primary resolution and the sibling sweep are two different statements
-// against the same table, so they are scripted apart on purpose: a test that
-// cannot tell them apart is a test that would not have caught the ordering.
 const resolvePrimary = [/UPDATE content_reports SET status = \$1/, () => ({ rows: [], rowCount: 1 })];
 const sweepSiblings = (n) => [/UPDATE content_reports SET status = 'resolved'/, () => ({ rows: [], rowCount: n })];
 const auditInsert = [/INSERT INTO moderation_actions/, () => ({ rows: [{ id: 1 }], rowCount: 1 })];
-// The live-retraction fan-out, which runs after COMMIT and is not what any of
-// these tests are about. Scripted so a takedown test does not print a socket
-// failure that looks like a defect.
+// The live-retraction fan-out, which runs after COMMIT and is not what any of these tests
+// are about.
 const flockFanout = [/SELECT user_id FROM flock_members/, () => ({ rows: [], rowCount: 0 })];
 const queueHandlers = (rows) => [
   [/FROM content_reports r/, () => ({ rows, rowCount: rows.length })],
   [/SELECT status, COUNT/, () => ({ rows: [{ status: 'open', count: rows.length }] })],
 ];
 
-// ===========================================================================
-// 1. What the card now knows
-// ===========================================================================
 
 test('the queue asks how many people are waiting on this same content', async () => {
   handlers = queueHandlers([]);
@@ -200,9 +160,7 @@ test('the queue names who already handled a report', async () => {
 });
 
 test('every added column is NULL-guarded on the id it keys off', () => {
-  // A profile report carries no content_id and a guest RSVP report carries no
-  // account. Without the guards, every one of them would group with every
-  // other one and the card would announce a crowd that does not exist.
+  // A profile report carries no content_id and a guest RSVP report carries no account.
   assert.match(ADMIN_SRC, /WHERE r\.content_id IS NOT NULL\s+AND dup\.content_type/);
   assert.match(ADMIN_SRC, /WHERE r\.reported_user_id IS NOT NULL\s+AND pr\.reported_user_id/);
   assert.match(ADMIN_SRC, /WHERE r\.reported_user_id IS NOT NULL\s+AND ma\.target_user_id/);
@@ -214,15 +172,9 @@ test('the console renders the record and does not invent one the server did not 
   assert.match(CONSOLE_SRC, /user_last_action/);
   assert.match(CONSOLE_SRC, /handled_by_name/);
   assert.match(CONSOLE_SRC, /Already handled by/);
-  // The whole block is withheld when there is nothing true to say, rather than
-  // printing a confident "0 earlier reports" a server too old to send the
-  // columns never actually measured.
   assert.match(CONSOLE_SRC, /if \(dup < 2 && prior === 0 && !lastAction && !handled\) return null;/);
 });
 
-// ===========================================================================
-// 2. Ten reports, one message
-// ===========================================================================
 
 test('hiding content closes the other open reports about that same content', async () => {
   handlers = [
@@ -303,9 +255,6 @@ test('a ban does not close other reports: they may be about content still up', a
   assert.strictEqual(ran(/UPDATE content_reports SET status = 'resolved'/).length, 0);
 });
 
-// ===========================================================================
-// 3. Child safety is not one more row
-// ===========================================================================
 
 test('the queue flags a child-safety report, using the alert path\'s own rule', async () => {
   handlers = queueHandlers([
@@ -363,9 +312,6 @@ test('the console tells the moderator to preserve before acting, and names the r
   );
 });
 
-// ===========================================================================
-// 4. The middle rung
-// ===========================================================================
 
 test('warning a user sends the email BEFORE anything is written', async () => {
   handlers = [
@@ -453,10 +399,6 @@ test("'user_warned' is a value the database already allows, so no migration is o
     .filter((f) => f.endsWith('.sql'))
     .map((f) => fs.readFileSync(path.join(__dirname, '..', 'migrations', f), 'utf8'))
     .join('\n');
-  // 001 wrote it into the original CHECK and 020 carried it forward. The rule
-  // this file inherits from migration 017 is that a route widening a value set
-  // owes a migration in the same commit; here the constraint was already ahead
-  // of the code, which is the rarer and quieter version of the same drift.
   assert.match(migrations, /'user_warned'/);
   assert.match(ADMIN_SRC, /actionType = 'user_warned'/);
 });

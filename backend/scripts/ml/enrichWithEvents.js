@@ -1,43 +1,3 @@
-// ---------------------------------------------------------------------------
-// Enrich ml_training_data with event features from ml_events
-// Cross-references training rows with nearby events by day/hour/distance
-// Run: node backend/scripts/ml/enrichWithEvents.js
-//
-// AN UNCHECKED STREET IS NOT AN EMPTY ONE (2026-08-20, migration 045).
-//
-// Until this change every branch below that did not find an event wrote the
-// same six values: has_nearby_event = false, nearest_event_distance_km = NULL,
-// nearest_event_attendance = 0, total_nearby_events = 0,
-// total_nearby_attendance = 0, nearest_event_type = NULL. Those are exactly the
-// column defaults 006 created, so "the matcher looked and the street was quiet"
-// was byte-identical to "the matcher never touched this row" AND to "ml_events
-// holds no events for this city at all, so there was nothing to match against".
-//
-// The third one is the leak. Events are indexed by city and date; a city whose
-// events were never collected falls through `dowEvents.length === 0` and every
-// row in it is stamped a negative observation. Measured against production on
-// 2026-08-20: 22 of 34 cities hold ZERO rows with has_nearby_event = true,
-// 2,194,300 rows, 56.1% of the corpus. Philadelphia holds 144,665 of them and
-// not one nearby event, which is a statement about Ticketmaster collection
-// wearing the clothes of a statement about Philadelphia.
-//
-// So every write below now also records WHETHER THE LOOKUP COULD HAVE FOUND
-// ANYTHING. events_observed = true means the row was matched against a
-// non-empty index for its own city and its own date, and the values beside it
-// are a measurement including the quiet night. events_observed = false means no
-// match was possible and events_unavailable_reason says which of the three it
-// was; the event columns are written NULL rather than a fabricated 0, so the
-// export can carry them as empty and prepare_features.py's fillna(0) does the
-// imputing where the imputation is visible.
-//
-// THIS FIXES THE FUTURE ONLY. The 3.9M rows already in the table are not
-// retrospectively separable, because an observed false and an invented false left
-// the same bytes behind, and this script does not pretend otherwise. Running it
-// again re-derives provenance for every row it can join to ml_venues, but it
-// cannot tell you what the PREVIOUS run saw, and nothing ever will. See
-// migration 045 and scripts/ml/MODEL-METRICS.md.
-// ---------------------------------------------------------------------------
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');
@@ -73,10 +33,8 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// the local calendar date a training row was observed on. Same rule
-// as train/export_training_data.js — realtime rows only. Weekly rows are a
-// synthetic "typical week" with no observation date, so no specific one-off
-// event can be attributed to them.
+// Weekly rows are a synthetic "typical week" with no observation date, so no specific
+// one-off event can be attributed to them.
 const dateFmtCache = {};
 function observedDateOf(row) {
   if (row.observed_date) return row.observed_date; // already YYYY-MM-DD (to_char)
@@ -104,9 +62,8 @@ function isHourInRange(hour, startHour, endHour) {
 async function main() {
   console.log('[Enrich] Loading events from ml_events...');
   const { rows: events } = await pool.query(
-    // to_char keeps the calendar date exactly as stored — reading a DATE back
-    // through JS Date and calling getUTCDay()/getDate() shifts it by the
-    // process timezone.
+    // to_char keeps the calendar date exactly as stored — reading a DATE back through JS
+    // Date and calling getUTCDay()/getDate() shifts it by the process timezone.
     `SELECT id, city, venue_lat, venue_lng,
             to_char(event_date, 'YYYY-MM-DD') AS event_date,
             event_start_hour, event_end_hour, event_type, estimated_attendance
@@ -121,11 +78,6 @@ async function main() {
 
   console.log(`[Enrich] Loaded ${events.length} events`);
 
-  // events are indexed by city + ACTUAL DATE, not city + weekday.
-  // The old weekday index applied a single Saturday concert to every Saturday
-  // row in that city — training then learned "this venue is always busy on
-  // Saturdays because of an event" from one night. Rows are now joined on the
-  // date they were actually observed.
   const eventsByCityDate = new Map();
   for (const event of events) {
     if (!event.event_date) continue;
@@ -151,11 +103,7 @@ async function main() {
     console.log(`  ${city}: ${total} events`);
   }
 
-  // The cities this run can say anything about at all. A city absent from here
-  // has no events in ml_events, so every false it would have produced is a
-  // statement about collection coverage, not about the city, which is the exact
-  // confusion that put 22 cities and 56.1% of the corpus into the fabricated
-  // negatives. Named, counted and reported instead of silently written.
+  // The cities this run can say anything about at all.
   const citiesWithEvents = new Set(Object.keys(perCity));
   const configuredCities = Object.keys(CITIES);
   const uncoveredCities = configuredCities.filter((c) => !citiesWithEvents.has(c));
@@ -174,28 +122,12 @@ async function main() {
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS total_nearby_events INTEGER DEFAULT 0`);
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS total_nearby_attendance INTEGER DEFAULT 0`);
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS nearest_event_type VARCHAR(50)`);
-  // Migration 045 is the real home for these two; the ALTERs keep this script
-  // runnable against a database that has not booted the migration yet. NO
-  // DEFAULT on either, for 045's reason: a default of false would say "we know
-  // the lookup failed" about every row written before anyone was recording it.
+  // Migration 045 is the real home for these two; the ALTERs keep this script runnable
+  // against a database that has not booted the migration yet.
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS events_observed BOOLEAN`);
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS events_unavailable_reason TEXT`);
 
-  // Process training data in chunks
-  // REALTIME ROWS ARE NOT THIS SCRIPT'S TO WRITE.
-  //
-  // Everything below reconstructs event context from ml_events, which is a
-  // historical table of what was collected per city per date - and it ends in
-  // 2026-05. collectRealtime, by contrast, resolves the nearest event live at
-  // the moment it records a reading and writes those columns itself.
-  //
-  // Left unscoped, this script walked every row, found no ml_events entry for
-  // any date after the cutoff, and rewrote each live measurement to
-  // has_nearby_event = NULL / events_observed = false / 'no_events_on_date' -
-  // while leaving collectRealtime's own event_nearby, event_size, event_type
-  // and event_hours_until untouched beside it, so the row contradicted itself.
-  // Every one of the corpus's live event detections would have gone that way
-  // the first time this ran.
+  // Process training data in chunks REALTIME ROWS ARE NOT THIS SCRIPT'S TO WRITE.
   const REBUILDABLE = "t.collection_mode IS DISTINCT FROM 'realtime'";
   const { rows: countResult } = await pool.query(
     `SELECT COUNT(*) as count FROM ml_training_data t WHERE ${REBUILDABLE}`);
@@ -229,10 +161,8 @@ async function main() {
     // Process each row
     const updates = [];
     for (const row of chunk) {
-      // Dateless rows (weekly "typical week" snapshots) have no date a one-off
-      // concert could be attributed to. That is a real reason not to match, and
-      // it is still not an observation of an empty street: the row is marked
-      // unavailable rather than stamped with a negative it never earned.
+      // Dateless rows (weekly "typical week" snapshots) have no date a one-off concert
+      // could be attributed to.
       const rowDate = observedDateOf(row);
       if (!rowDate) {
         updates.push({ id: row.id, observed: false, reason: 'no_observation_date' });
@@ -240,9 +170,8 @@ async function main() {
         continue;
       }
 
-      // Nothing was collected for this city, ever. The old code wrote false
-      // here and that single branch is most of the 2,194,300 fabricated
-      // negatives.
+      // The old code wrote false here and that single branch is most of the 2,194,300
+      // fabricated negatives.
       if (!citiesWithEvents.has(row.city)) {
         updates.push({ id: row.id, observed: false, reason: 'no_events_for_city' });
         continue;
@@ -250,9 +179,7 @@ async function main() {
 
       const dowEvents = eventsByCityDate.get(`${row.city}|${rowDate}`) || [];
       if (dowEvents.length === 0) {
-        // The city has events but none on this date. Nothing in ml_events
-        // records the collection WINDOW, so a date with no events cannot be
-        // told from a date nobody collected. Unavailable, not quiet.
+        // The city has events but none on this date.
         updates.push({ id: row.id, observed: false, reason: 'no_events_on_date' });
         continue;
       }
@@ -300,9 +227,7 @@ async function main() {
         });
         enriched++;
       } else {
-        // THE ONLY HONEST NEGATIVE IN THIS FILE. A non-empty index for this
-        // city and this date was searched, and nothing was within 2 km in this
-        // hour. false and 0 here are measurements.
+        // false and 0 here are measurements.
         updates.push({ id: row.id, observed: true, hasEvent: false });
         observedQuiet++;
       }
@@ -356,11 +281,6 @@ async function main() {
     }
 
     // Batch the rows no lookup could have answered, one statement per reason.
-    // Every event column goes NULL rather than to its default: a 0 here would
-    // be the fabricated negative this whole change exists to stop, and
-    // export_training_data.js writes a NULL out as an EMPTY CSV field, which
-    // pandas reads as NaN and prepare_features.py fills with 0 in the one place
-    // the imputation is visible and revisable.
     const unavailable = updates.filter(u => !u.observed);
     const byReason = new Map();
     for (const u of unavailable) {

@@ -1,13 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// WHICH OF A VENUE'S DEALS A PERSON SEES (utils/venueDeals.js, 2026-11-03).
-//
-// One decision, read by the venue page, a flock's vote and Birdie. This file
-// walks it with a fake database: which statement goes out for one venue and
-// for many, what each viewer gets back by age, the clock the age is read on,
-// what a vote option or a Birdie card carries, and that both statements carry
-// every rule. venueDealsParity.test.js runs the same thing on a real Postgres
-// beside the venue page itself.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -21,9 +12,6 @@ const flat = (sql) => String(sql).replace(/\s+/g, ' ').trim();
 const DOB_ONE = /^SELECT date_of_birth FROM users WHERE id = \$1$/;
 const DOB_MANY = /^SELECT id, date_of_birth FROM users WHERE id = ANY\(\$1::int\[\]\)$/;
 
-// A fake database answering the two deal statements from a list of rows
-// (each with its google_place_id, as the batch returns them), and birthdays
-// from a map of user id to date of birth.
 function fakeDb({ rows = [], dobs = {}, failDob = false } = {}) {
   const calls = [];
   return {
@@ -70,9 +58,6 @@ const DOBS = { [ADULT]: '1996-05-01', [TWENTY]: '2006-01-15', [TURNS_21_TOMORROW
 
 const ids = (list) => (list || []).map((d) => d.id);
 
-// ===========================================================================
-// The statements
-// ===========================================================================
 
 test('one venue is read with the venue page\'s own statement, its place id the only parameter', async () => {
   const db = fakeDb({ rows: [WINGS, DESSERT] });
@@ -144,9 +129,6 @@ test('both statements carry every rule, and neither reads a plan', () => {
   assert.match(flat(MANY_VENUE_DEALS_SQL), new RegExp(`WHERE d\\.deal_rank <= ${DEALS_PER_VENUE} ORDER BY d\\.google_place_id, d\\.deal_rank$`));
 });
 
-// ===========================================================================
-// The 21 rule, per viewer
-// ===========================================================================
 
 test('a viewer we know is 21 gets every deal; under 21, no date of birth, or an unreadable one gets no drink deal', async () => {
   const all = [WINGS, DRAFTS, NACHOS, CUSTOM_DRINKS, LATTES];
@@ -197,9 +179,7 @@ test('the age is read on the clock it is handed: 21 on the birthday, not the day
 });
 
 test('no clock judges a deal: a Custom time slot and days are served at any hour on any day, as the venue page serves them', async () => {
-  // "Free churros with any entree", 5 to 7pm, Tuesday to Thursday. Nothing
-  // stores a start or an end, so a Monday morning and a Wednesday at six read
-  // the same. Only the age moves with the clock (the test above).
+  // "Free churros with any entree", 5 to 7pm, Tuesday to Thursday.
   const mondayMorning = new Date('2026-11-02T13:00:00Z');
   const wednesdayAtSix = new Date('2026-11-04T23:00:00Z');
   for (const now of [mondayMorning, wednesdayAtSix]) {
@@ -237,9 +217,6 @@ test('many viewers: one deals statement, one birthday read for all of them, each
   assert.strictEqual(failing(ADULT).has(TAPROOM), false, 'a failed birthday read is nobody known to be 21');
 });
 
-// ===========================================================================
-// The one line a vote option or a Birdie card carries
-// ===========================================================================
 
 test('the lead deal is the newest one, as its title and when it runs', () => {
   assert.deepStrictEqual(leadDeal([

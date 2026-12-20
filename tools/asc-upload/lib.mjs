@@ -1,26 +1,5 @@
-// tools/asc-upload/lib.mjs
-//
-// Pure logic for the App Store Connect uploader: JWT minting, submission-doc
-// parsing, validation against Apple's limits, screenshot manifest handling,
-// and API-call planning. No network calls live in this file, which is what
-// makes the whole tool testable before an API key exists.
-//
-// API facts in this file were verified against Apple's documentation on
-// 2026-08-14 (the JSON data endpoints behind developer.apple.com/documentation):
-//  - JWT: ES256, header {alg, kid, typ:"JWT"}, claims {iss, iat, exp, aud:
-//    "appstoreconnect-v1"}, expiry at most 20 minutes out.
-//    (appstoreconnectapi/generating-tokens-for-api-requests)
-//  - Screenshot display types: APP_IPHONE_67 (6.7"), APP_IPHONE_65 (6.5").
-//    (appstoreconnectapi/screenshotdisplaytype)
-//  - Asset upload: POST /v1/appScreenshots reservation {fileName, fileSize} ->
-//    uploadOperations [{method, url, offset, length, requestHeaders}] ->
-//    PATCH commit {uploaded: true, sourceFileChecksum: <MD5 hex>} ->
-//    assetDeliveryState AWAITING_UPLOAD / UPLOAD_COMPLETE / COMPLETE / FAILED.
-//    (appstoreconnectapi/uploading-assets-to-app-store-connect)
-//  - appStoreVersionLocalization attributes: locale (required on create),
-//    description, keywords, marketingUrl, promotionalText, supportUrl, whatsNew.
-//  - appInfoLocalization attributes: locale, name, subtitle, privacyPolicyUrl,
-//    privacyPolicyText, privacyChoicesUrl.
+// No network calls live in this file, which is what makes the whole tool testable before
+// an API key exists.
 
 import { createHash, createPrivateKey, sign as cryptoSign } from 'node:crypto';
 
@@ -29,9 +8,6 @@ export const ASC_AUDIENCE = 'appstoreconnect-v1';
 export const MAX_TOKEN_LIFETIME_SECONDS = 20 * 60; // Apple's hard cap
 export const DEFAULT_TOKEN_LIFETIME_SECONDS = 19 * 60; // stay under the cap
 
-// Apple's field limits (sources recorded in APP-STORE-SUBMISSION.md header):
-// name 30 chars, subtitle 30 chars, keywords 100 BYTES, description 4000,
-// promotionalText 170, whatsNew 4000.
 export const APPLE_LIMITS = {
   name: { chars: 30 },
   subtitle: { chars: 30 },
@@ -44,9 +20,7 @@ export const APPLE_LIMITS = {
 // Per display-type screenshot set limit.
 export const MAX_SCREENSHOTS_PER_SET = 10;
 
-// Pixel sizes -> ScreenshotDisplayType. Portrait and landscape both accepted.
-// 6.9" (1320x2868) uploads land in the APP_IPHONE_67 set; the API enum has no
-// APP_IPHONE_69 (verified against the ScreenshotDisplayType enum 2026-08-14).
+// Portrait and landscape both accepted.
 export const DISPLAY_TYPE_SIZES = {
   APP_IPHONE_67: [
     [1290, 2796], [2796, 1290],
@@ -60,9 +34,6 @@ export const DISPLAY_TYPE_SIZES = {
 
 export const VALID_DISPLAY_TYPES = Object.keys(DISPLAY_TYPE_SIZES);
 
-// ---------------------------------------------------------------------------
-// JWT
-// ---------------------------------------------------------------------------
 
 export function base64url(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
@@ -95,11 +66,7 @@ export function loadEcPrivateKey(pem) {
   return keyObject;
 }
 
-/**
- * Mint an App Store Connect API team-key JWT.
- * ES256 over base64url(header).base64url(payload); the signature must be the
- * raw 64-byte r||s form (ieee-p1363), not DER, per RFC 7518.
- */
+/** Mint an App Store Connect API team-key JWT. */
 export function mintAscJwt({ privateKeyPem, keyId, issuerId, nowSeconds, lifetimeSeconds }) {
   if (!keyId) throw new Error('keyId is required. FIX: pass --key-id (the 10-char ID from the API Keys page).');
   if (!issuerId) throw new Error('issuerId is required. FIX: pass --issuer (the UUID from the API Keys page).');
@@ -135,9 +102,7 @@ export function decodeJwt(token) {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Submission-doc parsing (APP-STORE-SUBMISSION.md sections 6 and 8)
-// ---------------------------------------------------------------------------
 
 function sliceBetween(lines, startIdx, endIdx) {
   return lines.slice(startIdx, endIdx === -1 ? undefined : endIdx);
@@ -198,11 +163,7 @@ function subsection(lines, number, nextNumber) {
   return sliceBetween(lines, start, end);
 }
 
-/**
- * Parse APP-STORE-SUBMISSION.md sections 6 and 8 into a listing object.
- * Throws with a FIX message when structure is broken; validation of limits is
- * a separate step (validateListing) so tests can distinguish the two.
- */
+/** Parse APP-STORE-SUBMISSION.md sections 6 and 8 into a listing object. */
 export function parseSubmissionDoc(markdown) {
   const lines = markdown.split(/\r?\n/);
 
@@ -331,10 +292,8 @@ export function parseSubmissionDoc(markdown) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Validation (independent of the doc's own arithmetic, then cross-checked
-// against it so silent drift in either direction fails loudly)
-// ---------------------------------------------------------------------------
+// Validation (independent of the doc's own arithmetic, then cross-checked against it so
+// silent drift in either direction fails loudly)
 
 const EM_DASH = '—';
 
@@ -375,10 +334,10 @@ export function validateListing(listing) {
     err('whatsNew', `What's New is ${fields.whatsNew.length} characters; Apple's limit is ${APPLE_LIMITS.whatsNew.chars}. FIX: shorten section 6.6.`);
   }
 
-  // House rule (DESIGN-STANDARD): no em dashes in any user-visible text.
+  // House rule (house rules): no em dashes in any user-visible text.
   for (const [field, value] of Object.entries({ ...fields, copyright: listing.copyright })) {
     if (value && value.includes(EM_DASH)) {
-      err(field, `${field} contains an em dash, which the copy standard bans. FIX: replace it with a period, comma, or restructure (DESIGN-STANDARD.md rule 1).`);
+      err(field, `${field} contains an em dash, which the copy standard bans. FIX: replace it with a period, comma, or restructure (house rule 1).`);
     }
   }
 
@@ -421,9 +380,6 @@ export function validateListing(listing) {
   return errors;
 }
 
-// ---------------------------------------------------------------------------
-// Screenshots
-// ---------------------------------------------------------------------------
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const SCREENSHOT_NAME_RE = /^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*-(light|dark)\.png$/;
@@ -452,11 +408,7 @@ export function displayTypeForDimensions(width, height) {
   );
 }
 
-/**
- * Build the screenshot manifest from the doc plan plus the files actually on
- * disk. `files` is a Map of fileName -> { size, width, height }. Missing files
- * are listed and NEVER fatal: the uploader continues metadata-only.
- */
+/** Build the screenshot manifest from the doc plan plus the files actually on disk. */
 export function buildScreenshotManifest(screenshotPlan, files) {
   const errors = [];
   const present = [];
@@ -527,21 +479,8 @@ export function planScreenshotUploads(manifest) {
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// API call planning
-// ---------------------------------------------------------------------------
 
-/**
- * Build the ordered list of API calls. `remote` is the known remote state
- * (null when offline): the same listing against a populated remote must plan
- * PATCH / DELETE+POST (replace), never a duplicate create. Payloads contain
- * listing copy only; no credentials ever enter a plan step.
- *
- * remote = {
- *   appId, versionId, versionLocalizationId, appInfoId, appInfoLocalizationId,
- *   screenshotSets: { [displayType]: { id, screenshotIds: [] } },
- * }
- */
+/** Build the ordered list of API calls. */
 export function buildPlan({ listing, uploads, remote, options }) {
   const { bundleId, versionString, locale, platform } = {
     platform: 'IOS',
@@ -701,27 +640,13 @@ export function neverTouchesChecklist() {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// App Review demo login check (--check-review-login)
-//
-// Two Guideline 2.1 rejections came from one cause: the demo password saved in
-// App Store Connect's App Review Information no longer matched the account in
-// production, and nothing compared the two before pressing Submit. This reads
-// the credentials App Store Connect actually holds (not a copy in a doc, which
-// is how one stale password got pasted) and tries them against the live
-// sign-in route, exactly as the reviewer will.
-//
-// Network access is injected (ascGet, postJson) so the logic stays testable
-// offline like the rest of this file. The password is only ever placed in the
-// login request body: it never enters a returned field or a message.
-// ---------------------------------------------------------------------------
+// Network access is injected (ascGet, postJson) so the logic stays testable offline like
+// the rest of this file.
 
 export const REVIEW_LOGIN_URL = 'https://api.flockcorp.com/api/auth/login';
 
-// Version states in which the saved demo login is about to be used, or is being
-// used right now. The rejected states are included on purpose: "Update Review"
-// and "Resubmit" are pressed from a rejected version, and that is exactly the
-// moment a stale password went back to Apple.
+// Version states in which the saved demo login is about to be used, or is being used
+// right now.
 export const REVIEW_BOUND_STATES = [
   'PREPARE_FOR_SUBMISSION',
   'READY_FOR_REVIEW',
@@ -744,10 +669,8 @@ function versionState(v) {
 }
 
 /**
- * The iOS version App Review will sign in to, from a GET
- * /v1/apps/{id}/appStoreVersions response. Earlier entries in
- * REVIEW_BOUND_STATES win, so a version being prepared beats an older
- * rejected one still sitting in the list.
+ * The iOS version App Review will sign in to, from a GET /v1/apps/{id}/appStoreVersions
+ * response.
  */
 export function pickReviewBoundVersion(versionsResponse) {
   const candidates = (versionsResponse?.data ?? [])
@@ -760,16 +683,7 @@ export function pickReviewBoundVersion(versionsResponse) {
   return { id: v.id, versionString: v.attributes?.versionString ?? null, state: versionState(v) };
 }
 
-/**
- * Read the demo account from App Store Connect and try it against the live
- * sign-in route.
- *
- *   ascGet(path)          -> parsed JSON; throws an Error carrying .status on non-2xx
- *   postJson(url, body)   -> { status, json }
- *
- * Returns { ok, reason, version, account, status, message }. `account` is the
- * demo user name (an email address); the password is never returned.
- */
+/** Read the demo account from App Store Connect and try it against the live sign-in route. */
 export async function checkReviewLogin({ ascGet, postJson, bundleId, loginUrl = REVIEW_LOGIN_URL }) {
   const apps = await ascGet(`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}`);
   const appId = apps?.data?.[0]?.id;

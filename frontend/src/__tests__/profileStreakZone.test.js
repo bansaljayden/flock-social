@@ -1,9 +1,6 @@
 /**
- * The profile streak is counted in the person's own calendar days, so the
- * stats read carries the device's IANA zone. Without it the server counts UTC
- * days, and an evening in the Americas splits at UTC midnight: two messages
- * minutes apart become two days, and two evenings in a row read as a gap.
- * backend/__tests__/profileSettingsAndStreak.test.js pins the counting.
+ * The profile streak is counted in the person's own calendar days, so the stats read
+ * carries the device's IANA zone.
  */
 import { getUserStats } from '../services/api';
 

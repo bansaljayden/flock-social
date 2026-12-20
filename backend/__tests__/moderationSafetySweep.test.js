@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE TWO SUBMISSION-CRITICAL ROUTES, SWEPT TOGETHER
-// ---------------------------------------------------------------------------
-//   routes/moderation.js   report + block. App Review tests both under 1.2.
-//   routes/safety.js       the SOS the product promises on the Safety screen.
-//
-// The existing suites already walk the happy journey (safetyFlow), the seams
-// between the four safety files (safetyPathAudit), the queue's reach
-// (moderationReach, moderationConsoleContract) and the SOS follow-up timing
-// (sosLocationFollowup). This file does not repeat any of them. It pins the
-// five things that were still only true by inspection:
-//
-//   A. CHECK-CONSTRAINT PARITY, computed from the EFFECTIVE constraint rather
-//      than from one migration by name. The route-widened-ahead-of-the-schema
-//      bug has shipped three times (003, 016, 017 are its post-mortems). The
-//      pin that exists today reads 019 specifically, which means the NEXT
-//      widening — correctly written as a new migration, because db/migrate.js
-//      never re-runs a recorded one — fails the test and points the maintainer
-//      at the one file they must not edit. This computes what the database
-//      would actually hold after every migration has run.
-//   B. SELF-REPORT. A report naming yourself was filed, queued and paged a
-//      moderator. Ten an hour, from one account, needing no other user and no
-//      content.
-//   C. BLOCK, mutual and immediate — including the half of "immediate" that
-//      lives on the blocker's own device.
-//   D. SOS CHANNEL ISOLATION, per recipient and between the send fan-out and
-//      the bookkeeping write.
-//   E. TRUSTED CONTACT VALIDATION, on the phone field as well as the email one,
-//      and the FIELD_LIMITS-vs-column-width parity that is the same bug family
-//      as A one table over.
-//
-// No database and no network.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -58,12 +25,6 @@ const safetyRoutes = require('../routes/safety');
 const M = moderationRoutes.__test;
 const S = safetyRoutes.__test;
 
-// ---------------------------------------------------------------------------
-// Harnesses
-// ---------------------------------------------------------------------------
-// Each report costs one of REPORTS_PER_HOUR per USER, and the meter is module
-// state with no reset seam, so every report test below authenticates as its own
-// id rather than sharing one budget.
 function userRow(id) {
   return { id, email: `u${id}@example.com`, name: `User ${id}`, role: 'user', is_banned: false, token_version: 0 };
 }
@@ -120,10 +81,7 @@ function stubPool(handler) {
 
 const ran = (calls, fragment) => calls.filter((c) => c.text.includes(fragment));
 
-// The moderator page-out is fire-and-forget inside the route. Replacing the
-// module's export is how a test can assert that a refused report did not page
-// anybody — the route re-requires and destructures per call, so the patch is
-// seen.
+// The moderator page-out is fire-and-forget inside the route.
 const alertsModule = require('../services/moderationAlerts');
 function stubModeratorAlerts() {
   const real = alertsModule.alertModerators;
@@ -153,9 +111,7 @@ function captureConsole() {
   return { lines, restore: () => Object.assign(console, real) };
 }
 
-// ---------------------------------------------------------------------------
 // Migration reader: what the database actually holds after every file has run.
-// ---------------------------------------------------------------------------
 function migrationFiles() {
   return fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
 }
@@ -166,8 +122,7 @@ function sqlBody(file) {
 }
 
 // The LAST migration, in the order db/migrate.js applies them, that redefines
-// `constraintName` — plus the values it allows. This is the effective
-// constraint: earlier definitions were dropped by later ones.
+// `constraintName` — plus the values it allows.
 function effectiveCheck(constraintName) {
   let found = null;
   for (const file of migrationFiles()) {
@@ -180,10 +135,8 @@ function effectiveCheck(constraintName) {
   return found;
 }
 
-// A width read out of a CREATE TABLE is only the truth while no later migration
-// has retyped the column. Every width assertion below asks this first, so the
-// day somebody narrows content_type or contact_phone the parity tests say so
-// instead of quietly reading a stale number.
+// A width read out of a CREATE TABLE is only the truth while no later migration has
+// retyped the column.
 function assertColumnNeverRetyped(table, column) {
   for (const file of migrationFiles()) {
     const re = new RegExp(`ALTER TABLE ${table}[\\s\\S]{0,80}ALTER COLUMN ${column}\\s+(SET DATA )?TYPE`, 'i');
@@ -212,9 +165,6 @@ function inlineCheck(table, column) {
   return found;
 }
 
-// ===========================================================================
-// A. CHECK-CONSTRAINT PARITY — value by value, against the EFFECTIVE constraint
-// ===========================================================================
 
 test('parity: every content_type the route accepts is allowed by the effective CHECK', () => {
   const eff = effectiveCheck('content_reports_content_type_check');
@@ -228,9 +178,6 @@ test('parity: every content_type the route accepts is allowed by the effective C
 });
 
 test('parity: the effective CHECK allows nothing the route will not accept', () => {
-  // The other direction. A value only the database knows about is a report type
-  // no user can file and no queue card can render: dead schema that reads, to
-  // the next maintainer, as a supported surface.
   const eff = effectiveCheck('content_reports_content_type_check');
   const orphans = [...eff.values].filter((t) => !M.VALID_CONTENT_TYPES.includes(t));
   assert.deepStrictEqual(orphans, [],
@@ -238,12 +185,7 @@ test('parity: the effective CHECK allows nothing the route will not accept', () 
 });
 
 test('parity: the effective CHECK is the newest migration that defines it', () => {
-  // The trap this file exists to close. The pin that shipped before this one
-  // read migration 019 by name, so a correctly written 023 that added a ninth
-  // type would fail it — and the obvious way to "fix" that failure is to edit
-  // 019, which every database that has already recorded it will never re-run.
-  // Asserting the LAST definition is the authority makes the correct fix the
-  // one that passes.
+  // The trap this file exists to close.
   const eff = effectiveCheck('content_reports_content_type_check');
   const definers = migrationFiles().filter((f) =>
     sqlBody(f).includes('ADD CONSTRAINT content_reports_content_type_check'));
@@ -252,10 +194,6 @@ test('parity: the effective CHECK is the newest migration that defines it', () =
 });
 
 test('parity: every content_type value fits the column, so a drift cannot arrive as 22001', () => {
-  // content_type is VARCHAR(20). A value longer than that is a 22001, not a
-  // 23514, so it never trips the "VALID_CONTENT_TYPES has drifted" alarm in the
-  // catch and the maintainer is sent looking for a missing migration that does
-  // not exist.
   assertColumnNeverRetyped('content_reports', 'content_type');
   const col = inlineCheck('content_reports', 'content_type');
   assert.ok(col && col.width, 'content_reports.content_type width not found in the migrations');
@@ -265,11 +203,8 @@ test('parity: every content_type value fits the column, so a drift cannot arrive
 });
 
 test('parity: every reason fits its column, and the enum is route-only by design', () => {
-  // reason is VARCHAR(50) with NO CHECK constraint anywhere in the migrations,
-  // so VALID_REASONS is enforced by express-validator alone. That is a fine
-  // arrangement and it must be recorded as one: the alarm in the route's catch
-  // says a 23514 on this table means exactly one thing (a content_type drift),
-  // which is only true while reason has no constraint of its own.
+  // reason is VARCHAR(50) with NO CHECK constraint anywhere in the migrations, so
+  // VALID_REASONS is enforced by express-validator alone.
   assertColumnNeverRetyped('content_reports', 'reason');
   const col = inlineCheck('content_reports', 'reason');
   assert.ok(col && col.width, 'content_reports.reason width not found');
@@ -287,9 +222,7 @@ test('parity: every reason fits its column, and the enum is route-only by design
 });
 
 test('parity: both statuses the duplicate-report query filters on are real status values', () => {
-  // The dupe suppression reads `status IN ('open','under_review')`. A status the
-  // CHECK does not allow can never appear, so the query would silently stop
-  // suppressing duplicates: every re-file becomes a new row and a new page-out.
+  // The dupe suppression reads `status IN ('open','under_review')`.
   const col = inlineCheck('content_reports', 'status');
   assert.ok(col && col.values, 'content_reports.status CHECK not found');
   for (const status of ['open', 'under_review']) {
@@ -301,8 +234,6 @@ test('parity: both statuses the duplicate-report query filters on are real statu
 
 test('parity: moderation.js writes no moderation_actions row, so it owns one constraint surface', () => {
   // The action CHECK (001, widened by 017 and 020) belongs to routes/admin.js.
-  // If a ban or a takedown ever moves here, this assertion is the reminder that
-  // the action vocabulary comes with it.
   assert.ok(!/INSERT INTO moderation_actions/.test(MODERATION_SRC),
     'moderation.js now writes moderation_actions: diff its action strings against the effective CHECK too');
   const eff = effectiveCheck('moderation_actions_action_check');
@@ -310,13 +241,7 @@ test('parity: moderation.js writes no moderation_actions row, so it owns one con
 });
 
 test('a ban is not this route\'s to write, and an outstanding token dies without a version bump', () => {
-  // The brief asks whether a ban here kills outstanding tokens. This route does
-  // not ban — and the reason a ban needs no token_version bump is that
-  // middleware/auth.js re-reads is_banned from the row on EVERY authenticated
-  // request and answers 403. token_version (migration 009) exists for
-  // credential changes, where the check is against a claim rather than a live
-  // column. If banning ever moves into this file, both halves have to move with
-  // it.
+  // The brief asks whether a ban here kills outstanding tokens.
   assert.ok(!/is_banned\s*=/.test(MODERATION_SRC), 'moderation.js must not write is_banned');
   assert.ok(!/token_version\s*=/.test(MODERATION_SRC), 'moderation.js must not write token_version');
   assert.match(AUTH_MW_SRC, /is_banned, token_version FROM users WHERE id = \$1/);
@@ -335,18 +260,8 @@ test('every reportable type with content behind it has a visibility branch in th
     "a profile report has no content row; it is gated on reported_user_id instead");
 });
 
-// ===========================================================================
-// B. SELF-REPORT
-// ===========================================================================
 
 test('self-report: naming yourself is refused, files nothing and pages nobody', async () => {
-  // THE CHEAPEST QUEUE-FLOODING PAYLOAD IN THE APP. `{content_type:'profile',
-  // reason:'spam', reported_user_id: <me>}` needs no other user, no content and
-  // no visibility: the only gate on that shape is "does this user exist", and
-  // the reporter is proof that they do. Ten an hour per account, every one of
-  // them a row in a LIMIT 200 queue and a push to every moderator, and every
-  // one unactionable — admin.js refuses to hide a profile, and the only person
-  // to ban is the reporter.
   const alerts = stubModeratorAlerts();
   const { calls, restore } = stubPool(async () => null);
   try {
@@ -361,11 +276,6 @@ test('self-report: naming yourself is refused, files nothing and pages nobody', 
 });
 
 test('self-report: refused before the hourly budget is spent', async () => {
-  // An earlier change's rule (validate first, meter second) applied to the same class of
-  // non-report: somebody who taps report on their own profile by accident must
-  // not lose one of the ten reports they may need for a real one. Eleven
-  // attempts, all refused the same way — if the meter were charged, the
-  // eleventh would be a 429.
   const { restore } = stubPool(async () => null);
   try {
     for (let i = 0; i < 11; i++) {
@@ -379,10 +289,7 @@ test('self-report: refused before the hourly budget is spent', async () => {
 });
 
 test('self-report: reporting your own content is refused, on every type that has an author', async () => {
-  // The other road to the same row. The story branch deliberately carries
-  // includeOwn:true so that a report against your own story is not answered
-  // with "that content could not be found" — the honest answer is that you
-  // cannot report yourself, not a denial that the story exists.
+  // The other road to the same row.
   const cases = [
     ['story', 'FROM stories'],
     ['venue_review', 'FROM venue_reviews'],
@@ -429,10 +336,7 @@ test('self-report: a report against somebody else is untouched', async () => {
 });
 
 test('self-report: a guest RSVP has no account behind it and stays reportable', async () => {
-  // sender_id is NULL::int for this type. A self-check that treated "no author"
-  // as "the author is me" would take the only takedown path for an abusive
-  // guest name back off the board — which is exactly the outage migration 016
-  // was written to end.
+  // sender_id is NULL::int for this type.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM guest_rsvps')) return { rows: [{ sender_id: null, is_hidden: false }] };
     if (sql.includes('SELECT id, status, created_at FROM content_reports')) return { rows: [] };
@@ -456,15 +360,10 @@ test('self-report and self-block give the same answer to the same question', () 
   assert.match(MODERATION_SRC, /You cannot report yourself/);
 });
 
-// ===========================================================================
-// C. BLOCK — mutual and immediate
-// ===========================================================================
 
 test('block: the 30s cached decision is dropped for the pair, whichever way it was keyed', async () => {
-  // The cache is what live location and typing consult, so a block that does
-  // not evict it keeps leaking coordinates for up to thirty seconds. pairKey is
-  // order-independent; this proves the route's invalidation and the socket
-  // layer's lookup land on the same entry.
+  // The cache is what live location and typing consult, so a block that does not evict it
+  // keeps leaking coordinates for up to thirty seconds.
   const { pairKey, blockCache } = blocks.__test;
   blockCache.clear();
   blockCache.set(pairKey(9, 7), { ts: Date.now(), blocked: false });
@@ -481,14 +380,8 @@ test('block: the 30s cached decision is dropped for the pair, whichever way it w
 });
 
 test('block: both devices are told to stop emitting at the other', async () => {
-  // THE HALF THAT WAS MISSING. The server refuses live DM location in both
-  // directions the moment the block lands, but only the BLOCKED user's client
-  // was told. The blocker — who may have been sharing their live location with
-  // the person they are blocking, which is a plausible reason to block someone
-  // — kept a 10-second emit loop running and kept a Safety-adjacent UI saying
-  // "sharing location with <the person you just blocked>" until they navigated
-  // away. App.js's onBlockedBy handler reads the payload as "stop emitting at
-  // this id", so each side is sent the OTHER id and no client change is needed.
+  // App.js's onBlockedBy handler reads the payload as "stop emitting at this id", so each
+  // side is sent the OTHER id and no client change is needed.
   const emits = [];
   const io = { to: (room) => ({ emit: (event, payload) => emits.push({ room, event, payload }) }) };
   const { restore } = stubPool(async (sql) => {
@@ -555,21 +448,7 @@ test('block: unblock evicts the cache too, and an unblock of nothing is a 404', 
   } finally { r2(); }
 });
 
-// ===========================================================================
-// D. SOS — channel isolation
-// ===========================================================================
-//
-// WHAT THE CHANNELS ACTUALLY ARE. A trusted contact has ONE delivery channel:
-// email, one message per contact. There is no push leg to a contact and there
-// cannot be one: a trusted contact is an address somebody typed, not a Flock
-// account, so there is no device token to send to. PrivacyPolicy.js states this
-// to users in so many words ("Your trusted contacts get SOS alerts by email
-// only"), and the phone column exists only because the form asks for it. The
-// people on the sender's current plan are a second audience with its own
-// channel, a socket and a push (sosReachesTheFlock.test.js), and the policy
-// names that too. For the email leg the isolation that matters is between
-// RECIPIENTS, and between the fan-out and the bookkeeping write that follows
-// it. Both are proved below.
+// A trusted contact has ONE delivery channel: email, one message per contact.
 
 const ALERT_BODY = { latitude: 40.7128, longitude: -74.006, includeLocation: true };
 
@@ -606,10 +485,7 @@ test('sos: one recipient failing does not stop the other', async () => {
 });
 
 test('sos: a recipient whose send THROWS does not stop the other', async () => {
-  // emailService's contract is that it never throws, and routes/safety.js is
-  // written not to depend on that: the fan-out is allSettled, so a violated
-  // contract costs one contact rather than the whole alert. This is the test
-  // that keeps the second half true if the first half ever regresses.
+  // This is the test that keeps the second half true if the first half ever regresses.
   const sender = stubSender(async ({ to }) => {
     if (to === 'mum@example.com') throw new Error('contract violated');
     return { sent: true, id: 'x' };
@@ -648,10 +524,6 @@ test('sos: an unmailable contact is skipped by name and the mailable one still g
 });
 
 test('sos: the bookkeeping write failing cannot turn a delivered alert into a 500', async () => {
-  // The second isolation seam. contacts_alerted is cooldown bookkeeping and
-  // runs AFTER every email is out, so a blip on it once answered "500 Failed to
-  // send alert" for an alert that had been delivered — and left the row at 0,
-  // which reads as in flight and refused the retry for another minute.
   const sender = stubSender(async () => ({ sent: true, id: 'x' }));
   const { restore } = alertPool(TWO_CONTACTS, {
     onUpdate: () => { throw new Error('connection terminated'); },
@@ -698,22 +570,15 @@ test('sos: only consented coordinates are stored, and the row matches what the e
     assert.deepStrictEqual(insert.params.slice(1, 3), [40.7128, -74.006]);
   } finally { cap2.restore(); sender2.restore(); r2(); }
 
-  // What is stored, what the privacy policy admits to, and what the data export
-  // returns have to agree. Since migration 084 the row also says when the alert
-  // was stood down, and the export and the policy both carry that. Who it
-  // reached (migration 063) is on the row and named in the policy; the export
-  // carries the trusted contacts it reached (the caller's own entries) and
-  // leaves the plan's roster out, as it does for every plan (Art. 20(4)).
+  // What is stored, what the privacy policy admits to, and what the data export returns
+  // have to agree.
   assert.match(USERS_SRC, /SELECT latitude, longitude, contacts_alerted, contact_recipients, created_at, withdrawn_at\s*\n\s*FROM emergency_alerts/);
   assert.doesNotMatch(USERS_SRC, /SELECT[^;]*flock_recipient_ids[^;]*FROM emergency_alerts WHERE user_id = \$1\s*\n\s*ORDER BY/);
   const privacy = fs.readFileSync(
     path.join(ROOT, '..', 'frontend', 'src', 'website', 'PrivacyPolicy.js'), 'utf8');
   assert.match(privacy, /[Ww]e store that alert \(your account, the coordinates, how many contacts were emailed, who it reached, and when you stood it down\)/);
-  // Two audiences, each with its own channel: the contacts by email only, and
-  // the people on a current confirmed plan in the app (alertFlockMembers). The
-  // in-app one is who SOS_FLOCK_AUDIENCE_SQL selects: the sender AND the
-  // recipient accepted, nobody banned, nobody in a block with the sender.
-  // frontend/src/__tests__/legalPagesMatchCode.test.js holds every page to it.
+  // Two audiences, each with its own channel: the contacts by email only, and the people
+  // on a current confirmed plan in the app (alertFlockMembers).
   assert.match(privacy, /Your trusted contacts get SOS alerts by <strong>email only<\/strong>/);
   assert.match(privacy, /We also alert people in the app, as a notification and on screen: those who, like you, have accepted a confirmed plan that starts within twelve hours of that moment, before or after, other than anyone banned from Flock and anyone you have blocked or who has blocked you\./);
   assert.match(SAFETY_SRC, /const SOS_FLOCK_WINDOW_HOURS = 12;/);
@@ -721,13 +586,7 @@ test('sos: only consented coordinates are stored, and the row matches what the e
 });
 
 test('sos: a degraded input degrades the alert, it never fails it', async () => {
-  // The fail-open family this route actually has. There is no block lookup on
-  // an SOS — a trusted contact is an address, not an account, so there is no
-  // relationship to consult and nothing that could fail closed. What CAN fail
-  // is the trimming around the message, and every one of those degrades:
-  // unreadable coordinates send an alert without a location, an unknown
-  // timezone falls back to a labelled UTC, a missing display name falls back to
-  // "A Flock user". None of them may cost a delivery.
+  // The fail-open family this route actually has.
   const sender = stubSender(async () => ({ sent: true, id: 'x' }));
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -752,36 +611,7 @@ test('sos: a degraded input degrades the alert, it never fails it', async () => 
     'errored would be a reason not to send');
 });
 
-// ===========================================================================
-// D2. THE RATE LIMIT ON AN EMERGENCY SURFACE — the numbers, and why
-// ===========================================================================
-//
-// The rule an emergency limiter has to satisfy is not "be strict", it is
-// "never be the reason an SOS did not go out". Walking the three retries a
-// frightened person actually makes:
-//
-//   the first alert FAILED         -> allowed at once. The claim row backdates
-//                                     itself past the floor the moment the
-//                                     sends settle, so the retry the 502 tells
-//                                     them to make is open. This is the case a
-//                                     naive limiter gets wrong and it is the
-//                                     one that matters most.
-//   the first alert DELIVERED,
-//   they have moved                -> allowed after 60s, up to 3 delivered
-//                                     alerts per 15 minutes. The update a
-//                                     contact needs is the new location.
-//   the first alert DELIVERED,
-//   nothing has changed            -> refused, and the refusal SAYS the earlier
-//                                     alert went out, to how many people, how
-//                                     long ago, and names 911. A duplicate of
-//                                     an alert that is confirmed delivered adds
-//                                     nothing; being told it was delivered
-//                                     does.
-//
-// MAX_ATTEMPTS_PER_WINDOW is the outer bound that keeps a total-failure loop
-// (a provider outage: every retry allowed, every retry mails everybody) from
-// running forever, and it is checked last so every more useful refusal answers
-// first. The numbers below are the policy; the tests are that they still are.
+// the first alert FAILED -> allowed at once.
 
 test('rate limit: the constants leave no gap and no lockout', () => {
   assert.ok(S.ALERT_FLOOR_MS < S.ALERT_COOLDOWN_MS);
@@ -797,9 +627,8 @@ test('rate limit: the constants leave no gap and no lockout', () => {
 });
 
 test('rate limit: the retry after a total failure is open immediately', async () => {
-  // The previous attempt reached nobody and backdated itself past the floor, so
-  // this one is not refused. Anything else is telling somebody their SOS failed
-  // and then refusing to let them try again.
+  // The previous attempt reached nobody and backdated itself past the floor, so this one
+  // is not refused.
   const sender = stubSender(async () => ({ sent: true, id: 'x' }));
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) {
@@ -875,18 +704,8 @@ test('rate limit: the contact-write throttle is not on the alert', () => {
   assert.ok(!alertHandler.includes('shareCooldowns.set'));
 });
 
-// ===========================================================================
-// E. TRUSTED CONTACT VALIDATION
-// ===========================================================================
 
 test('contacts: the phone field has to look like a phone number', () => {
-  // The email rules were tightened onto the shared deliverability question and
-  // the phone field beside them was checked for nothing but length. It is not
-  // dialled by anything (PrivacyPolicy says so), but it IS the ON CONFLICT key
-  // that decides whether a save updates a contact or adds one, it is rendered
-  // on the Safety screen, and a field that accepts anything at all on a safety
-  // form is one somebody stores a note in and then wonders why their contact
-  // list has four entries for their mother.
   for (const bad of ['<script>alert(1)</script>', 'call me maybe', 'mum@example.com', '+1 555 ext. 42', '++', '---']) {
     const r = S.readContactFields({ name: 'Mum', phone: bad, email: 'mum@example.com' });
     assert.ok(r.error, `phone ${JSON.stringify(bad)} was accepted`);
@@ -898,9 +717,8 @@ test('contacts: the phone field has to look like a phone number', () => {
 });
 
 test('contacts: a bad email still answers about the email, not the phone', () => {
-  // Ordering. The email rules carry the messages that tell somebody what to fix
-  // on the one field an alert actually uses; a phone check that answered first
-  // would bury them.
+  // The email rules carry the messages that tell somebody what to fix on the one field an
+  // alert actually uses; a phone check that answered first would bury them.
   const r = S.readContactFields({ name: 'Mum', phone: '5550100', email: 'mum@example.invalid' });
   assert.match(r.error, /does not look right/);
   const long = S.readContactFields({ name: 'Mum', phone: '5550100', email: `${'a'.repeat(250)}@example.com` });
@@ -931,10 +749,6 @@ test('contacts: the field limits agree with the column widths', () => {
 });
 
 test('contacts: a phone that already belongs to another contact is a 409, not a 500', async () => {
-  // POST carries ON CONFLICT (user_id, contact_phone); PUT did not, so editing
-  // one contact's number to match another's raised 23505 and came back as
-  // "Failed to update contact" — a safety screen reporting that the app is
-  // broken when the real answer is one the user can act on.
   S.resetContactWrites();
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('UPDATE trusted_contacts')) {
@@ -955,10 +769,8 @@ test('contacts: a phone that already belongs to another contact is a 409, not a 
 });
 
 test('contacts: at the cap, re-saving a number already on the list still updates it', async () => {
-  // The refusal this closes is the one that stops the exact repair /alert tells
-  // an unreachable user to make. Five contacts, one of them with a dead
-  // address, and the add form answering "You can have up to 5 trusted contacts"
-  // for a write that the very next statement would have resolved as an UPDATE.
+  // The refusal this closes is the one that stops the exact repair /alert tells an
+  // unreachable user to make.
   S.resetContactWrites();
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT COUNT(*)::int AS n FROM trusted_contacts')) {
@@ -1016,9 +828,6 @@ test('contacts: email stays mandatory, because it is the only channel there is',
 
 
 test('an unblock is announced to both sides, the way a block is', async () => {
-  // Without it the other person's thread stayed on "closed on both sides"
-  // with no composer until they left it and came back (UGC-loop audit,
-  // 2026-09-05).
   const emits = [];
   const io = { to: (room) => ({ emit: (event, payload) => emits.push({ room, event, payload }) }) };
   const { restore } = stubPool(async (sql) => {
@@ -1034,9 +843,6 @@ test('an unblock is announced to both sides, the way a block is', async () => {
 });
 
 test('a report on a promotion names the owner the row resolved to', async () => {
-  // The public promotion read carries no owner id, so the client could not
-  // name one, and the report reached the queue with no reported user and
-  // neither Warn nor Ban to press (UGC-loop audit, 2026-09-05).
   const inserts = [];
   const { restore } = stubPool(async (sql, params) => {
     if (sql.includes('venue_user_id AS sender_id')) return { rows: [{ sender_id: 9, is_hidden: false }] };

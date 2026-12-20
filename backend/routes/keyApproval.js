@@ -1,32 +1,6 @@
-// ---------------------------------------------------------------------------
 // The links in the "Approve a Flock admin access key" email
 // (services/adminKeyMail.js). Two verbs, and which one writes is the whole
 // point, exactly as in routes/unsubscribe.js:
-//
-//   GET  /api/key-approval?token=...&do=approve|deny   draws a page. Writes nothing.
-//   POST /api/key-approval?token=...&do=approve|deny   approves the key, or revokes it.
-//
-// Mail scanners (Defender Safe Links, Proofpoint, Gmail and Outlook previews)
-// fetch every link in a message with a plain GET. If the GET approved, a
-// scanner would approve a key nobody looked at, and if it revoked, a scanner
-// would kill every key the owner asked for. So the GET draws the key's name,
-// when and where it was asked for and when it would expire, with one button,
-// and only the button POSTs.
-//
-// NO SESSION, on purpose. The owner taps this in a phone's mail app, where
-// there is no Flock sign-in, and that is the reason the email exists: holding
-// the one-use token is the proof of the mailbox, and the mailbox is the step up
-// a fresh sign-in would otherwise be. The token is 32 random bytes, stored only
-// as its hash (migration 135), good once, and dead 15 minutes after the mint.
-// A key that was revoked, approved, ran out of time, or whose account signed
-// out everywhere since, can no longer be approved; every such case draws a
-// page that says which. middleware/adminKeys.js holds the statements, each
-// carrying all of its conditions in its own WHERE so a second tap or a revoke
-// racing an approval changes nothing.
-//
-// The page sets its own Content-Security-Policy: no scripts at all, styles
-// inline only, and the form may post only to this host.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const router = express.Router();
 const adminKeys = require('../middleware/adminKeys');
@@ -55,9 +29,6 @@ function send(res, status, title, paragraphs, action = '') {
 </html>`);
 }
 
-// The form posts back to the path it was drawn from, built from the request's
-// own path rather than the Host header, with the token and the action in the
-// query string as the link had them.
 function confirmForm(req, token, action, label, danger) {
   const target = `${req.baseUrl}${req.path}?token=${encodeURIComponent(token)}&do=${action}`;
   const colour = danger ? '#9b2c2c' : '#1a2b4a';

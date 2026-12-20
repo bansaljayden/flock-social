@@ -1,17 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE ROOST WRITER AGAINST A REAL DATABASE.
-//
-// services/venueBilling.syncVenueSubscription writes the grant, the tier cache
-// and the audit row in one statement. A unit test with a scripted pool can
-// only check that the statement was sent; this one runs it on the real,
-// migrated schema and then asks the real entitlement resolver what the venue
-// holds, which is the only answer a paying venue ever experiences.
-//
-// Stripe is a fake in the require cache; the subscription it returns is the
-// only input, exactly as in production, where the webhook re-reads Stripe
-// rather than trusting an event body.
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -24,11 +11,8 @@ const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = re
 const { removeTempDir } = require('./helpers/removeTempDir');
 
 const subs = {};
-// Every read, in order: the id, the status Stripe answered with, and the
-// request options the caller passed. The answer is copied at the moment of the
-// call, the way a real read returns what Stripe held when it was asked, so a
-// test can change the subscription while a read is out and the read still
-// answers with the old state.
+// Every read, in order: the id, the status Stripe answered with, and the request options
+// the caller passed.
 const reads = [];
 // Runs after each read has taken its answer, so a test can change the
 // subscription between two reads of it.
@@ -39,27 +23,11 @@ const charges = {};
 const refunds = {};
 const invoicePayments = {};
 const invoices = {};
-// How an invoice was paid (invoice id to PaymentIntent), for a refund made by
-// invoice, and every refund Stripe was asked to make, in order, and the
-// PaymentIntents whose next refund Stripe fails.
 const paidWith = {};
 const refundsMade = [];
 const failNextRefund = new Set();
 // Every refund request Stripe turned down, with the error code it answered.
 const refundsRefused = [];
-// What each invoice's payment took, in cents ($99.00 when a test names no
-// other amount). The refunds Stripe holds, by id, as it holds them now (a test
-// moves one from pending to succeeded or failed, the way Stripe does days
-// later, and puts in the ones made by hand in the dashboard), every read of
-// one, every list of a PaymentIntent's refunds, the statuses the next refunds
-// of a PaymentIntent are made with (succeeded when none is queued), the
-// PaymentIntents whose next refund Stripe answers "already refunded" whatever
-// it holds (a full refund pending at that moment, which failed before anything
-// read the refunds again), the first request and answer for each idempotency
-// key (Stripe gives that answer again for a later request carrying the key
-// with the same parameters, and refuses one with other parameters), and the
-// refunds a list leaves out for now (Stripe's list lagging behind a refund it
-// has just made).
 const paidAmounts = {};
 const refundsById = {};
 const refundReads = [];
@@ -84,9 +52,8 @@ const amountPaidThrough = (pi) => {
   const invoice = Object.keys(paidWith).find((inv) => paidWith[inv] === pi);
   return invoice && Number.isFinite(paidAmounts[invoice]) ? paidAmounts[invoice] : DEFAULT_PAID;
 };
-// Runs once Stripe has made a refund and before its answer is back: the
-// moment in which a webhook about that refund can arrive before the refusal
-// has recorded it.
+// Runs once Stripe has made a refund and before its answer is back: the moment in which a
+// webhook about that refund can arrive before the refusal has recorded it.
 let afterRefundMade = null;
 // Checkout sessions that completed, by id, for a confirm.
 const completedSessions = {};
@@ -107,9 +74,6 @@ const expiredSessions = [];
 // Sessions paid in the moment before an expire reaches them: the expire
 // fails, the session reads complete, and what paying it made now exists.
 const paidBeforeExpire = new Map();
-// One page of a Stripe list, the way Stripe answers one: `limit` items (ten
-// when none is asked for) after `starting_after`, and has_more when there are
-// more, newest first as given.
 function page(all, limit = 10, after = null) {
   const start = after ? all.findIndex((x) => x.id === after) + 1 : 0;
   return { data: all.slice(start, start + limit), has_more: start + limit < all.length };
@@ -212,9 +176,6 @@ function FakeStripe() {
           refundsMade.push({ args, options: opts || null, id: answeredKeys[key].refund.id, replayed: true });
           return { ...answeredKeys[key].refund };
         }
-        // Stripe refunds no more than the payment took, counting every refund
-        // of it that has not failed or been cancelled (a pending one counts),
-        // and a request that names no amount asks for all that is left.
         const left = amountPaidThrough(args.payment_intent) - Object.values(refundsById)
           .filter((r) => r.payment_intent === args.payment_intent && r.status !== 'failed' && r.status !== 'canceled')
           .reduce((total, r) => total + r.amount, 0);
@@ -272,22 +233,16 @@ const PG_PORT = pickEmbeddedPgPort('venueBillingWriter');
 let pg;
 let testPool;
 let dataDir;
-// Before config/database is required: its Pool reads these at require time,
-// and backend/.env points at the live database. The admin router mounted near
-// the end of this file brings modules with timers of their own, so the pool
-// must not be able to reach anything but the test database even after its
-// query and connect are handed back.
+// Before config/database is required: its Pool reads these at require time, and
+// backend/.env points at the live database.
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_venuebilling_test`;
 for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 const realConnect = appPool.connect;
 
-// A test may hold the grant write, the one statement services/venueBilling.js
-// sends (it starts `WITH old AS`), to open the window between a sync's Stripe
-// read and its write, or any other statement it names. Whichever way the
-// writer reaches the database, a pooled query or a checked-out client, the
-// statement stops here until it is released.
+// Whichever way the writer reaches the database, a pooled query or a checked-out client,
+// the statement stops here until it is released.
 let holdWrite = null;
 // A test may also make the next statement matching a pattern fail, the way a
 // database write can fail after Stripe has already answered.
@@ -365,8 +320,6 @@ async function venue({ verified, placeId = null }) {
     [`owner${n}@example.com`]
   );
   const id = u.rows[0].id;
-  // Created after Roost had a price (Terms 9.6), so these venues are in no
-  // notice window and the grant alone decides: that is what this suite tests.
   // The window itself is services/roostNotice.js's, in roostNotice.test.js.
   await testPool.query(
     "INSERT INTO venue_profiles (user_id, business_name, verified, tier, created_at, google_place_id) VALUES ($1, 'The Owl', $2, 'free', '2026-10-01T12:00:00Z', $3)",
@@ -389,9 +342,6 @@ function sub(id, userId, status, extra = {}) {
   return id;
 }
 
-// The subscription's one item, on the given price, with its current period
-// ending at endUnix (seconds): for a test that needs that end exactly, or a
-// period a year long.
 function period(priceId, endUnix) {
   return { items: { data: [{ price: { id: priceId }, current_period_end: endUnix }] } };
 }
@@ -464,11 +414,6 @@ test('a past-due card keeps Roost (a failed card is not a cancellation); unpaid 
 });
 
 test('a live subscription on a price this server does not recognise keeps Roost through the period Stripe is billing', async () => {
-  // It used to be written as tier free with expires_at now while Stripe went
-  // on charging: a Price made in the dashboard, or STRIPE_PRICE_ROOST_* left
-  // stale, and a paying venue lost Roost on the next event. Refusing the event
-  // instead kept the PREVIOUS period's end date, which lost it three days
-  // after that period while the new one was being billed.
   const id = await venue({ verified: true });
   await venueBilling.syncVenueSubscription(sub('sub_x1', id, 'active'));
   const before = await state(id);
@@ -490,15 +435,7 @@ test('a live subscription on a price this server does not recognise keeps Roost 
   assert.strictEqual((await state(id)).served, 'free');
 });
 
-// ---------------------------------------------------------------------------
-// ONE SYNC PER VENUE AT A TIME. Two syncs for one venue used to overlap: A read
-// the subscription while it was active, Stripe cancelled it, B read the
-// cancellation and revoked Roost, and then A wrote its older active snapshot.
-// SYNC_SQL lets a subscription overwrite its own row, so that restored Roost
-// through the old period end plus grace, and no later event was coming to
-// correct it. A scripted pool cannot show that a lock blocks anything, so these
-// run on the real one.
-// ---------------------------------------------------------------------------
+// A scripted pool cannot show that a lock blocks anything, so these run on the real one.
 
 // The venue sync lock as pg_locks shows it: the two-int form stores the
 // namespace in classid and the account id in objid, with objsubid 2.
@@ -573,10 +510,8 @@ test('the Stripe read under the lock is bounded inside the pool statement timeou
   assert.ok(locked, 'the locked read passed no options, so it would inherit three attempts of fifteen seconds');
   assert.strictEqual(locked.maxNetworkRetries, 0, 'a retry under the lock multiplies how long every other sync waits');
   assert.ok(Number.isFinite(locked.timeout) && locked.timeout > 0, `timeout ${locked.timeout}`);
-  // A sync waits for the lock inside one statement, which the pool cancels at
-  // its statement_timeout (0 switches the cap off, for one-shot scripts). The
-  // lock is held for one bounded read, so a sync queued behind two others
-  // still gets it in time.
+  // A sync waits for the lock inside one statement, which the pool cancels at its
+  // statement_timeout (0 switches the cap off, for one-shot scripts).
   const poolTimeout = appPool.options.statement_timeout;
   assert.ok(Number.isInteger(poolTimeout), 'the pool no longer sets a statement timeout');
   assert.ok(poolTimeout === 0 || 2 * locked.timeout < poolTimeout,
@@ -605,17 +540,6 @@ test('a subscription that names another venue on the second read is refused, not
   assert.strictEqual((await testPool.query('SELECT 1 FROM venue_subscriptions WHERE user_id = $1', [x])).rows.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// A COMP LAID OVER A PAYING VENUE. POST /api/admin/venues/:userId/tier writes
-// the comp onto the venue's one grant row and leaves the Stripe columns as they
-// were, so the row still names the subscription the venue was paying on. That
-// subscription's own events used to be let through by SYNC_SQL (the same
-// subscription always overwrites its row), so the venue cancelling its plan
-// after being comped ended the comp months early: the cancel_at_period_end
-// update cut the six months down to the Stripe period plus grace, and the
-// deleted event wrote 'canceled' and the cache 'free'. These run through the
-// real admin route, because the row that route leaves is the input here.
-// ---------------------------------------------------------------------------
 
 let adminServer = null;
 let adminBase = null;
@@ -706,9 +630,6 @@ test('a subscription still being paid takes the grant back once its period runs 
   assert.strictEqual(comp.status, 200, comp.text);
   assert.strictEqual((await state(id)).grant.source, 'admin');
 
-  // The renewal at the end of the 14-day period carries the next month: the
-  // venue is paying for longer than the comp covers, so the Stripe grant is
-  // the one that keeps Roost on past the comp's end.
   const nextEnd = Math.floor(Date.now() / 1000) + 44 * 86400;
   const renewal = await venueBilling.syncVenueSubscription(sub('sub_outlasts', id, 'active', period('price_roost_month', nextEnd)));
   assert.strictEqual(renewal.written, true);
@@ -737,13 +658,6 @@ test('a comp that has lapsed does not hold back the subscription behind it', asy
   assert.strictEqual(s.served, 'free');
 });
 
-// ---------------------------------------------------------------------------
-// A GRANT WRITTEN OVER A LIVE STRIPE GRANT NEVER ENDS BEFORE IT. A yearly plan
-// sends no event between renewals, so a comp that ended inside the paid year
-// left the venue on free for the rest of it while Stripe billed it, and
-// checkout refused it as already subscribed. Six months of founding comp over
-// eleven paid months was exactly that.
-// ---------------------------------------------------------------------------
 
 const DAY_S = 86400;
 const YEAR_S = 365 * DAY_S;
@@ -817,9 +731,7 @@ test('an explicit end date over a live yearly subscription never ends before the
 });
 
 test('a past_due subscription is not a paid period: a grant over it keeps its own end', async () => {
-  // past_due is a renewal Stripe could not collect. Its period end is not a
-  // date the venue paid through, so lifting a 30-day grant to it would give a
-  // venue that stopped paying the rest of an unpaid year.
+  // past_due is a renewal Stripe could not collect.
   const id = await venue({ verified: true });
   const adminId = await admin();
   const yearEnds = Math.floor(Date.now() / 1000) + 300 * DAY_S;
@@ -882,9 +794,7 @@ test('an event from the same paid period hands a grant lifted to that period bac
   const paidThrough = periodEnds * 1000 + venueBilling.__test.GRACE_MS;
   assert.strictEqual(new Date(comp.body.expires_at).getTime(), paidThrough);
 
-  // The venue cancels at the period end. The subscription covers exactly what
-  // the grant does, so it owns the row again: nobody has been billed for
-  // anything we gave away, and its deleted event ends Roost as usual.
+  // The venue cancels at the period end.
   const errors = [];
   const realError = console.error;
   console.error = (...args) => { errors.push(args.join(' ')); };
@@ -909,24 +819,8 @@ test('an event from the same paid period hands a grant lifted to that period bac
   assert.strictEqual(s.served, 'free');
 });
 
-// ---------------------------------------------------------------------------
-// A FULL REFUND ENDS WHAT IT PAID FOR, AND IT STAYS ENDED.
-//
-// The webhook used to acknowledge every refund event as ignored, and the
-// subscription stayed the authority, so a venue whose $990 for the year was
-// refunded in full kept the year of Roost: Stripe still called the
-// subscription active, and every later event re-read it and wrote it again.
-// A full refund of the payment for the current period now revokes the grant,
-// records why (migration 118) and cancels the subscription, and a later event
-// that still reads the subscription as active cannot put Roost back. A partial
-// refund is a credit, not an ending, and changes nothing.
-// ---------------------------------------------------------------------------
+// A partial refund is a credit, not an ending, and changes nothing.
 
-// The charge for `invoiceId`, paid through a PaymentIntent the way a
-// subscription invoice is paid (Stripe API 2025-03-31 basil and later).
-// The invoice carries a line for what it paid: the subscription's own item for
-// a period ending at periodEnd (the subscription's current period unless the
-// test names another), or, with proration, an adjustment.
 function paidBy(chargeId, invoiceId, subscriptionId, amount, { periodEnd = null, proration = false } = {}) {
   const pi = `pi_${chargeId}`;
   charges[chargeId] = { id: chargeId, object: 'charge', amount, customer: 'cus_W', payment_intent: pi };
@@ -978,9 +872,6 @@ test('a later event that still reads the refunded subscription as active cannot 
   await venueBilling.revokeRefundedSubscription({ object: 'refund', id: 're_durable', charge: 'ch_refund_durable' });
   assert.strictEqual((await state(id)).served, 'free');
 
-  // The cancel had not landed (or was undone by hand), and an update event
-  // arrives with Stripe still calling the subscription active and paid
-  // through the year.
   subs.sub_refund_durable.status = 'active';
   await venueBilling.syncVenueSubscription('sub_refund_durable');
   const s = await state(id);
@@ -993,11 +884,6 @@ test('a later event that still reads the refunded subscription as active cannot 
 });
 
 test('a refund whose cancel failed is finished on the retry, even after the subscription renewed', async () => {
-  // The ending was recorded, the cancel failed, the webhook answered 500, and
-  // before Stripe sent the event again the subscription had renewed. The
-  // refunded invoice no longer paid for the current period, so the retry gave
-  // up, and Stripe went on billing a subscription the writer refuses to grant
-  // for good. Only the recorded ending can finish it now.
   const id = await yearlySubscriber('sub_refund_retry', 'in_refund_retry');
   paidBy('ch_refund_retry', 'in_refund_retry', 'sub_refund_retry', 99000);
   refunds.ch_refund_retry = [{ id: 're_retry', status: 'succeeded', amount: 99000 }];
@@ -1056,10 +942,7 @@ test('a full refund of an earlier period leaves the period being paid for now', 
   assert.ok(!cancels.some((c) => c.id === 'sub_refund_old'));
 });
 
-// The subscription's latest invoice is only the newest one made. A mid-period
-// change makes a proration invoice that becomes the latest, so a full refund
-// of a $10 adjustment cancelled a yearly plan whose $990 was still paid, and a
-// full refund of the $990 itself, after a proration, left the year standing.
+// The subscription's latest invoice is only the newest one made.
 test('a full refund of a proration invoice is an adjustment: the paid year it came after stands', async () => {
   const id = await yearlySubscriber('sub_refund_prorate', 'in_refund_prorate_year');
   paidBy('ch_refund_prorate', 'in_refund_prorate', 'sub_refund_prorate', 1000, { proration: true });
@@ -1082,16 +965,6 @@ test('a full refund of the year\'s payment ends it, even after a later proration
   assert.strictEqual((await state(id)).served, 'free');
 });
 
-// ---------------------------------------------------------------------------
-// A ROOST GRANT BELONGS TO ONE VENUE.
-//
-// venue_subscriptions is keyed on the owner's account and the subscription's
-// metadata named only the account, while the venue a claim names can change:
-// PUT /api/venue-profile re-points it at another listing and resets verified.
-// An owner who subscribed for venue A, re-pointed the claim at venue B and got
-// B verified was served the Roost A's subscription paid for. A grant is now
-// bound to the listing it was bought or given for (migration 119).
-// ---------------------------------------------------------------------------
 
 // Two listings of its own for each test: one verified claim per listing is a
 // unique index (migration 002), and these tests verify claims on both.
@@ -1191,10 +1064,6 @@ test('a comp is given to a venue, not to the account: it does not follow the cla
 });
 
 test('a plan bought for the listing the claim names now is served, though a comp is still live on the old listing', async () => {
-  // Checkout lets the new listing buy (the comp is the old listing's, so it
-  // serves nothing here), and the writer used to keep the comp on the row
-  // anyway: Stripe billed the new listing every period and it was served
-  // nothing until the comp for the old one ran out.
   const [PLACE_A, PLACE_B] = placePair();
   const id = await venue({ verified: true, placeId: PLACE_A });
   const adminId = await admin();
@@ -1296,10 +1165,6 @@ test('a claim paying for Roost cannot be re-pointed at another listing until the
 });
 
 test('a plan whose cancel date is past its current period still renews, so it still holds the claim', async () => {
-  // Stripe invoices every period until the cancel date, so a cancel date
-  // months out (a dashboard "cancel on a date", a fixed-term founding plan)
-  // has not set the plan to end. Any cancel date let the claim move, and the
-  // plan went on renewing for a listing the claim had left.
   const [PLACE_A, PLACE_B] = placePair();
   const id = await venue({ verified: true, placeId: PLACE_A });
   const renews = Math.floor(Date.now() / 1000) + 20 * DAY_S;
@@ -1320,10 +1185,6 @@ test('a plan whose cancel date is past its current period still renews, so it st
 });
 
 test('a hand-made plan bound to no listing lets its claim name a first listing, and then holds the claim there', async () => {
-  // NULL IS DISTINCT FROM the requested listing was true, so a renewing plan
-  // made for a claim with no listing refused every first listing with "Your
-  // Roost plan is for the Google listing your venue has now", for a venue
-  // that had none, and the bind-to-first-listing rule could never run.
   const [PLACE_A, PLACE_B] = placePair();
   const id = await venue({ verified: true });
   await venueBilling.syncVenueSubscription(sub('sub_unbound_first', id, 'active'));
@@ -1351,12 +1212,6 @@ test('a hand-made plan bound to no listing lets its claim name a first listing, 
   assert.strictEqual(created.status, 201, created.text);
 });
 
-// THE FIRST LISTING IS WRITTEN ONTO THE PLAN BY THE SAVE THAT NAMES IT. Only
-// Stripe's next event used to bind a plan made for a claim with no listing.
-// A plan already set to end lets its claim move on, so a claim that named
-// listing A, was verified, and moved to B before any event had the same paid
-// grant served at B too (a grant bound to nothing binds nothing), and the next
-// event bound the plan to B, forgetting A.
 test('a plan bound to no listing is bound to the first listing its claim names, in the save that names it', async () => {
   const [PLACE_A, PLACE_B] = placePair();
   const id = await venue({ verified: true });
@@ -1443,14 +1298,8 @@ test('a comp given to a claim with no listing is left as it was by the claim\'s 
   assert.strictEqual((await state(id)).served, 'pro');
 });
 
-// ONE ORDER FOR THE ACCOUNT'S ROOST ROWS. The profile save and the admin's
-// verify write the claim's row first and then the plan's rows; the sync wrote
-// the subscription's record first and came back to the claim's row last, when
-// an event changed the tier cache. A cancellation synced while the owner saved
-// the claim's first listing: the save held the claim's row and waited on the
-// record the sync held, the sync waited on the claim's row, and Postgres broke
-// that by failing one of them. The sync takes the claim's row before it
-// writes anything, so the save waits for it instead.
+// The sync takes the claim's row before it writes anything, so the save waits for it
+// instead.
 test('a first-listing save that lands mid-sync waits for the sync instead of deadlocking with it', async () => {
   const [PLACE_A] = placePair();
   const id = await venue({ verified: true });
@@ -1483,8 +1332,7 @@ test('a first-listing save that lands mid-sync waits for the sync instead of dea
 
 test('after the documented move, the listing the claim names now can buy its own plan', async () => {
   // End the plan, move the claim, get the new listing verified: the steps
-  // ROOST_LISTING_MSG gives. The old plan is active at Stripe until its year
-  // ends, and checkout refused the new listing as already subscribed until then.
+  // ROOST_LISTING_MSG gives.
   const [PLACE_A, PLACE_B] = placePair();
   const id = await venue({ verified: true, placeId: PLACE_A });
   const adminId = await admin();
@@ -1513,9 +1361,6 @@ test('after the documented move, the listing the claim names now can buy its own
 });
 
 test('with venue billing switched off the listing guard is off too, on both write paths', async () => {
-  // Nothing is enforced while VENUE_BILLING_ENABLED is off, and a profile
-  // save that answered ROOST_ON_LISTING then changed a route's behaviour for
-  // a feature that is not on.
   const [PLACE_A, PLACE_B] = placePair();
   const [PLACE_C] = placePair();
   const id = await venue({ verified: true, placeId: PLACE_A });
@@ -1540,16 +1385,8 @@ test('with venue billing switched off the listing guard is off too, on both writ
   assert.strictEqual(refused.body.code, 'ROOST_ON_LISTING');
 });
 
-// ---------------------------------------------------------------------------
-// A PLAN SOLD BY HAND IS ON RECORD WHERE THE PORTAL AND DELETION LOOK.
-//
-// The founding rate is sold by hand: an operator makes the subscription in the
-// Stripe dashboard, with venue metadata, on a customer of their own making.
-// The writer recorded it in venue_subscriptions, but venue_profiles'
-// stripe_customer_id was only ever written by checkout, and the portal and
-// account deletion read nothing else. The owner could not reach billing, and
-// deleting the account skipped the cancellation and left the card billed.
-// ---------------------------------------------------------------------------
+// The founding rate is sold by hand: an operator makes the subscription in the Stripe
+// dashboard, with venue metadata, on a customer of their own making.
 
 function foundingSub(id, userId, customer) {
   return sub(id, userId, 'active', { customer, ...period('price_roost_founding', Math.floor(Date.now() / 1000) + 30 * DAY_S) });
@@ -1632,16 +1469,8 @@ test('a deletion that fails on a second customer says which plans it had already
   }
 });
 
-// ---------------------------------------------------------------------------
-// A CUSTOMER TWO VENUES SHARE BELONGS TO NEITHER.
-//
-// An operator may make two venues' plans on one Stripe customer, and the
-// writer allows it. Every customer on record was then treated as one account's
-// alone: deleting either account deleted the customer, which cancels the other
-// venue's plan too; Manage billing opened Stripe's portal on it, which lists
-// and can cancel the other venue's plan and card; a revocation expired the
-// other venue's open checkout.
-// ---------------------------------------------------------------------------
+// An operator may make two venues' plans on one Stripe customer, and the writer allows
+// it.
 
 async function twoVenuesOneCustomer(customer, tag) {
   const holder = await venue({ verified: true });
@@ -1688,9 +1517,6 @@ test('a customer is shared when Stripe holds a plan on it for another account, r
 });
 
 test('deleting an account on a shared customer expires its own open checkouts there, and no other venue\'s', async () => {
-  // The customer stays for the other venue, and so did this account's open
-  // checkout on it: paid after the account was gone, it became a plan billed
-  // every period with nothing in Flock pointing at it.
   process.env.STRIPE_PRICE_ROOST_FOUNDING = 'price_roost_founding';
   try {
     const { holder, other } = await twoVenuesOneCustomer('cus_SHARED_SESSIONS', 'shared_sessions');
@@ -1715,9 +1541,6 @@ test('deleting an account on a shared customer expires its own open checkouts th
 });
 
 test('a checkout paid while the deletion of its account was looking is among the plans the deletion cancels', async () => {
-  // Read only before the checkouts are expired, the subscriptions would miss
-  // one paid in between, and that plan would bill on for an account that is
-  // gone. They are read again after.
   process.env.STRIPE_PRICE_ROOST_FOUNDING = 'price_roost_founding';
   try {
     const { holder, other } = await twoVenuesOneCustomer('cus_SHARED_RACE', 'shared_race');
@@ -1772,16 +1595,6 @@ test('revoking one venue\'s claim leaves the other venue\'s open checkout on a s
   }
 });
 
-// ---------------------------------------------------------------------------
-// A DELETION THAT FAILS DOES NOT HAND THE VENUE A SECOND TRIAL.
-//
-// routes/users.js closes the Roost customer before its deletion transaction,
-// and closeVenueCustomer cleared venue_profiles.stripe_customer_id in a write
-// of its own, committed. When DELETE FROM users then rolled back, the account
-// stayed with no customer on file, the next checkout made a new one, and the
-// trial asked only that new customer whether it had ever subscribed: a second
-// 14 days, where Terms 9.6 promise one per venue.
-// ---------------------------------------------------------------------------
 
 test('a failed account deletion keeps the customer on file, and the next checkout starts with no trial', async () => {
   const [PLACE] = placePair();
@@ -1812,10 +1625,6 @@ test('a failed account deletion keeps the customer on file, and the next checkou
   assert.strictEqual(now.rows[0].stripe_customer_id, session.customer);
 });
 
-// ONE TRIAL PER VENUE OUTLIVES THE ACCOUNT THAT USED IT. The trial was read
-// from two tables keyed on the account, both ON DELETE CASCADE, so an owner
-// who took the trial, deleted the account and claimed the same listing from a
-// new one was handed another 14 days on every cycle.
 test('a deleted account takes its trial with it no more: a new account on the same listing starts without one', async () => {
   const [PLACE] = placePair();
   const first = await venue({ verified: true, placeId: PLACE });
@@ -1851,15 +1660,8 @@ test('a trial bought a moment before the account was deleted is on the listing\'
   assert.strictEqual(await venueBilling.venueTrialUsed(again, PLACE), true);
 });
 
-// ---------------------------------------------------------------------------
-// A REVOKED CLAIM STOPS BEING CHARGED.
-//
-// Un-verifying a claim (PUT /api/admin/venues/:profileId/verify with
-// verified: false) neither expired an open Roost checkout nor cancelled the
-// venue's subscription. The dashboard refused Roost from that moment, the
-// sync only logged the unverified profile, and Stripe went on charging. Now
-// the revocation expires every open checkout and cancels the plan at once.
-// ---------------------------------------------------------------------------
+// Un-verifying a claim (PUT /api/admin/venues/:profileId/verify with verified: false)
+// neither expired an open Roost checkout nor cancelled the venue's subscription.
 
 async function profileIdOf(userId) {
   return (await testPool.query('SELECT id FROM venue_profiles WHERE user_id = $1', [userId])).rows[0].id;
@@ -1918,9 +1720,6 @@ test('a revocation whose billing Stripe will not stop says so, and sending it ag
 });
 
 test('a revocation reads every page: a running plan behind a hundred that ended is still cancelled', async () => {
-  // It read one page of twenty subscriptions and twenty open checkouts, so a
-  // plan older than twenty failed checkouts was never seen, and the
-  // revocation answered success while Stripe went on billing it.
   const [PLACE] = placePair();
   const id = await venue({ verified: true, placeId: PLACE });
   const adminId = await admin();
@@ -1938,15 +1737,6 @@ test('a revocation reads every page: a running plan behind a hundred that ended 
   assert.deepStrictEqual(openSessions.filter((s) => s.customer === 'cus_MANY_ENDED'), [], 'a checkout past the first page stayed payable');
 });
 
-// ---------------------------------------------------------------------------
-// A PURCHASE ALREADY DELIVERED IS NEVER REFUSED AT FULFILLMENT.
-//
-// Fulfillment checks the claim again and refunds a purchase made against a
-// claim that is no longer good. It ran again for any completed session handed
-// back (the old success link, a confirm sent by hand, Stripe resending the
-// event) and judged the claim as it was then, so a yearly plan used for
-// months, set to end and its claim moved on, had its $990 refunded.
-// ---------------------------------------------------------------------------
 
 function completedCheckout(id, subId, userId, placeId, invoiceId) {
   completedSessions[id] = {
@@ -1993,13 +1783,6 @@ test('a checkout handed back after the plan was used and its claim moved on is n
 });
 
 test('after the documented move, the old plan\'s later events never take the grant from the new listing\'s plan', async () => {
-  // Checkout sells the listing the claim names now a plan of its own while
-  // the old one runs out its period, and the account has one grant row. Any
-  // live event of the old plan (an update, a resent checkout, the old success
-  // link) wrote that row back to the old listing, and the new plan, paid for,
-  // served nothing until its own next event, up to a year away. The listing
-  // guard read the old plan's cancel date off the row and let the claim move
-  // again while the new plan renewed.
   const [PLACE_A, PLACE_B] = placePair();
   const [PLACE_C] = placePair();
   const id = await venue({ verified: true, placeId: PLACE_A });
@@ -2080,11 +1863,8 @@ test('a purchase completed against a claim revoked before it was ever served is 
     [{ idempotencyKey: 'flock-claim-revoked-refund-in_never_served' }]);
 });
 
-// A PURCHASE FOR AN ACCOUNT THAT IS GONE. A deletion that keeps a customer
-// another venue shares cancels only the plans it finds there, so a checkout
-// paid in the moment after it looked became a plan naming an account that no
-// longer exists. Fulfillment only wrote it from Stripe, which records nothing
-// for a missing account, and Stripe renewed it every period.
+// Fulfillment only wrote it from Stripe, which records nothing for a missing account, and
+// Stripe renewed it every period.
 test('a purchase still billing for an account that is gone is cancelled and refunded at fulfillment, once', async () => {
   const [PLACE] = placePair();
   const gone = await venue({ verified: true, placeId: PLACE });
@@ -2129,12 +1909,8 @@ test('a plan the deletion already ended is neither cancelled nor refunded when i
   assert.deepStrictEqual(refundsMade.slice(refundsBefore), [], 'a plan used before the account was deleted was refunded on a replay');
 });
 
-// A REFUSAL IS OWED UNTIL IT IS FINISHED. The cancel and the refund are two
-// calls to Stripe, and a refund that failed after the cancel went through was
-// never tried again: the retry found the plan cancelled, read that as nothing
-// left to do, and the payment for a purchase never delivered was kept. The
-// refusal is recorded before the cancel (migration 123), outlives the account,
-// and every later handling of the checkout finishes it.
+// The refusal is recorded before the cancel (migration 123), outlives the account, and
+// every later handling of the checkout finishes it.
 test('a refund that failed after a gone account\'s plan was cancelled is made when Stripe sends the checkout again', async () => {
   const [PLACE] = placePair();
   const gone = await venue({ verified: true, placeId: PLACE });
@@ -2219,22 +1995,7 @@ test('a refusal recorded before the claim is verified keeps the plan undelivered
   assert.strictEqual((await state(id)).served, 'free');
 });
 
-// ---------------------------------------------------------------------------
-// A REFUSAL IS FINISHED WHEN THE MONEY IS BACK, NOT WHEN A REFUND IS ASKED FOR.
-//
-// Stripe answers a refund request with a Refund whose status can be pending,
-// requires_action, failed or canceled as well as succeeded, and a pending one
-// can stay pending for days and then fail. Every request that did not throw
-// used to finish the refusal and be logged as refunded, and nothing asks for
-// a finished refusal's money again: a replayed checkout skips it,
-// refund.updated refunds nothing, and the idempotency key hands back the same
-// failed Refund for a day. The plan was cancelled and the charge kept.
-// ---------------------------------------------------------------------------
 
-// A purchase refused at fulfillment because its claim was never verified,
-// paid through pi_in_<tag>: `paid` cents ($99.00 unless named).
-// refundStatuses are the statuses Stripe gives the refunds asked for, in the
-// order they are made.
 async function refusedPurchase(tag, { refundStatuses = null, paid = null } = {}) {
   const [PLACE] = placePair();
   const id = await venue({ verified: false, placeId: PLACE });
@@ -2395,11 +2156,6 @@ test('a payment refunded by hand is waited on while that refund is pending, and 
   assert.ok(saidAbout(done, q.session).some((l) => /refunded/.test(l) && l.includes('re_by_hand_done')), done.join(' | '));
 });
 
-// WHAT CAME BACK IS ADDED UP. Stripe allows several partial refunds of one
-// charge, and one refund that succeeded used to finish the refusal however
-// much of the payment it returned; Stripe answering "already refunded" was
-// taken as proof the money was back even when the refund behind that answer
-// then failed.
 test('two refunds made by hand, $60 and $40: the $60 landing finishes nothing, and when the $40 fails the $40 still owed is asked for', async () => {
   const p = await refusedPurchase('refund_sixty_forty', { paid: 10000 });
   refundByHand('re_hand_sixty', p.pi, 6000, 'pending');
@@ -2482,10 +2238,6 @@ test('refund.updated for a refund the refusal never recorded still finds it thro
   assert.deepStrictEqual(madeFor(p.pi), []);
 });
 
-// A FINISHED REFUSAL CAN OPEN AGAIN. Stripe can move a refund it reported
-// succeeded to failed when the bank sends the money back, and nothing looked
-// at a finished refusal again: the refund event's lookup skipped finished
-// rows and a replayed checkout skips settlement.
 test('a refund that succeeded and then failed opens its finished refusal again, says so with the amounts, and the balance is asked for again', async () => {
   const p = await refusedPurchase('refund_failed_after_finish', { refundStatuses: ['succeeded', 'pending'] });
   await venueBilling.handleVenueEvent(completedEvent(p.session));
@@ -2512,9 +2264,6 @@ test('a refund that succeeded and then failed opens its finished refusal again, 
   assert.ok(row.finished_at, 'the new refund succeeded and the refusal stayed open');
 });
 
-// AN ATTEMPT IS RESERVED BEFORE STRIPE IS ASKED. When what Stripe answered was
-// never written down, the next handling read the old attempt number and sent
-// the same idempotency key with a new amount, which Stripe refuses for good.
 const OUTCOME_WRITE = /^UPDATE roost_refused_purchases SET (stripe_refund_id|refund_attempt_outcome)/;
 
 test('a refund Stripe made whose recording failed is found again by its attempt, and the balance is asked for under a new key, never the old key with a new amount', async () => {
@@ -2578,11 +2327,6 @@ test('an attempt interrupted after Stripe made its refund is asked again with th
   assert.strictEqual(row.finished_at, null, 'the refund is still pending');
 });
 
-// ONE SETTLEMENT AT A TIME, FROM THE READ TO THE DECISION. A handling that had
-// read the money as back and was still writing finished_at when the refund
-// failed used to finish the refusal after the failure had been handled and
-// acknowledged: finished with the payment owed, and a replayed checkout skips
-// a finished refusal.
 test('a settlement that read the money as back cannot finish the refusal over a failure handled while it was writing', async () => {
   const p = await refusedPurchase('refund_stale_finish', { refundStatuses: ['failed', 'failed', 'pending'] });
   await venueBilling.handleVenueEvent(completedEvent(p.session));
@@ -2677,16 +2421,8 @@ test('a refund that lands before its refusal has recorded it is still seen, with
   assert.strictEqual(madeFor(p.pi).length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// THE PLAN'S DATE IS STRIPE'S DATE, NOT THE GRACE.
-//
-// A live grant's expires_at is the period end plus three days of grace, so a
-// webhook that arrives late does not lock a paying venue out. That is the
-// resolver's business. The profile handed the same column to the dashboard
-// as the date the plan runs until, so a trial read "Runs until" three days
-// after Stripe charges, and a renewing plan and one set to end showed the same
-// three-day offset.
-// ---------------------------------------------------------------------------
+// A live grant's expires_at is the period end plus three days of grace, so a webhook that
+// arrives late does not lock a paying venue out.
 
 test('the profile names the trial\'s charge date, the renewal date and a scheduled end, never the grace', async () => {
   const [PLACE] = placePair();
@@ -2731,10 +2467,6 @@ test('the profile names the trial\'s charge date, the renewal date and a schedul
   assert.ok(new Date(res.body.tier_expires_at).getTime() <= Date.now() + 1000, `an ended plan was said to run until ${res.body.tier_expires_at}`);
 });
 
-// AN ENDED PLAN KEEPS THE DAY IT ENDED. A plan that is not live was written as
-// ending now whenever its period end was still ahead, so a yearly plan
-// cancelled at once one day and replayed the next was said to have ended the
-// next day, and every later event moved the date again.
 test('a plan Stripe ended keeps the day it ended on every replay, and the card names that day', async () => {
   const [PLACE] = placePair();
   const id = await venue({ verified: true, placeId: PLACE });
@@ -2798,16 +2530,6 @@ test('a comp keeps its own end date on the card', async () => {
   assert.strictEqual(res.body.tier_current_period_end, null);
 });
 
-// ---------------------------------------------------------------------------
-// A STRIPE GRANT IS JUDGED ON THE CLAIM AS IT IS NOW.
-//
-// The writer keeps the tier cache at free for a claim that is not verified
-// when a subscription's event arrives, and the resolver served the lower of
-// the cache and the grant. Nothing raised the cache when the claim was then
-// verified, so a plan made by hand for a claim still waiting on verification
-// was billed and served nothing until the subscription's next event, a year
-// away on the yearly plan.
-// ---------------------------------------------------------------------------
 
 test('a Stripe plan synced while its claim waited on verification is served once the claim is verified', async () => {
   const [PLACE] = placePair();
@@ -2849,12 +2571,6 @@ test('a claim that stops being verified is served nothing from a live Stripe gra
   assert.strictEqual(s.served, 'free', 'an unverified claim was served Roost from the cache');
 });
 
-// DELIVERY IS RECORDED BY THE VERIFICATION THAT STARTS IT. The resolver serves
-// a Stripe grant the moment its claim is verified, with no Stripe event, and
-// only the writer recorded delivery (served_at, migration 121), so a plan
-// served that way still read as never delivered: a checkout completion that
-// arrived late, or was sent again, after the claim was revoked refunded a
-// purchase that had been used.
 test('a plan its claim\'s verification started serving is delivered: a late checkout after a revocation refunds nothing', async () => {
   const [PLACE] = placePair();
   const id = await venue({ verified: false, placeId: PLACE });

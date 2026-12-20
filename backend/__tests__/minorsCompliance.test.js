@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Minors-compliance audit, 2026-08-14. Flock is a 13+ service, so under COPPA
-// (16 CFR Part 312) it is not "directed to children" — the Rule attaches only
-// on ACTUAL KNOWLEDGE that a user is under 13 (§312.2). The amended Rule
-// (compliance date 2026-04-22) codifies the mixed-audience neutral age screen,
-// and the FTC's COPPA FAQ spells out what "neutral" means in practice. Every
-// test here pins one of those obligations onto the code:
-//
-//   1. NEUTRALITY. The refusal a child sees must not teach the threshold —
-//      "you must be 13" tells a 12-year-old exactly which year to type next.
-//   2. NO RETRY. The FAQ tells operators to keep a refused child from simply
-//      re-entering an older age (its example is a cookie against
-//      back-buttoning). Server-side that is the under-13 lockout: after a
-//      refusal, the same mailbox (24h) or IP (15 min) cannot create an
-//      account even with a passing date, on ANY of the three creation paths.
-//   3. ACTUAL KNOWLEDGE STICKS. A signed-in account that supplies an under-13
-//      date has told us it belongs to a child. The date is persisted before
-//      the refusal, so the account freezes on every later sign-in instead of
-//      staying retryable, and a stored under-13 date refuses sign-in even if
-//      the request says nothing about age.
-//   4. NO COLLATERAL. The lockout must not lock existing 13+ accounts out of
-//      LOGIN — it guards account creation only.
-//
-// No database is touched. pool.query is replaced with a dispatcher over
-// in-memory tables, the same technique emailVerification.test.js uses.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-minors-compliance-tests';
@@ -43,18 +18,11 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
-// The clock is pinned to noon UTC on 2026-10-07 (helpers/pinnedClock.js)
-// before the routes load. dobYearsAgo() below builds a birthday that many
-// years before today, and on February 29 there is no such day thirteen years
-// back: Date.UTC rolls it to March 1, so the account that "turned 13 today"
-// is still 12 and the sign-in test failed on every leap day (2028-02-29 next).
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -98,9 +66,6 @@ const {
 } = authRouter.__testing;
 const { ageFromDob, MIN_AGE } = require('../utils/age');
 
-// ---------------------------------------------------------------------------
-// In-memory tables
-// ---------------------------------------------------------------------------
 let users = [];
 let verifications = [];
 let nextUserId = 1;
@@ -185,9 +150,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const fakeIo = { in: () => ({ disconnectSockets: () => {} }) };
 const app = express();
 app.use(express.json());
@@ -226,12 +188,7 @@ async function withGoogle(profile, fn) {
   try { return await fn(); } finally { globalThis.fetch = saved; }
 }
 
-// Calendar-safe DOB strings relative to the real clock. dobYearsAgo(13) is the
-// 13th birthday TODAY (age 13, allowed); dobYearsAgo(13, 1) is a child whose
-// 13th birthday is tomorrow (age 12, refused). "Today" is the UTC date, which
-// is the day utils/age.js measures from: built from the local date instead,
-// these two sat a day off the boundary for the hours each evening when the
-// local date and the UTC date differ.
+// Calendar-safe DOB strings relative to the real clock.
 function dobYearsAgo(years, plusDays = 0) {
   const t = new Date();
   const d = new Date(Date.UTC(t.getUTCFullYear() - years, t.getUTCMonth(), t.getUTCDate() + plusDays));
@@ -248,11 +205,7 @@ const signupBody = (over = {}) => ({
   date_of_birth: ADULT_DOB, ...over,
 });
 
-// ===========================================================================
-// 1. NEUTRALITY — the refusal must not teach the child which date passes.
-//    FTC COPPA FAQ: the age screen must "not encourage falsification"; a
-//    refusal that names the threshold is a walkthrough for defeating it.
-// ===========================================================================
+// NEUTRALITY — the refusal must not teach the child which date passes.
 test('the underage refusal is a real sentence that names no age, no threshold, no birth-date hint', () => {
   assert.strictEqual(typeof UNDERAGE_MSG, 'string');
   assert.ok(UNDERAGE_MSG.trim().length >= 10, 'must be a real sentence, not an empty string');
@@ -277,16 +230,8 @@ test('the wire refusal for an under-13 signup is that sentence, with no needsDob
   assert.deepStrictEqual(users, [], 'no row may be created for a refused child');
 });
 
-// ===========================================================================
-// 2. THE BOUNDARY IS A YEAR. Creation asks for a birth year and judges it as
-//    31 December of that year (utils/age.js yearEndDob), the end that can only
-//    count someone younger. It used to be the full date in the body, so the
-//    13th birthday itself was the line and a year's January babies were in
-//    before its December ones.
-// ===========================================================================
-// The youngest birth year creation admits today: the year whose own 31
-// December is at least thirteen years back. That is this year minus 14, except
-// on 31 December, when this year minus 13 has its birthday.
+// Creation asks for a birth year and judges it as 31 December of that year (utils/age.js
+// yearEndDob), the end that can only count someone younger.
 function youngestAdmittedYear() {
   const y = new Date().getUTCFullYear() - 13;
   return ageFromDob(`${y}-12-31`) >= MIN_AGE ? y : y - 1;
@@ -311,11 +256,8 @@ test('signup boundary: the youngest admitted year passes on its last day, the ne
   assert.ok(ageFromDob(`${y + 1}-12-31`) < MIN_AGE);
 });
 
-// ===========================================================================
-// 3. THE RETRY LOOPHOLE — refused once, the same mailbox/IP cannot come
-//    straight back with an older date. This is the FAQ's anti-back-button
-//    step, enforced where it cannot be cleared with the browser's storage.
-// ===========================================================================
+// The retry loophole — refused once, the same mailbox/IP cannot come straight back with
+// an older date.
 test('after an under-13 refusal, the same email cannot sign up with a passing date', async () => {
   reset();
   const first = await post('/api/auth/signup', signupBody({ date_of_birth: CHILD_DOB }));
@@ -336,14 +278,8 @@ test('a gmail dot/plus variant of the refused mailbox is the same mailbox to the
   const first = await post('/api/auth/signup', signupBody({ email: 'kid.one@gmail.com', date_of_birth: CHILD_DOB }));
   assert.strictEqual(first.status, 403);
   clearUnderageAttempts();
-  // Re-record via the exported function so ONLY an email-class key exists (the
-  // wire path records the IP too, which this test must not lean on).
-  //
-  // an address a caller merely ASSERTED is remembered against the
-  // address AND the source IP, so the recording and the lookup both name one.
-  // The canonical-alphabet property is what is under test here, and it holds
-  // inside that scope: a dot/plus respelling is the same mailbox to the pair
-  // key exactly as it was to the address-only key.
+  // Re-record via the exported function so ONLY an email-class key exists (the wire path
+  // records the IP too, which this test must not lean on).
   recordUnderageAttempt('kid.one@gmail.com', '203.0.113.4');
   assert.strictEqual(underageBlocked('kidone+new@gmail.com', '203.0.113.4'), true,
     'canonical alphabet: dots and +tags must not mint a fresh identity');
@@ -355,10 +291,7 @@ test('a gmail dot/plus variant of the refused mailbox is the same mailbox to the
     'a proved refusal must follow the mailbox, in every spelling of it');
 });
 
-// The mailbox half of the lockout is only as wide as the
-// evidence behind the address. A stranger typing a victim's address into
-// POST /api/auth/signup is not evidence, and while it wrote a 24-hour
-// address-only block it was a denial-of-account primitive against anyone.
+// The mailbox half of the lockout is only as wide as the evidence behind the address.
 test('an address a stranger merely typed cannot be used to deny that address an account', () => {
   clearUnderageAttempts();
   const victim = 'targeted@example.com';
@@ -445,10 +378,8 @@ test('the lockout map is bounded: a spray of refusals cannot grow it without lim
   clearUnderageAttempts();
 });
 
-// ===========================================================================
-// 4. ALL THREE DOORS — Google and Apple account creation run the same
-//    refusal and the same lockout as password signup.
-// ===========================================================================
+// All three doors — Google and Apple account creation run the same refusal and the same
+// lockout as password signup.
 test('Google account creation: under-13 refused neutrally, and the corrected retry is locked out', async () => {
   reset();
   const profile = { sub: 'g-kid', email: 'kid@gmail.com', email_verified: true, name: 'Kid' };
@@ -488,12 +419,8 @@ test('Apple account creation: under-13 refused neutrally, and the corrected retr
   assert.deepStrictEqual(users, []);
 });
 
-// ===========================================================================
-// 5. ACTUAL KNOWLEDGE STICKS — a legacy (null-DOB) account that answers the
-//    DOB prompt with an under-13 date has told us who it belongs to. 16 CFR
-//    312.2: that sentence IS actual knowledge, and it must not be forgettable
-//    by pressing the button again with a different date.
-// ===========================================================================
+// Actual knowledge sticks — a legacy (null-DOB) account that answers the DOB prompt with
+// an under-13 date has told us who it belongs to.
 function mkPasswordUser(email, dob = null) {
   const row = {
     id: nextUserId++, email, name: 'Legacy', password: PASSWORD_HASH,
@@ -550,12 +477,7 @@ test('a legacy under-13 reveal also locks fresh account creation from the same p
   assert.strictEqual(users.length, 1, 'only the frozen legacy row may exist');
 });
 
-// 2026-11-19. The freeze records the address at full strength because a sign-in
-// proved it. A password account that never confirmed its address proves only
-// that somebody typed it at signup, and the iPhone app asks no date, so a
-// stranger could sign up with a victim's address, sign in with their own
-// password and an under-13 date, and deny the victim's Google and Apple signups
-// for a day from any network.
+// The freeze records the address at full strength because a sign-in proved it.
 test('a sign-in to an account that never confirmed its address cannot block that address everywhere', async () => {
   reset();
   const squat = mkPasswordUser('victim@example.com');
@@ -587,10 +509,8 @@ test('a stored under-13 DOB refuses sign-in even when the request says nothing a
   assert.ok(!('token' in json));
 });
 
-// ===========================================================================
-// 6. NO COLLATERAL — the lockout guards CREATION, never an existing 13+
-//    account's sign-in, and a 13+ signup leaves no lockout residue.
-// ===========================================================================
+// No collateral — the lockout guards CREATION, never an existing 13+ account's sign-in,
+// and a 13+ signup leaves no lockout residue.
 test('an existing 13+ account still signs in while its IP is locked out for creation', async () => {
   reset();
   // Turned 13 TODAY — the freeze boundary must be strictly under-13, so the
@@ -612,12 +532,6 @@ test('a passing signup records nothing: the next signup from the same IP is not 
   assert.strictEqual(users.length, 2);
 });
 
-// ===========================================================================
-// 7. DATA MINIMIZATION — §312.10 (amended Rule): retain no longer than
-//    necessary. The signup response is built from an explicit RETURNING list
-//    that does not echo the date of birth back onto the wire, and the lockout
-//    holds keyed digests, never addresses.
-// ===========================================================================
 test('the signup response does not echo the date of birth', async () => {
   reset();
   const res = await post('/api/auth/signup', signupBody());
@@ -631,26 +545,14 @@ test('the signup response does not echo the date of birth', async () => {
 test('the lockout stores digests, not addresses', () => {
   clearUnderageAttempts();
   recordUnderageAttempt('kid-plaintext-probe@example.com', '203.0.113.7');
-  // The map is module-private; what IS exported proves the shape: recording
-  // the same identity twice lands on the same keys (a digest is
-  // deterministic), and nothing exported can read an address back out.
   const size = underageAttemptCount();
   recordUnderageAttempt('kid-plaintext-probe@example.com', '203.0.113.7');
   assert.strictEqual(underageAttemptCount(), size, 'same identity, same keys — keyed digests');
   clearUnderageAttempts();
 });
 
-// ===========================================================================
-// 8. THE YEAR, NOT THE DAY, ON ALL THREE DOORS. The policy says the server
-//    works the age out from the birth YEAR in the one direction that can only
-//    count someone younger. Every creation path used to judge the full date in
-//    the body instead, so on 2026-09-25 a body of 2013-01-01 (thirteen by its
-//    day) got an account while 2013-12-31 was refused. The screens send 31
-//    December, but a body is whatever the caller sends.
-//
-//    Run on that date with a fixed clock. Only Date is replaced: the server's
-//    timers and the fetch underneath keep running on the real ones.
-// ===========================================================================
+// The policy says the server works the age out from the birth YEAR in the one direction
+// that can only count someone younger.
 async function onSep25(fn) {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-09-25T12:00:00Z') });
   try { return await fn(); } finally { mock.timers.reset(); }

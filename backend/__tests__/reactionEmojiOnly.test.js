@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A REACTION IS ONE EMOJI.
-//
-// The three ways to add one (POST /api/messages/:id/react, POST
-// /api/dm/messages/:id/react and the dm_react socket event) took any string of
-// 1-10 characters. Two things followed:
-//
-//   1. A word was a reaction. A blocked word sent as a message body is refused
-//      by the chat screen, and the same word sent as a reaction was stored and
-//      drawn as a pill under the message for every member.
-//   2. Ten characters were counted the wrong way. isLength counts six ❤️ as 6
-//      (it skips variation selectors and counts a surrogate pair once) and the
-//      VARCHAR(10) column counts 12 code points, so the insert failed with
-//      22001 and the route answered 500.
-//
-// And the two DELETE routes decoded a param Express had already decoded, so a
-// reaction named `%` (sent as %25) threw a URIError there: another 500.
-//
-// No database and no real Socket.io. pool.query is a fixture dispatcher whose
-// two reaction inserts measure the value the way the column does.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

@@ -4,7 +4,7 @@ import SiteFooter from './SiteFooter';
 
 // Moved to September 27 when 9.6 renamed "the Monday digest" to "the Monday
 // email", the name the venue dashboard's switch uses. The words moved, so the
-// date does (DESIGN-STANDARD §Q4). October 6 covers 6, 7 and 9.4 as rewritten that
+// date does (house rules §Q4). October 6 covers 6, 7 and 9.4 as rewritten that
 // day, and 7 and 9.5 corrected later the same day: a venue's own reading
 // replaces the estimate rather than adjusting it, and the dashboard is built
 // from Flock's crowd numbers, not "our model". November 26 covers 7 saying the
@@ -17,26 +17,13 @@ import SiteFooter from './SiteFooter';
 const EFFECTIVE_DATE = 'November 28, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
-// THE COUNTERPARTY IS FLOCK SOCIAL LLC, a Pennsylvania limited liability
-// company, which replaced the unregistered "Flock Corp" placeholder once the
-// company existed. The note at the top of PrivacyPolicy.js has the rest: one
-// string, changed here, in PrivacyPolicy.js, in SiteFooter.js and in
-// api/marketing-page.js together.
-//
-// OPERATOR_ADDRESS is there because Apple's minimum EULA terms ask for the
-// developer's name AND address in the contact section. It is the registered
-// office on the company's public state record, and it matches PrivacyPolicy.js
-// and the waitlist email footer.
+// The counterparty is flock social LLC, a Pennsylvania limited liability company, which
+// replaced the unregistered "Flock Corp" placeholder once the company existed.
 const OPERATOR = 'Flock Social LLC';
 const OPERATOR_KIND = 'a Pennsylvania limited liability company';
 const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
 
-// PER-ROUTE <meta name="description">. CRA has no server rendering, so
-// public/index.html is the response for every route and its one static
-// description was the description this page shipped with. There is no head
-// manager in this app and adding one is a dependency, so the mechanism is the
-// one LandingPage.js already uses: rewrite the tag index.html ships, from this
-// route's own effect. Googlebot renders JS and reads the rewritten value.
+// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'The terms and EULA for Flock: age, acceptable use, reporting and blocking, your content, venue and Roost terms, subscriptions, and what we do not promise.';
 
 export default function TermsOfService() {
@@ -50,9 +37,8 @@ export default function TermsOfService() {
 
   return (
     <main className="pp">
-      {/* First focusable element on the page (DESIGN-STANDARD Q1), off-screen
-          until focused. The header carries tabIndex -1 so activating this
-          moves focus with the scroll instead of leaving it behind here. */}
+      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
+          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the terms</a>
 
       {/* The arrow is decoration and must stay out of the link's accessible
@@ -186,14 +172,7 @@ export default function TermsOfService() {
           the operator, so "we act on reports of objectionable content
           promptly" in section 4 asserts a commitment rather than a headcount,
           and it is the commitment App Review reads for Guideline 1.2.
-          Rewriting a binding agreement into the first-person singular would be
-          the worse error.
-
-          THE 24-HOUR LINE BELOW IS A COMMITMENT, NOT A MEASUREMENT. Nothing in
-          this repo enforces it and no timer starts anywhere. What backs it is
-          services/moderationAlerts.js, which pushes every report at a log line,
-          an email and a socket the moment it is filed. If that alerting is ever
-          removed, this sentence has to come out with it. */}
+      */}
       <section>
         <h2>5. Reporting, blocking &amp; moderation</h2>
         <p>
@@ -370,19 +349,8 @@ export default function TermsOfService() {
         </p>
 
         <h3>9.4 Occupancy reports</h3>
-        {/* THIS CLAUSE USED TO PROMISE THE FEATURE WOULD BE FREE FOREVER
-            ("this is free on every tier and it will stay free"), and further
-            down the list, that no tier could ever buy its way past a user
-            report. Nothing in the codebase constrains venue pricing, these
-            Terms are enforceable against Flock rather than by it, and a
-            perpetual price promise is the one commitment a document like this
-            can never take back. Present tense states the same fact without
-            selling a future nobody has decided.
-
-            The notice period is NOT invented here. It is the one 9.6 gives
-            before anything that is free today is charged for, quoted so the two
-            clauses cannot drift into saying different things about the same
-            event. Change one and change the other. */}
+        {/* Present tense states the same fact without selling a future nobody has
+            decided. */}
         <p>
           The dashboard lets you report how busy your venue is right now, on a scale of 0 to
           100. It costs nothing on every tier today, and nothing about how prominently a
@@ -437,7 +405,6 @@ export default function TermsOfService() {
             backend/__tests__/roostNotice.test.js pins that the words here and
             those constants agree.
 
-            TWO LINES ARE NOT CODE IN THIS REPO, and 10.2 carries the same two.
             The yearly renewal reminder is Stripe's own: "Send emails about
             upcoming renewals" in the Stripe account's billing settings, with
             upcoming renewal events 30 days ahead. Nothing here sends it and no
@@ -523,9 +490,9 @@ export default function TermsOfService() {
           <li><strong>Price changes</strong> take effect only on a renewal, after the store notifies you and, where the store requires it, obtains your agreement.</li>
           <li><strong>Deleting your Flock account does not cancel a store subscription.</strong> Cancel it in your store account as well, or it keeps renewing.</li>
         </ul>
-        {/* The renewal reminder and the price-change line below rest on what
-            the note above 9.6 says: a setting in the Stripe account, and a
-            condition on a step no code takes. Change them together. */}
+        {/* The renewal reminder and the price-change line below rest on what the note
+            above 9.6 says: a setting in the Stripe account, and a condition on a step no
+            code takes. */}
         <h3>10.2 Bought on flockcorp.com</h3>
         <p>
           When you buy Flock Pro on flockcorp.com, the seller is Flock Social LLC and the payment is processed by Stripe. You enter your card details with Stripe, and we never see or store them.
@@ -670,13 +637,8 @@ export default function TermsOfService() {
         </p>
       </section>
 
-      {/* Apple's Minimum Terms for a developer EULA (Schedule 1 to the Apple
-          Developer Program Licence Agreement). Reproduced in substance because
-          Flock ships its own EULA rather than pointing at Apple's standard one.
-          If this document is ever replaced by a link to Apple's standard EULA,
-          this section is what would go. Apple asks for the developer's name AND
-          address in the contact section, which is why OPERATOR_ADDRESS exists
-          at the top of this file and why it renders as soon as it is set. */}
+      {/* Apple's Minimum Terms for a developer EULA (Schedule 1 to the Apple Developer
+          Program Licence Agreement). */}
       <section>
         <h2>16. Terms that apply if you got Flock from the App Store</h2>
         <p>
@@ -702,22 +664,8 @@ export default function TermsOfService() {
             product. Put both back the day an Android build ships. */}
       </section>
 
-      {/* GOVERNING LAW IS NOT SETTLED, AND THIS SENTENCE IS NOT COUNSEL'S WORK.
-          VENUE-TOS-DRAFT.md lawyer flag 3 says governing law, forum, and whether
-          to include arbitration and a class waiver are deliberately not drafted
-          and must not be filled in without a lawyer. What shipped here filled in
-          one of the four anyway, and did it with a drafting error: it named "the
-          laws of the United States and the Commonwealth of Pennsylvania", and
-          federal law is not something a contract chooses. A US contract picks a
-          STATE's law; federal law applies of its own force wherever it applies.
-          That error is corrected below. The three questions flag 3 actually
-          raises are still open and still need counsel:
-            1. is Pennsylvania the right choice. Flag 1 is settled: the
-               contracting entity is a Pennsylvania LLC, which points here,
-               but its sole member is a minor;
-            2. what the forum is, which this section still does not say;
-            3. arbitration and class waiver, yes or no.
-          Do not read the corrected sentence as those questions being answered. */}
+      {/* A US contract picks a STATE's law; federal law applies of its own force wherever
+          it applies. */}
       <section>
         <h2>17. Governing law</h2>
         <p>

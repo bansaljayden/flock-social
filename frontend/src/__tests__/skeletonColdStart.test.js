@@ -1,16 +1,6 @@
 /**
- * A NOTIFICATION TAP ON A COLD START OPENS ON THE SCREEN IT NAMES, AND THE
- * PLAN'S GOING ROW WAITS IN ITS OWN SHAPE.
- *
- * The tap routes straight to the chat, the plan or the DM, which has nothing
- * to draw until the plan list (or the DM list) answers. MissingFlockPanel and
- * MissingDmPanel filled that wait with a 104px Birdie over "Opening your plan"
- * or "Opening your messages"; they now draw OpeningScreenSkeleton, the opening
- * screen's own header and body. The plan screen's roster said "Loading
- * members..." while it waited; it draws RosterSkeleton.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonColdStart
+ * The tap routes straight to the chat, the plan or the DM, which has nothing to draw
+ * until the plan list (or the DM list) answers.
  */
 import React from 'react';
 import fs from 'fs';
@@ -31,8 +21,6 @@ function expectNoSpinnerOrLoadingText(container) {
   expect(container.textContent).not.toMatch(/Loading\.\.\.|Loading members/);
 }
 
-// The screen used to carry aria-busy whole, so its working Back button and
-// its status line sat inside a region assistive tech is told to wait on.
 // Busy is for shapes alone now (components/ui/Skeleton.js SkeletonStatus).
 function expectNothingLiveInsideBusy(container) {
   for (const control of container.querySelectorAll('button')) expect(control.closest('[aria-busy="true"]')).toBeNull();

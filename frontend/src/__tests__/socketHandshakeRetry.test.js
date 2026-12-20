@@ -1,30 +1,6 @@
 /**
- * A REFUSED HANDSHAKE IS DIALLED AGAIN (services/socket.js, NOBODY ELSE
- * RETRIES A REFUSED HANDSHAKE).
- *
- * When the server's socket middleware refuses a handshake, socket.io-client
- * destroys the socket and switches its manager's reconnection off: `active`
- * goes false and no retry is ever scheduled. backend/__tests__/
- * socketHandshakeRetry.test.js proves that against the real library and a real
- * server. services/socket.js was written as if the library kept retrying, so
- * one database blip during a handshake, or one refusal from the per-IP limiter
- * during a venue-wide reconnect burst, left a foreground app with no live chat
- * until it was backgrounded.
- *
- * What this file holds the client to:
- *   - a transient refusal (the server's "busy" answer, the limiter) is dialled
- *     again on a backoff that grows, and a connect restores the base delay;
- *   - a dead credential is tried until its three strikes and then left alone;
- *   - a transport failure is left to the library's own loop, not doubled;
- *   - a retry never dials a socket that was replaced or signed out, or a
- *     document that is hidden.
- *
- * The mock stands in for socket.io-client and does what the real one does on
- * each path: a refusal clears `active` before connect_error fires, a transport
- * failure leaves it set.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern socketHandshakeRetry
+ * backend/__tests__/ socketHandshakeRetry.test.js proves that against the real library
+ * and a real server.
  */
 
 import * as socketApi from '../services/socket';

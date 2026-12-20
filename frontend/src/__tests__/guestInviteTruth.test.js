@@ -16,11 +16,6 @@ test('the rename door has the same duplicate-name lock as the create door', () =
 });
 
 test('a guest\'s vote survives becoming a member, as ONE vote, and open clients re-tally', () => {
-  // The copy used to be INSERT ... ON CONFLICT DO NOTHING on (flock, user,
-  // venue), so a member who already held a vote for another venue came out
-  // holding two. Both join paths now carry it through carryGuestVote (the
-  // newer pick is the vote, under the flockvote: lock), and re-tally either
-  // way, because the guest vote left the guest ledger whether or not it moved.
   const shared = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'utils', 'guestRsvp.js'), 'utf8');
   expect(shared).toMatch(/async function carryGuestVote\(run, flockId, userId, guestRsvpIds\)/);
   expect(shared).toMatch(/pg_advisory_xact_lock\(hashtext\('flockvote:' \|\| \$1::text \|\| ':' \|\| \$2::text\)\)/);
@@ -39,8 +34,6 @@ test('the guest page ranks by the same weighting members see', () => {
 });
 
 test('the invite URL uses the hardened base, not a preview domain', () => {
-  // The base moved to utils/inviteBase.js on 2026-11-23, when a friend code's
-  // /add/ link started being minted on the same host as a plan's /i/ link.
   // flocks.js takes it from there and nowhere else.
   const inviteBaseSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'utils', 'inviteBase.js'), 'utf8');
   expect(flocks).toMatch(/const \{ inviteBase \} = require\('\.\.\/utils\/inviteBase'\);/);
@@ -108,9 +101,6 @@ test('the public preview never carries a ceiling, and the page reads one only of
   const summary = guest.slice(start, end);
   expect(summary).toMatch(/submissionCount:/);
   expect(summary).not.toMatch(/ceiling/);
-  // On the page: the ceiling is never read off the preview's block, and it
-  // is set from exactly two replies keyed on the guest's token (the /me merge
-  // and the guest's own answer) plus the reset when the identity is dropped.
   expect(guestPage).not.toMatch(/budget\.ceiling/);
   expect(guestPage).toMatch(/const band = Number\(me\.ceiling\);/);
   expect(guestPage).toMatch(/const band = Number\(body\.ceiling\);/);

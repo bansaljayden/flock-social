@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE DM THREAD'S TWO GATES, ASKED TOGETHER.
-//
-// GET /api/dm/:userId hides the thread when the pair is blocked either way or
-// the counterpart is banned. The two reads go out at the same time. Asked one
-// after the other, a blocked pair was answered by the block read and the ban
-// read never ran, so a refusal has to outrank the other read failing:
-//   1. Blocked, and the ban read fails: still the blocked answer, not a 500.
-//   2. Banned, and the block read fails: the blocked answer too.
-//   3. Neither refuses and one read fails: the route's 500, since nothing
-//      answered for that pair.
-//   4. A refused thread is never read.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

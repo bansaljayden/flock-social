@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// PREP SCRIPTS SPEND NOTHING BY SURPRISE.
-//
-// Two scripts landed 2026-08-29 while all BestTime usage was paused under
-// standing order: addDemandVenues.js (stages the user-demand want-list into
-// ml_venues off Google Places) and collectSportsSchedules.js (game schedules
-// for the crowd model off TheSportsDB). Both exist to make the paid pulls
-// one command away WITHOUT being the paid pull. Pinned here:
-//   1. Neither script touches BestTime: no endpoint, no key, no import.
-//   2. The demand script defaults to a dry run, refuses a surprise pileup
-//      through --max-new, keeps the corpus PA by geometry, and treats a
-//      Places 429 as rate limiting rather than a dead venue (the first dry
-//      run mislabeled live venues as gone for exactly that reason).
-//   3. The sports collector reads its key from the environment, never a
-//      literal, tracks games HOME OR AWAY (the expanded scope: bars fill
-//      for road games on TV), and its --verify path returns before any
-//      database pool exists.
-//   4. Migration 057 is a pure CREATE, replay-safe under migrationBootSafety
-//      for the same reason 056 is.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -32,9 +13,8 @@ const MIG = fs.readFileSync(path.join(__dirname, '..', 'migrations', '057_ml_spo
 const stripComments = (src) => src.replace(/^\s*\/\/.*$/gm, '');
 
 test('neither prep script can spend a BestTime credit', () => {
-  // The one vendor-named token the demand script may hold is the ml_venues
-  // status COLUMN it reads to list harvested rows; a column read calls no
-  // endpoint. Any other mention (a URL, a key, an import) still fails.
+  // The one vendor-named token the demand script may hold is the ml_venues status COLUMN
+  // it reads to list harvested rows; a column read calls no endpoint.
   assert.ok(!/besttime/i.test(stripComments(DEMAND).replace(/\bv\.besttime_status\b/g, '')),
     'the demand script stages rows; admission happens through the collector');
   assert.ok(!/require\([^)]*harvestVenueFilter/.test(DEMAND),
@@ -99,15 +79,8 @@ test('a Places 429 is rate limiting, never a dead venue', () => {
 
 test('the sports collector reads its key from the environment and tracks both sides', () => {
   assert.match(SPORTS, /process\.env\.SPORTSDB_API_KEY/);
-  // Generic on purpose: an earlier version of this assertion embedded the
-  // actual key digits inside the forbidding regex, which put the secret in
-  // the repo to ban the secret from the repo. SportsDB keys are long numeric
-  // ids and nothing else in this script legitimately carries one, so any
-  // standalone run of nine-plus digits is a smuggled credential.
-  // The boundary tokens here were once literal backspace bytes (a heredoc
-  // escaping casualty), which made this pin match nothing and pass forever.
-  // The positive fixture below exists so a dead pattern can never sit here
-  // quietly again.
+  // SportsDB keys are long numeric ids and nothing else in this script legitimately
+  // carries one, so any standalone run of nine-plus digits is a smuggled credential.
   const NUMERIC_KEY = /\b\d{9,}\b/;
   assert.ok(NUMERIC_KEY.test('key 123456789 end'), 'the pattern itself must catch a numeric credential');
   assert.ok(!NUMERIC_KEY.test(SPORTS), 'no literal numeric key in source, ever');
@@ -125,9 +98,6 @@ test('the sports verify path proves the key without touching the database', () =
 });
 
 test('the sports event instant comes from the UTC timestamp, never the local pair', () => {
-  // The naive-timestamp landmine (migration 056 and 057 headers): the local
-  // date and time are stored as-is for the venue-local join, and the instant
-  // is derived only from strTimestamp.
   assert.match(SPORTS, /ev\.strTimestamp/);
   assert.ok(!/new Date\(`?\$\{?ev\.dateEvent/.test(SPORTS),
     'deriving an instant from the local date pair would move evening games across nights');
@@ -156,9 +126,6 @@ test('the ablation is one feature build compared against itself, at the register
   const REGISTERED = plainNumbers(TRAIN, 'FIXED_PARAMS');
   assert.equal(Object.keys(REGISTERED).length, 8, 'FIXED_PARAMS no longer reads as eight numbers');
   assert.deepEqual(plainNumbers(ABL, 'PARAMS'), REGISTERED, 'the ablation must fit the registered recipe');
-  // The ablation refuses the size switches, so a model shipped at another size
-  // differs from it in that size alone, and only as hyperparameters.size_switches
-  // records it.
   const META = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'models', 'model_metadata.json'), 'utf8'));
   const hp = META.hyperparameters;
   assert.deepEqual(Object.keys(hp.params).sort(), Object.keys(REGISTERED).sort(),
@@ -186,9 +153,7 @@ test('the ablation is one feature build compared against itself, at the register
   }
 });
 
-// A Python dict literal of plain numbers, `NAME = {\n...\n}`, as {key: number}. Any
-// entry that is not 'key': number (an expression, a name) is refused, not read
-// as its numeric prefix.
+// A Python dict literal of plain numbers, `NAME = {\n...\n}`, as {key: number}.
 function plainNumbers(src, name) {
   const block = src.replace(/\r\n/g, '\n').match(new RegExp(`^${name} = \\{\\n([\\s\\S]*?)\\n\\}`, 'm'));
   assert.ok(block, `${name} = {...} not found`);

@@ -1,34 +1,7 @@
 #!/usr/bin/env node
 /**
- * Stage the demonstration accounts so the recording opens on a lived-in
- * account instead of empty states: the two review accounts are friends, each
- * has reviewed the venues the Discover flow taps first, and the venue account
- * has a promotion and an event on its dashboard.
- *
- * Everything goes through the public API as the accounts themselves, exactly
- * as a person would do it in the app, and every step is idempotent: a second
- * run finds the friendship, the reviews (the review route is an upsert), the
- * promotion and the event already there and changes nothing.
- *
- * Env: REVIEW_EMAIL_A, REVIEW_EMAIL_B, REVIEW_PASSWORD (the same group the
- * recording workflow already checks), API_URL (default https://api.flockcorp.com).
- *
- * REVIEWS ARE WRITTEN ONLY WHEN THEY STAY PRIVATE. A five-star line this script
- * puts on a real bar is a scripted opinion, and it must not reach real users'
- * ratings. So before any review the script asks /api/auth/me whether both
- * accounts are configured demo accounts (DEMO_USER_IDS on the server, which
- * keeps their reviews out of everyone else's lists and averages). If they are
- * not, it stages the friendship, the plans, the votes, the promotion and the
- * event, and skips every review, unless DEMO_REVIEWS_PUBLIC=1 is set in the
- * workflow's environment as an explicit decision to publish them anyway.
- * Prints what it did; exits 0 on success, 1 on the first hard failure. The
- * caller decides whether that fails a build.
- *
- * The review route requires presence: an accepted membership in a flock at
- * that venue, with at least two accepted members, dated within the last 30
- * days or the next 12 hours. So for each venue A makes a plan for later
- * today, invites B, B joins, and then both review. Those plans are real plans
- * on the accounts, and they are the same three venues the list shows first.
+ * Env: REVIEW_EMAIL_A, REVIEW_EMAIL_B, REVIEW_PASSWORD (the same group the recording
+ * workflow already checks), API_URL (default https://api.flockcorp.com).
  */
 const API = (process.env.API_URL || 'https://api.flockcorp.com').replace(/\/$/, '');
 
@@ -74,11 +47,6 @@ const MORE_REVIEWS = {
   ],
 };
 
-// The Discover list is the search the app itself runs from the recording's
-// fixed location, in the server's order; the row the recording taps is
-// whichever comes first that night. Build 60 tapped a venue the three fixed
-// ones did not cover, and its sheet still said "No reviews yet". So the top
-// of that list, as it stands at staging time, is seeded too.
 const DISCOVER_QUERY = 'popular restaurants cafes bars fast food';
 const DISCOVER_LOCATION = '39.9526,-75.1652';
 const DISCOVER_TOP = 10;
@@ -94,10 +62,6 @@ async function discoverTop(user) {
 }
 
 function need(name) {
-  // Trimmed, like the recording step trims the same three values before
-  // handing them to Maestro: a secure variable pasted into Codemagic can carry
-  // a trailing newline, and the login route compares the password byte for
-  // byte. Build 57's staging log was one 401 for exactly that reason.
   const v = (process.env[name] || '').trim();
   if (!v) {
     console.error(`seed-demo: ${name} is not set`);
@@ -133,11 +97,8 @@ async function login(email, password) {
 }
 
 async function unblockEachOther(a, b) {
-  // The friend-request route answers a blocked pair with the same 404 it
-  // gives a missing user, on purpose (no block oracle). Build 58's staging
-  // log was exactly that 404 for two real accounts, and the review recording
-  // has blocked B from A in its compliance shots for weeks. So each side
-  // lists its blocks and lifts the one on the other before asking.
+  // The friend-request route answers a blocked pair with the same 404 it gives a missing
+  // user, on purpose (no block oracle).
   for (const [x, y] of [[a, b], [b, a]]) {
     const list = await api('GET', '/api/blocks', x.token);
     if (!list.ok) throw new Error(`block list for ${x.name}: ${list.status}`);
@@ -197,23 +158,11 @@ async function befriend(a, b) {
 }
 
 const HOUR = 3600 * 1000;
-// The review route counts a plan dated within the last 30 days or the next
-// 12 hours; the dashboard's incoming list wants one newer than 12 hours ago
-// and less than 7 days out. Margins inside both edges.
 const REVIEW_WINDOW = { pastMs: 29 * 24 * HOUR, futureMs: 11 * HOUR };
 const INCOMING_WINDOW = { pastMs: 11 * HOUR, futureMs: 11 * HOUR };
 
 async function planAt(a, b, venue, window = REVIEW_WINDOW) {
-  // A plan for later today at this venue, with B invited and joined. Reused
-  // only when it is THIS script's plan (same name, made by A, still open)
-  // inside the caller's window; the recording's own "Friday night out" plans
-  // and anything else on A's list are left alone. Build 59 reused a
-  // recording plan dated two days out and both reviews came back
-  // VISIT_REQUIRED; build 60 reused one from a fortnight before.
-  // GET /api/flocks returns the newest 300; the demo account has a few dozen
-  // plans, so the list is exhaustive in practice. If a matching plan ever fell
-  // off it, the worst case is one more plan with the same name, and a join
-  // that fails after a create leaves a one-person plan the next run reuses.
+  // A plan for later today at this venue, with B invited and joined.
   const mine = await api('GET', '/api/flocks', a.token);
   if (!mine.ok) throw new Error(`flock list: ${mine.status}`);
   const flocks = Array.isArray(mine.data) ? mine.data : (mine.data && mine.data.flocks) || [];
@@ -264,11 +213,6 @@ function pick(pool, key) {
 }
 
 async function alreadyReviewed(user, venue) {
-  // Walks every page (the public list is newest first, fifty a page, with a
-  // `before` cursor), and a read that fails is an error rather than "absent":
-  // absent is what leads to a write. A review a moderator hid is not listed
-  // and would be upserted with identical text; the upsert does not touch
-  // is_hidden, so it stays hidden.
   let before = '';
   for (let page = 0; page < 40; page += 1) {
     const q = `limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`;
@@ -284,10 +228,8 @@ async function alreadyReviewed(user, venue) {
   throw new Error(`reviews of ${venue.name}: more than 2000, could not confirm ${user.name}'s`);
 }
 
-// Reviews first: a venue both accounts have already reviewed needs no plan,
-// so a later run touches nothing there. Returns how many reviews stand, or
-// null when reviews are not allowed: the plan is still made, because the
-// plans are what make the Nest look lived in, and only the reviews wait.
+// Reviews first: a venue both accounts have already reviewed needs no plan, so a later
+// run touches nothing there.
 async function stage(a, b, venue, textA, textB, reviewsAllowed) {
   if (!reviewsAllowed) {
     await planAt(a, b, venue);
@@ -427,10 +369,7 @@ async function venueSide(b) {
       console.log(`plan: ${venue.name}: ${e.message}`);
     }
   }
-  // The venue account's own venue. Its dashboard lists incoming flocks by the
-  // venue VOTES that name its place id (not by the flock's own venue), so A
-  // makes a plan there, both vote for it, and A reviews it; the owner cannot
-  // review their own venue, so B does not try.
+  // The venue account's own venue.
   try {
     await ownVenue(a, b, reviewsAllowed);
   } catch (e) {

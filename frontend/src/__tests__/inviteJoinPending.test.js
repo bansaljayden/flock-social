@@ -1,19 +1,5 @@
-// ---------------------------------------------------------------------------
-// AN INVITE CARD WHILE ITS JOIN IS OUT.
-//
-// The check mark did nothing visible until the server answered, which on a
-// bar's network is long enough for a second tap. App.js now holds the id of the
-// join in flight (acceptingInviteId, see handleAcceptFlockInvite, whose own
-// behaviour is run in nestCardTruth) and this screen draws it: the tapped card
-// says "Joining…" where the tap landed, and no invite button on the list takes
-// a tap until the join answers, because the join is about to open a chat.
-//
-// Rendered for real, from the screen's own parameter list, the same way
-// endedPlanAsks renders the plan screen.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test inviteJoinPending --watchAll=false
-// ---------------------------------------------------------------------------
+// Rendered for real, from the screen's own parameter list, the same way endedPlanAsks
+// renders the plan screen.
 
 const fs = require('fs');
 const path = require('path');

@@ -1,55 +1,5 @@
 'use strict';
-// Run: node --test __tests__/flockTransactionIntegrity.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// TWO PAIRS OF WRITES THAT HAVE TO BEHAVE AS ONE, ON REAL LOCKS.
-// ---------------------------------------------------------------------------
-//
-// 1. AN ACCOUNT DELETION AND A PLAN DELETE. DELETE /api/flocks/:id locks the
-//    plan's row and cascades through it: flock_members first, then messages,
-//    then the rest, in the order Postgres fires the foreign keys. DELETE
-//    /api/users/me deleted the account's messages first and then the users
-//    row, whose cascade reaches flock_members. With a member deleting their
-//    account while the host deletes the plan, each held a row the other needed
-//    next and Postgres broke the cycle with 40P01, so one of the two people got
-//    an error. The deletion now locks every plan it will touch, in id order,
-//    before anything else (ACCOUNT_FLOCK_LOCKS_SQL in routes/users.js), and
-//    the two queue instead.
-//
-// 2. A PLAN EDIT AND ITS NIGHT-OF RESET. PUT /api/flocks/:id committed a new
-//    time, then cleared the night-of window and every answer in it in a second
-//    transaction whose failure was logged while the route answered 200. The
-//    plan had moved and the old window stayed open with its answers counting.
-//    They are one transaction now.
-//
-// 3. A PLAN DELETE AND THE REPORTS FILED IN IT. messages and guest_rsvps
-//    cascade away with their plan, so deleting a plan took reported content
-//    with it and the moderator opened the report to nothing. What an open
-//    report names is now copied out in the delete's own transaction
-//    (migration 110), on every door that deletes a plan. And the copy is not
-//    kept for good: it goes a stated period after the last report naming it
-//    is closed, which is what the privacy policy says. Until then it is in
-//    nobody's data export, its author's included, since a copy there would
-//    tell the author about an open report.
-//
-// 4. TWO ACCOUNT DELETIONS AND THE REPORTS BETWEEN THEM. Two people who had
-//    reported each other and deleted their accounts at once each cleared the
-//    report they filed, then waited for the one the other filed: 40P01. The
-//    deletion now locks every report naming the account in id order before
-//    it clears any (ACCOUNT_REPORT_LOCKS_SQL in routes/users.js). And it
-//    clears them under the account row's lock, so a report filed during the
-//    deletion is either cleared and kept or refused, never cascaded away.
-//
-// Real routes on a real migrated Postgres, because both defects are about what
-// the server does with locks and transactions, and a scripted pool can only
-// assert the order of statements it was written to expect. The interleavings
-// are produced with row locks held on a connection of the test's own, never
-// with timers: a test holds the row a route needs next, waits until
-// pg_stat_activity shows the route blocked on it, starts the other route, and
-// only then lets go. One test runs the old statement order on the same
-// interleaving and shows it deadlocking, so the route tests passing means the
-// lock, not a lucky schedule.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/flockTransactionIntegrity.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -66,9 +16,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous, and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('flockTransactionIntegrity');
 const DB_NAME = 'flock_transaction_integrity_test';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -209,9 +156,6 @@ async function holdRow(sql, params) {
 
 const flat = (sql) => String(sql).replace(/\s+/g, ' ').trim();
 
-// ---------------------------------------------------------------------------
-// 1. THE ACCOUNT DELETION AND THE PLAN DELETE
-// ---------------------------------------------------------------------------
 
 // Both doors that delete a plan: DELETE /:id, and the host leaving, which
 // deletes it the same way under the same lock.
@@ -226,10 +170,8 @@ for (const [door, deletePlan] of PLAN_DELETES) {
     const member = await mkUser('Member');
     const flockId = await planWith(host, [member, host], [[member, 'on my way'], [member, 'here'], [host, 'see you']]);
 
-    // The deletion reads its own users row FOR UPDATE after it has deleted the
-    // member's messages, so holding that row stops it exactly there. That is
-    // the point where, before the plan locks, it held the messages the plan
-    // delete's cascade was about to need.
+    // The deletion reads its own users row FOR UPDATE after it has deleted the member's
+    // messages, so holding that row stops it exactly there.
     const release = await holdRow('SELECT id FROM users WHERE id = $1 FOR UPDATE', [member.id]);
     try {
       const deletion = call('DELETE', '/api/users/me', { token: member.token, body: { password: PASSWORD } });
@@ -293,9 +235,7 @@ test('an account deletion that arrives in the middle of a plan delete waits for 
 });
 
 test('without the plan locks, the same interleaving is a deadlock', async () => {
-  // deleteAccount's statements as they were, minus the moderation
-  // de-attribution that touches no plan, on the schedule the first test
-  // produces. This is what makes the two tests above mean something.
+  // This is what makes the two tests above mean something.
   const host = await mkUser('Host');
   const member = await mkUser('Member');
   const flockId = await planWith(host, [member, host], [[member, 'on my way'], [member, 'here']]);
@@ -320,12 +260,7 @@ test('without the plan locks, the same interleaving is a deadlock', async () => 
 });
 
 test('every table a plan delete reaches that also names a user is in the deletion lock', async () => {
-  // The lock has to cover every plan holding a row both deletes touch. A
-  // plan delete touches what its foreign keys reach, cascading or setting
-  // null; an account deletion touches every row naming the account. So the
-  // tables are those two sets' overlap, read off the catalog, and a new table
-  // in it that the statement does not name reopens the deadlock for plans the
-  // account has rows in there.
+  // The lock has to cover every plan holding a row both deletes touch.
   const { rows } = await pool.query(
     `WITH RECURSIVE deleted(rel) AS (
        SELECT 'flocks'::regclass::oid
@@ -356,13 +291,7 @@ test('every table a plan delete reaches that also names a user is in the deletio
   );
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE PLAN EDIT AND ITS NIGHT-OF RESET
-// ---------------------------------------------------------------------------
 
-// event_time is a naive TIMESTAMP holding UTC wall-clock, and node-postgres
-// reads a naive value in this process's zone, so it is compared as Postgres
-// prints it rather than as a Date.
 async function planState(flockId) {
   const f = (await pool.query(
     'SELECT event_time::text AS event_time, status, reconfirm_opened_at FROM flocks WHERE id = $1', [flockId]
@@ -444,9 +373,6 @@ test('a plan edit whose night-of reset fails changes nothing and says so, and on
   assert.ok(after.guests.every((g) => g.reconfirmed_at === null), 'every guest answer cleared');
 });
 
-// ---------------------------------------------------------------------------
-// 3. REPORTED CONTENT OUTLIVES THE PLAN IT WAS POSTED IN
-// ---------------------------------------------------------------------------
 
 async function mkModerator() {
   const mod = await mkUser('Mod');
@@ -481,9 +407,6 @@ async function report(reporter, author, type, contentId, status = 'open') {
 
 const IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
 
-// One plan with everything a report can name in it, and the reports: open ones
-// on a venue card, a photo and a guest's name, and two that must not be kept,
-// one on a message a moderator already resolved and nothing at all on the rest.
 async function reportedPlan({ host, abuser, reporter, roster }) {
   const flockId = await planWith(host, roster, []);
   const ids = {
@@ -520,9 +443,8 @@ async function queueCard(mod, reportId) {
   return card;
 }
 
-// Every door that deletes a plan, and who the roster has to hold for that door
-// to be the one that deletes it. The last member out only deletes a plan whose
-// host is not in the roster any more.
+// Every door that deletes a plan, and who the roster has to hold for that door to be the
+// one that deletes it.
 const PLAN_DOORS = [
   {
     door: 'the host deletes the plan',
@@ -615,26 +537,20 @@ test("the host's account deletion keeps other people's reported content from the
   const del = await call('DELETE', '/api/users/me', { token: people.host.token, body: { password: PASSWORD } });
   assert.equal(del.status, 200, del.text);
   assert.equal(await count('SELECT COUNT(*)::int AS n FROM flocks WHERE id = $1', [flockId]), 0);
-  // The host's own photo goes with the host's account, as an account deletion
-  // always takes its author's messages (MODERATION-LEGAL.md step 2). Somebody
-  // else's reported words, and a guest's reported name, do not go with it.
+  // The host's own photo goes with the host's account, as an account deletion always
+  // takes its author's messages (MODERATION-LEGAL.md step 2).
   assert.deepEqual(await keptCopies(ids), [`flock_message:${ids.card}`, `guest_rsvp:${ids.guest}`].sort());
   assert.equal((await queueCard(mod, reports.card)).content_preserved, true);
   assert.equal((await queueCard(mod, reports.photo)).content_missing, true);
 
-  // And the copy is the message's stand-in, not a way around its author's own
-  // deletion: when the abuser deletes their account, the copy of their words
-  // goes with it. The guest's name has no account behind it and stays.
+  // And the copy is the message's stand-in, not a way around its author's own deletion:
+  // when the abuser deletes their account, the copy of their words goes with it.
   const gone = await call('DELETE', '/api/users/me', { token: people.abuser.token, body: { password: PASSWORD } });
   assert.equal(gone.status, 200, gone.text);
   assert.deepEqual(await keptCopies(ids), [`guest_rsvp:${ids.guest}`]);
 });
 
 test("a kept copy is not in its author's data export, so the export cannot tell them they were reported", async () => {
-  // A copy exists only because a report about the message was open when its
-  // plan was deleted. Handing it back to the author would tell them about a
-  // report nobody had judged yet, so the privacy policy names it as an
-  // exception to "the messages you sent" instead.
   const people = {
     host: await mkUser('Host'), abuser: await mkUser('Abuser'), reporter: await mkUser('Reporter'),
   };
@@ -713,9 +629,8 @@ test('a copy goes once every report naming it has been closed for the retention 
   await purgeClosedReportEvidence();
   assert.ok((await keptCopies(ids)).includes(`flock_message:${ids.photo}`));
 
-  // Past the period: the photo and the guest's name go, the guest's with no
-  // account behind it whose deletion would ever have taken it. The card stays,
-  // because another report about it is still open.
+  // Past the period: the photo and the guest's name go, the guest's with no account
+  // behind it whose deletion would ever have taken it.
   await closedAgo(reports.photo, EVIDENCE_RETENTION_DAYS);
   await closedAgo(reports.guest, EVIDENCE_RETENTION_DAYS);
   await closedAgo(reports.card, EVIDENCE_RETENTION_DAYS);
@@ -762,9 +677,6 @@ test('server.js runs the saved copy purge on a timer and clears it on shutdown',
   assert.match(shutdown, /^\s*if \(evidencePurgeKickoff\) clearTimeout\(evidencePurgeKickoff\);$/m);
 });
 
-// ---------------------------------------------------------------------------
-// 4. TWO ACCOUNT DELETIONS AND THE REPORTS BETWEEN THEM
-// ---------------------------------------------------------------------------
 
 const reportNames = async (ids) => (await pool.query(
   'SELECT id, reporter_id, reported_user_id FROM content_reports WHERE id = ANY($1) ORDER BY id', [ids]
@@ -844,12 +756,7 @@ const fileReport = (reporter, about) => pool.query(
 );
 
 test('a report filed about an account while its deletion is under way is kept, with that name cleared', async () => {
-  // content_reports.reported_user_id is ON DELETE CASCADE. The deletion
-  // cleared the reports before it locked the account row, so a report that
-  // committed between the two was cascaded away by the DELETE, and a moderator
-  // never saw it. The key-share lock held here is the one a report's own
-  // foreign key check takes, so it stops the deletion at the account row
-  // without stopping the report.
+  // content_reports.reported_user_id is ON DELETE CASCADE.
   const leaving = await mkUser('Leaving');
   const reporter = await mkUser('Reporter');
   const release = await holdRow('SELECT id FROM users WHERE id = $1 FOR KEY SHARE', [leaving.id]);
@@ -962,9 +869,6 @@ test("a ban and the reported account's own deletion queue on the report, whichev
 });
 
 test("a dismiss queued behind the reported account's deletion is recorded against nobody, not refused", async () => {
-  // The audit row names the reported account. The name read before the
-  // transaction was the deleted account's, and its foreign key turned the
-  // moderator's dismiss into a 500 once the deletion committed.
   const { MODERATION_REPORT_LOCKS_SQL } = require('../routes/admin').__test;
   const mod = await mkModerator();
   const target = await mkUser('Target');

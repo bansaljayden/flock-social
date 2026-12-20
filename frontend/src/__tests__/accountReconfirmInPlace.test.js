@@ -1,23 +1,4 @@
-/**
- * DELETING OR EXPORTING AN APPLE OR GOOGLE ACCOUNT NO LONGER SENDS THE PERSON
- * OUT OF THE APP.
- *
- * Both routes want proof beyond the 24-hour token (backend/routes/users.js).
- * An Apple or Google account has no password, so the server accepts a session
- * minted in the last five minutes and otherwise answers 401
- * reauthRequired:'reauth'. The dialog used to answer that with "Log out, sign
- * back in, then come straight here" and a dead Delete button, which is not the
- * easy in-app deletion Guideline 5.1.1(v) asks for.
- *
- * The real ProfileSettings is rendered here, with the dialog state held the
- * way FlockAppInner holds it, and driven through the whole trip:
- *   - the 401 re-prompt, then the account's own sign-in in place, then the
- *     same Delete tap finishing, with the typed DELETE still there
- *   - a different Apple ID never deletes anything: the session ends instead
- *   - Google on the web, and the export sheet, take the same path
- *   - where the provider cannot run (Apple outside the iOS app) the old
- *     sentence stays, because it is still the way
- */
+/** Both routes want proof beyond the 24-hour token (backend/routes/users.js). */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
@@ -49,9 +30,7 @@ jest.mock('../services/firebase', () => ({
   requestNotificationPermission: jest.fn(),
 }));
 
-// The web Google flow: useGoogleLogin hands back a starter, and the popup's
-// answer arrives through the options it was given. The provider is a pass
-// through, because mounting the real one fetches Google's script.
+// The provider is a pass through, because mounting the real one fetches Google's script.
 let mockGoogleOptions = null;
 // The library is mocked, so Google's script counts as loaded.
 window.google = { accounts: { oauth2: {} } };
@@ -89,9 +68,8 @@ const ProfileSettings = require('../screens/ProfileSettings').default;
 const SRC = path.join(__dirname, '..');
 const PROFILE_SRC = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
 
-// Every parameter ProfileSettings takes, read off its own signature, so this
-// harness cannot fall behind the screen's props. Each gets a neutral value of
-// the kind its name says it is.
+// Every parameter ProfileSettings takes, read off its own signature, so this harness
+// cannot fall behind the screen's props.
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));

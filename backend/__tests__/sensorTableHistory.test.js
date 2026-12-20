@@ -1,34 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TABLE HISTORY, through the real router against the modelled store.
-//
-// Phase 1 (sensorTables.test.js) is the floor: what each table is doing now.
-// This suite is phase 2: the seatings the floor writes behind it (migration
-// 131, services/sensorTables.js THE HISTORY) and everything read back out of
-// them (services/tableHistory.js): likely_free_at and the seats fallback on
-// the floor, the turn, wait and clear figures, the waits by party size, the
-// incoming plans laid over the floor, the owner's two switches, and the public
-// summary the app reads. Four things are pinned here, each by the failure it
-// prevents:
-//
-//   * A seating is built from the CHANGE between readings, dated by the unit's
-//     own timers, so a party that sat at 19:02 is a seating from 19:02 however
-//     late the box first said "seated".
-//   * No median is said, and no wait or likely_free_at built, from fewer than
-//     twenty closed seatings: a host told "ten minutes" on six turns is worse
-//     off than a host told nothing.
-//   * Weekdays and hours are the venue's, where the server knows its zone,
-//     and the answer says which clock it used.
-//   * What leaves the public summary is counts and minutes. Never a table
-//     number, a per-table state or a unit id, and a venue that hid its tables
-//     reads exactly like one with none.
-//   * A unit that has gone dark keeps its rows on the owner's floor and has
-//     no say in what is open now, and a fit nobody can judge (no seat count,
-//     no party that size seen, more than four) is said as null, never as
-//     "none fits".
-//
-// sensorTableHistoryStatement.test.js runs the same statements against a real,
-// migrated Postgres.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -235,9 +205,6 @@ function seed(placeId, tableNo, seatedAtMs, turnMin, { waited = false, clearMin 
   return row;
 }
 
-// Instants in the last few weeks at the same wall clock as `atMs` in `zone`:
-// one, two and three weeks earlier, by the zone's own calendar, so they land
-// in the same weekday-and-hour cell whatever the clock did in between.
 function sameCellEarlier(atMs, zone, weeks) {
   const c = civilTime(atMs, zone);
   const out = [];
@@ -248,9 +215,6 @@ function sameCellEarlier(atMs, zone, weeks) {
   return out;
 }
 
-// Twenty-one closed seatings in the same weekday-and-hour cell as `atMs`
-// (seven per week over three weeks), with turns of `base` to `base` + 20
-// minutes: median `base` + 10, so 50 as a rule.
 function seedCell(atMs, placeId = VENUE, zone = ZONE, { count = 21, tableNo = 9, base = 40 } = {}) {
   const weeks = sameCellEarlier(atMs, zone, 3);
   let n = 0;
@@ -339,9 +303,6 @@ test('a table removed on the box, and every table of a unit whose rows go silent
   assert.deepStrictEqual(mine().map(shape), ['1:2:-:closed:-', '2:4:-:open:-']);
   assert.strictEqual(mine()[0].left_at.getTime(), t, 'closed when the reading without it arrived');
 
-  // Ten minutes of silence about tables: the rows go, and so does the seating,
-  // dated when the table was last seen plus two minutes, not at the reading
-  // that noticed (a box off all night would otherwise write a night-long turn).
   const lastSeen = Date.now() - 11 * MIN;
   for (const r of tableStates) r.updated_at = new Date(lastSeen);
   mine()[1].seated_at = new Date(lastSeen - 30 * MIN); // sat down before the box last saw it
@@ -476,22 +437,12 @@ const STATS = `/api/sensors/${VENUE}/tables/stats`;
 test('stats: the turn median by weekday and hour on the venue\'s clock, the waited share, the clear median, the full hours, and the twenty-seating floor on each', async () => {
   reset();
   const now = Date.now();
-  // Twenty-one seatings over three weeks in one cell (turns 40..60, median 50),
-  // seven of them waited, twenty cleared in 4..23 minutes (median 13.5), one
-  // never seen cleared.
   const at = now - 3 * DAY;
   const weeks = sameCellEarlier(at, ZONE, 3);
   for (let i = 0; i < 21; i += 1) {
     const base = weeks[i % 3] + (i % 7) * 5 * MIN - civilTime(weeks[i % 3], ZONE).minute * MIN;
     seed(VENUE, 1 + (i % 4), base, 40 + i, { waited: i % 3 === 0, clearMin: i === 20 ? null : 4 + i });
   }
-  // Readings, each set five minutes into its hour so it cannot straddle the
-  // next, on the same weekday and hour over the last four weeks (the full
-  // hours floor: four dates and ten readings): an hour with every table in
-  // use in 8 of 10 readings each week (share 0.8) and one with 3 of 10 (0.3);
-  // an hour full in every reading but seen on three weeks only; one full in
-  // every reading on four weeks but nine readings in all; and a full hour
-  // outside the window.
   const full = Math.floor((now - 2 * DAY) / HOUR) * HOUR + 5 * MIN;
   const record = (at, occupied) => readings.push({ venue_place_id: VENUE, sensor_device_id: 'flux_history_01', recorded_at: new Date(at), tables_total: 4, tables_occupied: occupied });
   [full, ...sameCellEarlier(full, ZONE, 3)].forEach((week, w) => {
@@ -586,9 +537,6 @@ test('after Postgres refuses the venue\'s zone, likely_free_at and the summary\'
   reset();
   const t = await push('2:2:s:600');
   const since = t - 600 * 1000;
-  // Twenty-one seatings in the UTC cell the party sat in (median 50), and
-  // twenty-one in the UTC cell that carries the party's NEW YORK weekday and
-  // hour (median 80): the cell a lookup with the wrong clock lands in.
   seedCell(since, VENUE, 'UTC', { count: 21, tableNo: 2 });
   const ny = civilTime(since, ZONE);
   const decoy = instantForWallClock({ year: ny.year, month: ny.month, day: ny.day, hour: ny.hour, minute: ny.minute }, 'UTC');
@@ -645,9 +593,7 @@ const WAITS = `/api/sensors/${VENUE}/tables/waits`;
 
 test('waits: a free table known to fit is open now with its number; a free table nobody has counted fits four and might fit more, so above four nothing is claimed; otherwise the soonest likely-free fitting table and its minutes; no fit or no history is null', async () => {
   reset();
-  // Table 1: free, 2 seats. Table 3: free, seats unknown. Table 2: seated,
-  // party of 2 (seats unknown, so the party seen). Table 4: seated 20 minutes,
-  // 6 seats. Table 5: needs clearing, 8 seats, counts as neither.
+  // Table 3: free, seats unknown.
   const t = await push('1:0:f:60:2;2:2:s:600;3:0:f:30;4:4:s:1200:6;5:0:c:30:8');
   let res = await get(WAITS, OWNER_ID);
   assert.strictEqual(res.status, 200, res.raw);
@@ -661,9 +607,8 @@ test('waits: a free table known to fit is open now with its number; a free table
     { party: 8, open_now: null, minutes: null, table: 3 },
   ], 'table 3 might seat six or eight: nobody has counted it or sat that many there, so neither a fit nor a wait is claimed');
 
-  // Twenty-one closed seatings in table 4's cell: median 50, so table 4 is
-  // likely free 30 minutes from the reading. Nothing is said for six while
-  // table 3 might seat them now.
+  // Twenty-one closed seatings in table 4's cell: median 50, so table 4 is likely free 30
+  // minutes from the reading.
   seedCell(t - 1200 * 1000, VENUE, ZONE, { count: 21, tableNo: 4 });
   res = await get(WAITS, OWNER_ID);
   assert.deepStrictEqual(res.body.by_party[2], { party: 6, open_now: null, minutes: null, table: 3 });
@@ -1002,8 +947,6 @@ test('a unit that has gone dark keeps its rows on the owner\'s floor and has no 
   // The front room, live and full.
   const t = await push('1:2:s:600;2:4:s:300');
   // The back room, unplugged at close ten minutes ago with every table free.
-  // Nothing ever removes its rows: the silence rule runs only from the unit's
-  // own readings, and it sends none.
   const dark = new Date(Date.now() - 10 * MIN);
   for (const n of [11, 12, 13]) {
     tableStates.push({ sensor_device_id: 'flux_history_03', table_no: n, venue_place_id: VENUE, people: 0, state: 'f', state_since: dark, updated_at: dark, seats: null });

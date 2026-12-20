@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A VENUE'S OWN CLOCK CHANGE, SLOT BY SLOT.
-//
-// On Saturday 2026-10-31 Google says a New York venue is at utcOffsetMinutes
-// -240. At 2 AM on Sunday 2026-11-01 its clocks go back to 1 AM and it is at
-// -300; at 2 AM on 2027-03-14 they jump to 3 AM and it is at -240 again. While
-// the predictor held only the one offset, every forecast slot after a change
-// had its weather and its Ticketmaster window read an hour early, and the strip
-// drew a 2 AM the wall clock never shows. The venue shape now carries Google's
-// IANA zone (`timeZone`) and the strip walks the venue's wall clock through it
-// (services/mlPredictor.js forecastSlots, utils/venueZone.js).
-//
-// What is pinned, for both changes and on both sides of each:
-//   * the labels: the hour the clock skips is not emitted, and the hour it
-//     shows twice is emitted once;
-//   * the real instant each slot stands for, which is what its weather and its
-//     event window are read at, end to end through predictHourlyForecast with
-//     the clock frozen on the night;
-//   * a venue with no zone keeps the one offset, exactly as before;
-//   * none of it depends on the server's own zone. Railway runs UTC; a
-//     developer machine in New York has the same changes on the same nights.
-//
-// And three places the zone had not reached (sections 7 to 9): the app's
-// search results and the batch that scores the map and the vote list, a clock
-// that moves by half an hour, and the crowd alert's next three hours.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 // Railway's clock for the whole file, set before anything reads a Date. The
 // zone the machine really runs is put back at the end.
@@ -46,9 +19,7 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 
-// Baselines, feedback and neighbours are read from Postgres. None is under test
-// and none may reach a real server; with no rows every hour is scored by the
-// rule engine, which is where the per-slot weather is observed below.
+// Baselines, feedback and neighbours are read from Postgres.
 const pool = require('../config/database');
 pool.query = async () => ({ rows: [], rowCount: 0 });
 
@@ -69,9 +40,8 @@ const { fetchVenueFromGoogle } = crowdRouter.__testables;
 const { toVenueShape } = require('../routes/publicCrowd').__testables;
 const venueSearchRouter = require('../routes/venueSearch');
 
-// The three-hour strip services/crowdAlerts.js builds, recorded on its way to
-// pickPeak (section 9). crowdAlerts takes generateHourlyForecast off crowdEngine
-// when it loads, so the recorder goes in for the require and straight back out.
+// The three-hour strip services/crowdAlerts.js builds, recorded on its way to pickPeak
+// (section 9).
 const alertStrips = [];
 const crowdAlerts = (() => {
   const real = crowdEngine.generateHourlyForecast;
@@ -150,9 +120,6 @@ function bar(over = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 1. THE ZONE NAMES BOTH NIGHTS EXACTLY
-// ---------------------------------------------------------------------------
 
 test('a wall-clock hour has one instant, none inside the spring gap, and two in the autumn overlap', () => {
   assert.deepEqual(zone.wallClockInstants(2026, 11, 1, 0, 0, NY).map(iso), ['2026-11-01T04:00:00Z']);
@@ -178,9 +145,6 @@ test('the hour the clock shows twice means the showing that has not finished yet
   assert.equal(at('2026-11-01T05:30:00Z'), '2026-11-01T05:00:00Z', 'asked during the first 1 AM: that one');
   assert.equal(at('2026-11-01T06:30:00Z'), '2026-11-01T06:00:00Z', 'asked during the second 1 AM: that one');
   assert.equal(at('2026-11-01T09:00:00Z'), '2026-11-01T05:00:00Z', 'asked afterwards: the first again');
-  // A minute inside the hour shown twice belongs to its showing's hour, which
-  // starts at the top of that hour: at 1:20 the second time, 1:30 is the second
-  // 1:30, ten minutes ahead, not the first one fifty minutes back.
   const oneThirty = { year: 2026, month: 11, day: 1, hour: 1, minute: 30 };
   const at130 = (nowIso) => iso(zone.instantForWallClock(oneThirty, NY, Date.parse(nowIso)));
   assert.equal(at130('2026-11-01T06:20:00Z'), '2026-11-01T06:30:00Z', '1:20 during the second 1 AM');
@@ -204,9 +168,6 @@ test('an unusable zone is no zone, and Google\'s shape reads either way', () => 
   assert.equal(zone.placeTimeZone(null), null);
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE STRIP'S HOURS AND INSTANTS, ON BOTH SIDES OF BOTH CHANGES
-// ---------------------------------------------------------------------------
 
 const FALL_NOW = '2026-11-01T04:30:00Z';   // 12:30 AM EDT, half an hour before the first 1 AM
 const SPRING_NOW = '2027-03-14T05:30:00Z'; // 12:30 AM EST
@@ -304,9 +265,6 @@ test('a 24-slot strip is 24 slots either night', () => {
   assert.equal(spring[23].at, '2027-03-15T00:00:00Z', 'Sunday 8 PM is EDT');
 });
 
-// ---------------------------------------------------------------------------
-// 3. NO ZONE: THE ONE OFFSET, EXACTLY AS BEFORE
-// ---------------------------------------------------------------------------
 
 test('a venue with no zone keeps the fixed offset and the old walk, timestamp for timestamp', async () => {
   for (const tz of ['UTC', NY]) {
@@ -315,9 +273,6 @@ test('a venue with no zone keeps the fixed offset and the old walk, timestamp fo
         const base = wall(2026, 11, 1, 0);
         const slots = I.forecastSlots(noZone, base, 4, Date.parse(FALL_NOW));
         assert.deepEqual(slots.map((s) => label(s.ts)), ['12 AM', '1 AM', '2 AM', '3 AM'], tz);
-        // The old strip: consecutive wall-clock hours, each converted with the
-        // one offset Google gave (-240 all night, so everything after 2 AM is
-        // an hour early; that is the degradation a zone-less venue keeps).
         assert.deepEqual(slots.map((s) => iso(s.instantMs)), [
           '2026-11-01T04:00:00Z', '2026-11-01T05:00:00Z', '2026-11-01T06:00:00Z', '2026-11-01T07:00:00Z',
         ], tz);
@@ -348,9 +303,6 @@ test('a single timestamp\'s event instant uses the zone when there is one, and t
     '2027-03-15T01:00:00Z');
 });
 
-// ---------------------------------------------------------------------------
-// 4. END TO END: predictHourlyForecast WITH THE CLOCK FROZEN ON THE NIGHT
-// ---------------------------------------------------------------------------
 
 // The vendor's hourly list for the night, one entry per real hour, each
 // carrying the instant it describes so the slot that received it can be read.
@@ -364,9 +316,8 @@ function hourlyWeather(fromIso, hours) {
 }
 const LIVE = { temp: 54, humidity: 65, windSpeed: 5, isRaining: false, conditionId: 800, marker: 'live' };
 
-// Runs one strip with the clock frozen at `nowIso` and returns each entry's
-// label with the weather it was scored on. The weather is read where the rule
-// engine receives it; with no baseline rows that is every slot.
+// The weather is read where the rule engine receives it; with no baseline rows that is
+// every slot.
 async function frozenStrip(venue, nowIso, startHour, count, baseWall, wx) {
   const seen = [];
   const realScore = crowdEngine.calculateCrowdScore;
@@ -428,9 +379,7 @@ test('a venue with no zone keeps the old weather match through the same night', 
   assert.deepEqual(seen, ['12 AM=live', '1 AM=live', '2 AM=2026-11-01T06:00:00Z', '3 AM=2026-11-01T07:00:00Z']);
 });
 
-// The Ticketmaster windows the strip asks for. `rangeOk` false makes every
-// range prefetch fail, so every slot asks for its own hour and its window can
-// be read; true lets the prefetch answer for the whole strip.
+// The Ticketmaster windows the strip asks for.
 async function eventWindows(venue, nowIso, startHour, count, baseWall, rangeOk) {
   const calls = [];
   const realFetch = global.fetch;
@@ -510,9 +459,6 @@ test('a single prediction on the far side of the change reads its event window a
     'with the zone, Sunday 8 PM is 01:00Z; with only Saturday\'s offset it stays an hour early');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE CLOCK "NOW", AND WALKING A STRIP THAT HAS NO 2 AM
-// ---------------------------------------------------------------------------
 
 test('the venue clock reads the zone, so a payload cached across the change is not an hour off', () => {
   // Google said -240 before 2 AM; the payload is still cached at 1:30 AM EST.
@@ -574,9 +520,6 @@ test('the best-time line does not send people to Monday\'s 12 AM as if it were S
   assert.notEqual(peak.startIdx, 22, 'Monday 12 AM is closed and cannot be Sunday\'s peak');
 });
 
-// ---------------------------------------------------------------------------
-// 6. THE ZONE REACHES THE VENUE SHAPE, AND IT COSTS NOTHING
-// ---------------------------------------------------------------------------
 
 test('the crowd card and the public demo carry Google\'s zone into the venue', async () => {
   const place = {
@@ -623,13 +566,6 @@ test('every mask that feeds the crowd model asks for timeZone, and only on masks
   masks.push(['routes/venueSearch.js', [...search[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).join(',')]);
 
   const fields = (mask) => mask.split(',').map((f) => f.trim().replace(/^places\./, ''));
-  // The masks whose venue is scored on its own clock: every one that asks for
-  // the offset (the search's venues are scored through the batch), plus the
-  // badge, which scores through the predictor and used to estimate its clock
-  // from the longitude. (Birdie's search mask is text for the model, and the
-  // crowd tool reads the details cache's payload, so the cache's mask is the
-  // one that has to carry the zone for it. It sent a mask of its own until
-  // 2026-09-27, which is why this count was eight.)
   const feeding = masks.filter(([rel, mask]) =>
     fields(mask).includes('utcOffsetMinutes') || rel === 'routes/badge.js');
   assert.equal(feeding.length, 7,
@@ -637,27 +573,13 @@ test('every mask that feeds the crowd model asks for timeZone, and only on masks
   for (const [rel, mask] of feeding) {
     assert.ok(fields(mask).includes('timeZone'), `${rel}: ${mask} does not ask for timeZone`);
   }
-  // timeZone is Pro. Every mask that carries it also carries an Enterprise
-  // field (rating, userRatingCount, priceLevel, currentOpeningHours), so the
-  // request is billed at Enterprise either way and the zone adds nothing.
   for (const [rel, mask] of masks.filter(([, m]) => fields(m).includes('timeZone'))) {
     assert.ok(['rating', 'userRatingCount', 'priceLevel', 'currentOpeningHours'].some((f) => fields(mask).includes(f)),
       `${rel}: timeZone on a mask with no Enterprise field would raise its price`);
   }
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE MAP AND THE VOTE LIST: SEARCH, THEN POST /api/crowd/batch
-//
-// The app scores its lists through the batch with the venue fields the search
-// returned. Those carried only utcOffsetMinutes, the offset in force when the
-// list was fetched, and the app re-scores a list it still holds once its scores
-// are half an hour old. Re-scored after 2 AM on 2026-11-01, a New York list
-// still said -240 and put its pins on 2 AM while the venue card, which reads
-// the zone, said 1 AM. The search and details shapes now carry the zone, the
-// app forwards it, and the batch prefers it; a client that does not send it
-// gets exactly the old answer.
-// ---------------------------------------------------------------------------
+// The app scores its lists through the batch with the venue fields the search returned.
 
 // A New York bar as Google describes it, zone in its documented { id } shape.
 const PLACE_NY = {
@@ -808,15 +730,7 @@ test('spring forward: a list re-scored at 3:30 AM is on 3 AM, not the 2 AM Satur
     'without the zone, the old answer: an hour the clock never shows that night');
 });
 
-// ---------------------------------------------------------------------------
-// 8. A CLOCK THAT MOVES BY HALF AN HOUR
-//
-// Lord Howe Island runs at UTC+10:30, and +11:00 in summer. On 2027-04-04 its
-// clock goes back from 2:00 to 1:30 (15:00Z on the 3rd); on 2026-10-04 it jumps
-// from 2:00 to 2:30 (15:30Z on the 3rd). A strip that stepped a fixed
-// 3,600,000 ms fell on the half hour after either change and read every later
-// slot's weather and events at half past while labelling it on the hour.
-// ---------------------------------------------------------------------------
+// Lord Howe Island runs at UTC+10:30, and +11:00 in summer.
 
 const LORD_HOWE = 'Australia/Lord_Howe';
 const island = (over = {}) => bar({
@@ -914,15 +828,6 @@ test('the Chatham Islands change at 2:45: the quarter hour from 3:45 is no slot,
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// 9. THE CROWD ALERT'S NEXT THREE HOURS
-//
-// services/crowdAlerts.js scores the venue's next three hours with the rule
-// engine (crowdEngine.generateHourlyForecast) and names the busiest later one
-// ("usually peaks around 2 AM"). That strip counted base + i hours, so at
-// 1 AM EST on 2027-03-14 it held 1, 2 and 3 AM, and 2 AM does not exist that
-// night. With the venue's zone it walks the clock the model's strip walks.
-// ---------------------------------------------------------------------------
 
 test('the rule-engine strip walks the venue\'s clock when it has a zone, and the old hours without one', async () => {
   for (const tz of ['UTC', NY]) {
@@ -953,10 +858,8 @@ test('the rule-engine strip walks the venue\'s clock when it has a zone, and the
   }
 });
 
-// The sweep end to end, with the clock frozen at `nowIso`: one confirmed flock
-// 90 minutes out at a well-reviewed New York bar whose ml_venues row carries
-// `timezone`. Nobody is a member, so nothing is pushed; what is under test is
-// the strip the sweep builds on the way to its decision.
+// The sweep end to end, with the clock frozen at `nowIso`: one confirmed flock 90 minutes
+// out at a well-reviewed New York bar whose ml_venues row carries `timezone`.
 async function alertSweepStrips(nowIso, timezone) {
   const realQuery = pool.query;
   const realEnabled = firebaseService.isEnabled;

@@ -1,37 +1,6 @@
 /**
- * THE NEW MESSAGE SHEET.
- *
- * This was an arrow function declared inside `FlockAppInner` and mounted as
- * `<NewDmModal />`, which meant React saw a new component TYPE on every render
- * of the app shell and threw the whole sheet away rather than reconciling it.
- * Two things inside it made that visible within one word of typing.
- *
- * `SearchInputLocal` holds the typed value in its own state and commits it
- * upward on a 400ms debounce. Its unmount clears that pending timer, so the
- * search for anything after the first commit never left the browser and the
- * results list stayed empty. `DialogBehavior` moves focus to the first
- * focusable element on mount, which is the Close button, so focus jumped out
- * of the search box mid word and a space bar then closed the sheet.
- *
- * Neither was a bug in either helper. Both are correct behaviour for a
- * component that is genuinely mounting, and the sheet was genuinely mounting,
- * over and over, because its type was rebuilt on every parent render. Binding
- * it at module scope gives it one identity for the life of the page.
- *
- * Everything it reads arrives as a prop, which is what VenueDashboard,
- * ChatDetail and AddFriends already do and what
- * `__tests__/extractionEquivalence.test.js` checks. `DialogBehavior` and
- * `SearchInputLocal` are props rather than imports because they live at module
- * scope in App.js and are not exported.
- *
- * The body below is the old block verbatim, including its original
- * indentation, apart from the explainer line that sat under the title (gone,
- * 2026-11-28) and the search box's label and placeholder. Those two
- * said the box matched a name or an email. `GET /api/users/search` matches
- * `users.name` and nothing else, deliberately, so that nobody can confirm
- * somebody's address by typing it in. Offering an email there promised a
- * lookup the server has never performed, and the person who tried one got
- * "No users found" about a friend who is right there.
+ * `SearchInputLocal` holds the typed value in its own state and commits it upward on a
+ * 400ms debounce.
  */
 import React from 'react';
 import Icons from './ui/Icons';
@@ -59,11 +28,7 @@ const NewDmModal = ({
 }) => {
     const usersToShow = dmSearchText.trim() ? dmModalResults : suggestedUsers;
 
-    /* `kb-lift` (index.css) raises the sheet by the keyboard's height. The
-       search box sits at the top of it, so the box itself stayed visible, but
-       the people it finds were listed under the keys. The list's own bottom
-       padding carries var(--safe-bottom), which is the strip the lift has
-       already taken off. */
+    /* `kb-lift` (index.css) raises the sheet by the keyboard's height. */
     return showNewDmModal && (
       <div className="kb-lift" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => setShowNewDmModal(false)} label="New message" />
@@ -81,9 +46,8 @@ const NewDmModal = ({
             {!dmSearchText.trim() && usersToShow.length > 0 && (
               <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.5px', padding: '4px 4px 8px', margin: 0 }}>Suggested</p>
             )}
-            {/* The rows that are coming, in the row's own shape, bare like
-                the rows below: the 44px face, the name and the flocks line.
-                A ring and "Searching..." used to stand here. */}
+            {/* The rows that are coming, in the row's own shape, bare like the rows
+                below: the 44px face, the name and the flocks line. */}
             {dmModalSearching && (
               <SkeletonStatus label="Searching people">
                 {['48%', '40%', '56%'].map((w) => (
@@ -91,9 +55,8 @@ const NewDmModal = ({
                 ))}
               </SkeletonStatus>
             )}
-            {/* A failed search, in the server's own words, rather than "No
-                users found" drawn over a lookup that never completed. Set in
-                App.js's handleDmSearch catch, arrives through newDmModalProps. */}
+            {/* A failed search, in the server's own words, rather than "No users found"
+                drawn over a lookup that never completed. */}
             {!dmModalSearching && dmSearchError && dmSearchText.trim() && (
               <BirdNote layout="row" size={48} role="status" body={dmSearchError} style={{ padding: '16px 12px' }} />
             )}

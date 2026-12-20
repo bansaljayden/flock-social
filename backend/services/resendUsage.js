@@ -1,36 +1,7 @@
 'use strict';
 
-// THE RESEND METER.
-//
-// How many emails today and this month have used of Resend's caps, read from
-// Resend's own API, so the money hub can warn before mail stops. The account
-// is on the free plan: 100 emails a day and 3,000 a month, and every signup
-// verification, password reset and notice counts against both. At either cap
-// Resend sends nothing more until that window resets, so a busy launch day
-// could stop signups from verifying. Nothing in this repo counts every email
-// (venue_digest_sends counts the digest only), so Resend is the only place
-// the whole count exists.
-//
-// GET https://api.resend.com/usage
-// Header: Authorization: Bearer <RESEND_API_KEY>
-// Answers {"object":"usage","emails":{"daily":{used, limit, sent, received,
-// resets_at}, "monthly":{...}}, "contacts":...}. Only emails.daily and
-// emails.monthly are read.
-//
-// THE KEY. It is read from process.env.RESEND_API_KEY at call time, the same
-// variable services/emailService.js sends mail with, and goes nowhere but that
-// header. It is never logged, never returned and never part of an error: a
-// failure is logged by its HTTP status or the error's name alone, because a
-// fetch error's message can quote the request.
-//
-// A FAILURE IS NEVER A ZERO. With no key the answer is 'unset'; a refusal, a
-// timeout or an answer in a shape this file does not know is 'failed', with
-// our own words for why and no numbers.
-//
-// HELD FOR 10 MINUTES. The daily cap is small enough that a launch morning can
-// move it in an hour, so the hold is shorter than the MapTiler meter's. One
-// process holds the cache; the application runs on one server (Railway
-// numReplicas 1), so there is no second copy to disagree with it.
+// How many emails today and this month have used of Resend's caps, read from Resend's own
+// API, so the money hub can warn before mail stops.
 
 const costModel = require('./costModel');
 
@@ -58,11 +29,7 @@ function included() {
 
 const isCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-/**
- * One window (daily or monthly). A limit may be null, which is how a plan with
- * no cap on that window would answer; anything else that is not a positive
- * number is a shape this file does not know. Returns null for that.
- */
+/** One window (daily or monthly). */
 function parseWindow(w) {
   if (!w || typeof w !== 'object') return null;
   if (!isCount(w.used)) return null;
@@ -80,10 +47,7 @@ function parseWindow(w) {
   return { used: w.used, limit, resetsAt, share: limit === null ? null : w.used / limit };
 }
 
-/**
- * Turn Resend's JSON answer into the two windows. Returns null for a shape
- * this file does not know, which the caller reports as a failed read.
- */
+/** Turn Resend's JSON answer into the two windows. */
 function parseUsage(body) {
   if (!body || typeof body !== 'object' || !body.emails || typeof body.emails !== 'object') return null;
   if (body.object !== undefined && body.object !== 'usage') return null;
@@ -160,15 +124,7 @@ function pastReset(value, now) {
   });
 }
 
-/**
- * Today's and this month's email usage against Resend's caps.
- *
- * @param {object} [opts]
- * @param {Function} [opts.fetchImpl] a fetch, for the suite; global fetch otherwise
- * @param {Date} [opts.now]
- * @param {boolean} [opts.force] skip the hold, but not within a minute of the last read
- * @returns {Promise<object>} { status: 'read'|'unset'|'failed', ... } with `cached`
- */
+/** Today's and this month's email usage against Resend's caps. */
 async function readUsage({ fetchImpl = null, now = new Date(), force = false } = {}) {
   const key = plainKey();
   if (!key) return { ...unset(), cached: false };

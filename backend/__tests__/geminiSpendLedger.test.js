@@ -1,39 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// MONEY. Gemini is billed PER TOKEN and it is the one paid upstream in this app
-// whose call count a user can steer directly, because routes/ai.js runs a tool
-// loop on prompts they write.
-//
-// What was actually here before this file. There WAS a per-account meter —
-// services/birdieUsage.js, 150 turns a day and 15 a minute — so the claim that
-// Gemini had "no per-account ledger at all" was wrong. The real defect was
-// narrower and worse: that meter counts CONVERSATION TURNS, and one turn is not
-// one billed call. The route makes the first send, then up to five more tool
-// rounds, and every one of those re-sends the entire conversation because the
-// SDK keeps no server-side session. A transient 429/5xx buys each of them one
-// retry on top. So ONE unit of the turn meter authorised up to TWELVE billed
-// calls, of a payload the caller sizes: the body validator accepts 24 messages
-// of 4,000 characters, which is ~200,000 input tokens for a single "message".
-// Five out of every six Gemini calls the app made passed through no meter at
-// all, and there was no process-wide ceiling of any kind — utils/placesBudget.js
-// has GLOBAL_DAILY, Gemini had nothing. 150 turns a day times that payload times
-// as many free accounts as anyone cares to register is the same four-figure
-// monthly shape as the Places hole placesBudget.js was written to close.
-//
-// So this file pins three properties:
-//   1. EVERY chat.sendMessage charges the ledger — the retry too — and the
-//      charge lands BEFORE the vendor call, because an aborted paid request is
-//      still billed (utils/upstream.js).
-//   2. The charge is denominated in TOKENS, not calls, so a long prompt costs
-//      more than a short one and a later tool round costs more than an early
-//      one.
-//   3. There is a ceiling per account and a ceiling for the whole process, and
-//      the account is named from a VERIFIED token by the same single function
-//      the billed-image meter uses.
-//
-// It does NOT claim to bound the output half. Nothing sets maxOutputTokens, so
-// one reply's length is the model's business; settleGeminiCall notices it after
-// the fact instead. See the report in services/birdieUsage.js.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -50,11 +15,8 @@ process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.NODE_ENV;
 
-// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js)
-// before anything below can read it. Both meters in this file key their day on
-// the UTC date and most tests charge and then read back, so from the real
-// clock whichever test was under way at 00:00 UTC read the new day's empty
-// counter and failed.
+// The clock is pinned to the middle of a UTC day (helpers/pinnedClock.js) before anything
+// below can read it.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -66,9 +28,6 @@ const aiSrc = fs.readFileSync(path.join(BACKEND, 'routes', 'ai.js'), 'utf8');
 
 const { TOKEN_ALGORITHMS, signUserToken } = require('../middleware/auth');
 
-// ---------------------------------------------------------------------------
-// The real ledger
-// ---------------------------------------------------------------------------
 const birdieUsage = require('../services/birdieUsage');
 const {
   estimateGeminiTokens,
@@ -86,9 +45,8 @@ const {
 const realAllow = birdieUsage.allowGeminiCall;
 const realSettle = birdieUsage.settleGeminiCall;
 
-// routes/ai.js destructures these at load, so the module object is instrumented
-// BEFORE the router is required. Both wrappers call through to the real
-// implementation — what is being observed is the wiring, not a stub.
+// routes/ai.js destructures these at load, so the module object is instrumented BEFORE
+// the router is required.
 let ledgerCalls = [];
 let settleCalls = [];
 let refuseFrom = null; // 1-based index of the first call to force a refusal on
@@ -105,9 +63,7 @@ birdieUsage.settleGeminiCall = (userId, estimated, actual) => {
   return added;
 };
 
-// ---------------------------------------------------------------------------
 // Harness for the real /api/ai router (same technique as paidCallBudgets)
-// ---------------------------------------------------------------------------
 const pool = require('../config/database');
 pool.query = (sql) => {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
@@ -169,9 +125,6 @@ test.beforeEach(() => {
   sendCalls = [];
   sendImpl = null;
   refuseFrom = null;
-  // A fresh account per test: the TURN meter (15/min, 150/day) has no reset
-  // hook by design — production code must never reset a spending counter — so
-  // tests move to a new id rather than rewinding one.
   CURRENT_USER = { id: ++nextUserId, name: 'Ava' };
 });
 
@@ -192,9 +145,6 @@ const spent = (uid) => {
   return PER_USER_DAILY_TOKENS - s.userDayRemaining;
 };
 
-// ---------------------------------------------------------------------------
-// 1. The estimator is denominated in tokens, and output is not free
-// ---------------------------------------------------------------------------
 
 test('the estimate grows with the size of the prompt', () => {
   const small = estimateGeminiTokens(100);
@@ -213,9 +163,6 @@ test('an unmeasurable prompt is still charged the output reserve, never zero', (
     'a reply we have not seen yet is still billed, and at the higher output rate');
 });
 
-// ---------------------------------------------------------------------------
-// 2. The ledger itself
-// ---------------------------------------------------------------------------
 
 test('a refused call is charged nothing — all or nothing', () => {
   __resetGeminiSpend();
@@ -249,15 +196,8 @@ test('the rolling hour is the first wall inside a single instant', () => {
 });
 
 test('waiting out the hour does not buy an unlimited day', () => {
-  // Found by mutation: with time frozen, the rolling hour refuses first, so
-  // deleting the DAILY ceiling entirely changed nothing any test could see. A
-  // patient caller does not experience frozen time — they wait an hour and come
-  // back, and the daily ceiling is the only thing standing between that and 24
-  // hours of full-rate spend. So the clock is advanced here.
-  //
-  // From 01:00 UTC, not from whenever the suite runs. The four bursts and the
-  // refused fifth span 4h04m, so a start after 19:56 UTC put the fifth on the
-  // next UTC day, where the daily ceiling had reset, and it went through.
+  // Found by mutation: with time frozen, the rolling hour refuses first, so deleting the
+  // DAILY ceiling entirely changed nothing any test could see.
   const uid = 505;
   const STEP_MS = 61 * 60 * 1000;
   const start = Date.UTC(2026, 6, 15, 1, 0, 0);
@@ -291,11 +231,7 @@ test('waiting out the hour does not buy an unlimited day', () => {
 });
 
 test('waiting out the hour does not wipe it either', () => {
-  // The rolling hour must survive a UTC day rollover. utils/probeBudget.js
-  // documents the trap: rebuilding the entry on the day boundary discards live
-  // hourly timestamps, so a caller who spends their hour in the last minutes of
-  // the day gets a second full hour seconds later, at a moment they can compute
-  // exactly.
+  // The rolling hour must survive a UTC day rollover.
   __resetGeminiSpend();
   const uid = 507;
   assert.strictEqual(realAllow(uid, PER_USER_HOURLY_TOKENS), true);
@@ -324,8 +260,7 @@ test('the GLOBAL ceiling refuses even a brand new account', () => {
 test('a call larger than any allowance is refused, not thrown', () => {
   __resetGeminiSpend();
   // `tokens` is derived from user input here — somebody pasting an essay must be
-  // throttled, not handed a 500. Only a value the estimator could never have
-  // produced is a programming error.
+  // throttled, not handed a 500.
   assert.strictEqual(realAllow(505, PER_USER_HOURLY_TOKENS + 1), false);
   assert.strictEqual(geminiSpendStatus(505).globalUsed, 0);
   for (const bad of [0, -1, 1.5, NaN, '100', null, undefined]) {
@@ -336,9 +271,7 @@ test('a call larger than any allowance is refused, not thrown', () => {
 
 test('an unusable account id is refused and never shares a bucket', () => {
   __resetGeminiSpend();
-  // Number(null), Number(''), Number(false) and Number([]) are all 0, so a
-  // permissive check would give every unidentifiable caller one shared allowance
-  // AND let them through. Fail closed — this is a spending control.
+  // Fail closed — this is a spending control.
   for (const bad of [null, undefined, 0, -1, 1.5, '', 'abc', true, [9], {}, NaN]) {
     assert.strictEqual(realAllow(bad, 100), false, `${String(bad)} is not an account`);
   }
@@ -365,9 +298,6 @@ test('settling charges the shortfall and never refunds an over-estimate', () => 
   assert.strictEqual(realSettle(null, 1000, 9e9), 0, 'and an unusable id settles nothing');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The route charges EVERY call, which is the hole this file exists to close
-// ---------------------------------------------------------------------------
 
 test('a tool loop charges the ledger once per Gemini call, not once per turn', async () => {
   sendImpl = toolRounds(3); // 3 rounds emitting a tool call, then final text
@@ -424,9 +354,7 @@ test('a later tool round is charged more than an earlier one, because the whole 
 });
 
 test('the whole prompt is measured, not just the new message', async () => {
-  // The system instruction and every tool declaration go up the wire on every
-  // call. Charging only the user's words would under-count a short question by
-  // the better part of 2,000 tokens.
+  // The system instruction and every tool declaration go up the wire on every call.
   await chat({ messages: [{ role: 'user', text: 'hi' }] });
   assert.strictEqual(ledgerCalls.length, 1);
   const systemChars = String(sendCalls[0].config.systemInstruction).length;
@@ -476,11 +404,8 @@ test('a refusal mid tool loop stops the turn and still answers, rather than 500i
 });
 
 test('the turn still carries the system prompt, the tools and a fresh deadline', async () => {
-  // Guard on the edit itself: the charge was threaded through sendWithRetry, and
-  // the SDK REPLACES config rather than merging it. Dropping the persona or the
-  // tool declarations while adding a meter would be a worse bug than the one
-  // being fixed. (paidCallBudgets.test.js asserts this too; it is repeated here
-  // because this file is what changed the function.)
+  // Dropping the persona or the tool declarations while adding a meter would be a worse
+  // bug than the one being fixed.
   sendImpl = toolRounds(2);
   await chat();
   assert.strictEqual(sendCalls.length, 3);
@@ -494,12 +419,8 @@ test('the turn still carries the system prompt, the tools and a fresh deadline',
 });
 
 test('a ledger refusal looks like the 429 it is, and is still not retried', async () => {
-  // Found by mutation: deleting the `geminiBudget` guard from the retry path
-  // changed nothing, because the refusal happened not to match the transient
-  // test — its MESSAGE contained neither "quota" nor "unavailable". That is a
-  // property of a sentence, not of a design, and it would have quietly become a
-  // retry loop the first time somebody reworded the error. The refusal now
-  // carries status 429, which is what it is, and the guard is what stops it.
+  // The refusal now carries status 429, which is what it is, and the guard is what stops
+  // it.
   const src = aiSrc.slice(aiSrc.indexOf('class GeminiBudgetError'), aiSrc.indexOf('const BIRDIE_BUSY_MESSAGE'));
   assert.match(src, /this\.status = 429/,
     'the refusal must be classified honestly, so the guard that skips the retry is load-bearing');
@@ -512,10 +433,7 @@ test('a ledger refusal looks like the 429 it is, and is still not retried', asyn
 });
 
 test('a payload we cannot measure is charged expensively, never free', () => {
-  // The estimator is fed a character count. If that count cannot be taken, the
-  // only safe direction is to assume the payload is huge: a body we cannot
-  // measure must not be a body that costs nothing, or "unmeasurable" becomes
-  // the cheapest way to talk to a paid model.
+  // The estimator is fed a character count.
   const decl = /const UNMEASURABLE_PAYLOAD_CHARS = ([\d_]+);/.exec(aiSrc);
   assert.ok(decl, 'routes/ai.js must declare a fallback size');
   const fallback = Number(decl[1].replace(/_/g, ''));
@@ -539,15 +457,8 @@ test('a payload we cannot measure is charged expensively, never free', () => {
 });
 
 test('what the model sends back is charged on the next round', async () => {
-  // The reply becomes part of the prompt of the very next call, because the SDK
-  // re-sends the whole conversation. A verbose model is therefore something the
-  // caller pays for, and dropping the reply from the running total is a
-  // discount on exactly the turns that cost the most.
-  // The bulk has to be in a part the TOOL RESULT does not echo back, or the
-  // next round grows by that much anyway and the test proves nothing. Found by
-  // mutation: a huge `args.tab` comes straight back inside the functionResponse,
-  // so deleting responseChars entirely still looked correct. Text alongside the
-  // call is carried by the conversation and by nothing else.
+  // The reply becomes part of the prompt of the very next call, because the SDK re-sends
+  // the whole conversation.
   const BIG = 'z'.repeat(60_000);
   sendImpl = (_p, call) => (call === 1
     ? { candidates: [{ content: { parts: [
@@ -580,15 +491,8 @@ test('an absent usageMetadata leaves the estimate standing rather than zeroing i
 });
 
 test('a body with no message spends nothing, on either meter', async () => {
-  // An earlier change, found re-auditing this file's own fix. `messages.*.text` is
-  // optional in the validator, so `{ messages: [{}] }` is a well-formed request
-  // with nothing to say. The payload was then unmeasurable, and the ledger
-  // charges an unmeasurable payload at the deliberately-expensive fallback rate
-  // — about 100,000 tokens — for a request that never reaches Gemini at all.
-  // The turn meter allows 150 of those a day, so TWO accounts could have burnt
-  // the whole 30,000,000-token process ceiling and taken Birdie down for
-  // everybody without spending a cent of Google's money. A meter that can be
-  // driven by requests it refuses is a denial-of-service surface, not a control.
+  // `messages.*.text` is optional in the validator, so `{ messages: [{}] }` is a
+  // well-formed request with nothing to say.
   const uid = CURRENT_USER.id;
   const before = getUsedToday(uid);
   for (const body of [
@@ -609,26 +513,14 @@ test('a body with no message spends nothing, on either meter', async () => {
 });
 
 test('the location prefix never turns a missing message into the word "undefined"', async () => {
-  // The same body with coordinates attached used to become
-  // "[My approximate location: 39.74,-104.98]\nundefined" — a real paid call
-  // asking the model about nothing.
   const res = await chat({ messages: [{ role: 'user' }], location: { lat: 39.74, lng: -104.98 } });
   assert.strictEqual(res.status, 400);
   assert.strictEqual(sendCalls.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Adversarial: the spellings that beat URL-pattern gates
-// ---------------------------------------------------------------------------
 
 test('no spelling of the chat URL reaches the handler unmetered', async () => {
-  // The class of bug that beat the billed-image limiter twice: Express does not
-  // collapse repeated slashes, routes case-insensitively, treats a trailing
-  // slash as the same route, and decodes percent escapes. Any of those that
-  // still reaches the handler must still be charged. This meter lives INSIDE the
-  // route handler rather than behind a URL regex, which is what makes that true
-  // by construction — but "by construction" is what the last two agents also
-  // believed, so it is measured.
+  // Any of those that still reaches the handler must still be charged.
   for (const spelling of [
     '/api/ai/chat',
     '/api/AI/chat',
@@ -656,18 +548,14 @@ test('no spelling of the chat URL reaches the handler unmetered', async () => {
 });
 
 test('the charge is not gated on a URL pattern at all', () => {
-  // If a future edit ever moves this meter behind a route regex in routes/ai.js,
-  // it inherits every spelling bug above. There is no such regex today and there
-  // should not be one: the charge sits next to the call it is paying for.
+  // If a future edit ever moves this meter behind a route regex in routes/ai.js, it
+  // inherits every spelling bug above.
   const chargeLine = /allowGeminiCall\(/.exec(aiSrc);
   assert.ok(chargeLine, 'routes/ai.js must charge the ledger');
   assert.ok(!/req\.(path|originalUrl|baseUrl)/.test(aiSrc),
     'routes/ai.js must not decide what to charge from the spelling of a URL');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Identity: one derivation of "which account is this", used by both meters
-// ---------------------------------------------------------------------------
 
 function liftBilledImageKey() {
   const fn = /function billedImageKey\(req\) \{[\s\S]*?\n\}/.exec(serverSrc);
@@ -713,9 +601,7 @@ test('rotating addresses buys no extra Birdie allowance, and one address is not 
   mini.post('*', (_req, res) => res.status(201).json({ ok: true }));
   const s = http.createServer(mini);
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  // Closed in a finally: a failing assertion inside the block used to leave this
-  // listener open, and node --test then waited on a live handle instead of
-  // reporting the failure. A test that hangs on failure reads as a hung suite.
+  // A test that hangs on failure reads as a hung suite.
   try {
     const url = `http://127.0.0.1:${s.address().port}/api/ai/chat`;
 
@@ -745,9 +631,6 @@ test('rotating addresses buys no extra Birdie allowance, and one address is not 
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. The turn meter, which the spend ledger sits underneath
-// ---------------------------------------------------------------------------
 
 test('the turn meter fails closed on an id it cannot use', () => {
   for (const bad of [null, undefined, 0, -1, '', 'abc', true, [9], {}]) {
@@ -761,24 +644,12 @@ test("'5' and 5 are one account in the turn meter too", () => {
   assert.strictEqual(checkUserRateLimit('7777').allowed, true);
   assert.strictEqual(getUsedToday(7777), before + 1,
     'a client shown one number while the meter enforces another is how a limit gets debugged as a bug');
-  // Both directions, found by mutation: the meter WRITES through accountKey, so
-  // reading a raw id happens to work for the number spelling and silently
-  // reports zero for the string one. services/entitlements.js is the caller, and
-  // a zero there tells the client it has its whole day's allowance left while
-  // the meter is already counting down.
   assert.strictEqual(getUsedToday('7777'), before + 1,
     "reading a raw id makes '7777' a different account from 7777 on the way out");
 });
 
-// ---------------------------------------------------------------------------
-// 7. The comments that made the REST side look already handled
-// ---------------------------------------------------------------------------
 
 test('the socket image comments no longer quote a limit that does not exist', () => {
-  // Both halves of the old sentence were wrong: apiLimiter is 3000 per 15
-  // minutes, not 300, and there is now a real per-image meter on the REST side.
-  // That wrong number is what made REST look protected, and it is a direct cause
-  // of the hole server.js's billed-image limiter had to close.
   assert.ok(!/300 requests per 15 minutes/.test(handlersSrc),
     'the ten-times-too-small figure must not survive anywhere in this file');
   assert.ok(!/300\n\s*\/\/ requests per 15 minutes/.test(handlersSrc),
@@ -791,11 +662,7 @@ test('the socket image comments no longer quote a limit that does not exist', ()
 });
 
 test('the figure those comments quote is the figure server.js enforces', () => {
-  // Not anchored on `isDev ?` any more: apiLimiter is now wrapped in
-  // countOncePerRequest, because `app.use('/api', apiLimiter, router)` charged
-  // every request that fell through it and one request cost one to four units
-  // depending on which route was asked for. The figure this test exists to pin
-  // is max/windowMs, and that is unchanged.
+  // The figure this test exists to pin is max/windowMs, and that is unchanged.
   const apiLimiter = /const apiLimiter = [\s\S]*?\n\}\), 'apiLimiter'\);/.exec(serverSrc);
   assert.ok(apiLimiter, 'server.js must declare apiLimiter');
   assert.match(apiLimiter[0], /max: 3000/,
@@ -803,30 +670,10 @@ test('the figure those comments quote is the figure server.js enforces', () => {
   assert.match(apiLimiter[0], /windowMs: 15 \* 60 \* 1000/);
 });
 
-// ---------------------------------------------------------------------------
-// 8. Eviction — kept last, because it deliberately floods the shared maps
-// ---------------------------------------------------------------------------
 
 test('overflowing the tracked-account maps never drops the caller that caused it', () => {
-  // An earlier change, found re-auditing this file's own fix. Eviction is
-  // least-consumed-first, and a brand new entry has consumed nothing — so it
-  // sorts first and is exactly the entry a post-insert eviction deletes. The
-  // caller who trips the threshold is the caller who is spending, so that
-  // version threw their counter away: the turn meter's following `.get()` came
-  // back undefined and 500'd, and the spend ledger wrote its charge to an object
-  // that was no longer in the map, which is a charge that never happened.
-  //
-  // Neither map may be clear()ed to make room either — a wholesale clear hands
-  // every tracked account a fresh allowance, so whoever fills the map wipes
-  // their own counter, which is the same bug wearing a different hat.
-  // The index matters, and getting it wrong is how this test first passed
-  // against the very ordering it exists to forbid. Eviction only fires when the
-  // map is ALREADY over MAX_TRACKED_USERS, so the two orderings trip it on
-  // different accounts: evicting before the insert first fires on account
-  // MAX + 2, evicting after it first fires on account MAX + 1. Account MAX + 1
-  // is therefore the one that separates them — under the correct ordering it is
-  // inserted with no eviction at all, and under the broken one its own insert
-  // pushes the map over and it is the zero-spend entry deleted first.
+  // Eviction is least-consumed-first, and a brand new entry has consumed nothing — so it
+  // sorts first and is exactly the entry a post-insert eviction deletes.
   const src = fs.readFileSync(path.join(BACKEND, 'services', 'birdieUsage.js'), 'utf8');
   const MAX = Number(/const MAX_TRACKED_USERS = ([\d_]+);/.exec(src)[1].replace(/_/g, ''));
 
@@ -863,9 +710,8 @@ test('overflowing the tracked-account maps never drops the caller that caused it
 });
 
 test('the eviction path is bounded work, not a scan on every call', () => {
-  // Evicting down to exactly the ceiling means a map held at the ceiling pays a
-  // full sort on EVERY charge — a self-inflicted CPU DoS for anyone able to keep
-  // it full. There has to be a gap.
+  // Evicting down to exactly the ceiling means a map held at the ceiling pays a full sort
+  // on EVERY charge — a self-inflicted CPU DoS for anyone able to keep it full.
   const src = fs.readFileSync(path.join(BACKEND, 'services', 'birdieUsage.js'), 'utf8');
   const max = Number(/const MAX_TRACKED_USERS = ([\d_]+);/.exec(src)[1].replace(/_/g, ''));
   const target = Number(/const EVICT_TARGET = ([\d_]+);/.exec(src)[1].replace(/_/g, ''));

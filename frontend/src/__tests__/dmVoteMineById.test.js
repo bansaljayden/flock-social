@@ -1,24 +1,4 @@
-/**
- * "YOUR VOTE" IN A DM'S VENUE VOTE IS FOUND BY ACCOUNT, NOT BY NAME (2026-11-17).
- *
- * Each option in a DM tally lists who voted for it. The screen found your own
- * vote by looking for your display name in that list, and a name is not an
- * account: in a thread with somebody who shares your name, their vote was
- * drawn as yours (the check, "You voted for", the card's Voted state), the two
- * of you counted as one voter, and a tap on their option was taken for an
- * un-vote of your own. The server now sends `voter_ids` beside `voters`, in the
- * same order (backend sockets/handlers.js DM_VOTE_TALLY_SQL), and this screen
- * matches on the id. A tally without ids, from a server before that, is
- * matched on the name as it was.
- *
- * Pinned here, through the rendered screen:
- *   1. the vote panel's header, count and taps, with two people named Alex;
- *   2. the shared venue card's Voted state and its tap, the same;
- *   3. an old server's answer (no ids) still finds your vote by name.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test dmVoteMineById --watchAll=false
- */
+/** Each option in a DM tally lists who voted for it. */
 const React = require('react');
 const { render, screen, fireEvent, within } = require('@testing-library/react');
 

@@ -1,8 +1,3 @@
-// ---------------------------------------------------------------------------
-// Exports ml_training_data to CSV for Python ML training
-// Run: node scripts/ml/exportCsv.js [--mode=all|weekly|realtime] [--output=path]
-// ---------------------------------------------------------------------------
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');
@@ -54,12 +49,8 @@ function escCsv(val) {
   return str;
 }
 
-// THE LABEL QUARANTINE (services/labelQuarantine.json, 2026-11-27). A realtime
-// row labelled live and dated inside a window is a value the provider made
-// from its own forecast; this CSV carries neither label_source nor
-// observed_date, so nothing downstream could tell it apart, and it is left out
-// here, in the query, and counted. train/export_training_data.js is the export
-// the retrain reads; this older one follows the same rule.
+// train/export_training_data.js is the export the retrain reads; this older one follows
+// the same rule.
 function quarantinedRowSql(fromParam, throughParam) {
   return `COALESCE(t.collection_mode = 'realtime' AND t.label_source = 'live'
       AND EXISTS (SELECT 1 FROM unnest(${fromParam}::date[], ${throughParam}::date[]) AS q(from_date, through_date)

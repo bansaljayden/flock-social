@@ -1,87 +1,5 @@
 #!/usr/bin/env node
-// ---------------------------------------------------------------------------
-// BIRDIE EVAL: the whole answer path against the real model, scored.
-//
-// Drives POST /api/ai/chat in process, through the real router: the real
-// system prompt, the real tool loop and tool code (promptSafe, the locked
-// forecast, best time, the UTC note, the owner's reading, the cards), and the
-// real post-processing (cards, fallbacks, staged plans and votes). Every tool
-// is answered from birdieEvalCases.js instead of the world:
-//
-//   Google Places    text search answered by a fixture fetch; place details
-//                    by a fixture fetchPlaceDetails
-//   the predictor    each venue's fixture curve, shaped the way the serving
-//                    switches in force and the artifact serving loads (or
-//                    --artifact) shape a real answer, confidence figure too
-//   weather, game    fixtures; the owner's reading and table counts too
-//   the database     no connection is ever opened (the PG variables are
-//                    removed before anything loads); every query is answered
-//                    from the persona asking
-//   meters           open: the eval is not a test of the meters
-//
-// Any other outbound request is refused and reported. Only Gemini is real,
-// and only in a live run.
-//
-// Usage, from backend/ (the key comes from the Railway service, never a file):
-//   railway run --service "Flock-app-" node scripts/birdie/birdieEval.js --out=F
-//   ... --only=P01,B03          those items
-//   ... --q=thistle|ramen       items whose text contains one of these
-//   ... --concurrency=4         conversations in flight at once (default 4)
-//   ... --max-tokens=1000000    stop starting items past this many tokens
-//   ... --quiet                 the grade lines and the summary, no answers
-//   ... --gemini-deadline=MS    a measurement: Birdie's per-call deadline is
-//                               replaced in this process only, to see how long
-//                               a call the real one cuts off would have taken
-//                               (in a replay, the deadline the recorded calls
-//                               are held to: see REPLAY below)
-//   ... --model=NAME           a measurement: Birdie runs on this Gemini model
-//                               in this process only (BIRDIE_MODEL is never
-//                               changed anywhere else), with the same settings
-//   ... --artifact=F            the crowd model answers as the artifact whose
-//                               metadata is F (a retrain's model_metadata.json)
-//                               instead of the one serving loads, so its
-//                               answers reach Birdie before it ships; works
-//                               with --fixtures too (THE ARTIFACT, below)
-//   ... --retry-probe=MS        a measurement: a model call still running at
-//                               MS gets one identical request sent beside it,
-//                               and how long that took, what it cost and
-//                               whether it answered is recorded on the call
-//                               (retryProbe). The route never sees it. Since
-//                               2026-11-03 the route retries a stall itself
-//                               (routes/ai.js ONE RETRY AFTER A STALL), so a
-//                               probe at the real deadline would be a second
-//                               retry beside the route's: it needs
-//                               --gemini-deadline lifted past its mark
-//   node scripts/birdie/birdieEval.js --fixtures [--as=persona]
-//                               what every tool answers, at every clock, with
-//                               no model and no key
-//
-// THE ROUTE'S OWN RETRY. A call the route sends again after a stall has the
-// same contents as the one that stalled, and is recorded with `retryOf`, the
-// index of that call in the turn; the summary counts them and what they got.
-//
-// REPLAY: --replay=F answers every model call from run F's recorded replies,
-// in order, with no key and no network, so a change to the checks, the tool
-// code or the post-processing is scored on what the real model wrote. A call
-// the recorded run never made (the route changed since) fails, and that item
-// says so. The serving switches the recorded run saw are restored from F, and
-// so is its --artifact when it named one.
-//   node scripts/birdie/birdieEval.js --replay=F [--out=G] [--gemini-deadline=MS]
-// A call F lost to the deadline is lost again, and the route's retry of it is
-// answered from F: by F's own retry when F has one (a run since 2026-11-03),
-// else by what F knew. A run that timed its stalls to the end
-// (--gemini-deadline lifted) and probed them (--retry-probe) answers the retry
-// with the stalled call's own reply when the probe answered inside the
-// deadline, at the probe's token count; any other retry stalls again. With
-// --gemini-deadline=MS a replay holds F's calls to MS: a reply F took longer
-// than MS to get is lost to the deadline, the way a run at MS would have lost
-// it. Without it, F's slow replies are served as F served them.
-//
-// RESCORE: --rescore=F scores run F's recorded answers exactly as they were,
-// with today's checks and no route at all. Replay re-drives the route with
-// today's code; rescore is the one for comparing two runs.
-//   node scripts/birdie/birdieEval.js --rescore=F [--out=G]
-// ---------------------------------------------------------------------------
+// The whole answer path against the real model, scored.
 
 'use strict';
 
@@ -97,18 +15,10 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] === undefined ? true : m[2]] : [a, true];
 }));
 const REPLAY = args.replay ? JSON.parse(fs.readFileSync(path.resolve(String(args.replay)), 'utf8')) : null;
-// --rescore=F: today's checks over run F's recorded answers exactly as they
-// were, with no route and no model. Replay re-drives the route with today's
-// code; this is the one to compare two runs with.
+// Replay re-drives the route with today's code; this is the one to compare two runs with.
 const RESCORE = args.rescore ? JSON.parse(fs.readFileSync(path.resolve(String(args.rescore)), 'utf8')) : null;
 
-// ── The environment: the model key and the serving switches, nothing else ──
-//
-// `railway run` hands this process every variable the service has. The eval
-// keeps the Gemini key, the model name, the crowd serving switches and the
-// quantile map's (they change what Birdie is told, the confidence figure
-// included), and removes every other credential and every way to a database
-// before a single application module loads.
+// `railway run` hands this process every variable the service has.
 const SWITCHES = ['CROWD_SERVE_MODE', 'CROWD_NOWCAST_ENABLED', 'CROWD_NO_CURVE_FALLBACK', 'CROWD_QMAP_ENABLED', 'CROWD_MONTH_SUPPORT', 'CROWD_ZERO_CURVE_MODEL'];
 const KEEP = new Set(['GEMINI_API_KEY', 'BIRDIE_MODEL', ...SWITCHES]);
 const SENSITIVE = /(KEY|SECRET|TOKEN|PASSWORD|PASSWD|DATABASE|^PG|URL|DSN|PRIVATE|CREDENTIAL|WEBHOOK|RAILWAY|SENTRY|POSTHOG|RESEND|STRIPE|FIREBASE|APPLE|REVENUECAT|TICKETMASTER|WEATHER|VISION|PLACES|GOOGLE|BESTTIME|ADMIN|NFC|SMTP|TWILIO|AWS|CLOUDFLARE|PAYWALL|BIRDIE|CROWD|NODE_ENV)/i;
@@ -142,11 +52,8 @@ if (!REPLAY && !RESCORE && !args.fixtures && !process.env.GEMINI_API_KEY) {
   process.exit(1);
 }
 
-// ── The clock ───────────────────────────────────────────────────────────────
-//
-// Every item is asked at a fixed moment (a Friday evening, late that night,
-// Saturday morning) so "tonight" means the same thing on every run. Time
-// still moves from there; only the starting point is moved.
+// Every item is asked at a fixed moment (a Friday evening, late that night, Saturday
+// morning) so "tonight" means the same thing on every run.
 const RealDate = Date;
 let clockOffset = 0;
 global.Date = new Proxy(RealDate, {
@@ -238,9 +145,6 @@ pool.query = async (sql, params = []) => {
     const v = cases.byId.get(params[0]);
     return v && v.corpus ? { rows: [{ timezone: cases.ZONE }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
-  // The group's plan (services/birdiePlan.js), from the persona's own flock:
-  // the plan row for a member (every flock a persona lists is theirs), nobody
-  // hidden from them, and the vote's tally as routes/venues.js reads it.
   if (/AS going_member_ids/.test(q)) {
     const f = persona && persona.flocks.find((x) => x.id === Number(params[0]));
     if (!f || !['planning', 'confirmed'].includes(f.status)) return { rows: [], rowCount: 0 };
@@ -329,9 +233,8 @@ weatherService.getWeather = async (lat, lon) => {
   return cases.WEATHER[city] ? { ...cases.WEATHER[city], fetchedAt: Date.now() } : null;
 };
 
-// The forecast allowance: open with the paywall off (production today); for a
-// free account whose month is spent, open only for the venues it already
-// opened this month.
+// The forecast allowance: open with the paywall off (production today); for a free
+// account whose month is spent, open only for the venues it already opened this month.
 const crowdRoute = require(path.join(B, 'routes', 'crowd'));
 crowdRoute.forecastAccess = async (userId, { premium, placeId } = {}) => {
   const p = personaByUser.get(userId);
@@ -377,31 +280,14 @@ tableHistory.publicSummaries = async (ids) => {
 
 const crowdEngine = require(path.join(B, 'services', 'crowdEngine'));
 const mlPredictor = require(path.join(B, 'services', 'mlPredictor'));
-// The serving switches, read by the serving code's own readers (mlPredictor
-// serveMode, nowcastEnabled, switchedArithmeticOn, hourlyAttributionOn) and
-// never restated here: a CROWD_SERVE_MODE value serving knows (SERVE_MODES,
-// model_when_fresh among them) is one this eval knows, and a value it does not
-// know is 'model' here as it is there.
 const serving = mlPredictor._internals;
 const nowcastOn = () => serving.nowcastEnabled();
 const switchesOn = () => serving.hourlyAttributionOn();
 const methodOf = (v) => (v && v.corpus ? 'ml' : (mlPredictor.noCurveFallbackEnabled() ? crowdEngine.NO_CURVE_FALLBACK_METHOD : 'rule_engine'));
 const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
-// A category-table number's block as predictBusyness gives it since
-// 2026-11-27 (mlPredictor noCurveFallbackResponse): unmeasured, because the
-// table's only figure was measured on readings the data provider generated
-// from its own weekly forecast.
 const UNMEASURED = Object.freeze({ status: 'unmeasured', means: 'input_completeness', metric: 'venue_metadata_completeness', population: null, populationRows: null, measuredPercent: null, weatherPenalty: 0 });
 
-// THE ARTIFACT THE MODEL SIDE ANSWERS AS. The fixture curve stands in for the
-// graph's output, and everything predictBusyness decides from the artifact
-// itself is decided here from its metadata, by the serving code's readers:
-// its version (the quantile map and the model-table nowcast were fitted on
-// one, QMAP_FITTED_ON and nowcastBaseKey), whether it reads the live features
-// (liveFeaturesUsedReadings) and its measured accuracy (readServedAccuracy).
-// By default the file serving loads (META_PATH), so once the November retrain
-// lands there the eval answers as it; --artifact=F names another, a candidate
-// before it ships. A replay answers as the artifact its run named.
+// A replay answers as the artifact its run named.
 const recordedArtifact = REPLAY && REPLAY.meta && REPLAY.meta.artifact ? REPLAY.meta.artifact.file : null;
 const ARTIFACT_FILE = args.artifact ? path.resolve(String(args.artifact))
   : (recordedArtifact ? path.resolve(B, recordedArtifact) : serving.META_PATH);
@@ -414,24 +300,14 @@ if (ACCURACY.status === 'malformed') {
 }
 
 // A fixture's live reading is an hour old (`live` in birdieEvalCases.js).
-// Whether that is fresh is serving's own test (isFreshReading), asked about
-// the bucket an hour-old reading is picked in.
 const HOUR_OLD = { lagHours: 1, bucket: serving.nowcastBucket(1) };
-// Whether the curve_offset side answers a model-path number: every one under
-// curve_offset, and under model_when_fresh every one without a fresh reading,
-// the choice predictBusyness makes per number. The rule engine and the
-// category table answer before any serve mode is read.
+// The rule engine and the category table answer before any serve mode is read.
 const curveSide = (method, reading) => {
   if (method !== 'ml') return false;
   const mode = serving.serveMode();
   return mode === 'curve_offset' || (mode === 'model_when_fresh' && !(reading && serving.isFreshReading(HOUR_OLD)));
 };
-// The curve_offset side's own account of its number, as predictBusyness gives
-// it: the venue's curve, with an hour-old reading carried at that table's
-// weight while the nowcast is on, and the confidence figure servedConfidence
-// publishes for that arithmetic (measured on the curve and offset, or on
-// their nowcast at that lag), never the model's. The fixture keeps no
-// trailing offset, so nothing else of a live reading reaches it.
+// The fixture keeps no trailing offset, so nothing else of a live reading reaches it.
 function curveAnswer(reading, weather, ladder) {
   const weight = serving.NOWCAST_WEIGHTS.curve_offset[HOUR_OLD.bucket];
   const nowcast = reading && nowcastOn() && weight > 0
@@ -450,15 +326,8 @@ function curveAnswer(reading, weather, ladder) {
   };
 }
 
-// The model side's own account of its number, as predictBusyness gives it
-// for the artifact above. The quantile map and the model-table nowcast run
-// only on the version they were fitted on, so for a retrained artifact the
-// hour-old reading moves nothing after the graph: it is one of the graph's
-// inputs when the artifact reads the live features, and the number then says
-// it used live readings with no crowd_method of its own, the shape a fresh
-// venue carries under the mix once the November retrain ships. The nowcast's
-// weight is the fixture's (`live` in birdieEvalCases.js), and the confidence
-// figure is the one servedConfidence publishes for the arithmetic that ran.
+// The model side's own account of its number, as predictBusyness gives it for the
+// artifact above.
 function modelAnswer(v, reading, weather, ladder, ts) {
   const qmapApplied = serving.qmapEnabled() && VERSION === serving.QMAP_FITTED_ON;
   const base = serving.nowcastBaseKey(false, qmapApplied, VERSION);
@@ -468,10 +337,6 @@ function modelAnswer(v, reading, weather, ladder, ts) {
   const inputs = serving.artifactReadsLiveFeatures(ARTIFACT)
     ? serving.liveFeaturesUsedReadings(reading ? { ...serving.LIVE_FEATURE_DEFAULTS, last_live_age_h: HOUR_OLD.lagHours } : serving.LIVE_FEATURE_DEFAULTS, ARTIFACT)
     : null;
-  // CROWD_MONTH_SUPPORT as predictBusyness applies it: for the artifact and
-  // the configuration it was measured in (monthSupportServes), at a month the
-  // artifact never trained on, and in the number unless a reading carried at
-  // full weight replaced it (monthReachesNumber).
   const trained = serving.MONTH_SUPPORT[VERSION];
   const monthSupported = serving.monthSupportEnabled()
     && serving.monthSupportServes(ARTIFACT, { serveMode: serving.serveMode(), nowcast: nowcastOn(), qmapApplies: qmapApplied })
@@ -538,10 +403,8 @@ mlPredictor.predictHourlyForecast = async (venue, weather, startHour, count, bas
     const hour = ts.getHours();
     const score = v ? cases.levelAt(v, day, hour) : 50;
     const reading = Boolean(v && v.corpus && v.live && i <= 1 && cases.openAt(v, day, hour, 30));
-    // Each hour takes its own side, as the strip's hours do under
-    // model_when_fresh: only the hours with an hour-old reading run the model.
-    // Whether a live reading reached the hour is read off that side's answer
-    // the way serving reads it for the strip (liveReadingsReached).
+    // Each hour takes its own side, as the strip's hours do under model_when_fresh: only
+    // the hours with an hour-old reading run the model.
     const ladder = () => crowdEngine.calculateCrowdScore(venue, weather, ts).confidence;
     const curve = curveSide(method, reading) ? curveAnswer(reading, weather, ladder) : null;
     const model = method === 'ml' && !curve ? modelAnswer(v, reading, weather, ladder, ts) : null;
@@ -563,11 +426,7 @@ mlPredictor.predictHourlyForecast = async (venue, weather, startHour, count, bas
   return out;
 };
 mlPredictor.agreeWithStrip = async (headline) => headline;
-// A later day's usual night (routes/ai.js A LATER DAY), from the fixture's
-// curve and hours: the venue's own for a venue with a curve, the same curve
-// standing in for the category table's for one without while the table is
-// on, and nothing otherwise, as usualDayCurve chooses. The night runs 6 AM to
-// 5 AM, open hours only.
+// The night runs 6 AM to 5 AM, open hours only.
 mlPredictor.usualDayCurve = async (venue, weekday) => {
   const v = cases.byId.get(venue && venue.place_id);
   const method = v ? methodOf(v) : null;
@@ -676,9 +535,8 @@ genaiMod.GoogleGenAI = function EvalGenAI(opts) {
       return JSON.parse(JSON.stringify(recorded.response));
     }
     const t0 = RealDate.now();
-    // --retry-probe: a call still running at the mark gets one identical
-    // request beside it, on a deadline of its own, and the route never sees
-    // it. What it took, cost and answered is recorded on this call.
+    // retry-probe: a call still running at the mark gets one identical request beside it,
+    // on a deadline of its own, and the route never sees it.
     const probeTimer = PROBE_AFTER_MS > 0 ? setTimeout(() => {
       const p0 = RealDate.now();
       const probe = { atMs: PROBE_AFTER_MS, ms: null, tokens: null, answered: null, error: null };
@@ -718,10 +576,7 @@ genaiMod.GoogleGenAI = function EvalGenAI(opts) {
   return client;
 };
 
-// --gemini-deadline=MS: a measurement, never a setting. Birdie's per-call
-// deadline (UPSTREAM_TIMEOUT_MS.gemini) is replaced in this process only, so a
-// run can see how long a call that the real deadline cuts off would have
-// taken. Patched before the route loads, which is when it takes the function.
+// gemini-deadline=MS: a measurement, never a setting.
 if (args['gemini-deadline']) {
   const upstream = require(path.join(B, 'utils', 'upstream'));
   const realSignal = upstream.upstreamSignal;
@@ -774,9 +629,6 @@ function toolsOf(calls) {
 let base = null;
 const prompts = {};
 
-// The venues an answer carded, as the app sends them back with the next
-// question (frontend App.js toAiCarded): each card's place id, name, types,
-// price, rating and deal, at most four.
 function cardedOf(venues) {
   return (Array.isArray(venues) ? venues : []).slice(0, 4).filter((v) => v && typeof v.name === 'string' && v.name).map((v) => ({
     name: v.name,
@@ -1046,10 +898,7 @@ function summarize(results, meta) {
   return summary;
 }
 
-// --fixtures: what the tools answer, with no model. Every venue's crowd
-// result at every clock, as the persona named by --as (default marcus_22)
-// would get it, and a search or two, so the world the battery runs in can be
-// read before a token is spent.
+// fixtures: what the tools answer, with no model.
 async function previewFixtures() {
   const { executeTool } = aiRouter.__testables;
   const persona = cases.PERSONAS[String(args.as || 'marcus_22')];

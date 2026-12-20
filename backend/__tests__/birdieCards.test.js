@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE CARDS THE REPLY NAMES (routes/ai.js). A reply goes out with up to four
-// venue cards, and they were the first four the turn's searches returned, so a
-// reply that named the seventh result had no card for it: "anything still
-// open? we're starving" got Night Owl Diner in words and four shut
-// restaurants as cards. The four are chosen the way the app orders them
-// (frontend/src/lib/birdieCardOrder.js): the places the reply names, in the
-// order it names them, then the rest in the search's order. Pinned here:
-//   1. the app's own cases, answered the same way;
-//   2. the name rules are the app's, so the two cannot drift;
-//   3. through the route, a named seventh result gets a card, and the cards
-//      go out in the search's order, which the app sorts by the reply.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

@@ -1,11 +1,4 @@
-/**
- * Dragging down from the newest message puts the keyboard away, in a thread
- * long enough to scroll (app audit 2026-10-03). The check used to read "at the
- * bottom" on the move, after the drag had already scrolled the list off it, so
- * it passed only on threads too short to scroll. It reads where the list was
- * when the finger came down. FRONTEND test (jest via react-scripts): the real
- * hook, driven with touch events.
- */
+/** FRONTEND test (jest via react-scripts): the real hook, driven with touch events. */
 import React from 'react';
 import { render, act } from '@testing-library/react';
 import useKeyboardComposer from '../hooks/useKeyboardComposer';

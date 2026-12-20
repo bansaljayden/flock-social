@@ -1,21 +1,4 @@
-// Run: node --test __tests__/feedbackPlanWindowRealDb.test.js  (from backend/)
-//
-// THE PLAN WINDOW ON A REAL DATABASE (migration 136).
-//
-// feedbackPlanWindow.test.js runs the rule on a fixture database, which says
-// what the route ASKS. This walks the real feedback router on an embedded,
-// migrated Postgres, so what Postgres ANSWERS is checked too: the epoch of a
-// naive event_time read as UTC, the hour after the plan began (GREATEST of two
-// naive timestamps, lifted to UTC) compared with a timestamptz confirmed_at and
-// with naive joined_at values, the member count as of that hour, the served
-// lookup's to_timestamp window, `flock_id = NULL::int` and the boolean guard in
-// the dedupe, and observed_at landing in its column.
-//
-// The plan is in October 2026, weeks before any run of this suite, so the old
-// 12-hour rule (which reads the database's NOW()) says no on its own, and the
-// route's clock is pinned to the morning after the plan. Every row this file
-// writes is created at the database's real NOW(), so any two of one person's
-// reports here are inside the 2-hour dedupe of each other.
+// Run: node --test __tests__/feedbackPlanWindowRealDb.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -97,9 +80,7 @@ async function user() {
 // Made Thursday 2026-10-01, 8 AM EDT, a day and a half before the night.
 const MADE_AT = '2026-10-01T12:00:00Z';
 
-// A locked-in plan at PLACE with the given members. joined_at, created_at and
-// the event time are written as naive UTC wall time, the way the app writes
-// them. A member's joinedAt defaults to the moment the plan was made.
+// A locked-in plan at PLACE with the given members.
 async function plan(members, {
   status = 'confirmed',
   confirmedAt = LOCKED_AT,
@@ -211,9 +192,8 @@ test('somebody who joined the morning after gets no window', async () => {
 });
 
 test('a plan of one at its start does not become evidence when a second account joins the morning after', async () => {
-  // Locked in with only its host, who is still alone at 9 PM; a second
-  // account says yes at 8 AM. The plan has two accepted members now, but only
-  // one had said yes by an hour after it began.
+  // Locked in with only its host, who is still alone at 9 PM; a second account says yes
+  // at 8 AM.
   const ava = await user();
   const ben = await user();
   const flockId = await plan([{ who: ava }, { who: ben, joinedAt: '2026-10-03T12:00:00Z' }]);
@@ -227,9 +207,8 @@ test('a plan of one at its start does not become evidence when a second account 
 });
 
 test('a plan still being planned at its start and locked in the morning after gets no window', async () => {
-  // The sweep cancels an unlocked plan only 12 hours after its time, so a
-  // host can lock it in at 8:30 AM. Neither the host, who was in it all
-  // along, nor a member who said yes at 8 AM gets the window.
+  // The sweep cancels an unlocked plan only 12 hours after its time, so a host can lock
+  // it in at 8:30 AM.
   const ava = await user();
   const ben = await user();
   const dee = await user();
@@ -282,9 +261,7 @@ test('a plan made after its own time began when it was made: its members have an
 });
 
 test('a no-show with a signed tap today is counted by the tap and filed under today, not the old night', async () => {
-  // The host marked Ben absent on a plan five weeks back. Ben taps the
-  // venue's signed NFC tag today and answers the plan's card: the tap counts
-  // the report, and naming the old plan must not re-date it to that Friday.
+  // The host marked Ben absent on a plan five weeks back.
   const ava = await user();
   const ben = await user();
   const flockId = await plan([{ who: ava }, { who: ben, attendance: 'no_show' }], { status: 'completed' });
@@ -317,9 +294,6 @@ test('a counted answer replaces the earlier one on the same plan; a late one rep
 });
 
 test('a "There now?" tap that names no plan cannot erase the plan answer that counted', async () => {
-  // 11:30 AM: the plan's card, counted. 12:15 PM: the venue card's "There
-  // now? Rate the crowd", which sends no flock_id and no longer counts. Both
-  // are inside the 2-hour dedupe, which used to delete the counted answer.
   const ava = await user();
   const ben = await user();
   const flockId = await plan([{ who: ava }, { who: ben }]);
@@ -341,9 +315,8 @@ test('a "There now?" tap that names no plan cannot erase the plan answer that co
 });
 
 test('a phone zone is checked against the plan venue longitude on a real row', async () => {
-  // A venue ml_venues has no zone for: the phone names the clock, and the
-  // plan's own venue_longitude (a double) decides whether it can be the
-  // venue's.
+  // A venue ml_venues has no zone for: the phone names the clock, and the plan's own
+  // venue_longitude (a double) decides whether it can be the venue's.
   const OTHER = 'ChIJplanWindowRealDbVenue02';
   const ava = await user();
   const ben = await user();

@@ -1,9 +1,3 @@
-// ---------------------------------------------------------------------------
-// Backfill baseline_busyness on ml_training_data
-// Uses each venue's weekly forecast as the baseline for all rows
-// Run: node scripts/ml/backfillBaseline.js
-// ---------------------------------------------------------------------------
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');
@@ -40,9 +34,6 @@ async function backfill() {
     return;
   }
 
-  // Backfill baseline ONLY on realtime rows — weekly baseline comes from
-  // the venue's weekly forecast for that day/hour (a different observation
-  // than the live reading, so no label leakage)
   console.log('[Backfill] Computing baselines for realtime rows from weekly forecasts...');
   const { rowCount } = await pool.query(`
     UPDATE ml_training_data t

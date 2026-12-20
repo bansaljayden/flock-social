@@ -1,22 +1,4 @@
-// ---------------------------------------------------------------------------
-// AN X KEPT BESIDE ITS PICKLE TRAINS THE SAME MODEL, UNDER node --test.
-//
-// The November third candidate (about 54 to 90 million training rows) does not
-// fit the training PC as one in-memory X plus the copies a fit makes of it, so
-// prepare_features.py may write X to a .npy beside features_train.pkl
-// (features_io.py) and train_model.py reads it memory-mapped, fitting and
-// predicting a row chunk at a time (RowChunks, predict_rows). This runs
-// scripts/ml/train/test_iter_train.py, which fits train_model.train_xgboost on
-// one fixture with X in memory and beside a pickle, at chunk sizes that split
-// cities, and requires the same booster bytes, parameters, metrics, out-of-fold
-// predictions and fold shifts, every probe and fold booster too, with and without
-// early stopping. It also runs test_features_io.py, which refuses an X file whose
-// hash, shape, dtype or layout disagrees with its pickle, and requires the
-// within_city_eval refusals in test_within_city_rebuild.py to have run and passed.
 // Skipped, not failed, where Python with pandas, scikit-learn and xgboost is absent.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -82,9 +64,6 @@ test('the chunked fits keep the weights, the fold maps and the reads through fea
   const gate = read('quick_eval.py');
   assert.match(gate, /train_data = load_features\(SCRIPT_DIR \/ 'features_train\.pkl'\)\n/,
     'the gate reads only baseline, y_actual and feature_cols, so an X beside the pickle stays mapped');
-  // Every X that feeds a fit or a prediction is checked against the SHA-256 its
-  // pickle records: a .npy from another run with the same shape would pass every
-  // other check and pair the wrong features with the pickle's labels.
   for (const [name, re] of [
     ['quick_eval.py', /hold_data = load_features\(SCRIPT_DIR \/ 'features_holdout\.pkl', mmap=False, verify=True\)/],
     ['quick_eval.py', /inc_hold = load_features\(inc_hold_path, mmap=False, verify=True\)/],
@@ -109,11 +88,6 @@ test('the chunked fits keep the weights, the fold maps and the reads through fea
   }
 });
 
-// within_city_eval rebuilds the whole frame and copies X in memory, so it must
-// refuse an X kept beside the pickle BEFORE the rebuild, decided from the pickle
-// itself (any X_file name, or one that is missing), not from a file name. That
-// is behaviour, checked by running main() with the rebuild as a tripwire in
-// test_within_city_rebuild.py; each of these must have run and passed.
 test('within_city_eval refuses an X beside the pickle before its rebuild, whatever the file is called',
   { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
     const env = { ...process.env, FLOCK_TRAIN_DEVICE: 'cpu' };

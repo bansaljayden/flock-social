@@ -1,14 +1,6 @@
 /**
- * SWEARING SENDS IN CHAT; SLURS STILL DO NOT (2026-09-05).
- *
- * "fuck you" in a flock chat or a DM used to be refused as not fitting the
- * community guidelines. Ordinary cursing between friends is not a guideline
- * problem, and a refused message is a reason to leave the app. Chat bodies
- * are screened on a list with the everyday curse family removed; every
- * other field keeps the full list.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/chatProfanity.test.js
+ * Ordinary cursing between friends is not a guideline problem, and a refused message is a
+ * reason to leave the app.
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -24,9 +16,6 @@ test('everyday swearing passes in chat and still fails everywhere else', () => {
   assert.strictEqual(mod.moderateText('fuck you').allowed, false, 'a name or bio keeps the full list');
 });
 
-// CHAT BLOCKS FIVE SLURS AND NOTHING ELSE (2026-11-14, the owner's "only 5
-// words are blocked"): the rest of the general list refused "oh my god",
-// "fuckin" and "sexy" between friends.
 test('chat refuses the five slurs, in every spelling on its list', () => {
   const roots = new Set(mod.CHAT_BLOCKED.map((w) => w.replace(/[^a-z]/g, '').replace(/s$/, '').replace('n1gger', 'nigger')));
   assert.deepStrictEqual([...new Set(['nigger', 'faggot', 'kike', 'chink', 'spic'])].every((r) => mod.CHAT_BLOCKED.includes(r)), true);

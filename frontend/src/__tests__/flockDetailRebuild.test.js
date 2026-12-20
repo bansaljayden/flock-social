@@ -1,46 +1,4 @@
-/**
- * FLOCK DETAIL REBUILD — the 2026-08 redesign of the flock detail screen,
- * locked shut.
- *
- * What shipped, each item a thing a later edit can silently unwind:
- *
- *   1. THE TILE PAIR DIED. Chat / Change Venue were two equal icon-in-a-
- *      rounded-square tiles (the exact banned card-grid tell, DESIGN-STANDARD A14),
- *      each drawn with a hand-rolled inline <svg>. Chat's primary action is
- *      the Open Chat pill; the venue action is now one quiet row.
- *
- *   2. THE DETAILS LIST IS GONE (2026-11-06). Created by / When / Status were
- *      three rows of colored 32px icon chips with uppercase micro eyebrows,
- *      then a ruled label/value list, and every row repeated a fact the
- *      header already printed. The host and the status are the header's, the
- *      time is the header's pill (the host's way into the time editor), and
- *      what the list held that nothing else did, Lock it in and its sentence,
- *      is a ruled step at the end of the sheet. planScreenFactsOnce.test.js
- *      renders the screen and counts each fact.
- *
- *   3. THE BRAND BIRDS LANDED. The warm bird sits beside the roster when the
- *      only accepted person is the viewer; cobalt Birdie marks the genuine
- *      no-venue-yet empty state. Both are BirdieStill (no rAF loop) at photo
- *      sizes, never below the 40px smudge floor.
- *
- *   4. THE MOMENTUM METER IS GONE (2026-11-06). Its stage word read "Ready"
- *      beside a "Planning" badge, and its signals ("Venue set", "Time set",
- *      "4 voted") each said again what the venue card, the time pill and the
- *      votes list say. Its one fact found nowhere else, how many of the
- *      people asked are going, is the Going row's "3 of 5".
- *
- *   5. THE HEADER SPEAKS THE SYSTEM. The back control draws Icons.arrowLeft
- *      instead of a raw arrow character, and both icon-only header buttons
- *      carry accessible names.
- *
- * Source-scanning, not rendering, for the same reason as every other screen
- * suite here: each fact under test is a call-site choice, and jsdom would
- * happily render a raw glyph or an icon chip. The screen left App.js on
- * 2026-09-01 for screens/FlockDetail.js, so that file is what is read now.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Chat's primary action is the Open Chat pill; the venue action is now one quiet row. */
 
 const fs = require('fs');
 const path = require('path');
@@ -54,20 +12,16 @@ const ICONS_SRC = fs.readFileSync(
   'utf8'
 );
 
-/** The flock detail screen. It used to be sliced out of App.js between its
- *  declaration and the next screen's comment, and the end marker rotted
- *  twice as screens left the file around it. The screen is its own file
- *  now, screens/FlockDetail.js, which holds nothing but this screen, so
- *  the region is that file from its export declaration down. */
+/**
+ * The screen is its own file now, screens/FlockDetail.js, which holds nothing but this
+ * screen, so the region is that file from its export declaration down.
+ */
 function region() {
   const start = DETAIL.indexOf('export default function FlockDetail(');
   expect(start).toBeGreaterThan(-1);
   return DETAIL.slice(start);
 }
 
-/** Comments dropped entirely, block comments included, so prose naming a
- *  retired pattern (or the Open Chat bar) cannot fail or pass a test the
- *  code did not earn. */
 function codeOnly(src) {
   return src
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
@@ -211,10 +165,7 @@ describe('the header speaks the icon system and names its controls', () => {
 
   it('the icon-only header button has an accessible name', () => {
     expect(header).toContain('aria-label="Back to your plans"');
-    // The add-to-calendar button left 2026-08-27: it wrote a manual row to
-    // the in-app Plans calendar where the flock is already auto-derived, so
-    // tapping it doubled the entry, and it never reached the device calendar
-    // users actually meant. Device-calendar export is on the design list.
+    // Device-calendar export is on the design list.
     expect(header).not.toContain('aria-label="Add to your calendar"');
   });
 
@@ -242,11 +193,7 @@ describe('theme parity and copy hygiene', () => {
     // voted and unvoted states identically there.
     const votes = R.slice(R.indexOf('Venue votes</h4>'), R.indexOf('LOCK IT IN, which is what is left of the Details list'));
     expect(votes).toContain('backgroundColor: isMyVote ? colors.navyMidBg');
-    // The row is a button only while the plan is open. A completed or
-    // cancelled one renders the same tally as static rows, because the server
-    // refuses a vote on either and a control that cannot succeed does not
-    // belong on screen. So the toggle semantics are asserted on the props the
-    // button branch carries, not on the element unconditionally.
+    // The row is a button only while the plan is open.
     expect(votes).toContain("'aria-pressed': isMyVote");
     expect(votes).toContain("const VoteRow = isCompleted ? 'div' : 'button'");
     expect(votes).toMatch(/isMyVote && Icons\.check\(colors\.steel, 12\)/);

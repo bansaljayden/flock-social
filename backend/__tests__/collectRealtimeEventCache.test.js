@@ -1,57 +1,9 @@
 'use strict';
-// ---------------------------------------------------------------------------
 // The realtime collector's shared Ticketmaster query, on a SIMULATED clock.
-// No database, no network.
-//
-// WHY THIS EXISTS. Every stored reading used to ask Ticketmaster for the events
-// near its venue, one request per row. With the sweep reaching every venue
-// each hour that runs past Discovery's free 5,000 a day, and past the quota
-// every lookup fails and the rows record events_observed=false. So the
-// collector now asks once per 0.01 degree cell per hour, with a query wide
-// enough to hold every member venue's own 2 km disk, and works out each
-// venue's answer from that list with eventService's own code.
-//
-// What is pinned below:
-//   * the shared radius is DERIVED (2 km plus the cell's half-diagonal, in
-//     Discovery's whole km) and covers every member's disk, while the naive
-//     design, a 2 km query recentred on the cell, provably loses events;
-//   * venues in one cell and hour share ONE request, including requests made
-//     at the same moment, and each venue still gets exactly the answer its
-//     own request would have produced, the twenty-event page cap included;
-//   * a new hour is a new request, because Discovery's time window moves;
-//   * a failed shared request is NEVER kept as an answer, empty or otherwise:
-//     the cell's venues ask for themselves for the rest of the hour, so a row
-//     records a failed lookup exactly when its own request fails, as before;
-//   * a list that is incomplete, or holds an event without coordinates, is
-//     never shared: those venues are asked one by one, with exactly the old
-//     request;
-//   * through a whole overlapped sweep, requests collapse to one per cell;
-//   * a reading is looked up for the moment its BestTime call STARTED, not the
-//     moment the answer landed: a call started at 21:59:55 and answered at
-//     22:00:10 is a 21:00 row, and its cell key, Discovery window and filter
-//     are 21:00's, through the sweep and storeReading as well as the lookup;
-//   * ONE LIST PER CITY AND HOUR (2026-10-30), ahead of the cells: a city's
-//     venues share one request an hour (paged when long), each still gets
-//     exactly its own answer, and a list that failed, cannot be complete or
-//     holds an unplaced event, and a venue beyond its city's reach, all take
-//     the cell path.
-//
-// The fake Discovery applies the real query's rules (radius, the UTC-hour time
-// window eventService builds, date order, the page cap and the total) to a
-// fixed set of events, and each venue's reference answer is computed the way
-// getNearestEvent computes it today: its own request, then
-// eventService.nearestEventFromAnswers.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/collectRealtimeEventCache.test.js
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 
-// Nothing here may reach a real service. collectRealtime.js loads backend/.env,
-// and dotenv never overwrites a variable that is already set: so a database URL
-// on a port nothing listens on, and EMPTY keys, which the real fetchers treat
-// as "cannot answer" without making a request.
+// Nothing here may reach a real service.
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
 process.env.PGSSLMODE = 'disable';
 process.env.BESTTIME_API_KEY = '';
@@ -126,9 +78,7 @@ function venuesIn(cell, n, random, firstId) {
   }));
 }
 
-// An event somewhere, starting at `startMs`. `shown: false` is an event
-// Discovery places (it filters on the location it holds) but whose payload
-// carries no coordinates.
+// An event somewhere, starting at `startMs`.
 function event(name, where, startMs, { shown = true, size = null } = {}) {
   return { name, type: 'music', where, startTime: iso(startMs), size, shown };
 }
@@ -169,9 +119,7 @@ function discovery(clock, universe, { latencyMs = 250, fail = () => false } = {}
 
 const noSeatGeek = async () => null; // SEATGEEK_CLIENT_ID is unset everywhere
 
-// What the per-venue path gives today: the venue's own request, then the
-// answer. `ownRequest` is a separate fake, so the reference never counts
-// against the shared one.
+// What the per-venue path gives today: the venue's own request, then the answer.
 async function reference(ownRequest, lat, lon, at) {
   const page = await ownRequest.fetchPage(lat, lon, events.NEARBY_KM, at);
   return events.nearestEventFromAnswers(page ? page.events : null, null, lat, lon, at);
@@ -183,11 +131,6 @@ function lookupWith(clock, request, extra = {}) {
   });
 }
 
-// A busy centre: 25 events within a kilometre of the cell's centre (so every
-// venue in the cell has more than twenty within its 2 km, and the per-venue
-// page cap is exercised), a ring between 2 and 2.8 km (inside the shared disk,
-// inside some venues' 2 km and not others'), a few beyond the shared disk,
-// and a few outside the time window.
 function busyUniverse(centre, random) {
   const out = [];
   const windowOpen = Date.UTC(2026, 8, 25, 20, 0, 0);
@@ -207,9 +150,6 @@ function busyUniverse(centre, random) {
   return out;
 }
 
-// ===========================================================================
-// 1. The derivation
-// ===========================================================================
 
 test('the shared radius is derived from the lookup radius and the cell, and holds every member venue\'s disk', () => {
   assert.strictEqual(events.NEARBY_KM, 2, 'the per-venue lookup radius this derivation starts from');
@@ -254,9 +194,6 @@ test('recentring a 2 km query on the cell is not safe: it loses events a venue\'
   assert.ok(events.distanceKm(c.lat, c.lon, ev.lat, ev.lon) <= sharedEventRadiusKm(events.NEARBY_KM), 'the 3 km one does not');
 });
 
-// ===========================================================================
-// 2. One request per cell, and every venue's own answer
-// ===========================================================================
 
 test('venues in one cell share one request, and each gets exactly the answer its own request would give', async () => {
   const random = rng(5);
@@ -347,9 +284,6 @@ test('a new hour is a new request, because Discovery\'s window moves with it', a
   assert.strictEqual(after.event_nearby, true);
 });
 
-// ===========================================================================
-// 3. A failure is never an empty answer
-// ===========================================================================
 
 test('a failed shared request is never kept as an answer: its rows ask for themselves, as before', async () => {
   const cell = [3995, -7517];
@@ -427,9 +361,6 @@ test('falling back lasts the hour: the next hour tries the cell\'s shared reques
   assert.deepStrictEqual(lookup.stats, { lookups: 3, sharedCalls: 2, perVenueCalls: 1, failedSharedCalls: 1 });
 });
 
-// ===========================================================================
-// 4. What is never shared
-// ===========================================================================
 
 test('an incomplete shared list is not shared: each venue makes exactly the old request', async () => {
   const random = rng(21);
@@ -464,8 +395,6 @@ test('a list holding an event without coordinates is not shared, so that reason 
   const cell = [3995, -7517];
   const c = centreOf(cell);
   // Venue A's own 2 km holds only an event Discovery cannot place for us.
-  // Venue B, across the cell, also has a placeable event 1.5 km out, which is
-  // more than 2 km from A.
   const venueA = { lat: (cell[0] + 0.05) * EVENT_CELL_DEG, lon: (cell[1] + 0.05) * EVENT_CELL_DEG };
   const venueB = { lat: (cell[0] + 0.95) * EVENT_CELL_DEG, lon: (cell[1] + 0.95) * EVENT_CELL_DEG };
   const universe = [
@@ -510,10 +439,6 @@ test('SeatGeek is still asked per venue, with the venue\'s own point and radius'
 });
 
 test('an event module without the shared-query parts is asked per venue, as before', async () => {
-  // In the suites that replace eventService with a double answering only
-  // getNearestEvent, the missing export arrives as a default that is itself
-  // undefined; null stands in for it here, because an explicit undefined would
-  // select the real default instead.
   const asked = [];
   const lookup = createEventLookup({
     fetchPage: null,
@@ -524,9 +449,6 @@ test('an event module without the shared-query parts is asked per venue, as befo
   assert.deepStrictEqual(asked, [[39.95, -75.16]]);
 });
 
-// ===========================================================================
-// 5. Through a whole overlapped sweep
-// ===========================================================================
 
 test('through an overlapped sweep, Ticketmaster is asked once per cell and every row gets its own answer', async () => {
   const random = rng(17);
@@ -572,22 +494,12 @@ test('through an overlapped sweep, Ticketmaster is asked once per cell and every
   }
 });
 
-// ===========================================================================
-// 6. The moment a reading is looked up for is the moment its call started
-// ===========================================================================
-//
 // A BestTime call started at 21:59:55 UTC and answered fifteen seconds later.
-// The row is filed under the hour the call started in; the event lookup used
-// to take the time again when the answer landed, so it asked Discovery about
-// 22:00 and attached a show starting at 22:30 to the 21:00 observation.
 
 const CALL_STARTED = Date.UTC(2026, 8, 25, 21, 59, 55);
 const ANSWER_LANDED = Date.UTC(2026, 8, 25, 22, 0, 10);
 const LIVE_ANSWER = { forecastedBusyness: 40, liveBusyness: 70, liveAvailable: true };
 
-// One venue in a Philadelphia cell, and a show half a kilometre away that
-// starts at 22:30 UTC: inside the 22:00 window (19:00 to 22:59:59), outside
-// the 21:00 one (18:00 to 21:59:59).
 function lateShowAt() {
   const cell = [3995, -7517];
   const c = centreOf(cell);
@@ -650,9 +562,8 @@ test('a venue asked for on its own is asked about the same moment', async () => 
   ]);
 });
 
-// storeReading reaches for the database on either side of its lookup, and the
-// URL above names a port nothing listens on, so those fail at once. The
-// timeout is the fence for a machine where that connect hangs instead.
+// storeReading reaches for the database on either side of its lookup, and the URL above
+// names a port nothing listens on, so those fail at once.
 test('through the sweep and storeReading, the event lookup reads the instant the call started', { timeout: 30000 }, async () => {
   const { venue, universe } = lateShowAt();
 
@@ -678,9 +589,7 @@ test('through the sweep and storeReading, the event lookup reads the instant the
   assert.strictEqual(at.obs.hour, getLocalTime('America/New_York', CALL_STARTED).hour,
     'the row\'s clock is read from that same instant');
 
-  // The write, handed that `at` once the hour has turned. There is no
-  // database here, so its insert fails; its event lookup runs first, and is
-  // what is under test.
+  // The write, handed that `at` once the hour has turned.
   const request = discovery({ pause: async () => {} }, universe);
   const lookup = createEventLookup({ fetchPage: request.fetchPage, fetchSeatGeek: noSeatGeek, now: () => landedAt });
   const answers = [];
@@ -698,9 +607,6 @@ test('through the sweep and storeReading, the event lookup reads the instant the
   assert.strictEqual(answers[0].event_nearby, false, 'a 22:30 show was attached to a 21:00 row');
 });
 
-// ===========================================================================
-// ONE LIST PER CITY AND HOUR (2026-10-30)
-// ===========================================================================
 
 const PHILLY = CITIES.philly;
 
@@ -712,9 +618,6 @@ function venuesAround(centre, n, maxKm, random, firstId, city = 'philly') {
   });
 }
 
-// Events over a city: a dense knot (more than twenty within 2 km of the
-// venues near it, so the per-venue page cap bites), a scatter, a few outside
-// the hour's window and a few beyond any city disk.
 function cityUniverse(centre, random, { knot = 26, scatter = 30 } = {}) {
   const out = [];
   const windowOpen = Date.UTC(2026, 8, 25, 20, 0, 0);

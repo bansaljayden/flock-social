@@ -1,17 +1,4 @@
-/**
- * checkinDoneAt is a per-place map, and nothing may write any other shape
- * into it.
- *
- * It started life as one timestamp. When it became a map keyed by place_id
- * (so the two-hour check-in gate survives a reload and a second venue), one
- * writer was missed: the sensor effect on Discover kept setting it to `null`
- * with no active venue and to a bare number with one. The venue card's first
- * render then called lastCheckinAt, which indexed into null, and the Discover
- * tab fell into its error boundary ("The map stopped working, null is not an
- * object (evaluating 'checkinDoneAt[e]')") on EVERY tap of a map pin and every
- * results row that opened a card. The demonstration recording was the first
- * thing to notice, because nothing else ever rendered the card in a test.
- */
+/** checkinDoneAt is a per-place map, and nothing may write any other shape into it. */
 const fs = require('fs');
 const path = require('path');
 

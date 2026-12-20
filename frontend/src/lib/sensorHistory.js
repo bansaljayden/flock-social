@@ -1,22 +1,9 @@
-// ONE LIVE SENSOR READING, FOLDED INTO THE HOURLY HISTORY THE WAY THE SERVER
-// FOLDS IT.
-//
-// GET /api/sensors/:placeId/history (backend/routes/sensors.js) answers one
-// bucket per hour: the door count is the SUM of that hour's readings and every
-// other figure is their AVERAGE, over `sample_count` readings. A live reading
-// (venue_sensor_update) carries one interval's door count. Both venue screens
-// used to REPLACE the current hour's bucket with that one reading, so the
-// owner's "Today's Door Count", a sum over the buckets, fell from 412 to 184
-// the moment the next reading came in, and came back on a refresh (venue audit
-// 2026-10-03). Folding it in the server's way makes a live update and a reload
-// tell the same story.
+// A live reading (venue_sensor_update) carries one interval's door count.
 
 const AVERAGED = ['thermal_headcount', 'occupancy', 'occupancy_low', 'occupancy_high', 'dwell_minutes', 'noise_db'];
 
-// A number, or a numeric STRING: the history endpoint returns its rows as node-pg
-// reads them, and noise_db there is a Postgres numeric, which arrives as "70.00".
-// Read as a number only, the hour's average looked missing and the first live
-// reading replaced it outright (review 2026-10-03).
+// A number, or a numeric STRING: the history endpoint returns its rows as node-pg reads
+// them, and noise_db there is a Postgres numeric, which arrives as "70.00".
 const num = (v) => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -32,12 +19,8 @@ export function sameHour(tsA, tsB) {
     && a.getDate() === b.getDate() && a.getHours() === b.getHours();
 }
 
-// The hour's exact [sum, non-null count] for one averaged figure, as the
-// history endpoint sends it in `totals`, or null when the bucket has none.
-// Folding from these rather than from the rounded average is what keeps a
-// steady change from rounding away one reading at a time, and the count is the
-// figure's own, so readings that carried no value for it do not dilute it
-// (review 2026-10-03).
+// The hour's exact [sum, non-null count] for one averaged figure, as the history endpoint
+// sends it in `totals`, or null when the bucket has none.
 function totalsOf(bucket, key) {
   const t = bucket && bucket.totals && bucket.totals[key];
   if (!Array.isArray(t) || t.length !== 2) return null;

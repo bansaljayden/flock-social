@@ -1,16 +1,3 @@
-/**
- * LOADING IS A SKELETON, NOT A SPINNER AND NOT A SENTENCE.
- *
- * Each surface below used to wait behind a ring, a "Loading..." line or a
- * shape that was not its own. Each now draws grey shapes in the size of what is
- * coming, from components/ui/Skeleton.js, with one spoken status for screen
- * readers, and no invented data: no numbers, names or map pins. These tests
- * render each one in its loading state and check three things: the skeleton is
- * there, the status is said in words, and no spinner or "Loading..." text is.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonScreens
- */
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
@@ -59,12 +46,7 @@ function expectShapesHidden(container) {
   }
 }
 
-/**
- * aria-busy marks the shapes and nothing else. A status line inside a busy
- * subtree may be held back by assistive tech, and a skeleton is unmounted
- * rather than turned not-busy, so a line in there might never be spoken; a
- * control in there is inside a region assistive tech is told to wait on.
- */
+/** aria-busy marks the shapes and nothing else. */
 function expectBusyOnShapesOnly(container) {
   const statuses = container.querySelectorAll('[role="status"]');
   expect(statuses.length).toBeGreaterThan(0);
@@ -151,9 +133,8 @@ describe('the flock card, on the Nest and on Past flocks', () => {
     const bars = Array.from(container.querySelectorAll('.skeleton'));
     expect(bars[0].style.height).toBe('196px');
     expect(bars[0].style.borderRadius).toBe('var(--r-lg)');
-    // The hero's own warm tone, a step toward the navy card it becomes: in
-    // light mode a grey slab turned into the navy card on every cold load.
-    // jsdom keeps no var() in a style, so the source says it.
+    // The hero's own warm tone, a step toward the navy card it becomes: in light mode a
+    // grey slab turned into the navy card on every cold load.
     expect(SKELETON_SRC).toMatch(/<SkeletonBlock height=\{196\} radius="var\(--r-lg\)" style=\{NEST_HERO_SKELETON\} \/>/);
     expect(SKELETON_SRC).toContain("const NEST_HERO_SKELETON = { background: 'var(--nest-hero-skel)' };");
     // Two rows, each an 18px icon over a title and its line.
@@ -233,10 +214,7 @@ describe('the Nest, before anything is known', () => {
     expect(parseFloat(column.style.minHeight)).toBe(0);
     expect(column.style.flexDirection).toBe('column');
     expectBusyOnShapesOnly(container);
-    // The old splash was a fixed navy gradient. This one is the theme's own
-    // ground, the safe areas and the tab bar's tokens. The safe-top strip is
-    // drawn by BootFrame, which the venue's boot paint shares, in the colour
-    // the Nest hands it.
+    // This one is the theme's own ground, the safe areas and the tab bar's tokens.
     expect(container.innerHTML).not.toMatch(/#1a3a5c|#2d5a87|linear-gradient/);
     const src = sourceOf('NestSkeleton');
     expect(src).toContain("backgroundColor: 'var(--bg-primary)'");
@@ -281,11 +259,8 @@ describe('the Nest, before anything is known', () => {
 });
 
 describe('a cold start paints the screen it opens on, Nest or venue dashboard', () => {
-  /* A stored session used to paint the consumer Nest whatever it was about to
-     open: a venue session (flockUserMode 'venue') then landed on the dark
-     venue dashboard or its onboarding. SessionBootSkeleton decides for both
-     painters, index.js and App.js, and FlockAppInner keeps the dashboard's
-     shapes up until its first profile read says which. */
+  /* SessionBootSkeleton decides for both painters, index.js and App.js, and FlockAppInner
+     keeps the dashboard's shapes up until its first profile read says which. */
   const originalMatchMedia = window.matchMedia;
   afterEach(() => {
     window.matchMedia = originalMatchMedia;
@@ -495,10 +470,6 @@ describe('the boot paints, index.js then App.js', () => {
 
 describe('aria-busy marks the shapes, never the line that speaks for them', () => {
   // Every source file, walked, so a wait added later is held to the rule too.
-  // The pattern was in eleven places: a busy element whose first child is
-  // the role="status" line (or one element that is both), so the line sat in
-  // a subtree assistive tech may wait on, and the subtree is unmounted rather
-  // than turned not-busy when the wait ends.
   const files = [];
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir)) {

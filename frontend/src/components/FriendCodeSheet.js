@@ -1,30 +1,3 @@
-/**
- * A FRIEND'S LINK, AND WHO IT BELONGS TO, BEFORE ANYTHING IS SENT.
- *
- * Opening flockcorp.com/add/<code> (a friend's QR read by the phone's own
- * camera, a link in a text, the website's page after a sign-up) used to do
- * nothing anywhere. Now App.js keeps the code and raises this sheet at the
- * root, over whatever screen is open, and it says who the code is for with
- * one button that does the one thing that makes sense:
- *
- *   none       Add <name>?                         Send request
- *   incoming   <name> asked to be your friend       Accept
- *   outgoing   You've already asked <name>          Done
- *   accepted   You're already friends               Done
- *   self       That's your own code                 Done
- *
- * plus Not now, which forgets the code.
- *
- * THE LINK NEVER SENDS BY ITSELF. add-by-code accepts a pending request from
- * the code's owner, so a link that acted on its own would make two people
- * friends without one of them seeing who. Only the button sends, and App.js's
- * handler is the only thing that calls the server.
- *
- * Presentational: App.js owns the read (GET /api/friends/by-code/:code), the
- * pending code and the send. It sits above the screens and below the
- * confirm-your-email sheet, which a refusal for an unconfirmed address raises
- * over it, so the person confirms and comes straight back to this.
- */
 import React from 'react';
 import { SkeletonBar, SkeletonCircle } from './ui/Skeleton';
 
@@ -105,9 +78,6 @@ export default function FriendCodeSheet({
           </div>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: body ? '8px' : '18px' }}>
-            {/* The theme's face disc, as every person row has: a fixed navy
-                one was the dark sheet's own colour, so in the evening the
-                initial floated on nothing. */}
             {showFace && (
               <div aria-hidden="true" data-testid="friend-code-face" style={{ width: `${FACE}px`, height: `${FACE}px`, borderRadius: 'var(--r-pill)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--face-bg)', color: 'var(--text-primary)', fontSize: 'var(--t-title)', fontWeight: '600' }}>
                 {user.profile_image_url

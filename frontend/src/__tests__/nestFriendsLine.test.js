@@ -1,13 +1,6 @@
 /**
- * THE FRIENDS WHO ARE OUT TONIGHT (lib/pulse.js friendsDownLine and
- * mergePlanFriends), under the Nest's Out tonight? control.
- *
- * What it must never do: name a friend who said Not, show a friend's note,
- * read an answer that has expired, ask anyone to go out after midnight, or
- * overwrite the people already picked for a plan in progress.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestFriendsLine --watchAll=false
+ * The friends who are out tonight (lib/pulse.js friendsDownLine and mergePlanFriends),
+ * under the Nest's Out tonight?
  */
 import { friendsDownLine, mergePlanFriends } from '../lib/pulse';
 

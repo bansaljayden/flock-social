@@ -1,14 +1,6 @@
 /**
- * THE CAMERA THAT DID NOT START SAYS WHY IN WORDS OF ITS OWN.
- *
- * The chat camera toasted 'Could not access camera: ' plus the browser's or
- * the native bridge's text, and its permission line sent an iPhone to browser
- * settings the app does not have. lib/cameraErrorCopy.js picks a fixed
- * sentence by the error's name; App.js uses it for the chat camera and for the
- * QR scanner's camera.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test cameraErrorCopy --watchAll=false
+ * lib/cameraErrorCopy.js picks a fixed sentence by the error's name; App.js uses it for
+ * the chat camera and for the QR scanner's camera.
  */
 import { cameraErrorCopy, cameraErrorName, CAMERA_COPY } from '../lib/cameraErrorCopy';
 
@@ -52,10 +44,6 @@ test('App.js says these and nothing of the error\'s own, for the chat camera and
   const open = app.slice(app.indexOf('const openCameraViewfinder = useCallback('), app.indexOf('const closeCameraViewfinder = useCallback('));
   expect(open).toContain("showToast(cameraErrorCopy(err, isNativeShell()), 'error');");
   expect(open).not.toMatch(/err\.message/);
-  // The friend-code scanner is components/QrScanner.js since 2026-11-23. It
-  // reads the failure's name with the same reader, and says one of its own
-  // fixed lines with a button beside it (Open Settings, Try again), never the
-  // library's or the browser's text.
   const scanner = fs.readFileSync(path.join(__dirname, '..', 'components', 'QrScanner.js'), 'utf8').replace(/\r\n/g, '\n');
   expect(scanner).toContain("import { cameraErrorName } from '../lib/cameraErrorCopy';");
   expect(scanner).toMatch(/const name = cameraErrorName\(failure\);/);

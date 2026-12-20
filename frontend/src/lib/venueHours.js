@@ -1,22 +1,5 @@
-// "OPEN UNTIL 9:30 PM", NOT "OPEN NOW".
-//
-// The venue sheet's third tile said Open Now or Closed and nothing else, so a
-// place that shuts in twenty minutes and one that just opened read the same,
-// and a Closed tile at 3:44 PM gave no hint that the room opens at five. Place
-// Details already sends the week as periods (currentOpeningHours.periods, the
+// Place Details already sends the week as periods (currentOpeningHours.periods, the
 // venue's own wall-clock times), so the tile can say when it closes or opens.
-//
-// The clock is the VENUE's: Place Details sends its UTC offset, and a person
-// looking at a place in another time zone is told that place's hours, the way
-// the hours list under the tile prints them. Without an offset the device's
-// clock is used, which is the same zone for nearly everyone looking at a
-// place near them.
-//
-// Both shapes Google has sent are read: Places API (New) gives
-// { open: { day, hour, minute }, close: { ... } } with day 0 = Sunday, the
-// legacy API gave { open: { day, time: '1700' } }. A period with no close is
-// open around the clock. Anything unreadable returns null, and the tile keeps
-// the plain openNow answer.
 
 const WEEK_MIN = 7 * 24 * 60;
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -72,11 +55,7 @@ const clockWords = (minutesOfWeek) => {
   return minute === 0 ? `${h12} ${ampm}` : `${h12}:${String(minute).padStart(2, '0')} ${ampm}`;
 };
 
-/**
- * { open, text } for the sheet's tile, or null when the hours cannot be read.
- *   open: true  -> "Open until 9:30 PM" / "Open 24 hours"
- *   open: false -> "Opens 5 PM" (later today) / "Opens Fri 5 PM"
- */
+/** { open, text } for the sheet's tile, or null when the hours cannot be read. */
 export const openStatus = (openingHours, { now = new Date(), utcOffsetMinutes } = {}) => {
   const spans = spansOf(openingHours && openingHours.periods);
   if (!spans) return null;

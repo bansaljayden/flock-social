@@ -1,20 +1,8 @@
-// Run: node --test  (from backend/)
-//
-// The plan admits 100 NEW BestTime venues a calendar month, and every weekly
-// collection of a venue without a besttime_venue_id is a by-name lookup that
-// spends one. The collector's credit ceiling cannot see that allowance (2,500
-// credits is 1,250 by-name lookups), so these pin the guard that can, plus the
-// flag that aims an admission run at the venues addDemandVenues.js just staged
-// instead of the oldest never-attempted rows in the city.
+// Run: node --test (from backend/)
 
-// The module builds a Pool at load time. Point it somewhere that does not
-// exist before requiring it, and hand it a pool that only records: the
-// selection tests below run the real collector and read the statements it
-// issued, and nothing here can reach a database or BestTime.
+// The module builds a Pool at load time.
 process.env.DATABASE_URL = 'postgresql://nobody@127.0.0.1:1/never';
-// The collector refuses to start without a key. BestTime is stubbed, so this
-// one is never sent, and setting it first keeps dotenv from loading the real
-// one out of backend/.env.
+// The collector refuses to start without a key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
 const test = require('node:test');
@@ -147,8 +135,6 @@ test('the collector wires both into the run before the first call', () => {
   assert.ok(check > 0 && firstCall > check, 'the admission check must run before the first BestTime call');
 });
 
-// The key --order=reviews and --order=served lead with, whitespace squashed:
-// a venue whose last ask by name went unanswered goes after the rest.
 // collectWeeklyStalest.test.js runs both orders against a real table.
 const UNANSWERED_LAST = 'CASE WHEN besttime_attempted_at IS NULL OR besttime_name_unanswered_at > besttime_attempted_at '
   + 'THEN besttime_name_unanswered_at END ASC NULLS FIRST';
@@ -207,8 +193,6 @@ test('the collector refuses a bad --order before it selects a single venue', asy
 });
 
 // run_besttime_go_chain.cmd checks each refresh stage with `if errorlevel 1`.
-// The ceiling refusal used to end with a bare return, so a refused stage
-// exited 0 and the chain went on to the next one as if it had run.
 test('a run over the credit ceiling exits non-zero before the first call', async () => {
   const over = await selectsFor(['--city=philly', '--only-found'], byId(2501));
   assert.strictEqual(over.exitCode, 1, '2,501 by-id credits against the default 2,500');
@@ -233,11 +217,6 @@ test('a malformed --max-credits exits non-zero before the venue list is read', a
 });
 
 test('a run without a BestTime key exits non-zero before the venue list is read', async () => {
-  // fetchWeeklyForecast answers null without a key, and the collector files a
-  // null as "no forecast": it stamps the venue as asked and marks it 404 if it
-  // had no status. A run whose key went missing would do that to every venue
-  // it selected without one call, and --order=stalest would then put them all
-  // behind every other venue.
   const saved = process.env.BESTTIME_API_KEY;
   try {
     for (const blank of ['', '   ']) {

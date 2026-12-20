@@ -1,56 +1,4 @@
-/**
- * Press every visible button on every screen and say what happened.
- *
- * Runs against the stack capture-screenshots.mjs leaves up with --keep-alive
- * (backend on :5210 with seeded demo data, the built frontend on :3410, or the
- * ports in SHOTS_API_PORT / SHOTS_WEB_PORT). Roots: auth, site (the public
- * pages, signed out), guest (a share link, signed out), the five tabs, venue. For
- * each root screen it enumerates the visible, enabled buttons, presses each
- * one from a fresh copy of that screen, and records what the press did: the
- * text that appeared or changed, whether a new screen or dialog opened, every
- * console error, page error, failed request and 4xx/5xx response, and a
- * screenshot of the result. Buttons that open a screen get their screen swept
- * one level down. Destructive buttons (sign out, delete, leave, block, report,
- * SOS, pay) are listed and skipped; nothing here should change what a real
- * account would care about, and the data is throwaway anyway.
- *
- *     node scripts/capture-screenshots.mjs --only=plans --keep-alive   (terminal 1)
- *     node scripts/sweep-buttons.mjs [--max=300] [--out=DIR]           (terminal 2)
- *
- * Output: DIR/report.json, DIR/report.md and DIR/shots/<root>/<n>-<slug>.png.
- *
- * A button with "no visible effect" is a lead, not a verdict, and the
- * screenshot beside the row is how to tell. Four classes come back inert on
- * every run and were each checked against the code and the screenshot:
- *
- *   - A chip that is already selected. ChoiceChip and the calendar day cell
- *     both carry aria-pressed, and pressing the selected one keeps it
- *     selected rather than clearing it, because the field is required and
- *     "no day" is not a state a plan can be in.
- *   - The tab you are already on (Add friends' Search tab among them).
- *   - My Location, which recentres the map. Map camera is not in the
- *     fingerprint either.
- *   - Continue with Google, which needs Google's script; it is not loaded
- *     against a local stack.
- *
- * A press that only reveals a field or puts the caret in one used to be a
- * fifth class. Fields and focus are in the fingerprint now, so it counts.
- *
- * Anything else that reports no visible effect is worth opening.
- *
- * TWO CEILINGS THIS HARNESS RUNS INTO, both of them cost controls doing their
- * job rather than faults to fix:
- *
- *   - The venue dashboard answers 429 after about thirty venue lookups,
- *     because utils/placesBudget.js caps one owner at PER_USER_HOURLY Google
- *     Places calls per rolling hour. A full pass over that dashboard spends
- *     it, so the run's later screens come back empty and flagged. Sweep the
- *     venue root on its own, expect partial coverage, and read the 429s as
- *     the budget rather than as broken screens.
- *   - Discover and the crowd screens spend real Places money per screen, so
- *     their cap here is small on purpose and they are worth leaving out of a
- *     re-run with --only.
- */
+/** Press every visible button on every screen and say what happened. */
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -66,12 +14,7 @@ const opt = (name, dflt) => {
 };
 const MAX_CLICKS = Number(opt('max', 300));
 const OUT = opt('out', path.join(os.tmpdir(), 'flock-button-sweep'));
-/* Which root screens to sweep, e.g. --only=messages,you,venue. The press
-   budget is shared across every root, and the Nest alone spends 150 of it
-   because it descends into each plan card, so a full pass needs either a
-   large budget or two runs. Discover is the one root worth leaving out of a
-   re-run on purpose: its screens perform live Places searches, and those
-   cost money per screen. */
+/* Which root screens to sweep, e.g. --only=messages,you,venue. */
 const ONLY = new Set(opt('only', '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const wanted = (name) => ONLY.size === 0 || ONLY.has(name.toLowerCase());
 const SHOTS = path.join(OUT, 'shots');
@@ -86,9 +29,6 @@ const DEMO = {
   owner: 'owner@shots.flock.local',
 };
 
-// Never pressed. The sweep runs on throwaway data, but these either end the
-// session, remove something the rest of the sweep needs, reach outside the
-// app, or are the one-way doors a real user would want to be sure about.
 const BASE_SKIP = /sign out|log out|logout|delete|remove|leave (this )?flock|leave plan|cancel (this )?(plan|flock|invite)|report|block|unfriend|sos|emergency|call 911|911|pay now|pay with|venmo|cash app|zelle|upgrade|subscribe|unsubscribe|deactivate|withdraw|revoke|clear all|reset|open in maps|directions|share|copy link|camera|photo|take a picture|upload/i;
 /* --skip=REGEX leaves more out for one run, e.g. --skip="^Allow$" keeps
    Birdie's consent off, so none of its suggestion chips can reach Gemini. */
@@ -217,9 +157,8 @@ async function enumerateButtons(page) {
     for (const el of document.querySelectorAll('button, [role="button"], a[href], input[type="submit"], summary')) {
       if (!vis(el)) continue;
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
-      // Covered by a sheet or dialog that is on top of it: a person cannot
-      // press it either, and the click would only time out. Judged at the
-      // control's centre, clamped to the viewport.
+      // Covered by a sheet or dialog that is on top of it: a person cannot press it
+      // either, and the click would only time out.
       {
         const r = el.getBoundingClientRect();
         const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1);
@@ -239,11 +178,7 @@ async function enumerateButtons(page) {
         id,
         name: name || `(unnamed ${el.tagName.toLowerCase()})`,
         tag: el.tagName.toLowerCase(),
-        // A tab in the main nav is a root of its own. It still gets pressed,
-        // to prove it navigates, but it is not descended into: the tab bar is
-        // on every screen, so descending would sweep every tab from every
-        // other tab. That is the same ground four times over, and on Discover
-        // it is the same ground four times over at Google Places prices.
+        // A tab in the main nav is a root of its own.
         isTab: !!el.closest('nav[aria-label="Main"]'),
       });
     }
@@ -347,9 +282,7 @@ async function main() {
       await sweepScreen(page, sink, { root: 'auth', reopen, depth: 1, cap: 24, shotDir: path.join(SHOTS, 'auth') });
       await ctx.close();
     }
-    // ── The public website, signed out. Each page is a root; a link to another
-    //    page is pressed (and checked against the 404 page) but not descended
-    //    into, because that page is swept as its own root.
+    // The public website, signed out.
     if (wanted('site')) {
       const ctx = await newContext(browser, { token: '', userMode: 'person' });
       const page = await ctx.newPage();

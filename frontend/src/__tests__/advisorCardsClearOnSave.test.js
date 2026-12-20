@@ -1,10 +1,4 @@
-/**
- * A settings save drops the Roost cards' held answer (venue audit 2026-10-03).
- * The cards hold their payload for a minute and most refuse by asking for a
- * value in Settings; the card file says the dashboard clears it on a save, and
- * nothing did, so an owner who entered the value came back to the same refusal.
- * FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 const fs = require('fs');
 const path = require('path');
 

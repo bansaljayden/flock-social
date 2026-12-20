@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// EVERY CATEGORY THE MODEL WAS TRAINED ON MUST BE REACHABLE AT SERVE TIME.
-//
-// guessCategory maps Google Places types to the venue_category the model uses
-// as a feature. If it cannot emit a category, that category's learned curve is
-// dead weight in the artifact and every venue that should have used it is
-// scored as something else.
-//
-// Until 2026-08-19 it could emit 10 of the model's 13 categories. nightclub,
-// entertainment and park had encodings in category_encoding AND their own
-// curves in category_baselines, and nothing live could select them.
-//
-// night_club was the expensive one, because it was routed to 'bar'. Those
-// curves are not close. Friday, from the shipped artifact:
-//
-//     bar        peaks 20:00 at 52.6, and reads 40.5 at 23:00
-//     nightclub  peaks 23:00 at 34.9, and reads 25.1 at 20:00
-//
-// A nightclub was told 52.6 at 8pm where its own cohort says 25.1. That is a
-// 27-point error from the category label alone, against a model whose entire
-// realtime MAE is 29.4 -- the mis-mapping was worth about as much error as the
-// rest of the model combined, on the venue category most likely to pay for a
-// dashboard.
-//
-// It was also a straight train/serve skew rather than a judgement call. The
-// corpus labels nightclubs correctly: scripts/ml/discoverBestTime.js:84
-// mapCategory() emits 'nightclub' by name, and scripts/ml/config.js assigns
-// 'entertainment' to bowling alleys, arcades and amusement parks. Training knew
-// about all three. Only inference did not.
-//
-// The last test here is the one that matters in a year: it reads the shipped
-// metadata and asserts every encoded category is reachable, so a retrain that
-// introduces a category cannot quietly ship an unreachable one.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -135,9 +102,7 @@ test('every category the shipped model encodes is reachable from some type list'
   if (!hasArtifact) return;
   const encoded = Object.keys(metadata.category_encoding);
 
-  // The types a real Places payload could carry for each encoded category. If a
-  // retrain adds a category, this map must gain a row or the test fails, which
-  // is the point: an unreachable category is a dead curve.
+  // The types a real Places payload could carry for each encoded category.
   const probes = {
     bar: ['bar'],
     brewery: ['brewery'],

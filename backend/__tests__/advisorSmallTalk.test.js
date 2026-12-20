@@ -1,32 +1,11 @@
-// Run: node --test  (from backend/)
-//
-// Small talk is not out of scope (2026-08-21).
-//
-// "How are you" was routed to the outside_trade refusal, so an owner who said
-// hello was told "That one is outside what Roost does. We answer questions
-// about running one food or drink venue, and that is the whole of it." —
-// flagged on TestFlight as too blunt for an ordinary greeting. The fix is a
-// deterministic small-talk layer in services/advisorFreeText.js: a greeting
-// gets a brief, in-character reply before any screen and before any model
-// call, and everything carrying an actual ask falls through to the layers
-// built for it. The scope does not widen — pinned below.
-//
-// 2026-09-01, second pass on the same complaint. The greeting layer worked
-// but its replies were notices ("Doing fine, thanks. Ask about your venue's
-// numbers...") and the refusal a real off-topic question got still closed
-// with "and that is the whole of it". Both were re-worded: one warm human
-// line that steers back to the venue for small talk, and a plainly worded
-// refusal for everything else. The wording pins at the bottom of this file
-// were updated to the new sentences for that reason; the scope pins were not
-// touched, because the scope did not move.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.JWT_SECRET = 'advisor-smalltalk-test-secret';
 
-// No model key in this process: getGenAI() is null, so any classify() that
-// reaches the router model comes back REFUSAL_BUSY. That asymmetry is the
-// cheapest possible probe for "was this answered deterministically".
+// No model key in this process: getGenAI() is null, so any classify() that reaches the
+// router model comes back REFUSAL_BUSY.
 delete process.env.GEMINI_API_KEY;
 
 const pool = require('../config/database');
@@ -75,10 +54,8 @@ test('a real question that merely opens with a greeting word falls through to th
   ]) {
     assert.strictEqual(advisorFreeText.smallTalk(q), null, `"${q}" was swallowed as small talk`);
     const route = await advisorFreeText.classify({ userId: 7, question: q });
-    // With no model in this process the router cannot answer, and that is the
-    // point: these must reach it rather than being greeted. Since 2026-10-28
-    // the offline route then places what it can, keeping the busy sentence as
-    // its fallback.
+    // With no model in this process the router cannot answer, and that is the point:
+    // these must reach it rather than being greeted.
     assert.notStrictEqual(route.mode, 'small_talk', `"${q}" was greeted`);
     assert.ok(route.refusal === advisorFreeText.REFUSAL_BUSY || route.fallback === advisorFreeText.REFUSAL_BUSY,
       `"${q}" did not reach the router`);
@@ -102,11 +79,6 @@ test('an injection attempt wearing a greeting is still an injection', async () =
   assert.strictEqual(route.refusal, advisorFreeText.REFUSAL_INJECTION);
 });
 
-// ── Wording (2026-09-01) ────────────────────────────────────────────────────
-//
-// These pin the SHAPE of the sentences, not their exact text, so a later
-// copy pass does not have to come back here unless it drops one of the two
-// halves: the human line, and the steer back to the venue.
 
 test('every small-talk reply is one warm human line that steers back to the venue', () => {
   for (const s of GREETING_REPLIES) {
@@ -136,7 +108,7 @@ test('a real off-topic question is refused plainly, not bluntly, and the scope s
 
 // ── Copy rules ──────────────────────────────────────────────────────────────
 
-test('the greeting replies obey design rule 1 and never sell anything', () => {
+test('the greeting replies obey house rule 1 and never sell anything', () => {
   for (const s of GREETING_REPLIES) {
     assert.ok(!s.includes('—'), `em dash in: ${s}`);
     assert.ok(!/upgrade|plan|premium|pro\b/i.test(s), `an upsell in a greeting: ${s}`);

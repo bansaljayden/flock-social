@@ -7,9 +7,8 @@ const path = require('path');
 
 const ai = fs.readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
 const vd = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
-// The dashboard's incoming feed statement lives in services/incomingFlocks.js
-// (one statement for the feed and the table routes); its status filter is
-// counted there.
+// The dashboard's incoming feed statement lives in services/incomingFlocks.js (one
+// statement for the feed and the table routes); its status filter is counted there.
 const feed = fs.readFileSync(path.join(__dirname, '..', 'services', 'incomingFlocks.js'), 'utf8');
 
 test('get_user_flocks filters on statuses the schema can hold', () => {
@@ -33,9 +32,6 @@ test('the daily refusal is in voice and names its window', () => {
   const end = ai.indexOf('return res.status(429).json({ error: rateCheck.error });', i);
   assert.ok(end > i);
   const block = ai.slice(i, end);
-  // The window runs to the end of the day the meter found spent (its `day`),
-  // not to a midnight read off the clock again, which across midnight was the
-  // next day's and sent the person away for a day.
   assert.match(block, /const ms = Date\.parse\(chargeDayEndsAt\(rateCheck\.day\)\) - Date\.now\(\);\s*return res\.status\(429\)\.json\(refusalBody\(res, ms, `that's my limit for today\. i'm back \$\{waitPhrase\(ms\)\}`\)\);/);
 });
 

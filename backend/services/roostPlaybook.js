@@ -1,30 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE ROOST PLAYBOOK: money moves from the trade, in our own words.
-//
-// Asked for on 2026-10-28: Roost should carry the best public advice from
-// people who run rooms well, not only what a general model happens to know.
-// Each tactic in roostPlaybook.json is one move an owner could start this
-// week, why it makes or saves money, how to tell whether it worked, and the
-// source distributions it rests on (`basis`, for our own audit; owners never see
-// it). The words are ours. Nothing in the file is copied from a source.
-//
-// It does two jobs.
-//   1. With the model up, the best few tactics for a question ride into the
-//      advice payload as vetted moves to build on (advisorFreeText.advise),
-//      so an answer starts from practice operators have tested instead of
-//      from whatever a general model offers that day.
-//   2. With the model down, out of allowance, or its draft thrown out by the
-//      answer check, the best tactic IS the answer: one line, why it pays,
-//      the money in the venue's own spend per head, what to watch, and one
-//      alternative, sourced as the Roost playbook. Roost keeps answering
-//      money questions with no model call at all.
-//
-// RETRIEVAL IS PLAIN ON PURPOSE: the words the owner typed against each
-// tactic's cues, plus the topic the question routed to, filtered by what the
-// venue is (a cafe never gets a cocktail move unless it asks about drinks).
-// No embeddings, so there is no second model call, nothing drifts, and a test
-// can say exactly which tactic a question gets.
-// ---------------------------------------------------------------------------
+// Money moves from the trade, in our own words.
 
 const advisorAnswer = require('./advisorAnswer');
 const { normalizeOwnerText } = require('./ownerWords');
@@ -41,9 +15,7 @@ const TOPICS = Object.freeze([
 const VENUE_KINDS = Object.freeze(['all', 'full_service', 'quick_service', 'cafe', 'bakery', 'bar', 'club']);
 const MONEY_KINDS = Object.freeze(['covers', 'check', 'cost', 'none']);
 
-// Which topics a routed question leans toward. The first gets the bigger
-// nudge. A question routed to quiet_nights with no word matching any cue still
-// lands on a slow-day move, which is what it was about.
+// Which topics a routed question leans toward.
 const INTENT_TOPICS = Object.freeze({
   // The money move chip: a week with a quiet end is filled, and a level
   // week's money is in each check (routes/advisor.js picks which).
@@ -66,12 +38,10 @@ const INTENT_TOPICS = Object.freeze({
   cohort_typical: ['marketing', 'regulars'],
 });
 
-// The single words that say which part of the business a question is about.
 // Cues are mostly phrases ("slow night deal", "fill seats"), and an owner
 // types "how do I make Tuesdays better" or "turn tables faster": no phrase,
 // but every word points at a topic. Each hit leans the question toward that
 // topic's tactics (score below); the tactic's own cues still pick within it.
-// Friday and Saturday are not slow-day words: most rooms are busy then.
 const TOPIC_WORDS = Object.freeze({
   fill_slow_days: ['slow', 'slower', 'slowest', 'quiet', 'quieter', 'quietest', 'dead', 'empty', 'fill', 'midweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'sunday', 'weekday', 'traffic', 'busier', 'weeknight', 'weeknights', 'nobody'],
   handle_the_rush: ['rush', 'busiest', 'peak', 'slammed', 'weeds', 'queue', 'swamped', 'overwhelmed', 'backed', 'line', 'forever', 'tickets'],
@@ -98,9 +68,6 @@ const TOPIC_WORDS = Object.freeze({
 
 // ── Words ────────────────────────────────────────────────────────────────────
 
-// A crude stemmer, and crude is enough: the question and every cue go through
-// the same function, so all it has to do is send "prices", "priced" and
-// "pricing" to one key. It never has to be English.
 const DOUBLED = /([bdgmnprt])\1$/;
 function stem(word) {
   let s = String(word).replace(/'s$/, '').replace(/'/g, '');
@@ -149,13 +116,8 @@ function containsRun(haystack, needle) {
   return false;
 }
 
-// ── Two senses of one word ───────────────────────────────────────────────────
-//
-// "TUESDAYS ARE SLOW" IS TRAFFIC; "THE SERVICE IS SLOW" IS SPEED. The second
-// was answered with a slow-day move ("reviews say the service is slow", 2026-10-28
-// stress test). A speed complaint is taken out of the traffic words, so "slow"
-// stops leaning toward empty rooms, and the phrase the speed moves are cued on
-// goes in its place. "Lunch service is slow" names a meal, so it stays traffic.
+// A speed complaint is taken out of the traffic words, so "slow" stops leaning toward
+// empty rooms, and the phrase the speed moves are cued on goes in its place.
 const SPEED_OF = Object.freeze({
   service: 'slow service', server: 'slow service', servers: 'slow service', staff: 'slow service',
   waiter: 'slow service', waiters: 'slow service', waitress: 'slow service', waitresses: 'slow service',
@@ -174,10 +136,8 @@ const MEAL_BEFORE = /\b(?:breakfast|brunch|lunch|dinner|supper|weekday|weeknight
 const FOREVER = /\b(?:takes?|taking|took)\s+(?:forever|ages|too\s+long|so\s+long|way\s+too\s+long)\b/;
 const SPEED_NOUN_IN = new RegExp(`\\b(${SPEED_NOUNS})\\b`);
 
-// "DEAD ON MONDAYS" IS A SLOW DAY; "EMPTY UNTIL 3" IS A SLOW STRETCH INSIDE ONE.
-// A coffee shop "packed until 10 then empty until 3" was told to give its slowest
-// day a weekly reason to visit. A dead stretch in the middle of the day leans
-// to the dayparts moves (an afternoon offer, staffing the lull) instead.
+// A dead stretch in the middle of the day leans to the dayparts moves (an afternoon
+// offer, staffing the lull) instead.
 const DEAD = '(?:dead|slow|quiet|empty|nobody|no\\s+one|crickets)';
 const MIDDAY = '(?:noon|midday|lunch|(?:12|[1-5])(?::[0-5]\\d)?\\s*(?:pm|p\\.m\\.)?)';
 const LULL = new RegExp([
@@ -188,9 +148,6 @@ const LULL = new RegExp([
 ].join('|'));
 const LULL_TOPICS = Object.freeze(['dayparts', 'labor']);
 // "More people in the afternoon" asks to fill a part of the day, not a day.
-// The growth words would find the slow-day move on their own ("more people
-// in" is its cue), so they come out and the part of the day's own phrase goes
-// in. Dinner and evenings are most rooms' main service, so they stay slow-day.
 const DAYPART_GROWTH = /\b(more\s+(?:people|customers|guests|traffic|sales|business)(?:\s+in)?|busier|fill(?:ing)?|bring(?:ing)?\s+(?:people\s+|guests\s+)?in|get(?:ting)?\s+(?:people\s+|guests\s+)?in)\b([^.?!]{0,25}\b)(mornings?|afternoons?|midday|mid-day|lunch(?:time)?|breakfast|brunch)\b/;
 const DAYPART_PHRASE = Object.freeze({
   morning: 'morning sales', mornings: 'morning sales', breakfast: 'morning sales', brunch: 'brunch menu',
@@ -198,23 +155,13 @@ const DAYPART_PHRASE = Object.freeze({
   lunch: 'lunch crowd', lunchtime: 'lunch crowd',
 });
 const DAYPART_TOPICS = Object.freeze(['dayparts', 'fill_slow_days']);
-// "GET PEOPLE IN BEFORE 7PM" ASKS FOR AN EARLIER CROWD (2026-11-03). The
-// router sent it to peak hours, and every venue was answered with the rush
-// moves and offered "How do I set prep pars?" next: no word of it named the
-// early evening that the happy hour and early arrival moves are cued on. A
-// growth word with an evening hour, dinner or the rush after "before" or "by",
-// or "early in the evening", is read as that ask, and ranked() says it in the
-// cues of the draw that fits the room: a club fills early with an early
-// arrival offer at the door, every other room with a happy hour style draw.
-// "Before 7 AM" is a morning and is left alone.
+// next: no word of it named the early evening that the happy hour and early arrival moves
+// are cued on.
 const EARLY_EVENING = new RegExp([
   "\\b(?:get(?:ting)?|bring(?:ing)?|draw(?:ing)?|pull(?:ing)?|fill(?:ing)?|pack(?:ing)?|attract(?:ing)?|more)\\b[^.?!]{0,30}?\\b(?:before|by)\\s+(?:[5-8](?::[0-5]\\d)?(?:\\s*(?:pm|p\\.m\\.|o'?clock))?(?![\\d:]|\\s*(?:am|a\\.m\\.))|dinner(?:\\s+rush)?|the\\s+(?:dinner\\s+)?rush)\\b",
   '\\bearl(?:y|ier)\\s+(?:in\\s+the\\s+)?(?:evenings?|nights?)\\b',
 ].join('|'));
-// Only a draw written for this kind of room: the phrase is ours, not the
-// owner's, so it must never be what lets another kind's move in (review,
-// 2026-11-03: a bakery and a counter shop were led to the happy hour move,
-// which nobody named). A room with no early evening draw of its own gets none.
+// A room with no early evening draw of its own gets none.
 function earlyEveningPhrase(venue, compiled) {
   const order = venue && venue.kind === 'club' ? ['early crowd', 'early evening'] : ['early evening', 'early crowd'];
   return order.find((phrase) => {
@@ -223,11 +170,7 @@ function earlyEveningPhrase(venue, compiled) {
   }) || null;
 }
 
-/**
- * The question with its speed complaints taken out of the traffic words.
- * @param {string} text normalized owner text (ownerWords.normalizeOwnerText)
- * @returns {{text: string, speed: string[], phrases: string[], lull: boolean, daypart: boolean}}
- */
+/** The question with its speed complaints taken out of the traffic words. */
 function trafficView(text) {
   const speed = [];
   let traffic = String(text || '').replace(SPEED, (m, a, b, offset, whole) => {
@@ -254,15 +197,8 @@ function trafficView(text) {
   };
 }
 
-// ── What the owner already ruled out ────────────────────────────────────────
-//
-// "WE TRIED A HAPPY HOUR AND IT DIDN'T WORK, WHAT SHOULD WE DO" was answered
-// with a happy hour (2026-10-28 stress test): the one move the owner had just
-// crossed off. The words after "tried", before "didn't work", or after
-// "already do" when the owner asks for something else, name a move that is off
-// the table. Any tactic cued inside them is set aside, and the words stop
-// leaning the question toward their topic. "How do we make it work" keeps the
-// subject: then the tried move is what the owner is asking about.
+// Any tactic cued inside them is set aside, and the words stop leaning the question
+// toward their topic.
 const CLAUSE_END = new Set(['.', '!', '?', ';', ':']);
 const MEANS = new Set(['with', 'by', 'using', 'through', 'via']);
 const LIST_JOIN = new Set([',', 'and', 'or']);
@@ -273,9 +209,6 @@ const SPAN_STOP = new Set([
   'about', 'after', 'before', 'until', 'till', 'when', 'if', 'we', 'i', 'they', 'you', 'nobody', 'no', 'never',
   'did', 'didnt', "didn't", 'does', 'doesnt', "doesn't", 'was', 'were', 'is', 'are', 'has', 'have', 'had',
   'but', 'people', 'guests', 'customers', 'anyone', 'anybody', 'everyone', 'everybody',
-  // A please or thanks ends what is refused: "No happy hour please help me get
-  // people in" refuses the happy hour, not getting people in (re-check of the
-  // third round, 2026-11-03).
   'please', 'pls', 'plz', 'thanks', 'thank',
 ]);
 const PRONOUN = new Set(['it', 'that', 'they', 'this', 'those', 'these', 'which', 'everything', 'nothing', 'all']);
@@ -325,12 +258,7 @@ function moveFrom(tokens, start) {
   return [];
 }
 
-// WHAT THE OWNER WILL NOT DO IS RULED OUT TOO. "I don't want to discount, how
-// do I fill Tuesdays" led with the discount move, and so did "without
-// discounting" and "besides discounts" (2026-10-28 probe). Returns where the
-// refused move starts, or null. A constraint is not a move: "without losing
-// regulars" and "don't have enough staff" name what to avoid or lack, so
-// "without" needs a move after it and "don't" needs a verb of doing.
+// Returns where the refused move starts, or null.
 const REFUSE_VERB = new Set(['do', 'run', 'offer', 'use', 'try', 'add', 'give', 'start', 'doing', 'running', 'offering', 'using', 'trying', 'adding', 'giving', 'starting', 'go']);
 const MOVE_VERB = /^(?:discount|discounting|advertise|advertising|deliver|delivering|cater|catering)$/;
 const OUTCOME = /^(?:losing|lose|hurting|hurt|killing|kill|scaring|upsetting|annoying|alienating|spending|breaking|going|making|getting|having|being|looking|seeming|feeling|raising|cutting|paying|wasting|giving)$/;
@@ -361,13 +289,6 @@ function refusedFrom(tokens, i, asksElse) {
     if (!OWNER.has(before)) return null;
     return REFUSE_VERB.has(tokens[i + 2]) ? i + 3 : i + 2;
   }
-  // "but no discounts", "with no discounts" refuse anywhere; a bare "no X"
-  // opening a clause refuses only when the owner asks for something else
-  // ("no happy hour, what else"), since "no regulars anymore" is a complaint.
-  // "No problem", "no worries" and "no rush" refuse nothing (re-check of the
-  // third round, 2026-11-03: "No problem, please help me fill Tuesdays" ruled
-  // out every move for Tuesdays), standing alone before a comma, the clause's
-  // end or a please; "no rush pricing" and "no rush hour discounts" still do.
   const interjection = NO_INTERJECTION.has(next)
     && (i + 2 >= tokens.length || tokens[i + 2] === ',' || CLAUSE_END.has(tokens[i + 2]) || POLITE.has(tokens[i + 2]));
   if (w === 'no' && next && !SPAN_STOP.has(next) && !interjection) {
@@ -389,9 +310,8 @@ function refusedFrom(tokens, i, asksElse) {
   if (REFUSE_VERB.has(tokens[at])) from = at + 1;
   else if (MOVE_VERB.test(tokens[at] || '')) from = at;
   if (from === null) return null;
-  // "We don't offer delivery YET" is a move not made so far, and usually the
-  // one being asked about; "we don't start brunch UNTIL 10" is a schedule.
-  // Neither rules the move out.
+  // "We don't offer delivery YET" is a move not made so far, and usually the one being
+  // asked about; "we don't start brunch UNTIL 10" is a schedule.
   for (let k = from; k < Math.min(tokens.length, from + 6); k += 1) {
     if (NOT_YET.has(tokens[k])) return null;
     if (CLAUSE_END.has(tokens[k]) || tokens[k] === ',') break;
@@ -430,11 +350,7 @@ function failedBefore(before) {
   return prev.slice(-4).filter((w) => !SPAN_STOP.has(w));
 }
 
-/**
- * The moves the owner ruled out, as word lists, and the question without them.
- * @param {string} text normalized owner text
- * @returns {{spans: string[][], text: string}}
- */
+/** The moves the owner ruled out, as word lists, and the question without them. */
 function ruledOut(text) {
   const source = String(text || '');
   if (KEEP_SUBJECT.test(source)) return { spans: [], text: source };
@@ -460,11 +376,8 @@ function ruledOut(text) {
     }
   }
   const named = spans.filter((s) => s.some((w) => !STOP.has(stem(w))));
-  // Each named span is blanked where it sits, found by walking the words:
-  // its words in order, at most 2 other words apart (a list's "and"). Nothing
-  // is compiled from owner text. A RegExp built from the span used to do
-  // this, and a crafted 279 character question held the server for 1.4 s on
-  // its backtracking (2026-10-28 review).
+  // Each named span is blanked where it sits, found by walking the words: its words in
+  // order, at most 2 other words apart (a list's "and").
   const words = [...source.matchAll(/[a-z0-9']+/g)];
   const used = new Set();
   const ranges = [];
@@ -504,10 +417,7 @@ function locateSpan(words, span, used) {
   return null;
 }
 
-/**
- * Everything retrieval needs from the owner's question, read once.
- * @returns {{qStems: string[], qSet: Set<string>, ruled: string[][], lull: boolean, drinks: boolean}}
- */
+/** Everything retrieval needs from the owner's question, read once. */
 function readQuestion(question) {
   const out = ruledOut(normalizeOwnerText(String(question || '')));
   const view = trafficView(out.text);
@@ -534,9 +444,7 @@ function readQuestion(question) {
 
 // ── The venue ────────────────────────────────────────────────────────────────
 
-// ml_venues.venue_category (mlPredictor.guessCategory) onto the playbook's
-// venue kinds. A category with no mapping is unknown, and an unknown venue is
-// offered every tactic that does not need alcohol.
+// ml_venues.venue_category (mlPredictor.guessCategory) onto the playbook's venue kinds.
 const CATEGORY_KIND = Object.freeze({
   restaurant: 'full_service',
   nightclub: 'club',
@@ -605,10 +513,8 @@ function compile(tactics) {
       textStems: new Set(stems(`${t.move} ${t.why}`).filter((w) => !STOP.has(w) && w.length > 2)),
     };
   });
-  // A CUE THAT HALF THE PLAYBOOK SHARES SAYS LITTLE. "slow" is a cue on every
-  // slow-day tactic, "happy hour" on one; the rarer cue is the one that picks
-  // between them. Each cue counts 1 over the square root of how many tactics
-  // carry it.
+  // "slow" is a cue on every slow-day tactic, "happy hour" on one; the rarer cue is the
+  // one that picks between them.
   const df = new Map();
   for (const t of out) {
     for (const key of new Set(t.cueStems.map((c) => c.join(' ')))) df.set(key, (df.get(key) || 0) + 1);
@@ -632,18 +538,12 @@ function forThisKind(t, venue) {
   return t.venues.includes(venue.kind);
 }
 
-// A TACTIC WRITTEN FOR OTHER KINDS OF VENUE IS OFFERED WHEN THE OWNER NAMES
-// ITS SUBJECT. Venue tags say where a move usually applies; a bar asking
-// about no-shows takes bookings, and a counter cafe asking about brunch is
-// thinking of serving one. The question is the evidence, so a cue match this
-// strong lets the tactic through, a little behind any that were written for
-// the venue.
+// Venue tags say where a move usually applies; a bar asking about no-shows takes
+// bookings, and a counter cafe asking about brunch is thinking of serving one.
 const NAMED_MIN = 0.75;
 const OTHER_KIND_PENALTY = 0.25;
 
 // The weak second signal: words the question shares with the move itself.
-// Worth a fraction of a cue each and capped, so it breaks ties between
-// tactics a cue already found and never finds one on its own.
 const TEXT_WEIGHT = 0.2;
 const TEXT_CAP = 0.6;
 
@@ -692,27 +592,13 @@ function score(t, qStems, qSet, topics, venue, lean) {
   for (const w of qSet) if (t.textStems.has(w)) shared += 1;
   s += Math.min(TEXT_CAP, shared * TEXT_WEIGHT);
   if (!ownKind) s -= OTHER_KIND_PENALTY;
-  // The venue tiebreak only separates moves the owner's words found. On a
-  // topic alone ("how do I make more money"), it put a move written for one
-  // kind of venue ahead of the topic's general lead, so it waits for a cue.
+  // The venue tiebreak only separates moves the owner's words found.
   else if (cues > 0 && venue && venue.kind && t.venues.includes(venue.kind)) s += 0.25;
   return { s, cues, phrase, routed };
 }
 
-// A MOVE THE OWNER'S WORDS NAME OUTRANKS ONE THAT ONLY SHARES THE ROUTED
-// TOPIC (2026-11-03). The routed topic's lean is how a question no cue phrase
-// matches still lands on its subject ("when do we peak" on the rush moves).
-// It was also outscoring the moves the owner's words did name: "how do I get
-// people in before 7pm", routed to peak hours, led with the prep pars move
-// (1.5 for the topic and nothing from the words) ahead of the early evening
-// and the "get people in" moves, at every venue. When a phrase of the owner's
-// matches a move written for this kind of room, no move that only shares the
-// routed topic (no cue of the owner's at all) is ranked above it: those keep
-// their order among themselves and follow it, so the named move leads the
-// answer and its follow-up is the one offered. A move another kind of room
-// was written for changes nothing: a bar asking to turn tables faster keeps
-// its own staffing moves and a follow-up written for a bar. A question no
-// phrase matches is ranked exactly as before.
+// The routed topic's lean is how a question no cue phrase matches still lands on its
+// subject ("when do we peak" on the rush moves).
 function wordsOverRoute(scored, venue) {
   const named = scored.filter((x) => x.phrase && x.s >= MIN_SCORE && forThisKind(x.t, venue));
   if (!named.length) return scored;
@@ -722,31 +608,23 @@ function wordsOverRoute(scored, venue) {
   return scored.map((x) => (routedOnly(x) ? { ...x, s: floor - 0.001 - (highest - x.s) * 1e-6 } : x));
 }
 
-// The floor a tactic has to clear to be offered at all: a cue nobody else
-// shares, two shared ones, or the topic the question routed to. Below it the
-// playbook has nothing to say and says nothing, rather than answering a
-// question it was not asked.
+// The floor a tactic has to clear to be offered at all: a cue nobody else shares, two
+// shared ones, or the topic the question routed to.
 const MIN_SCORE = 0.5;
 
 function createPlaybook(tactics) {
   const compiled = compile(Array.isArray(tactics) ? tactics : []);
   const byId = new Map(compiled.map((t) => [t.id, t]));
 
-  /**
-   * The best tactics for a question with their scores, best first.
-   * @param {string} question
-   * @param {{intentId?: string|null, venue?: {kind: string|null, alcohol: boolean}, limit?: number, exclude?: string[]}} opts
-   * @returns {Array<{t: object, s: number, cues: number}>}
-   */
+  /** The best tactics for a question with their scores, best first. */
   function ranked(question, { intentId = null, venue = null, limit = 3, exclude = [] } = {}) {
     const q = readQuestion(question);
     const ruled = new Set(q.ruled.length
       ? compiled.filter((t) => t.cueStems.some((c) => q.ruled.some((span) => containsRun(span, c)))).map((t) => t.id)
       : []);
     let topics = INTENT_TOPICS[intentId] || [];
-    // A dead stretch inside the day is a dayparts question, and so is filling
-    // one part of the day, unless the route already named something other
-    // than a slow day.
+    // A dead stretch inside the day is a dayparts question, and so is filling one part of
+    // the day, unless the route already named something other than a slow day.
     if (q.daypart && (!topics.length || topics[0] === 'fill_slow_days')) topics = q.lull ? LULL_TOPICS : DAYPART_TOPICS;
     const lean = topicLean(q.qSet);
     // An early evening asked for, in the cues of the draw that fits the room.
@@ -784,10 +662,7 @@ function dollars(n) {
     : `$${r.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// The move put in the venue's own money. Arithmetic on the owner's own figure,
-// with the working in the sentence, the way the answer contract asks of the
-// model (advisorPrompt, NUMBERS rule Four). Ten covers is a unit to scale
-// from, not a forecast.
+// The move put in the venue's own money.
 function moneyLine(tactic, spend) {
   if (!(spend > 0)) return null;
   if (tactic.money === 'covers') {
@@ -888,35 +763,16 @@ function mainGroundedLead(intentId, facts, question = '') {
   return null;
 }
 
-// `askedFor`, when the route has read the question against the venue's own
-// today (routes/advisor.js readingFor), is the weekday it asks about, or null
-// for a day no fact can stand for ("next Monday" asked on a Monday); left out,
-// the question's own named day is read.
 function groundedLead(intentId, facts, question = '', askedFor = undefined) {
-  // A day past the week ahead has no line here. "How do I fill next Monday?"
-  // on a Monday used to open on the week's quietest day, Sunday, an answer
-  // about a day the owner did not ask about (review, 2026-11-06).
+  // A day past the week ahead has no line here.
   if (askedFor === null) return null;
   const peaks = (Array.isArray(facts) ? facts : []).filter((f) => f && f.value
     && typeof f.value.weekday === 'string' && Number.isFinite(Number(f.value.peakScore)));
   if (!peaks.length) return null;
-  // Today's entry handed beside a no-history venue's card for a question
-  // about today's weekday (routes/advisor.js withNamedToday) answers that
-  // question and is never ranked with the week's days: the card's week starts
-  // tomorrow, and its quietest day is the one the money move names
-  // (services/kindForecast.js besideWeek).
   const days = peaks.filter((f) => !isBesideWeek(f));
-  // Flock's forecast for places like this venue, for a venue with no crowd
-  // history of its own, says so first and never says "your" day
-  // (services/kindForecast.js); the venue's own forecast reads as it did.
   const kind = peaks.some(isKindForecast);
   const open = (s) => (kind ? `In ${KIND_FORECAST}, ${s}` : s);
   const your = kind ? 'the' : 'your';
-  // TWO DAYS OR MORE, EACH SAID, NONE PICKED (acceptance, 2026-11-06). The
-  // route hands the days a question names (routes/advisor.js, the advice
-  // path): "how many bartenders for fri and sat" opens on each day's own
-  // peak, in the order asked. One with no forecast is left out; one left is
-  // said as a single named day is.
   if (Array.isArray(askedFor)) {
     const said = [];
     for (const w of askedFor) {
@@ -924,10 +780,6 @@ function groundedLead(intentId, facts, question = '', askedFor = undefined) {
       if (f && !said.includes(f)) said.push(f);
     }
     if (said.length < 2) return said.length ? groundedLead(intentId, facts, question, said[0].value.weekday) : null;
-    // The index is named once, beside the first number, as a single day's
-    // lead names it: "Thursday projects busiest around 9 PM, at 64 on our 0
-    // to 100 index, and Friday around 9 PM, at 66." (third recheck,
-    // 2026-11-06: it closed on ", on our 0 to 100 index.").
     const at = (f, i) => {
       const hour = Number(f.value.peakHour);
       const when = Number.isInteger(hour) && hour >= 0 && hour < 24 ? ` around ${clockHour(hour)}` : '';
@@ -938,10 +790,6 @@ function groundedLead(intentId, facts, question = '', askedFor = undefined) {
     const list = `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
     return { text: open(`${list}.`), fact: said[0], facts: said };
   }
-  // A question about a named day is answered about that day. "How do I fill
-  // Thursdays" used to open on whichever day was quietest (2026-10-28), an
-  // answer to a different question. With no forecast for the named day there
-  // is no lead at all, rather than one about another day.
   const named = askedFor !== undefined ? askedFor : namedWeekday(question);
   if (named) {
     const day = peaks.find((f) => f.value.weekday === named);
@@ -962,12 +810,6 @@ function groundedLead(intentId, facts, question = '', askedFor = undefined) {
     const night = day.value.afterMidnight === true ? ' night' : '';
     return { text: open(`${named}${night} projects busiest${when}, at ${Number(day.value.peakScore)} on our 0 to 100 index.`), fact: day };
   }
-  // The busiest or quietest day this week is a claim about a week: one day
-  // is none (recheck, 2026-11-06). A day asked that the venue is shut on is
-  // answered with its shut line and the next day it opens
-  // (routes/advisor.js shutDayAnswer), and "how many croissants for
-  // tomorrow" on a Sunday, Monday shut, opened "Tuesday projects as the
-  // busiest day this week".
   if (days.length < 2) return null;
   if (intentId === 'money_move') {
     // A level week has no quiet day to name (the plan's note says so).
@@ -1004,13 +846,7 @@ function factSource(f) {
   return { id: f.sourceId || f.id, source: f.source, asOf: f.asOf };
 }
 
-// ── The calculator ───────────────────────────────────────────────────────────
-//
-// "How much would 10 more covers a week make me" is arithmetic on two
-// numbers, one in the question and one in the owner's settings, and it should
-// never wait on a model. Covers or guests or people, optionally per week,
-// night, day or month. Tables count only with a party size ("3 more tables of
-// 4"), because guessing the size of a party is inventing a number.
+// Covers or guests or people, optionally per week, night, day or month.
 const MORE_COVERS = /\b(\d{1,4})\s+(?:more|extra|additional|new)\s+(covers?|guests?|customers?|people|diners?|heads?|tables?)(?:\s+of\s+(\d{1,2}))?(?:\s+(?:a|per|each|every)\s+(week|night|day|month))?/i;
 // The rule of thumb behind "what is left after food": most rooms keep food
 // cost near 30% of sales (the playbook's food cost tactic gives the range).
@@ -1034,12 +870,8 @@ function calculatorAnswer(book, { question, ctx, venue, intentId, exclude = [] }
   const asked = coversIn(question);
   if (!asked) return null;
   const spend = spendOf(ctx);
-  // The move under a covers sum is one that BRINGS covers: "10 more covers is
-  // $380" followed by a move about closing early answers a different question.
-  // Picked by topic, not by the question's words: "covers", "week" and "make"
-  // say nothing about which move fits, and matched incidental text instead.
-  // And in the playbook's own order, so the topic's lead move wins rather than
-  // whichever one happens to be tagged for this kind of venue.
+  // The move under a covers sum is one that BRINGS covers: "10 more covers is $380"
+  // followed by a move about closing early answers a different question.
   const candidates = book.find('', { intentId: intentId || 'quiet_nights', venue, limit: 12, exclude })
     .sort((a, z) => a.order - z.order);
   const move = candidates.find((t) => t.money === 'covers') || candidates[0];
@@ -1071,11 +903,7 @@ function calculatorAnswer(book, { question, ctx, venue, intentId, exclude = [] }
   };
 }
 
-/**
- * Answer one money question from the playbook, with no model call.
- * Returns null when no tactic clears the floor.
- * @returns {{mode: 'advice', text: string, sources: Array, tactics: string[], followUp: string|null}|null}
- */
+/** Answer one money question from the playbook, with no model call. */
 function answerFrom(book, {
   question, intentId = null, ctx = null, groundedFacts = [], exclude = [], askedFor = undefined, dayReading = null,
 } = {}) {
@@ -1103,15 +931,8 @@ function answerFrom(book, {
   const ranking = book.ranked(question, { intentId, venue, limit: 3, exclude });
   if (!ranking.length) return null;
   const [top] = ranking;
-  // "ANOTHER OPTION" EARNS ITS LINE: the owner's own words found it, or failing
-  // that it works the same topic as the first move. A runner-up from another
-  // topic that only shared a word read as a non sequitur (brunch under "how do
-  // I get more people in for dinner on Tuesdays", a spray valve over the
-  // cash-flow move the words found, 2026-10-28), so the answer goes without.
-  // And it is written for this kind of room. The first move may come from
-  // another kind when the owner names its subject; a second one offered on
-  // top read as a stray (a coffee counter's line move under a club's door
-  // line, 2026-10-28).
+  // The owner's own words found it, or failing that it works the same topic as the first
+  // move.
   const rest = ranking.slice(1).filter((x) => forThisKind(x.t, venue));
   const runnerUp = rest.find((x) => x.cues > 0) || rest.find((x) => x.t.topic === top.t.topic);
   const first = top.t;
@@ -1123,15 +944,6 @@ function answerFrom(book, {
   const lead = dayReading === 'main'
     ? mainGroundedLead(intentId, groundedFacts, question)
     : groundedLead(intentId, groundedFacts, question, askedFor);
-  // Under a lead that names a day of Flock's forecast for places like this
-  // venue, the move names that day, never "your slowest day"
-  // (services/kindForecast.js unownDays). With two days or more led, the
-  // quieter of them is the day a fill move names, as the one day led is.
-  // THE OWNER'S DAY STAYS THE MOVE'S DAY (third recheck, 2026-11-06): a day
-  // the owner names to fill, discount or promote is the day the move and its
-  // warning name, as on main, whatever the forecast ranks it ("Our Saturdays
-  // are half empty lately", "Should I discount Friday?"). Swapping in the
-  // week's quiet day, unsaid, answered a question the owner did not ask.
   const quiet = lead && lead.facts
     ? lead.facts.reduce((a, f) => (Number(f.value.peakScore) < Number(a.value.peakScore) ? f : a))
     : (lead && lead.fact);
@@ -1169,25 +981,6 @@ function answerFrom(book, {
   };
 }
 
-// ── What to ask next ────────────────────────────────────────────────────────
-//
-// THE NEXT QUESTION FITS THIS KIND OF ROOM (2026-11-03). A move written for
-// another kind of room is offered when the owner names its subject ("how do I
-// turn tables faster" from a club), and its own follow-up came with it: the
-// live eval offered a bar and a club "Where do meals lose the most time?". A
-// move's follow-up is offered when the move is written for this kind of room,
-// or when the follow-up carries on in the owner's own words ("What should go
-// on a happy hour menu?" to a club that asked about a happy hour, "What else
-// cuts no shows?" to a bar that asked about no-shows); otherwise the next
-// move's is.
-//
-// AND IT IS NEVER THE QUESTION AGAIN. "What should my food cost be" was offered
-// "What food cost should I aim for?", "what should I post on instagram" was
-// offered "What should I post on social media?", and "is delivery worth it with
-// the app fees" was offered "Should I be on delivery apps at all?": a tap that
-// asks what was just answered. A follow-up whose words are all in the question
-// (the words that only frame a question set aside, and a platform read as the
-// social media it is) restates it, and the next move's follow-up is offered.
 const FRAME_WORDS = new Set(['aim', 'target', 'worth', 'ideal', 'right', 'usually', 'typical', 'normal'].map(stem));
 const SAME_SUBJECT = Object.freeze({
   instagram: ['social', 'media'],
@@ -1202,9 +995,6 @@ function subjectWords(text) {
   for (const w of stems(normalizeOwnerText(String(text || '')))) {
     if (STOP.has(w) || FRAME_WORDS.has(w)) continue;
     out.add(w);
-    // Own keys only: "constructor" is a word an owner can type, and read off
-    // a plain object it is a function, which threw here and took the answer
-    // with it (2026-11-03).
     for (const same of Object.hasOwn(SAME_SUBJECT, w) ? SAME_SUBJECT[w] : []) out.add(stem(same));
   }
   return out;
@@ -1218,12 +1008,6 @@ function restates(followUp, question) {
   return [...next].every((w) => asked.has(w));
 }
 
-/**
- * The follow-up an answer built on these moves offers, or null: in the moves'
- * order, the first that does not ask the question again and either belongs to
- * a move written for this kind of room or carries on in the owner's words;
- * failing that, the first that does not ask the question again.
- */
 function followUpFor(tactics, venue, question = '') {
   const offered = (Array.isArray(tactics) ? tactics : [])
     .filter((t) => t && typeof t.follow_up === 'string' && !restates(t.follow_up, question));
@@ -1233,12 +1017,7 @@ function followUpFor(tactics, venue, question = '') {
   return pick ? pick.follow_up : null;
 }
 
-// ── The one move a chip answer ends on ──────────────────────────────────────
-//
-// The chips whose facts always raise the same kind of move. The template twin
-// ends on this move (routes/advisor.js withMove), and the phrasing model is
-// handed the same one to build on (advisorPhrasing.phrase), so a chip answers
-// with one vetted move whichever of the two wrote it.
+// The chips whose facts always raise the same kind of move.
 const { HOUR_ORDERING_MIN_GAP } = require('./crowdEngine');
 
 // The chip move for a topic where the file's lead does not fit a kind of room.
@@ -1265,30 +1044,12 @@ function busyDaysOnly(facts) {
   return days.length > 0 && days.every((f) => f.quietEnd === false);
 }
 
-/**
- * The move a chip's answer ends on, or null. Yesterday's verdict raises one
- * only when the venue's own numbers call it a quiet day, and the money move
- * picks its topic by the week's shape.
- */
+/** The move a chip's answer ends on, or null. */
 function moveFor(intentId, block, venue = null) {
   if (!MOVE_INTENTS.has(intentId)) return null;
   const facts = block && Array.isArray(block.facts) ? block.facts : [];
-  // NO FILL MOVE FOR A BUSY TODAY (review, 2026-11-06). A question about
-  // today on the quiet-days chip is answered from today's entry alone
-  // (routes/advisor.js withNamedToday), and on a Saturday at 74, the week's
-  // high, it ended on "Give Saturday one recurring reason to visit". Today is
-  // filled only from the quiet end of its week (kindForecast.besideWeek); any
+  // Today is filled only from the quiet end of its week (kindForecast.besideWeek); any
   // other today gets the busy-day move the peaks chip ends on.
-  // Nor for a busy day the quiet days' route hands over in place of its two
-  // quietest (second recheck, 2026-11-06): "Is tomorrow a write-off?" at
-  // 12:15 AM on a Saturday, of a cafe shut on Sundays, said Saturday at 74
-  // after the shut Sunday and ended on "Give Saturday one recurring reason
-  // to visit". A day the route marks as away from the quiet end of its week
-  // (routes/advisor.js quietEnds: the week's busiest, or above its median;
-  // withNamedToday's today) is never filled; when every day the answer says
-  // is such a day, the move is the busy day's. A quiet day beside it ("Is
-  // tomorrow going to be slower than today?", the week's quietest under the
-  // two) is the one the fill move names (kindForecast.cardQuietDay).
   if (intentId === 'quiet_nights' && busyDaysOnly(facts)) {
     return moveFor('peak_hours', block, venue);
   }
@@ -1297,18 +1058,11 @@ function moveFor(intentId, block, venue = null) {
     if (!verdict || !verdict.value || verdict.value.verdict !== 'below') return null;
   }
   const key = intentId === 'money_move' && isLevelWeek(block) ? 'money_move_level' : intentId;
-  // THE TOPIC'S LEAD MOVE, IN THE PLAYBOOK'S OWN ORDER. With no question words
-  // to rank by, find() fell to its venue tiebreak and handed a cafe's money
-  // move "if you run a happy hour..." over the plain slow-day lead (found by
-  // dumping the stand-in eval's payloads, 2026-10-28). The file lists each
-  // topic's strongest, most general move first, so that is the one a chip
-  // ends on, among the moves that fit this venue.
+  // The file lists each topic's strongest, most general move first, so that is the one a
+  // chip ends on, among the moves that fit this venue.
   const [topic] = INTENT_TOPICS[key] || [];
   const drinks = false;
-  // A room whose peak is not a kitchen's: the topic's lead in file order is
-  // "run a shorter menu at the rush", which a club with no kitchen cannot use
-  // and a bar mostly does not need (2026-10-28 chip audit). A club's peak
-  // waits at the door; a bar's is covered by who is on and when.
+  // A club's peak waits at the door; a bar's is covered by who is on and when.
   const pinned = venue && venue.kind && LEAD_FOR_KIND[venue.kind] ? LEAD_FOR_KIND[venue.kind][topic] : null;
   const pinnedTactic = pinned ? BOOK.byId.get(pinned) : null;
   if (pinnedTactic && fits(pinnedTactic, venue, drinks)) return pinnedTactic;
@@ -1348,7 +1102,7 @@ function answer(opts) {
   return answerFrom(BOOK, opts);
 }
 
-// Every user-visible string this module can emit, for the standing design review.
+// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   const out = [SPEND_NUDGE, ANOTHER.trim(), CALC_NO_SPEND_POINT];
   for (const t of BOOK.tactics) {

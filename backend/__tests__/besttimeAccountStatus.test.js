@@ -1,21 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// scripts/ml/besttimeAccountStatus.js prints the account's counters and never
-// the key.
-//
-// The endpoint it calls, GET /api/v1/keys/<private key>, puts the key in the
-// URL and echoes BOTH keys back in its body (api_key_private, api_key_public),
-// so every path out of the script is a way to leak one: printing the body,
-// printing a field BestTime might add later that happens to carry a key,
-// logging the request URL, or logging a fetch error whose message quotes it.
-// Each is pinned below against fake keys. Zero network: fetch is replaced for
-// every call, and the real key never enters this process, because the fake
-// ones are set before the require and dotenv never overwrites a variable that
-// is already set.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/besttimeAccountStatus.test.js
-// ---------------------------------------------------------------------------
+// scripts/ml/besttimeAccountStatus.js prints the account's counters and never the key.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -136,9 +120,6 @@ test('with no key configured it says so and calls nothing', async () => {
 });
 
 test('an unhealthy answer carrying the key in pieces across status, valid and active prints none of them', async () => {
-  // A later review: the health line printed valid and active as sent, so a key
-  // cut into three pieces across the three health fields came out whole. They
-  // are printed only as booleans now, and status through the account screen.
   const body = FAKE_PRIVATE.slice(4);
   const pieces = [body.slice(0, 11), body.slice(11, 22), body.slice(22)];
   const { out } = await runWith(async () => jsonResponse(200, {

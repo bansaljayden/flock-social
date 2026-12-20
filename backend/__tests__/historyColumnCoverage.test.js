@@ -1,23 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE HISTORY READS NAME THEIR COLUMNS, SO SOMETHING HAS TO WATCH THE LIST.
-// ---------------------------------------------------------------------------
-// Both chat history queries used to `SELECT m.*` / `SELECT dm.*` and then
-// override image_url with a CASE. The star already carried image_url, so
-// Postgres detoasted and transmitted the full base64 image for every row and
-// node-postgres discarded it (last duplicate field name wins). That is roughly
-// 12 MB of read, pool transfer and heap for a page of fifteen photos, to
-// deliver about 1.4 MB of thumbnails.
-//
-// Naming the columns is the only way to not select one, and it introduces the
-// hazard this file exists to close: a migration adds a column, nobody updates
-// the query, and the field silently stops reaching the client. A missing
-// `system_kind` renders a system row as blank; a missing `delivered_at` breaks
-// receipts. Both would pass every other test in this suite, because a column
-// that is absent from the SELECT is simply `undefined` in JS.
-//
-// So the column set is derived from the SAME source the database is built
-// from - schema.sql plus every migration - and compared against what the
-// queries actually list. It needs no database and no fixtures.
+// A missing `system_kind` renders a system row as blank; a missing `delivered_at` breaks
+// receipts.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -72,20 +54,11 @@ function selectedFor(sql, alias) {
   return named;
 }
 
-/** The SELECT list of the query assigned to `name`, up to its FROM.
- *
- *  SQL LINE COMMENTS ARE STRIPPED FIRST, and that is not tidiness. These
- *  queries are heavily commented, and a comment that names a column would let
- *  the coverage check below pass on prose instead of on a real SELECT - the
- *  exact way a test like this goes green on nothing. It also stopped the star
- *  check from matching the sentence explaining why the star was removed. */
+/** The SELECT list of the query assigned to `name`, up to its FROM. */
 function selectListOf(varName) {
   const at = SRC.indexOf(`const ${varName} = \``);
   assert.ok(at > -1, `${varName} exists in routes/messages.js`);
   const body = SRC.slice(at, SRC.indexOf('`;', at))
-    // [^\r\n] rather than `.` with a `$` anchor: this repo's files are CRLF,
-    // JS's `.` does not match \r, and `$` without the m flag only matches the
-    // very end of input - so `--.*$` silently stripped nothing at all here.
     .replace(/--[^\r\n]*/g, '');
   const from = body.search(/\n\s*FROM\s/i);
   assert.ok(from > -1, `${varName} has a FROM`);
@@ -107,9 +80,8 @@ for (const [varName, alias, table] of [
     const have = selectedFor(list, alias);
     const want = columnsOf(table);
 
-    // image_url is deliberately absent from the plain list: it arrives only
-    // through the CASE that swaps it for NULL when a thumbnail exists, which
-    // is the entire point.
+    // image_url is deliberately absent from the plain list: it arrives only through the
+    // CASE that swaps it for NULL when a thumbnail exists, which is the entire point.
     assert.ok(new RegExp(`CASE WHEN ${alias}\\.thumb_url IS NOT NULL THEN NULL ELSE ${alias}\\.image_url END AS image_url`).test(list),
       `${varName} still ships the thumbnail instead of the full image`);
 

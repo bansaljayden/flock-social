@@ -1,6 +1,3 @@
-// Counts that can be one take their singular: "1 reviews", "All 1 spots",
-// "for 1 months", and the money hub's "Not reachable venues" (found
-// 2026-10-07 after the You tab's "1 interests").
 const fs = require('fs');
 const path = require('path');
 

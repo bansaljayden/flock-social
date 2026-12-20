@@ -1,10 +1,3 @@
-/**
- * scripts/asset-history.js keeps the hashed files of earlier builds on the
- * site, so a tab that was open across a deploy can still load the screens it
- * had not opened yet. These run the deploy itself (publish in
- * scripts/deploy-cloudflare.js) in folders of their own, with a stand-in for
- * the build and for the upload.
- */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

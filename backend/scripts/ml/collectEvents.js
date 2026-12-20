@@ -1,9 +1,3 @@
-// ---------------------------------------------------------------------------
-// Fetch Ticketmaster events for all ML training cities
-// Stores in ml_events table for historical event enrichment
-// Run: node backend/scripts/ml/collectEvents.js
-// ---------------------------------------------------------------------------
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { Pool } = require('pg');
@@ -90,9 +84,6 @@ async function fetchPage(lat, lon, startDt, endDt, page, retries = 0) {
   });
 
   const url = `${TM_BASE}?${params}`;
-  // timeout so a hung Ticketmaster cannot stall the run, and a cap
-  // on 429 retries — the old unconditional self-retry looped forever if the
-  // daily quota was exhausted rather than momentarily rate-limited.
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
 
   if (response.status === 429) {

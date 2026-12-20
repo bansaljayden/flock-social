@@ -1,28 +1,6 @@
 /**
- * A VENUE'S DEAL ON ITS OPTION IN A DM'S VOTE (2026-11-03).
- *
- * A flock's vote sheet, poll card and plan screen draw the deal the server sent
- * this member on each option (venueDealOnVotes.test.js). Two people choosing a
- * place in a DM vote on venues too, and the server now sends each of them
- * their own view of each option's deal on every DM tally (backend
- * sockets/handlers.js dmVotesFor: GET and POST /api/dm/:userId/venue-votes and
- * both copies of dm_new_vote), as { title, time_slot, days }. Which deal, and
- * whether a drink deal may reach this person, is the server's call; this file
- * pins what the DM screen does with what arrives:
- *
- *   1. THE VOTE PANEL draws the line (components/venue/VenueDealLine.js) under
- *      the venue's name and above who voted, where the flock's vote sheet draws
- *      it, and the deal is said in the row's accessible name.
- *   2. A row the server sent no deal with draws none: an option with no deal,
- *      the pinned place the tally does not hold, something that is not a deal,
- *      and a row whose next tally no longer carries one.
- *   3. A vote or an un-vote cast from the panel keeps the server's deal on the
- *      rows it rewrites until the next tally answers.
- *   4. App.js stores the server's rows as sent, from the read and from the live
- *      event, so each person's deal reaches the panel.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test dmVenueDealOnVotes --watchAll=false
+ * A flock's vote sheet, poll card and plan screen draw the deal the server sent this
+ * member on each option (venueDealOnVotes.test.js).
  */
 const fs = require('fs');
 const path = require('path');
@@ -176,9 +154,6 @@ function dmProps(over = {}) {
 const WINGS = { title: 'Half-price wings', time_slot: 'Happy Hour', days: 'Weekdays' };
 const WINGS_LINE = 'Half-price wings · Happy Hour · Weekdays';
 
-// The DM tally as the server sends it to Alex: Sam voted for Kome, which has a
-// deal for Alex, and Alex voted for Corvid Coffee, which has none and so
-// carries no deal key at all.
 const TALLY = () => ([
   { venue_name: 'Kome', venue_id: 'p1', vote_count: 1, voters: ['Sam Diaz'], deal: WINGS },
   { venue_name: 'Corvid Coffee', venue_id: 'p2', vote_count: 1, voters: ['Alex'] },

@@ -1,18 +1,6 @@
 /**
- * The marketing site's speed pass (2026-10-02), pinned.
- *
- * 1. The hero screenshot is the largest contentful paint on / (measured on
- *    Lighthouse's mobile run and a 1366px desktop), so / preloads it, from a
- *    per-route Link header in vercel.json and never from the shared
- *    index.html, which is also the response for /app, /admin and the shell.
- * 2. Every image set with width descriptors on the marketing pages offers
- *    candidates that exist at the width each descriptor claims, plus a sizes
- *    attribute. A descriptor that lies makes the browser pick the wrong file,
- *    and nothing on screen would show it. (This was the three section marks
- *    until they left the home page on 2026-10-21.)
- * 3. The demo's map is built after scrolling pauses, not mid-scroll.
- *
- * This is a FRONTEND test (jest via react-scripts).
+ * Every image set with width descriptors on the marketing pages offers candidates that
+ * exist at the width each descriptor claims, plus a sizes attribute.
  */
 
 const fs = require('fs');
@@ -58,9 +46,8 @@ describe('the hero screenshot preload lives on / only', () => {
   });
 
   test('the preloaded file is the one the hero <picture> actually requests', () => {
-    // The AVIF source comes first, so every browser that takes the preload
-    // (type-gated to AVIF) also picks that source; the rest fall to WebP.
-    // The home screen leads the hero reel since 2026-10-21 (HeroReel.js).
+    // The AVIF source comes first, so every browser that takes the preload (type-gated to
+    // AVIF) also picks that source; the rest fall to WebP.
     const page = read('src/website/HeroReel.js');
     const avif = page.indexOf('<source type="image/avif" srcSet="/screenshots/home-reel-v4.avif" />');
     expect(avif).toBeGreaterThan(-1);
@@ -71,10 +58,8 @@ describe('the hero screenshot preload lives on / only', () => {
   });
 
   test('the AVIF is the whole capture, 780 by 1688, as the reel draws it', () => {
-    // It was cut to the old hero plate (390:658) until 2026-10-21; the reel
-    // shows every screen whole, the home screen included.
-    // ISO-BMFF image spatial extents ("ispe"): version/flags, then width and
-    // height as 32-bit big-endian integers.
+    // ISO-BMFF image spatial extents ("ispe"): version/flags, then width and height as
+    // 32-bit big-endian integers.
     const buf = fs.readFileSync(path.join(FRONTEND, 'public', 'screenshots', 'home-reel-v4.avif'));
     expect(buf.toString('ascii', 4, 12)).toBe('ftypavif');
     const at = buf.indexOf('ispe');
@@ -83,12 +68,8 @@ describe('the hero screenshot preload lives on / only', () => {
     expect(buf.length).toBeLessThan(40000);
   });
 
-  /* THE SHIPPED CAPTURES' WEIGHT (2026-11-07). The -v3 set is the dark theme
-     at 780 x 1688 with a 480px cut of each, the home screen also as the reel's
-     AVIF and the PNG fallback the PWA lists. These are the ceilings each file
-     and the whole set stay under, a little above what the -v2 set weighed
-     (2,276,556 bytes in all, the heaviest @2x 112,438, the heaviest cut
-     54,588), so a retake that grows past them is a choice someone makes. */
+  /* The -v3 set is the dark theme at 780 x 1688 with a 480px cut of each, the home screen
+     also as the reel's AVIF and the PNG fallback the PWA lists. */
   test('the shipped captures stay inside their weight: each @2x, each 480px cut, the PNG and the set', () => {
     const dir = path.join(FRONTEND, 'public', 'screenshots');
     const files = fs.readdirSync(dir).filter((f) => /-v4[@.-]/.test(f));
@@ -117,9 +98,6 @@ describe('the hero screenshot preload lives on / only', () => {
         expect(webpInfo(buf).width).toBe(480);
       } else if (f.endsWith('.png')) {
         expect(`${f} ${buf.length <= 700000}`).toBe(`${f} true`);
-        // Full colour, IHDR colour type 2 or 6, never a palette (3): the first
-        // -v3 PNG came out at 253 colours (362,986 bytes), which banded the
-        // drawings and dithered the painted birds on the PWA's first screen.
         expect(`${f} colour type ${buf.toString('ascii', 12, 16)} ${buf[25]}`).toMatch(/colour type IHDR [26]$/);
       } else {
         expect(f).toBe('home-reel-v4.avif');
@@ -141,10 +119,8 @@ describe('the hero screenshot preload lives on / only', () => {
 });
 
 describe('the app routes open the Google sign-in connection early', () => {
-  // /app's sign-in screen loads accounts.google.com/gsi/client; Lighthouse
-  // measured ~310 ms of connection setup on its critical path (2026-10-03).
-  // A preconnect hint changes no sign-in logic, and it is scoped to the app
-  // routes so the marketing pages, which never load Google, do not pay it.
+  // A preconnect hint changes no sign-in logic, and it is scoped to the app routes so the
+  // marketing pages, which never load Google, do not pay it.
   const vercel = JSON.parse(read('vercel.json'));
   test('/app, /app/* and /signup preconnect to accounts.google.com; / does not', () => {
     for (const src of ['/app', '/app/(.*)', '/signup']) {
@@ -156,14 +132,7 @@ describe('the app routes open the Google sign-in connection early', () => {
     expect(home.headers.find((x) => x.key === 'Link').value).not.toContain('accounts.google.com');
   });
 
-  // The sign-in poster (components/auth/AuthShell.js POSTER) is NOT
-  // preloaded. Tried 2026-10-07 as `rel=preload; as=image;
-  // fetchpriority=high` on /app, /app/* and /signup. On a phone-class link
-  // (1.6 Mbps, 150 ms RTT, 4x CPU) the 22 KB poster took bandwidth from
-  // main.js, which arrived ~125 ms later (981 vs 855 ms, medians of six A/B
-  // runs), and the first render moved with it, for every visitor, signed-in
-  // ones included, who never see the poster. Signed-out visitors got the
-  // photo ~0.5 s sooner. The form matters more than the backdrop.
+  // The sign-in poster (components/auth/AuthShell.js POSTER) is NOT preloaded.
   test('no route preloads the sign-in poster', () => {
     const links = vercel.headers.flatMap((h) => h.headers.filter((x) => x.key === 'Link').map((x) => `${h.source} ${x.value}`));
     expect(links.filter((v) => v.includes('bg-city-poster'))).toEqual([]);
@@ -213,9 +182,6 @@ describe('the research summary thumbnail is served near the size it paints', () 
 });
 
 describe('no headline above the fold is measured in ch', () => {
-  // `ch` follows whichever face is painting, so a ch measure changes width on
-  // the font swap and re-wraps the headline: /research's h1 at 16ch moved the
-  // whole page 39px (CLS 0.03) when Fraunces replaced its fallback.
   test('the /research h1 measure is in em', () => {
     const css = read('src/website/ResearchPage.css');
     const rule = /\.rs-hero h1 \{([^}]*)\}/.exec(css);
@@ -240,12 +206,6 @@ describe('the demo map waits for the scroll to pause', () => {
 });
 
 describe('the hero film starts as a still', () => {
-  // The film's first frame, painted after load and idle, was the home page's
-  // largest paint: LCP 5.4 s, score 73, on a throttled phone (Lighthouse with
-  // devtools throttling, 2026-10-29). Its first frame is now the poster, in
-  // the page from the first paint at the film's own opacity, so the still is
-  // the largest paint and the film takes over without a jump. Not preloaded:
-  // the sign-in poster's preload cost main.js ~125 ms (above).
   const page = read('src/website/LandingPage.js');
   const css = read('src/website/LandingPage.css');
 

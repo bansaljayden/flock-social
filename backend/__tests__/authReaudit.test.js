@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The re-audit of routes/auth.js, middleware/auth.js and routes/users.js.
-//
-// WHY THIS FILE EXISTS AT ALL, given emailVerification.test.js and
-// passwordReset.test.js already cover this area. A mutation run over those
-// suites found clauses that could be deleted from the production SQL without a
-// single test going red — the two that matter most being the `token_version`
-// bump in the OAuth account claim (the entire mechanism that evicts a
-// squatter's live session) and the payment-handle clearing in squat eviction
-// (the entire reason a squat is not worth running). Both are covered "by
-// assertion" in those files, and both assertions pass against a database fake
-// that matches a PREFIX of the statement and then re-implements the row change
-// in JavaScript. The fake, not the code, is what those assertions test.
-//
-// So the fake here executes the statement instead of recognising it. `UPDATE
-// users` and `INSERT INTO users` are parsed — SET list, WHERE clause, VALUES
-// list — and evaluated against in-memory rows. Nothing dispatches on the shape
-// of a statement to decide what it does; the only thing that decides what a
-// statement does is the statement. Delete a clause from routes/auth.js and the
-// clause stops happening here, exactly as it would in Postgres.
-//
-// Two tests below go further and prove that directly: they take the SQL the
-// route actually ran, delete the clause under test from it, replay it through
-// the same engine, and assert the effect disappears. That is the check that the
-// assertion is load-bearing on the production clause rather than on this file.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-auth-reaudit-tests';
@@ -41,9 +16,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE the routers load.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -93,13 +66,7 @@ const appleIdentityToken = (claims) => jwt.sign(
   { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
 );
 
-// ===========================================================================
-// A SQL-EXECUTING FAKE
-// ===========================================================================
-// Everything below is deliberately generic. It knows about expressions, not
-// about statements: it has never heard of token_version, of payment handles or
-// of email_verified, so it cannot accidentally supply a clause the route
-// stopped emitting.
+// A sql-executing fake Everything below is deliberately generic.
 
 // Split on a separator that appears at parenthesis depth 0 and outside quotes.
 function splitTop(text, sep) {
@@ -223,11 +190,6 @@ function evalAtom(atom, row, params) {
 function blankUser(overrides = {}) {
   return {
     id: null, email: null, name: null, phone: null, password: null,
-    // Contact discovery (migration 051). phone_hash is the keyed digest
-    // POST /api/friends/find-by-phone matches on, and PUT /profile has to
-    // move it with the number; phone_discoverable is the consent flag it is
-    // gated by. Both are here so the statement that maintains them is
-    // exercised rather than skipped.
     phone_hash: null, phone_discoverable: false, phone_discoverable_at: null,
     interests: [], role: 'user', profile_image_url: null, bio: null,
     oauth_provider: null, oauth_id: null, apple_refresh_token: null,
@@ -267,9 +229,8 @@ function runUsersUpdate(sql, params) {
   const assignments = splitTop(m[1], ',');
   const matched = db.users.filter((u) => evalCondition(m[2], u, params));
   for (const row of matched) {
-    // Every right-hand side is evaluated against the PRE-update row, the way
-    // one SQL statement sees a single snapshot. `verified_email = email` in the
-    // claim depends on exactly this.
+    // Every right-hand side is evaluated against the PRE-update row, the way one SQL
+    // statement sees a single snapshot.
     const next = {};
     for (const a of assignments) {
       const eq = a.indexOf('=');
@@ -403,10 +364,6 @@ async function handle(text, params = []) {
     return { rows: [{ ...v, current_email: u?.email ?? null, email_verified: u?.email_verified ?? null }] };
   }
 
-  // ---- password_resets / password_reset_requests ---------------------------
-  // Retiring a SUPERSEDED link deletes it rather than stamping used_at, so
-  // /reset-password/check can tell "a newer one replaced this" apart from "this
-  // one was spent". Both credential-change paths delete them too.
   if (sql.startsWith('DELETE FROM password_resets WHERE user_id')) {
     const before = db.resets.length;
     for (let i = db.resets.length - 1; i >= 0; i -= 1) {
@@ -474,16 +431,10 @@ async function handle(text, params = []) {
   }
   if (sql.startsWith('DELETE FROM banned_identities')) return { rows: [], rowCount: 0 };
 
-  // ---- what an unconfirmed row holds (2026-11-24) --------------------------
-  // The eviction asks first whether the row has friends, plans or messages
-  // (warnBeforeEvictingUsedAccount). This fake keeps none of those tables, so
-  // every squat in it holds nothing and is evicted on the first tap, which is
-  // what these tests were written against.
   if (sql.startsWith('SELECT EXISTS (SELECT 1 FROM friendships')) return { rows: [{ holds: false }] };
 
-  // ---- grace_spent_identities (migration 076) ------------------------------
-  // An email change off a PROVED address records that address, in the same
-  // transaction as the move (routes/users.js PUT /profile).
+  // grace_spent_identities (migration 076) An email change off a PROVED address records
+  // that address, in the same transaction as the move (routes/users.js PUT /profile).
   if (sql.startsWith('INSERT INTO grace_spent_identities')) {
     db.graceSpent.push({ email_hash: params[0], oauth_hash: params[1] });
     return { rows: [], rowCount: 1 };
@@ -509,9 +460,7 @@ async function handle(text, params = []) {
 pool.query = (text, params) => handle(text, params);
 pool.connect = async () => ({ query: (text, params) => handle(text, params), release() {} });
 
-// ---------------------------------------------------------------------------
 // App — the REAL auth and users routers, mounted the way server.js mounts them.
-// ---------------------------------------------------------------------------
 let disconnectedRooms = [];
 const fakeIo = { in: (room) => ({ disconnectSockets: (c) => disconnectedRooms.push(`${room}|${c}`) }) };
 
@@ -550,13 +499,8 @@ function reset() {
   disconnectedRooms = [];
   proofFailures.clearAll();
   phoneChangeAttempts.clearAll();
-  // The under-13 retry lockout (minors-compliance audit 2026-08-14) keys on
-  // the client IP, and every test here shares 127.0.0.1 — one under-13 test
-  // would otherwise block every later account creation in the file.
   authRouter.__testing.clearUnderageAttempts();
-  // the Google access_token branch is single-use now, and
-  // several tests here present the same short literal. Independent tests must
-  // not inherit each other's spent credentials.
+  // Independent tests must not inherit each other's spent credentials.
   authRouter.__testing.clearOauthIdentityClaims();
 }
 
@@ -583,9 +527,6 @@ const addUser = (overrides) => {
 const userById = (id) => db.users.find((u) => u.id === id);
 const lastSql = (prefix) => [...executed].reverse().find((s) => s.startsWith(prefix));
 
-// ===========================================================================
-// Sanity: the engine really is generic
-// ===========================================================================
 test('the fake executes statements rather than recognising them', async () => {
   reset();
   addUser({ id: 1, email: 'a@example.com', token_version: 4, venmo_username: 'v' });
@@ -610,15 +551,8 @@ test('the fake executes statements rather than recognising them', async () => {
   assert.strictEqual(userById(1).name, null);
 });
 
-// ===========================================================================
-// PIN 1 — the token_version bump in the OAuth account claim
-// ===========================================================================
-// This bump is the whole mechanism that evicts a squatter's live session. The
-// row is handed to the address's verified owner; without the bump the squatter
-// keeps a JWT that is good for the rest of its 24 hours ON THE VICTIM'S
-// ACCOUNT, reading their DMs, flocks and location. Deleting the clause from
-// routes/auth.js broke no test in the suite before this one.
-// ===========================================================================
+// PIN 1 — the token_version bump in the OAuth account claim This bump is the whole
+// mechanism that evicts a squatter's live session.
 
 test('the Google claim bumps token_version, and the squatter\'s live JWT dies with it', async () => {
   reset();
@@ -644,14 +578,7 @@ test('the Google claim bumps token_version, and the squatter\'s live JWT dies wi
   assert.strictEqual(userById(5).password, null, 'the squatter\'s password is cut off');
   assert.strictEqual(userById(5).verified_email, 'me@gmail.com',
     'verified_email records the address on the row at claim time');
-  // the claim clears the three payment-handle columns, and
-  // this assertion used to require the opposite. A squat whose verification
-  // link the victim was tricked into clicking arrives at this statement carrying
-  // the SQUATTER's payout handles, and clearing `password` does not remove them
-  // — the victim would then have been handed a row that routes every bill split
-  // to the attacker. releaseSquattedAddress already cleared them on the other
-  // outcome of the same fork. The accepted cost is exactly what this line now
-  // pins: a genuine password-to-Google upgrader re-enters their handles once.
+  // releaseSquattedAddress already cleared them on the other outcome of the same fork.
   assert.strictEqual(userById(5).venmo_username, null,
     'the claim must not hand over payment handles set before it');
 
@@ -687,11 +614,8 @@ test('the Apple claim bumps token_version the same way', async () => {
 });
 
 test('the bump assertion is load-bearing on the clause, not on the fake', async () => {
-  // The mutation the last audit ran by hand: delete `token_version =
-  // token_version + 1` from the claim and see whether anything notices. Here
-  // the route's OWN statement is replayed with that clause removed, through the
-  // same engine, against an identical row. If the assertions above could pass
-  // without the clause, this would too — and it must not.
+  // If the assertions above could pass without the clause, this would too — and it must
+  // not.
   reset();
   addUser({
     id: 5, email: 'me@gmail.com', password: PASSWORD_HASH,
@@ -737,13 +661,7 @@ test('the bump assertion is load-bearing on the clause, not on the fake', async 
 });
 
 test('a refused Apple code exchange leaves no account behind', async () => {
-  // An earlier change refuses an Apple sign-in whose code exchange yields no refresh
-  // token, because without one account deletion can never revoke the grant
-  // (5.1.1(v)). The refusal used to run AFTER the INSERT, so it left behind the
-  // exact thing it exists to prevent: a users row bound to the Apple sub with
-  // apple_refresh_token NULL, holding a real address that was now taken against
-  // password and Google signup. The exchange is a gate, and gates run before
-  // writes.
+  // The exchange is a gate, and gates run before writes.
   reset();
   const stub = require.cache[appleAuthPath].exports;
   const saved = { isConfigured: stub.isConfigured, exchangeAppleCode: stub.exchangeAppleCode };
@@ -767,10 +685,8 @@ test('a refused Apple code exchange leaves no account behind', async () => {
 });
 
 test('an accepted Apple exchange stores the token in the row it creates and spends the code once', async () => {
-  // The other half of moving the gate: the token now travels in the INSERT, so
-  // the post-creation UPDATE that used to store it must not run for a row
-  // created in this request. An Apple authorization code is single-use, so a
-  // second exchange would fail and 503 an account that already exists.
+  // An Apple authorization code is single-use, so a second exchange would fail and 503 an
+  // account that already exists.
   reset();
   const stub = require.cache[appleAuthPath].exports;
   const saved = { isConfigured: stub.isConfigured, exchangeAppleCode: stub.exchangeAppleCode };
@@ -817,15 +733,8 @@ test('the Apple claim statement carries the bump too', async () => {
   assert.strictEqual(userById(11).token_version, 2, 'the clause is what does the work');
 });
 
-// ===========================================================================
-// PIN 2 — payment handles are cleared when a squat is evicted
-// ===========================================================================
-// The squat exists to be inherited: the attacker's Venmo / Cash App / Zelle
-// handles sitting on a row the victim is about to be given, so every bill split
-// pays the attacker. Eviction hands the ADDRESS back and must strip those
-// handles from the row it leaves behind. Deleting that clause also broke no
-// test before this one.
-// ===========================================================================
+// Eviction hands the ADDRESS back and must strip those handles from the row it leaves
+// behind.
 
 test('evicting a squat clears its Venmo, Cash App and Zelle handles', async () => {
   reset();
@@ -916,17 +825,7 @@ test('the handle-clearing assertion is load-bearing on the clause too', async ()
     'and the rest of the statement still ran, so the mutation is minimal');
 });
 
-// ===========================================================================
-// RE-AUDIT 1 (HIGH) — an email change left a verified badge behind, which was a
-// permanent squat on any address.
-// ===========================================================================
 // Verify your own mailbox, then move the row onto victim@gmail and stop.
-// claimDecision() compares verified_email against the provider's address, sees
-// a row that proved a DIFFERENT mailbox, and refuses — so the victim's Google
-// sign-in 409s, their Apple sign-in 409s and password signup says "already
-// registered", for ever. The refusal is right; the row keeping the address was
-// not. PUT /profile now clears both columns when the address moves.
-// ===========================================================================
 
 test('changing the email un-verifies the row and forgets what it had proved', async () => {
   reset();
@@ -947,9 +846,6 @@ test('changing the email un-verifies the row and forgets what it had proved', as
   assert.strictEqual(userById(7).verified_email, null);
   assert.strictEqual(body.emailVerificationRequired, true, 'the client has to be told, or the next 403 is a mystery');
   assert.strictEqual(body.user.email_verified, false);
-  // What the row forgot is not lost: the address it proved is recorded as
-  // having had its first week (migration 076), since a deletion after this
-  // point can no longer read it off the row.
   assert.strictEqual(db.graceSpent.length, 1);
   assert.match(db.graceSpent[0].email_hash, /^[0-9a-f]{64}$/);
 });
@@ -1050,15 +946,8 @@ test('the un-verify assertion is load-bearing on the CASE clause', async () => {
     'without the clause the badge survives the move — the bug this pins');
 });
 
-// ===========================================================================
-// RE-AUDIT 1b — the email uniqueness check on PUT /profile compared in the
-// wrong alphabet, which is the shadow-account hole canonicalEmail() exists for.
-// ===========================================================================
-// The submitted address has been through normalizeEmail() (Gmail dots and
-// +subaddresses gone); an OAuth row stores the provider's address verbatim,
-// dots and all. A plain LOWER() match cannot see across that gap, and neither
-// can the users.email UNIQUE index, so two rows ended up owning one mailbox.
-// ===========================================================================
+// RE-AUDIT 1b — the email uniqueness check on PUT /profile compared in the wrong
+// alphabet, which is the shadow-account hole canonicalEmail() exists for.
 
 test('a Gmail variant of an address another account already owns is refused', async () => {
   reset();
@@ -1124,14 +1013,6 @@ test('routes/users.js and routes/auth.js compare in the SAME canonical alphabet'
   assert.strictEqual(typeof authRouter.canonicalEmail, 'function');
 });
 
-// ===========================================================================
-// A password change must not leave a live socket behind
-// ===========================================================================
-// The token_version bump stops the thief's REST calls on the next request, but
-// a Socket.io connection authenticates once at the handshake and then lives in
-// user:{id}, where every DM, flock message and location update is delivered.
-// middleware/auth.js used to record this as an open gap in routes/users.js.
-// ===========================================================================
 
 test('a password change bumps the version, drops the sockets and hands back a usable token', async () => {
   reset();
@@ -1172,18 +1053,8 @@ test('an edit with no password change rotates nothing', async () => {
   assert.strictEqual(body.token, undefined);
 });
 
-// ===========================================================================
-// RE-AUDIT 2 (HIGH) — the OAuth CREATE paths never read the provider's
-// email_verified claim, and wrote `email_verified TRUE, verified_email = email`
-// regardless.
-// ===========================================================================
-// The flag was checked only when an existing row was found. On creation the row
-// was stamped verified for an address the provider never vouched for: it walks
-// past the round-16 accumulation gate, and because it carries an oauth_provider
-// the address's real owner can neither claim nor evict it (the existing-row
-// branch 409s on oauth_provider before claimDecision runs). A permanent squat
-// with a verified badge.
-// ===========================================================================
+// RE-AUDIT 2 (HIGH) — the OAuth CREATE paths never read the provider's email_verified
+// claim, and wrote `email_verified TRUE, verified_email = email` regardless.
 
 test('Google will not create an account for an address it did not vouch for', async () => {
   reset();
@@ -1222,10 +1093,8 @@ test('an unvouched Google sign-in does not evict a squat on its way to being ref
     { sub: 'g-9', email: 'victim@gmail.com', name: 'Nope' },
     () => post('/api/auth/google', { access_token: 'opaque', date_of_birth: '2000-01-01' })
   );
-  // The existing-row branch refuses an unvouched token before the create path
-  // is reached at all (409, "sign in the way you originally signed up"). Either
-  // refusal is fine; what must never happen is the squat being released for
-  // a caller the server is about to turn away.
+  // The existing-row branch refuses an unvouched token before the create path is reached
+  // at all (409, "sign in the way you originally signed up").
   assert.strictEqual(res.status, 409);
   assert.strictEqual(userById(50).email, 'victim@gmail.com', 'a refused request displaces nobody');
   assert.strictEqual(db.users.length, 1);
@@ -1240,9 +1109,7 @@ test('Apple will not create an account for an address it did not vouch for', asy
   assert.strictEqual(res.status, 401);
   assert.deepStrictEqual(db.users, []);
 
-  // Apple omits the email on every sign-in after the first. That path stores a
-  // .invalid placeholder which cannot be mailed or squatted, so it is still
-  // created, and still recorded as verified for ITSELF and nothing else.
+  // Apple omits the email on every sign-in after the first.
   const placeholder = await post('/api/auth/apple', {
     identityToken: appleIdentityToken({ sub: 'a-7' }),
     date_of_birth: '2000-01-01',
@@ -1253,21 +1120,12 @@ test('Apple will not create an account for an address it did not vouch for', asy
   assert.strictEqual(db.users[0].verified_email, db.users[0].email);
 });
 
-// ===========================================================================
-// RE-AUDIT 3 (MEDIUM) — the round-15 date-of-birth shape check never reached
-// the OAuth creation paths.
-// ===========================================================================
-// ageFromDob is `new Date(x)`, so a number of milliseconds and a one-element
-// array both parse. The same raw value then went to pg as a parameter for a
-// DATE column: a 500 on the sign-in path, from a body shape the caller picks.
-// ===========================================================================
+// RE-AUDIT 3 (MEDIUM) — the round-15 date-of-birth shape check never reached the OAuth
+// creation paths.
 
 test('suppliedDob accepts only a date-shaped string', () => {
   assert.strictEqual(suppliedDob('2000-01-01'), '2000-01-01');
   assert.strictEqual(suppliedDob('  2000-01-01  '), '2000-01-01');
-  // A time tail is tolerated on the way in and dropped on the way out: pg
-  // gets the ten characters a DATE column keeps, never the tail, so a
-  // date-prefixed non-date cannot reach the column as a 22007.
   assert.strictEqual(suppliedDob('2000-01-01T00:00:00.000Z'), '2000-01-01');
   assert.strictEqual(suppliedDob('2000-01-01Tx'), '2000-01-01');
   for (const junk of [946684800000, ['2000-01-01'], { y: 2000 }, null, undefined, true, '01/01/2000', 'yesterday', '2000-02-30', '2000-13-01T00:00:00Z']) {
@@ -1276,10 +1134,8 @@ test('suppliedDob accepts only a date-shaped string', () => {
 });
 
 test('a mis-shaped date of birth never reaches a DATE column', async () => {
-  // Non-string shapes are turned away by the type guard (400); a string that is
-  // not date-shaped is turned away by suppliedDob (403 needsDob). Both used to
-  // sail through ageFromDob — `new Date(946684800000)` and
-  // `new Date(['2000-01-01'])` both parse — and land in pg as a 500.
+  // Non-string shapes are turned away by the type guard (400); a string that is not
+  // date-shaped is turned away by suppliedDob (403 needsDob).
   for (const dob of [946684800000, ['2000-01-01'], { year: 2000 }, '01/01/2000', 'yesterday']) {
     reset();
     const google = await withGoogle(
@@ -1354,24 +1210,13 @@ test('an under-13 date of birth is still refused after the shape check', async (
     () => post('/api/auth/google', { access_token: 'opaque', date_of_birth: tooYoung.toISOString().slice(0, 10) })
   );
   assert.strictEqual(res.status, 403);
-  // The refusal is the NEUTRAL sentence (minors-compliance audit 2026-08-14):
-  // it must not name the threshold, or the age screen teaches the child what
-  // to type. minorsCompliance.test.js owns the full neutrality assertions.
+  // minorsCompliance.test.js owns the full neutrality assertions.
   assert.strictEqual((await res.json()).error, authRouter.__testing.UNDERAGE_MSG);
   assert.deepStrictEqual(db.users, []);
 });
 
-// ===========================================================================
-// RE-AUDIT 4 (MEDIUM) — the array-shaped-body trap, still open on /signup,
-// /login, /google and /apple.
-// ===========================================================================
-// express-validator runs every chain PER ELEMENT of an array and writes the
-// array back, so `{"email": ["a@b.com"]}` passes isEmail and is still an array
-// in the handler. routes/users.js PUT /profile, /forgot-password and
-// /reset-password all carry a type guard for exactly this; the four routes that
-// hand those values to bcrypt and to pg did not. Every one of these was a 500
-// (or worse) from a body shape the caller picks.
-// ===========================================================================
+// RE-AUDIT 4 (MEDIUM) — the array-shaped-body trap, still open on /signup, /login,
+// /google and /apple.
 
 test('array-shaped bodies are refused on every credential route', async () => {
   reset();
@@ -1417,9 +1262,6 @@ test('the ordinary shapes still work after the type guard', async () => {
   assert.strictEqual(login.status, 200, await login.text());
 });
 
-// ===========================================================================
-// RE-AUDIT 5 (LOW) — the reset's write-time guard did not re-check the ban.
-// ===========================================================================
 
 test('a ban landing between reading and spending a reset link stops the reset', async () => {
   reset();
@@ -1490,20 +1332,6 @@ test('the ordinary reset still works, and still does not verify the address', as
   assert.ok(!/email_verified/.test(guardSql), 'and must never touch the verification columns');
 });
 
-// ===========================================================================
-// A DERIVED DATE IS NEVER WRITTEN ONTO A ROW THAT ALREADY EXISTS
-// ===========================================================================
-// Account creation asks for a birth YEAR and the screens send December 31 of
-// it, the conservative end, so a stranger under the floor is refused rather
-// than admitted. That is the right rounding for a row that does not exist and
-// the wrong one for enforceDobOnLogin, which writes to a row that does and
-// then treats what it wrote as actual knowledge: an honest account holder
-// born in March 2013 who types 2013 would be recorded as born on December 31
-// and frozen out for good. The screens say when a date is derived
-// (dob_granularity:'year'); a derived date arriving for an existing row with
-// no date on file is refused with the plain backfill 403, so the screen asks
-// for the full date instead, and nothing is written.
-// ===========================================================================
 
 test('a derived date on an existing account is refused with needsDob and nothing is written', async () => {
   reset();

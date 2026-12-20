@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// ADD FRIENDS, THE SERVER HALF, ON A REAL DATABASE (rebuild of 2026-11-23).
-// ---------------------------------------------------------------------------
-// Walked through the real friends router on an embedded Postgres, so every
-// statement, CHECK and join below is the one production runs:
-//
-//   1. GET /my-code hands out the code's link, minted on the host the plan
-//      invite links use, and the QR's text, which stays the JSON every build
-//      reads until FRIEND_QR_LINK is on. Every shape a code is handed over in
-//      adds the person it belongs to.
-//   2. GET /by-code/:code shows who a code belongs to and sends nothing. It
-//      answers from the caller's side, hides a decline from the person
-//      declined as every other read does, caps the photo, and gives one
-//      identical 404 for a code nobody holds, a ban, a block and a spent
-//      budget.
-//   3. A look is charged like add-by-code and free beside an existing row, and
-//      a charged look that showed somebody leaves one pass, so the request
-//      that follows is not charged again. A miss leaves none.
-//   4. DELETE /request/:userId takes back only the caller's own unanswered
-//      request. A friendship accepted while the phone was asleep survives it
-//      with a 409, and a declined request answers exactly like a pending one.
-//   5. Asking someone whose request you declined accepts their request, and
-//      /accept takes a request you declined (the Undo), but never your own
-//      request, a withdrawn one, a banned account's or a blocked one's.
-//   6. find-by-phone says when a spent allowance lifts and marks a request the
-//      caller received as 'incoming'; it and Quick Add cap the photos.
-//   7. friend_request_received carries the sender's capped photo.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -210,9 +182,6 @@ async function withClock(offsetMs, fn) {
   try { return await fn(); } finally { Date.now = realNow; }
 }
 
-// ===========================================================================
-// 1. The code's link
-// ===========================================================================
 
 test('GET /my-code hands out the code with its link, on the host the plan invite links use', async () => {
   const ada = await user('Ada');
@@ -242,10 +211,7 @@ test('GET /my-code hands out the code with its link, on the host the plan invite
 });
 
 test('GET /my-code says what the QR carries: the JSON every build reads, and the link only once FRIEND_QR_LINK is on', async () => {
-  // The scanner in the builds already on phones (1.0.3 and older) reads a
-  // scan with JSON.parse and nothing else, so a link drawn into the QR cannot
-  // be read by a friend who has not updated. The switch waits for the build
-  // that reads links to be the one in the App Store.
+  // The switch waits for the build that reads links to be the one in the App Store.
   const ada = await user('Ada');
   const { readFriendCode } = friendsRouter.__test;
   const saved = process.env.FRIEND_QR_LINK;
@@ -335,9 +301,6 @@ test('a code reads in every shape it is handed over in, at both code doors', asy
   assert.deepStrictEqual([own.status, own.body], [400, { error: "That's your own code." }]);
 });
 
-// ===========================================================================
-// 2. GET /by-code/:code
-// ===========================================================================
 
 test('a look at a code answers from the caller\'s side, and sends nothing', async () => {
   const me = await user('Me', { photo: SMALL_PHOTO });
@@ -395,9 +358,6 @@ test('a look at a code answers from the caller\'s side, and sends nothing', asyn
 });
 
 test('an unconfirmed account sees whose link it opened, and is asked to confirm at the add', async () => {
-  // Read and be reached, but do not accumulate (middleware/auth.js): the look
-  // is a read, so a brand-new account sees who sent the link, and the add is
-  // where the confirmation is asked for, as it always was.
   const ada = await user('Ada');
   const fresh = await user('Fresh', { verified: false });
   const look = await preview(fresh, await codeOf(ada));
@@ -457,9 +417,6 @@ test('a code nobody holds, a ban, a block and a spent budget are one 404', async
   assert.strictEqual(work.spent, work.nobody, `a spent budget ran ${work.spent} statements, nobody's ${work.nobody}`);
 });
 
-// ===========================================================================
-// 3. What a look costs, and the pass it leaves
-// ===========================================================================
 
 test('a look is charged like add-by-code, and free beside a row the pair already has', async () => {
   const me = await user('Me');
@@ -537,9 +494,6 @@ test('a miss leaves no pass behind, so the four 404s cost the same afterwards to
   assert.strictEqual(friendsRouter.__test.previewPassCount(), 0, 'a miss wrote a pass');
 });
 
-// ===========================================================================
-// 4. DELETE /request/:userId
-// ===========================================================================
 
 test('cancel takes back a pending request, and a declined one answers exactly the same', async () => {
   const me = await user('Me');
@@ -624,9 +578,6 @@ test('DELETE /:userId still ends a friendship; only Sent requests moved to the c
   assert.deepStrictEqual(await pairRows(me, friend), []);
 });
 
-// ===========================================================================
-// 5. A yes to a request you declined
-// ===========================================================================
 
 test('asking someone whose request you declined accepts their request, through both doors, free', async () => {
   for (const door of ['request', 'add-by-code']) {
@@ -748,9 +699,6 @@ test('a decline still never shows to the person declined', async () => {
   assert.deepStrictEqual([again.status, again.body.status], [200, 'pending']);
 });
 
-// ===========================================================================
-// 6. find-by-phone and Quick Add
-// ===========================================================================
 
 async function findable(name, phone, opts) {
   const u = await user(name, opts);
@@ -838,9 +786,6 @@ test('Quick Add caps the photos it suggests', async () => {
   assert.strictEqual(byId[small.id].profile_image_url, SMALL_PHOTO);
 });
 
-// ===========================================================================
-// 7. The live request carries the sender's face
-// ===========================================================================
 
 test('friend_request_received carries the sender\'s capped photo, from every door', async () => {
   const shown = await user('Shown', { photo: SMALL_PHOTO });

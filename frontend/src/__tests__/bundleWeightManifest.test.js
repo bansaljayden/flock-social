@@ -1,58 +1,6 @@
 /**
- * Every runtime dependency must be reachable from the code, and the shipped
- * component directory must contain only components something renders.
- *
- * WHY THIS FILE EXISTS
- *
- * On 2026-08-26 `frontend/package.json` declared `three`, `@react-three/fiber`,
- * `@react-three/drei`, `@react-three/postprocessing` and `gsap` as runtime
- * dependencies of an app whose job is voting on a bar. Not one of them was
- * imported by a single line in `src/`. `@googlemaps/markerclusterer` was there
- * too, for a Google Maps integration that was never wired up (the maps are
- * MapLibre, which `noUnusedGoogleApiKey.test.js` documents at length).
  * `@radix-ui/react-slot` and `class-variance-authority` existed only to serve
  * `components/ui/button.js`, which nothing imported either.
- *
- * They cost no bytes in the bundle, and that is exactly what made them survive:
- * webpack never sees a package nobody imports, so no size report ever named
- * them and no build ever got slower in a way anyone noticed. What they did cost
- * was about 91 MB of `node_modules`, paid on every `npm ci` in CI and on every
- * Codemagic build, plus eleven packages' worth of supply-chain surface carried
- * for nothing.
- *
- * The same audit found eleven files in `src/components/ui/` that nothing in the
- * repository imported: the aceternity/shadcn block (animated-tooltip, button,
- * card, flip-words, infinite-moving-cards, meteors, moving-border,
- * multi-step-loader, placeholders-and-vanish-input, text-generate-effect,
- * typewriter-effect). Every one of them was deleted. The proof was not a grep
- * for imports: it was that none of their exported symbol names appeared in ANY
- * chunk of a completed production build.
- *
- * That block had a reputation for being load-bearing, recorded in
- * the project notes as "Icons + the shadcn-derived block (load-bearing)".
- * The reputation was true once and had quietly stopped being true. Which is the
- * real lesson here and the reason this file is a test rather than a note: the
- * question "is anything still using this?" has a mechanical answer, and left to
- * memory it drifts toward "probably, better not touch it" and the dead weight
- * becomes permanent.
- *
- * WHAT IS ASSERTED
- *
- * 1. Every package in `dependencies` is imported somewhere under `src/`, except
- *    for an explicit allowlist of packages that are used WITHOUT an import
- *    (native Capacitor platforms, the build toolchain, a Tailwind plugin). A
- *    new unused runtime dependency fails here.
- * 2. The specific packages removed on 2026-08-26 do not come back.
- * 3. The four `@testing-library/*` packages stay in `devDependencies`. They
- *    were in `dependencies`, which is wrong: they are test-only, and a
- *    production install has no reason to fetch them.
- * 4. Every `.js` file in `src/components/ui/` is imported by something outside
- *    itself.
- *
- * HOW TO RUN
- *   cd frontend && npx react-scripts test --watchAll=false -t "bundle weight"
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
  */
 
 const fs = require('fs');
@@ -77,10 +25,8 @@ function walk(dir) {
 
 const ALL_SOURCE = walk(SRC);
 
-/* Every module specifier this app names, from static imports, dynamic
-   `import()` and `require()` alike. `import 'maplibre-gl/dist/maplibre-gl.css'`
-   counts as using maplibre-gl, which is why the match is on the package prefix
-   rather than an exact string. */
+/* Every module specifier this app names, from static imports, dynamic `import()` and
+   `require()` alike. */
 function specifiersIn(files) {
   const found = new Set();
   const pattern = /(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g;
@@ -97,11 +43,7 @@ const ALL_SPECIFIERS = specifiersIn(ALL_SOURCE);
 const isImported = (pkgName, specifiers) =>
   [...specifiers].some((s) => s === pkgName || s.startsWith(pkgName + '/'));
 
-/**
- * Runtime dependencies that no line of `src/` imports, and legitimately so.
- * Every entry needs a reason, because "it must be needed for something" is how
- * the six packages this file exists to catch stayed for months.
- */
+/** Runtime dependencies that no line of `src/` imports, and legitimately so. */
 const USED_WITHOUT_AN_IMPORT = {
   '@capacitor/core': 'The native bridge, and a required peer of every Capacitor plugin.',
   '@capacitor/ios': 'The native iOS platform. Consumed by the Xcode project, never by JS.',
@@ -114,13 +56,8 @@ const USED_WITHOUT_AN_IMPORT = {
 };
 
 /**
- * Removed on 2026-08-26 after a build proved each one absent from every chunk.
- * If you are re-adding one of these, you are adding a first import for it, and
- * you should delete its line here in the same change.
- *
- * `three` came back on 2026-10-21, pinned to 0.137.0, for the Flux case viewer
- * on /flux (website/flux/fluxScene.js). It is loaded on demand only;
- * fluxPages.test.js keeps it off the startup path.
+ * If you are re-adding one of these, you are adding a first import for it, and you should
+ * delete its line here in the same change.
  */
 const REMOVED_AS_UNUSED = [
   '@react-three/fiber',
@@ -211,23 +148,7 @@ describe('bundle weight: components/ui holds only components something imports',
   }
 });
 
-// ---------------------------------------------------------------------------
-// html5-qrcode stays off the startup path
-// ---------------------------------------------------------------------------
-// It carries its own barcode decoding engine and was the largest single item on
-// the boot path: measured, the chunk holding it was 169.6 KB gzipped and every
-// user downloaded it on every launch for a screen almost nobody opens. Moving
-// it to a dynamic import() inside startQrScanner took roughly 106 KB gzipped
-// off startup with no change to behaviour.
-//
-// This regression is invisible. A static import would silently pull it back
-// into the boot chunk and nothing about the app would look or behave
-// differently, so nobody would notice until somebody measured again. Hence a
-// test rather than a comment.
 describe('the QR scanner library is loaded on demand', () => {
-  // The scanner left App.js on 2026-11-23 for components/QrScanner.js, a lazy
-  // chunk of its own that App.js mounts at the root, and the dynamic import
-  // and its failure copy went with it.
   const appSource = fs.readFileSync(path.join(SRC, 'components', 'QrScanner.js'), 'utf8');
   const shell = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
 
@@ -238,15 +159,10 @@ describe('the QR scanner library is loaded on demand', () => {
 
   test('nothing in src/ statically imports html5-qrcode', () => {
     const offenders = [];
-    // Test files are excluded because they are never bundled, so a static
-    // import in one costs a user nothing. This file in particular quotes the
-    // very import form it is searching for, in the comment below, and would
-    // otherwise report itself.
+    // Test files are excluded because they are never bundled, so a static import in one
+    // costs a user nothing.
     for (const file of ALL_SOURCE.filter((f) => !f.includes('__tests__'))) {
       const body = fs.readFileSync(file, 'utf8');
-      // `import ... from 'html5-qrcode'`, bare `import 'html5-qrcode'` and
-      // `require('html5-qrcode')`. Deliberately does NOT match `import(` with
-      // a parenthesis, which is the dynamic form this test exists to keep.
       const staticImport = /(?:^|\n)\s*import\s+(?:[^;'"]*\s+from\s+)?['"]html5-qrcode['"]|require\(\s*['"]html5-qrcode['"]\s*\)/;
       if (staticImport.test(body)) offenders.push(path.relative(SRC, file));
     }
@@ -265,30 +181,10 @@ describe('the QR scanner library is loaded on demand', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The map's STYLESHEET stays off the startup path too
-// ---------------------------------------------------------------------------
-// maplibre-gl's engine has been behind `import('maplibre-gl')` for a while.
-// Its stylesheet was not: `import 'maplibre-gl/dist/maplibre-gl.css'` sat at
-// the top of App.js and at the top of website/LiveDemo.js, which put it in
-// each of those modules' chunk GROUPS. Measured on 2026-08-26 it was 69,505
-// bytes raw and 10,078 gzipped, every selector in it a `.maplibregl-` one, and
-// it was 68% of all the CSS the app downloaded to boot.
-//
-// A CSS chunk is not a free rider on a group. webpack's mini-css runtime adds
-// the stylesheet's load event to the same `Promise.all` the JS chunks are in,
-// so `import('./App')` did not resolve until a sheet for a widget that was not
-// on screen had arrived. That is dead time in front of a blank app, on a phone,
-// on venue wifi, which is the whole situation this product is used in.
-//
-// Same shape of regression as html5-qrcode above and just as invisible: a
-// static import would put it back with nothing looking or behaving any
-// differently. Hence a test.
+// The map's STYLESHEET stays off the startup path too maplibre-gl's engine has been
+// behind `import('maplibre-gl')` for a while.
 describe('the map stylesheet is loaded on demand', () => {
-  // Comments are stripped before the scan. This very file quotes the import
-  // form in the paragraph above, and App.js and LiveDemo.js both explain in
-  // prose why the import is not there; a scanner that cannot tell a comment
-  // from a line of code reports all three and is useless.
+  // Comments are stripped before the scan.
   const stripComments = (s) =>
     s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
@@ -318,9 +214,6 @@ describe('the map stylesheet is loaded on demand', () => {
     // nothing, so name the two files that must carry the dynamic form.
     const dynamic = /import\(\s*['"]maplibre-gl\/dist\/maplibre-gl\.css['"]\s*\)/;
     const carriers = CODE.filter((f) => dynamic.test(f.body)).map((f) => f.rel).sort();
-    // The app's map call site is components/map/MapLibreMapView.js since
-    // 2026-09-13; the whole component moved out of App.js into its own chunk,
-    // and the engine and its stylesheet went with it unchanged.
     expect(carriers).toEqual([
       path.normalize('components/map/MapLibreMapView.js'),
       path.normalize('website/LiveDemo.js'),
@@ -328,9 +221,7 @@ describe('the map stylesheet is loaded on demand', () => {
   });
 
   test('the sheet is awaited before a map is constructed', () => {
-    // Loading it late is only correct if the map waits for it. Without the
-    // await, maplibre paints its controls and attribution as bare DOM for
-    // however long the chunk takes.
+    // Loading it late is only correct if the map waits for it.
     for (const rel of [path.join('components', 'map', 'MapLibreMapView.js'), path.join('website', 'LiveDemo.js')]) {
       const body = CODE.find((f) => f.rel === rel).body;
       expect(body).toMatch(/await\s+styleSheetReady/);

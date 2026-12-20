@@ -1,19 +1,4 @@
-// ---------------------------------------------------------------------------
-// WHAT THE ML COLLECTORS MAY PRINT ABOUT A FAILURE.
-//
-// The BestTime key rides in every request's query string, so any text that
-// came back from BestTime, or that quotes a request, can carry it: an error
-// body that echoes the request, a JSON parse error quoting the body it choked
-// on, a Postgres error quoting the value that did not fit its column, a native
-// fetch error whose `cause` holds the whole URL. Redacting such text was tried
-// and leaked three different ways (a cut, an encoding, an overlap), so the rule
-// is the other way round: those texts are never printed. A failure is logged
-// as a fixed label, our own error message, or an error code.
-//
-// Its own module, not part of bestTimeService.js, because the collector test
-// suites stub bestTimeService with the fetchers alone, and a helper imported
-// from the stub would be undefined on exactly the error path it exists for.
-// ---------------------------------------------------------------------------
+// A failure is logged as a fixed label, our own error message, or an error code.
 
 // BestTime's known answers, reduced to what they mean.
 const FAILURE_REASONS = [
@@ -41,10 +26,7 @@ function failureReason(text) {
   return labelFor(probe);
 }
 
-// The configured keys, whole and without their pri_/pub_ prefix. Every
-// helper below that screens for them takes `secrets` last: given (an array),
-// it is used instead and no key variable is read. harvestVenueFilter.js
-// --offline passes [], since an offline run holds no key and reads none.
+// The configured keys, whole and without their pri_/pub_ prefix.
 function configuredSecrets() {
   const out = [];
   for (const k of [process.env.BESTTIME_API_KEY, process.env.BESTTIME_API_KEY_PUBLIC]) {
@@ -56,10 +38,8 @@ function configuredSecrets() {
   return out;
 }
 
-// Key-shaped text: a pri_/pub_ prefix, a configured key whole or by its body,
-// or a long mixed hex run (a key's body without its prefix).
-// Checked on the text as it stands and decoded (%XX, doubled %, literal \u and
-// \x escapes, with the account screen's own decoder), without regard to case.
+// Key-shaped text: a pri_/pub_ prefix, a configured key whole or by its body, or a long
+// mixed hex run (a key's body without its prefix).
 function keyShaped(text, secretsGiven) {
   if (typeof text !== 'string' || !text) return false;
   const { decodeEscapes, stillEncoded } = require('../../services/besttimeAccount');
@@ -84,11 +64,7 @@ function safeText(value, secrets) {
   return keyShaped(text, secrets) ? '[withheld]' : text;
 }
 
-// A caught error, as one printable line. A JSON parse error quotes the body,
-// so it becomes a fixed phrase. A native fetch error's cause can hold the
-// request URL (an invalid redirect puts it in cause.input or cause.base), so
-// only the cause's CODE is ever read. Everything else thrown on these paths is
-// ours: a classified status, a timeout, a network failure, a shape error.
+// A caught error, as one printable line.
 function describeError(err, secrets) {
   if (!err) return 'unknown error';
   if (err instanceof SyntaxError) return 'the response was not valid JSON';
@@ -107,9 +83,6 @@ function describeError(err, secrets) {
   return code && !text.includes(code) ? `${text} (${code})` : text;
 }
 
-// A Postgres error. Class 22 (data exception: invalid text for a type, value
-// out of range) quotes the offending value, which on these paths came from a
-// BestTime response, so that class is printed by code alone.
 function describeDbError(err, secrets) {
   if (!err) return 'unknown database error';
   const code = typeof err.code === 'string' ? err.code : null;

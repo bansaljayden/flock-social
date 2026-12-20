@@ -1,19 +1,4 @@
-/**
- * The permission block in the demo flows, pinned to what Maestro will accept.
- *
- * A wrong value here is not a wrong value at runtime, it is a DEAD BUILD: the
- * launch is the first command in the flow, so the run ends nine seconds in and
- * the whole recording is lost. Build 41 ended exactly that way, on
- * `location: allow` -- which is the value Maestro's own documentation puts in
- * its iOS example.
- *
- * Location is the one permission Maestro does not hand to applesimutils. It
- * goes through `LocalSimulatorUtils.setLocationPermission`, which switches on
- * always / inuse / never / unset and throws IllegalArgumentException on
- * anything else. `allow` is fine for every other permission and fatal for this
- * one, which is why reading the neighbouring line is not enough to get it
- * right, and why this test exists rather than a comment.
- */
+/** The permission block in the demo flows, pinned to what Maestro will accept. */
 const fs = require('fs');
 const path = require('path');
 
@@ -27,9 +12,6 @@ const ORDINARY_VALUES = ['allow', 'deny', 'unset'];
 
 const read = (f) => fs.readFileSync(path.join(MAESTRO, f), 'utf8');
 
-/* A deliberately small parser rather than a YAML dependency: this reads the one
-   block it is about, and a test that cannot run without adding a package to the
-   app's dependencies is a test that gets deleted. */
 function permissionsIn(text) {
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex((l) => /^\s*permissions:\s*$/.test(l));
@@ -55,10 +37,6 @@ describe.each(FLOWS)('%s launch permissions', (flow) => {
   });
 
   test('location is granted, and with a value the driver accepts', () => {
-    // Granted rather than prompted, because `all: unset` wipes the grant the
-    // build script gives the Simulator and the app is then left asking. In
-    // build 40 it asked, no prompt was drawn, CoreLocation never answered, and
-    // every shot that needs a coordinate was empty.
     expect(perms.location).toBeDefined();
     expect(LOCATION_VALUES).toContain(perms.location);
     expect(perms.location).not.toBe('never');

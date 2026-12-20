@@ -1,30 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE OWNER-FACING SURFACES, FOUR HOLES THE 2026-08-19 SECURITY ROUND FOUND
-// AND COULD NOT LAND (routes/venueDashboard.js and services/ownerReports.js
-// were held open by other work at the time).
-//
-//   1. POST /busy-now counted, then inserted, as two autocommit statements.
-//      Concurrent posts all read the same pre-insert counts, so both the
-//      one-a-minute rule and the daily cap were bypassable by parallelism —
-//      and the daily cap is the only bound on how many owner-authored
-//      TRAINING LABELS one account can manufacture in a day.
-//   2. GET /this-week had no cache while its two neighbours (/intelligence,
-//      /strip) share a 60-minute one. Four fourteen-day aggregates ran on
-//      every dashboard mount for a panel whose smallest unit is a week.
-//   3. crowdReports.avgLevel published the mean of what identifiable people
-//      said, to the one party who can put names to them, with no floor —
-//      while the repo already defines MIN_CALIBRATION_REPORTERS = 3 for this
-//      exact table.
-//   4. The SERVE path never re-checked venue_profiles.verified. Verification
-//      was enforced only at write time, so an admin revoking a fraudulent
-//      claim left that owner's number on every user's card for the rest of
-//      its 90 minutes.
-//
-//   + POST /busy-now's `percent` skipped the scalarOnly guard the router's own
-//     header says every body field carries.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -37,11 +11,6 @@ delete process.env.VENUE_BILLING_ENABLED;
 
 const pool = require('../config/database');
 
-// --- pg fake ------------------------------------------------------------------
-// Every statement is logged with the connection it was issued on, because half
-// of what is under test here is "did these run on ONE connection inside ONE
-// transaction" — a fake that flattens pool.query and client.query into one
-// stream cannot tell a serialised read-then-write from the race it replaced.
 let handlers = [];
 let log = [];
 let nextClientId = 0;
@@ -72,9 +41,8 @@ const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 7, name: 'Owner', role: 'venue_owner' };
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
 
-// The training-context capture is somebody else's fire-and-forget path; it has
-// its own suite. Stubbed so an unmodelled statement from it cannot be mistaken
-// for one of these routes'.
+// The training-context capture is somebody else's fire-and-forget path; it has its own
+// suite.
 const ownerReportContext = require('../services/ownerReportContext');
 let contextCaptures = [];
 ownerReportContext.captureOwnerReportContext = async (id, meta) => { contextCaptures.push({ id, meta }); };
@@ -116,9 +84,6 @@ async function call(method, path, body) {
   return { status: res.status, body: json, text };
 }
 
-// A fresh, shaped place id per test: /this-week and its neighbours share ONE
-// module-level cache keyed on the place id, so reusing one would leak a cached
-// payload from a previous case into the next.
 let placeSeq = 0;
 const freshPlace = () => `ChIJownerSurface${String(++placeSeq).padStart(6, '0')}aa`;
 
@@ -197,11 +162,7 @@ test('the one-a-minute rule still refuses, from inside the transaction', async (
 });
 
 test('the one-a-minute refusal says when to try again, never that a reading is live', async () => {
-  // Cleared rows count toward the minute (clearing must not buy a fresh post),
-  // so the row that refuses this may be one the owner just took down. The
-  // card then says users see the forecast, and a refusal reading "The last
-  // one is still live" told the owner a number was showing that nobody could
-  // see. The wait is true whether the reading is live, cleared or suppressed.
+  // The wait is true whether the reading is live, cleared or suppressed.
   const place = freshPlace();
   handlers = busyNowHandlers(place, { last_minute: 1, last_day: 3, wait_seconds: 42 });
   const r = await call('POST', '/api/venue-dashboard/busy-now', { percent: 30 });
@@ -243,9 +204,7 @@ test('the training-context capture starts only after the row is committed', asyn
   handlers = busyNowHandlers(place);
   const r = await call('POST', '/api/venue-dashboard/busy-now', { percent: 80 });
   assert.equal(r.status, 201, r.text);
-  // The capture reads its OWN connection out of the pool. Started inside the
-  // transaction it would look for a row that is not committed yet and store
-  // NULLs for the one field it exists to record.
+  // The capture reads its OWN connection out of the pool.
   assert.equal(contextCaptures.length, 1);
   assert.equal(contextCaptures[0].id, 555);
   const commitAt = log.findIndex((q) => /^COMMIT/i.test(q.text));
@@ -258,11 +217,8 @@ test('the training-context capture starts only after the row is committed', asyn
 test('an array percent is a 400 at the shape guard, not a 500 at the SMALLINT', async () => {
   const place = freshPlace();
   handlers = busyNowHandlers(place);
-  // Two elements: validator.js joins to "8,0", which isInt rejects — but the
-  // point is WHERE it is rejected. Without scalarOnly a one-element array
-  // ([80]) coerces to "80", passes isInt, stays an array in req.body, and
-  // Number([80]) === 80 puts a value into the database that never passed a
-  // shape check. Both shapes must die in the validator.
+  // Two elements: validator.js joins to "8,0", which isInt rejects — but the point is
+  // WHERE it is rejected.
   for (const percent of [[80], [8, 0], { v: 80 }]) {
     log = [];
     const r = await call('POST', '/api/venue-dashboard/busy-now', { percent });
@@ -323,10 +279,6 @@ test('the cache is keyed per venue, so one owner never reads another owner\'s we
   handlers = weekHandlers(b, feedbackRow(5, 1.1));
   const rb = await call('GET', '/api/venue-dashboard/this-week');
   assert.equal(rb.status, 200, rb.text);
-  // 2.4 and 1.1 are what the query returns; 2.5 and 1.0 are what ships. The
-  // published value is coarsened to a half point (LEVEL_GRID, and the
-  // rolling-window note beside it in routes/venueDashboard.js), so these
-  // assert the COARSENED numbers and would catch the grid being removed.
   assert.equal(ra.body.crowdReports.avgLevel, 2.5);
   assert.equal(rb.body.crowdReports.avgLevel, 1.0, 'a second venue got its own numbers, not the cached first');
 });
@@ -353,10 +305,8 @@ test('avgLevel is withheld below the reporter floor, with a reason rather than a
 });
 
 test('the floor IS MIN_CALIBRATION_REPORTERS, not a second copy of the number', async () => {
-  // Three is already what venue_feedback needs before it may move the score
-  // users see (crowdEngine) or outrank the owner's live reading
-  // (ownerReports). A venue-facing readout of the same rows must not be looser
-  // than the consumer-facing one, and must not drift from it either.
+  // Three is already what venue_feedback needs before it may move the score users see
+  // (crowdEngine) or outrank the owner's live reading (ownerReports).
   assert.equal(crowdEngine.MIN_CALIBRATION_REPORTERS, 3);
 
   const place = freshPlace();
@@ -370,17 +320,7 @@ test('the floor IS MIN_CALIBRATION_REPORTERS, not a second copy of the number', 
 });
 
 test('the floor counts DISTINCT accounts, not rows - and neither does the average', async () => {
-  // One person filing three reports is one person. A floor that counts rows is
-  // not a floor: the single reporter whose average this hides can clear it
-  // alone, by correcting themselves twice.
-  //
-  // SECURITY ROUND 5, 2026-08-20: the same argument applies to the AVERAGE, and
-  // it did not hold there. The floor counted accounts while the mean was taken
-  // over rows, so three reporters cleared the gate and one of them filing six
-  // of the eight rows made the published number substantially their own,
-  // handed to the party who can put a name to them. The average now has the
-  // same unit the floor is counted in: one value per person, then the average
-  // of those.
+  // One person filing three reports is one person.
   const place = freshPlace();
   handlers = weekHandlers(place, feedbackRow(5));
   await call('GET', '/api/venue-dashboard/this-week');
@@ -394,19 +334,7 @@ test('the floor counts DISTINCT accounts, not rows - and neither does the averag
 });
 
 test('the published level is coarsened, so the rolling window cannot be differenced', async () => {
-  // THE ATTACK THIS GRID EXISTS TO KILL, in full. crowd_level is a SMALLINT in
-  // {1,2,3}. The panel publishes an exact row count beside the average, and the
-  // window is a SEVEN-DAY ROLL: it drops whatever aged out overnight and adds
-  // whatever arrived. With the average at one decimal place, count times
-  // average recovers the integer sum EXACTLY, so on any night where the count
-  // falls by one and nothing new lands, yesterday's sum minus today's IS the
-  // level one identifiable person filed, with its date attached. An owner with
-  // an incoming-flocks feed and a reviews tab does the rest.
-  //
-  // A wider floor does nothing to that: the subtraction works at any n. Losing
-  // the last decimal place kills it at every n at once, which is why the fix is
-  // a grid and not a bigger number. It is the same guard advisorCohort.js
-  // applies to the cohort median (its guard 4), read against a 1-to-3 scale.
+  // crowd_level is a SMALLINT in {1,2,3}.
   const cases = [
     [2.4, 2.5], [2.6, 2.5], [1.1, 1.0], [1.24, 1.0], [1.26, 1.5], [3, 3], [2.75, 3],
   ];
@@ -426,25 +354,18 @@ test('the published level is coarsened, so the rolling window cannot be differen
 // ─── 4. VERIFICATION IS RE-CHECKED AT SERVE TIME ────────────────────────────
 
 test('the serve read requires a live verified claim, not one that was verified at write time', async () => {
-  // The write path checks ctx.verified (POST /busy-now, 403). That is a check
-  // at ONE instant. Verification is revocable — routes/admin.js exists to
-  // revoke a fraudulent claim — and until this clause the revoked owner's
-  // number stayed on every user's card for the rest of its 90 minutes, on
-  // every surface routes/crowd.js applies the override to.
+  // The write path checks ctx.verified (POST /busy-now, 403).
   const sql = ownerReports.LIVE_OWNER_REPORTS_SQL;
   assert.match(sql, /venue_profiles/, 'the serve read must consult the claim, not just the report');
   assert.match(sql, /vp\.verified = true/, 'and it must require the claim to be verified NOW');
-  // Both halves of the claim: the same account, on the same place id. A row
-  // matched on place id alone would let any verified profile anywhere keep a
-  // revoked owner's readings alive.
+  // Both halves of the claim: the same account, on the same place id.
   assert.match(sql, /vp\.user_id = r\.venue_user_id/);
   assert.match(sql, /vp\.google_place_id = r\.google_place_id/);
 });
 
 test('a revoked claim stops being served, without deleting the owner\'s history', async () => {
-  // The rows stay in the table: an expired, retracted or unverified reading is
-  // still a labelled observation for the training export (031's rule). It just
-  // stops being the number.
+  // The rows stay in the table: an expired, retracted or unverified reading is still a
+  // labelled observation for the training export (031's rule).
   handlers = [[/FROM venue_owner_reports/, (params, text) => {
     assert.match(text, /venue_profiles/, 'the verified join must be in the statement that runs');
     return { rows: [] }; // Postgres, with the claim revoked, returns nothing.

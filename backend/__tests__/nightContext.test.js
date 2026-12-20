@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The nightly context snapshot — the why-layer's memory of the day.
-//
-// What is pinned here, and why each pin exists:
-//
-//   1. IDEMPOTENCY IS THE CONTRACT. The sweep fires every 30 minutes, restarts
-//      on every deploy, and may run on two instances at once. A re-run must
-//      upsert, never duplicate: weather rows carry ON CONFLICT (city, night,
-//      hour), event rows ride ml_events' ticketmaster_id key, and the
-//      once-per-city-per-day Ticketmaster fetch is claimed in
-//      night_context_runs BEFORE any paid call (the crowd_alert_sends idiom).
-//      A second sweep in the same evening must make ZERO extra Ticketmaster
-//      calls and zero extra OpenWeatherMap calls.
-//   2. FAILURE NEVER CRASHES THE SERVER. The sweep runs inside setInterval in
-//      server.js; an unhandled rejection there is a process crash on a timer.
-//      Every upstream failure and every database failure must resolve, and a
-//      failed event fetch must RELEASE its claim so the next tick retries —
-//      otherwise one Ticketmaster blip blanks a whole night forever, which is
-//      the exact permanent blindness this job exists to end.
-//   3. THE SCHEDULE IS REAL. A job that exists but was never registered is the
-//      current state of collectEvents.js (hand-run, stale since May). The
-//      server.js source is pinned: the interval is registered beside
-//      crowdAlertsInterval, gated on NIGHT_CONTEXT_ENABLED (default ON), and
-//      cleared in shutdown() so a sweep cannot fire into a closing pool.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -39,12 +15,7 @@ const weatherService = require('../services/weatherService');
 const nightContext = require('../services/nightContext');
 const { runNightContextSweep, nightContextEnabled, NIGHT_CONTEXT_INTERVAL_MS } = nightContext;
 
-// ---------------------------------------------------------------------------
-// Fake database. Stateful where the contract is stateful: the
-// night_context_runs claim emulates ON CONFLICT DO NOTHING with a Set, so the
-// test exercises the same win-once semantics production gets from the primary
-// key. Everything else is logged and answered empty.
-// ---------------------------------------------------------------------------
+// Everything else is logged and answered empty.
 const db = {
   log: [],
   claims: new Set(),
@@ -87,10 +58,7 @@ pool.query = (sql, params) => {
   return Promise.resolve({ rows: [], rowCount: 0 });
 };
 
-// ---------------------------------------------------------------------------
-// Fake upstreams, keyed by host. Counters are the budget assertions: a test
-// that only inspects rows cannot see a double-spend that upserted quietly.
-// ---------------------------------------------------------------------------
+// Fake upstreams, keyed by host.
 const upstream = {
   owmCalls: 0,
   tmCalls: 0,
@@ -155,11 +123,7 @@ function freshStart() {
   delete process.env.NIGHT_CONTEXT_CITIES;
 }
 
-// Injected instants so the test does not depend on the machine's clock or
-// zone. All are Friday 2026-08-14 in America/New_York (lehigh):
-//   23:30Z = 19:30 local — inside the 07:00-23:59 snapshot window
-//   16:00Z = 12:00 local — inside too: lunch service is a Roost hour
-//   09:30Z = 05:30 local — outside: before the service day opens
+// Injected instants so the test does not depend on the machine's clock or zone.
 const FRIDAY_EVENING = new Date('2026-08-14T23:30:00Z');
 const FRIDAY_NOON = new Date('2026-08-14T16:00:00Z');
 const FRIDAY_DAWN = new Date('2026-08-14T09:30:00Z');
@@ -169,9 +133,6 @@ test('a sweep persists tonight\'s events into ml_events and the evening reading 
   freshStart();
   await runNightContextSweep(FRIDAY_EVENING);
 
-  // Events: written through the existing ml_events shape, upsert-keyed on
-  // ticketmaster_id, with collectEvents' field derivation (music at an arena
-  // estimates 20000, three-hour duration ends at 23).
   const evWrites = db.rows(/INSERT INTO ml_events/);
   assert.strictEqual(evWrites.length, 1);
   assert.match(evWrites[0].sql, /ON CONFLICT \(ticketmaster_id\) DO UPDATE/);
@@ -223,9 +184,7 @@ test('a second sweep in the same evening spends nothing: the claim blocks Ticket
   assert.strictEqual(db.rows(/INSERT INTO ml_events/).length, 1);
 
   // One paid OpenWeatherMap call: the second sweep, five minutes later, rode
-  // weatherService's 30-minute cache. The weather ROW is refreshed both times
-  // — that is the upsert doing its job, not a duplicate: same (city, night,
-  // hour) key, ON CONFLICT ... DO UPDATE.
+  // weatherService's 30-minute cache.
   assert.strictEqual(upstream.owmCalls, 1);
   const wxWrites = db.rows(/INSERT INTO night_context \(/);
   assert.strictEqual(wxWrites.length, 2);
@@ -330,8 +289,7 @@ test('the window is the whole service day: dawn writes nothing, lunch and evenin
   assert.strictEqual(lunch.length, 1);
   assert.strictEqual(lunch[0].params[2], 12);
 
-  // 19:30 local: the original evening hour still lands. weatherService's
-  // 30-minute cache runs on the real clock, so the same-run reading is a
+  // weatherService's 30-minute cache runs on the real clock, so the same-run reading is a
   // cache hit — rows for both hours, one vendor call.
   await runNightContextSweep(FRIDAY_EVENING);
   const rows = db.rows(/INSERT INTO night_context \(/);
@@ -397,12 +355,8 @@ test('NIGHT_CONTEXT_CITIES adds a non-corpus city; unknown keys and unknown DB c
   assert.strictEqual(wxWrites[0].params[0], 'philly');
 });
 
-// ---------------------------------------------------------------------------
-// The wiring pin. server.js is the only file allowed to register the sweep,
-// and these are the exact properties that make the registration safe: gated,
-// beside crowdAlertsInterval, and cleared on shutdown. If someone renames the
-// handles or drops the gate, this fails with the reason in the assertion.
-// ---------------------------------------------------------------------------
+// If someone renames the handles or drops the gate, this fails with the reason in the
+// assertion.
 test('server.js registers the sweep beside crowdAlertsInterval, env-gated, and clears it on shutdown', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 

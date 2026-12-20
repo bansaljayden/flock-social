@@ -1,26 +1,4 @@
-// ---------------------------------------------------------------------------
-// FROM YOUR EMAIL, RENDERED (the admin console's Overview tab).
-//
-// The server reads the receipts the owner's Gmail forwards and records each
-// bill (backend/services/receiptInbox.js, pinned on a real database by
-// backend/__tests__/receiptInboxRealDb.test.js). This file proves what
-// reaches the screen:
-//
-//   * the card sits right above the expense list, and each receipt read is a
-//     row with its vendor, amount, day and what it updated;
-//   * a bill from a vendor the list has never seen waits with the one choice
-//     only the owner can make, and the choice goes through the API client and
-//     then re-reads the hub; one under a vendor already on the list starts as
-//     that vendor's kind and says why it waits;
-//   * a receipt the server could not read is in Needs you by its sender and
-//     subject, on the day it came where the dashboard is open, and Done
-//     clears it;
-//   * before the first receipt the card says so in one line, and a payload
-//     from before the card draws no card at all.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test moneyHubFromEmail --watchAll=false
-// ---------------------------------------------------------------------------
+// From your email, rendered (the admin console's Overview tab).
 
 const React = require('react');
 const { render, screen, fireEvent, waitFor, within, configure } = require('@testing-library/react');

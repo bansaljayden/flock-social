@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A ROUTE THAT FAILS FOR EVERYONE MUST NOT FAIL QUIETLY.
-//
-// Every route in this app catches its own error, logs it and answers 500
-// itself, so the error handlers in server.js (Sentry's and [unhandled-error])
-// never saw one, and nothing counted them. utils/serverFault.js counts every
-// such response by route pattern and hands the logged Error to Sentry, and
-// services/serverFaultAlert.js turns a burst, or a background job that has
-// stopped succeeding, into one ops alert a day. Pinned here, against a real
-// Express app rather than a description of one:
-//
-//   1. a caught 500 is counted under the route PATTERN, never the URL, and its
-//      logged error is kept, scrubbed, as the route's last message;
-//   2. deliberate 502/503/504 answers and a recovered request are not faults;
-//   3. the error reaches Sentry with the route as a tag;
-//   4. a job with no success for three intervals is stalled;
-//   5. the alert fires at the threshold, names the routes and the jobs, and
-//      goes through the shared ops sender;
-//   6. server.js and the sweeps are actually wired to it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -37,9 +18,7 @@ const captured = [];
 Sentry.captureException = (err, ctx) => { captured.push({ err, tags: ctx && ctx.tags }); };
 Sentry.captureMessage = (msg, ctx) => { captured.push({ msg, tags: ctx && ctx.tags }); };
 
-// The hook wraps whatever console.error is when it is installed. The test
-// silences the output first so the suite log stays readable; the hook still
-// sees every call.
+// The hook wraps whatever console.error is when it is installed.
 const realError = console.error;
 console.error = () => {};
 installConsoleHook();
@@ -77,9 +56,6 @@ function buildApp() {
     console.error('Words error:', new Error('pool timed out').message);
     res.status(500).json({ error: 'Server error' });
   });
-  // Stands in for a long-lived resource first created inside a request (a new
-  // pool socket, a lazily started timer): it inherits the request's store and
-  // keeps it, so what the store still points at afterwards is what leaks.
   router.get('/:id/inherits', (req, res) => {
     inherited.push(serverFault.__context.getStore());
     console.error('Inherits error:', new Error('failed while a socket was being opened'));
@@ -265,9 +241,6 @@ test('a job that has failed on every run since boot is stalled from its first fa
   assert.strictEqual(jobStatus(t0 + 3 * every + 1)[0].lastOkAt, null);
 });
 
-// ---------------------------------------------------------------------------
-// The alert
-// ---------------------------------------------------------------------------
 const opsAlertModule = require('../services/opsAlert');
 const alerts = [];
 opsAlertModule.opsAlert = async (a) => { alerts.push(a); return { sent: true, legs: ['email'] }; };
@@ -322,10 +295,8 @@ test('a stalled job gets its own alert, with what stops for users', async () => 
 });
 
 test('a failing crowd sweep stops the pre-plan crowd alerts, and the alert claims nothing more', async () => {
-  // The outbox of held and retried pushes rides the crowd sweep, but it runs
-  // before the flock scan, each under its own catch. So a run that reports
-  // failure has still swept the outbox, and the alert must not tell the
-  // operator that held pushes are stranded when they are not.
+  // The outbox of held and retried pushes rides the crowd sweep, but it runs before the
+  // flock scan, each under its own catch.
   const pool = require('../config/database');
   const pushHelper = require('../services/pushHelper');
   const saved = {
@@ -381,9 +352,6 @@ test('a thrown read never escapes the alert', async () => {
   await assert.doesNotReject(() => runServerFaultAlert({ status: { get total() { throw new Error('x'); } } }));
 });
 
-// ---------------------------------------------------------------------------
-// The wiring
-// ---------------------------------------------------------------------------
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
 test('server.js counts faults ahead of every router and reads them on the money watch', () => {

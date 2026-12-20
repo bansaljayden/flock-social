@@ -1,27 +1,4 @@
-/**
- * THE PLAN SCREEN SAYS EACH FACT ONCE (2026-11-06).
- *
- * screens/FlockDetail.js printed the host twice ("Hosted by" in the header,
- * "Created by" in Details), the time three times (a header pill, the momentum
- * meter's "Time set", the Details "When" row), the status twice (the header's
- * "Planning" and the Details row's "Still Planning"), and the meter's stage
- * word "Ready" beside that "Planning" badge, saying the opposite of it. The
- * head count rode on the header line and on the Going row as well.
- *
- * Each fact has one home now: the host and the status in the header, the time
- * in the header's pill (which is also the host's way into the time editor),
- * the head count on the Going row, out of everyone asked when some have not
- * said yes. Nothing a person could do on the screen went with the rows: every
- * control is asserted here by the name a screen reader gives it.
- *
- * Rendered for real, from the screen's own parameter list, the way
- * staticMapUrl.test.js and endedPlanAsks.test.js render it. The clock is
- * pinned, so the plan's time and every "is the night over" gate read the same
- * on any day this runs.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false planScreenFactsOnce
- */
+/** The head count rode on the header line and on the Going row as well. */
 
 const fs = require('fs');
 const path = require('path');
@@ -242,10 +219,6 @@ describe('everyone else', () => {
     expect(screen.getByRole('heading', { name: 'Going (4 of 7)' })).toBeInTheDocument();
   });
 
-  // refreshFlockRoster leaves accepted members only in flock.members, and it
-  // runs while this screen is open (a block, the night-of window, a host
-  // handoff) and fills the roster when the plan is opened from its chat. Both
-  // loaders keep askedIds (lib/planAsked.js), so the count does not move.
   test('the count is the same whichever App.js loader filled the roster', () => {
     const full = plan();
     const askedIds = full.members.map((m) => String(m.id));

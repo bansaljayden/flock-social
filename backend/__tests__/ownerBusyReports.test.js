@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE OWNER'S 0-100 SLIDER, and the four rules that keep it honest.
-//
-// A venue owner may assert "we are at X% right now" and, while that reading is
-// live, it REPLACES the published prediction — labelled as the venue's own
-// claim (the category-derived attribution from utils/venueLabel.js), never as
-// Flock's. services/ownerReports.js is the one place the rules live; this
-// file pins each of them:
-//
-//   1. OVERRIDE — a live reading replaces score, label and basis, and the
-//      derived fields (wait, capacity.current) are re-derived from it so one
-//      card cannot say "95% full" and "No wait" at once.
-//   2. EXPIRY — 90 minutes, enforced in SQL and re-checked in JS. A stale row
-//      handed in from anywhere publishes nothing; the number falls back to the
-//      prediction on its own, because forgetting to clear it is the normal
-//      case and the design assumes it (VENUE-ADVISOR.md).
-//   3. PRECEDENCE — three or more verified reporters outrank the owner. The
-//      published number stays the existing capped user-report blend
-//      (crowdEngine.buildCalibrationAdjustment, untouched); the owner's figure
-//      rides along as information with applied: false.
-//   4. ACCOUNTABILITY — an owner reading that diverges from those reporters by
-//      more than OWNER_DIVERGENCE_POINTS is stamped diverged=true, and the
-//      read SQL suppresses venues with OWNER_DIVERGENCE_STRIKES stamps in the
-//      window. Misreporting costs the venue the override itself.
-//      An earlier change adds the half that was missing: the reporters who can cost a
-//      venue a strike must have been IN THE ROOM while the reading was live.
-//      The calibration blend those reports arrive in is 28 days wide, so
-//      stamping against it punished a venue for a busy one-off night and let
-//      three accounts suppress an honest owner from anywhere, for a month at
-//      a time, by filing one stale report each.
-//
-// And the FTC rule that is not a behaviour but a boundary: the write path is
-// free at every tier. A paid tier that buys influence over a consumer-shown
-// number is the LendEDU order. Pinned as source text on the dashboard router:
-// the busy-now routes must never sit behind requireVenueTier.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -146,16 +109,13 @@ test('a live reading replaces the number, labelled as the bar\'s own claim', () 
     'attribution must carry when it was said and when it dies');
   // The model\'s own answer stays visible beside it.
   assert.strictEqual(out.rawEngineScore, 42);
-  // But the method describes the number that ships, and that number is the
-  // owner's. It stayed 'ml' once, and the card reads the method to decide
-  // whether a number may call itself LIVE model output.
+  // But the method describes the number that ships, and that number is the owner's.
   assert.strictEqual(out.predictionMethod, 'owner_report');
 });
 
 test('the best-time answer is re-chosen from the owner\'s number, not the model\'s', () => {
-  // The card hands in the function that re-derives its best-time fields for a
-  // score (the `bestTimeFor` option routes/crowd.js passes). A sentence chosen
-  // against the model's 42 said "Now is good" beside the owner's Packed.
+  // The card hands in the function that re-derives its best-time fields for a score (the
+  // `bestTimeFor` option routes/crowd.js passes).
   const asked = [];
   const bestTimeFor = (score) => {
     asked.push(score);
@@ -252,10 +212,8 @@ test('below the reporter floor the owner still wins — 2 reporters are 0 eviden
 
 // ── 4. Accountability: divergence is stamped, agreement is not ──────────────
 
-// Verified reports filed WHILE the reading was live. `minutesAgo(10)` is when
-// freshRow() says the owner posted, so anything more recent than that is
-// contemporaneous with it. crowd_level 1 maps to the bottom of the scale, so
-// three of them is "the room is quiet" against an owner claiming 90.
+// `minutesAgo(10)` is when freshRow() says the owner posted, so anything more recent than
+// that is contemporaneous with it.
 function reportersInTheRoom(count, { level = 1, minutes = 5 } = {}) {
   return Array.from({ length: count }, (_, i) => ({
     crowd_level: level,
@@ -264,9 +222,7 @@ function reportersInTheRoom(count, { level = 1, minutes = 5 } = {}) {
   }));
 }
 
-// The same three people, saying the same thing, three weeks ago. Inside the
-// 28-day calibration window and therefore inside `calibration`; nowhere near
-// the reading.
+// The same three people, saying the same thing, three weeks ago.
 function reportersLastMonth(count, { level = 1 } = {}) {
   return Array.from({ length: count }, (_, i) => ({
     crowd_level: level,
@@ -313,9 +269,6 @@ test('an owner reading the reporters roughly agree with is not stamped', async (
 test('three-week-old reports cannot strike tonight\'s reading', async () => {
   handlers = [[/UPDATE venue_owner_reports SET diverged = true/, () => ({ rows: [], rowCount: 1 })]];
   queryLog = [];
-  // The griefing shape, and equally the honest-busy-night shape: the blend
-  // says the venue-hour usually runs quiet, the owner says it is packed
-  // tonight, and not one of those reports was filed while the reading was up.
   const blended = cardResult({
     score: 46,
     calibration: { feedbackUsed: true, reportCount: 4, predictionDrift: 3 },
@@ -370,10 +323,6 @@ test('a reading already stamped is not re-stamped on every serve', async () => {
     score: 46,
     calibration: { feedbackUsed: true, reportCount: 4, predictionDrift: 3 },
   });
-  // The live-report SQL projects `diverged`, so the row the serve path holds
-  // carries it — without that column in the projection this guard read
-  // `undefined !== true` and fired one UPDATE per card view, per batch row and
-  // per alternatives neighbour for the reading's whole 90 minutes.
   ownerReports.applyOwnerReport(blended, freshRow({ busy_percent: 90, diverged: true }), {
     now: NOW, feedbackRows: reportersInTheRoom(4),
   });
@@ -526,28 +475,8 @@ test('the candidate SQL excludes retracted and diverged readings at the source',
   assert.ok(/AT TIME ZONE z\.name/.test(text), 'the hour column is venue-local or the row does not exist');
 });
 
-// the training-side poisoning question, end to end.
-//
-// The attack: an owner posts readings shaped to a pattern (say 100 on Fridays,
-// 50 otherwise) so the median anchor centres on 50 and every Friday row
-// teaches +50. That delta is harmless as ONE weighted row. It is not harmless
-// if it reaches a FIT — prepare_features builds the category-baseline map, the
-// per-fold cell aggregates and the neighbour-baseline map, and those become
-// FEATURES OF OTHER VENUES. One submitter moving a category mean moves every
-// venue scored against it.
-//
-// Three separate things stop it, and this test pins all three, because each
-// one alone is a boolean and the documented handoff in ownerLabelExport.js
-// asks a future retrain agent to change two of them:
-//
-//   1. the exporter names the provenance 'owner_report' rather than letting it
-//      fall through to 'unknown' — 'unknown' is BOTH the weight-1.0 pool and a
-//      member of VENDOR_PROVENANCES, so falling through would hand an owner's
-//      tap more weight than a live vendor observation AND fit-eligibility in
-//      the same step;
-//   2. VENDOR_PROVENANCES excludes it, so it can never fit a mean;
-//   3. LABEL_SOURCE_VALUES excludes it, so enforce_label_contract stops the
-//      run by name before any of it is reached.
+// The attack: an owner posts readings shaped to a pattern (say 100 on Fridays, 50
+// otherwise) so the median anchor centres on 50 and every Friday row teaches +50.
 test('an owner reading can never fit a mean that scores other venues', () => {
   const exporter = require('../scripts/ml/train/export_training_data.js');
   const owned = { collection_mode: 'realtime', label_source: ownerExport.OWNER_LABEL_SOURCE };
@@ -566,12 +495,6 @@ test('an owner reading can never fit a mean that scores other venues', () => {
 
   const sourceSet = prep.match(/LABEL_SOURCE_VALUES\s*=\s*\{([^}]*)\}/);
   assert.ok(sourceSet, 'prepare_features.py must still define LABEL_SOURCE_VALUES');
-  // The interlock LIFTED 2026-08-28: the domain and the tier landed in one
-  // change, which was always this pin's condition for standing down ("until
-  // the weight ladder gains the OWNER_LABEL_WEIGHT tier"). What it holds now
-  // is the armed pair: present in the domain AND named by the ladder at the
-  // argued 0.10, never one without the other, because the half-done state
-  // drops a self-interested reporter's tap into the weight-1.0 pool.
   assert.ok(sourceSet[1].includes(ownerExport.OWNER_LABEL_SOURCE),
     'owner_report left LABEL_SOURCE_VALUES; the cohort path is interlocked again');
   assert.ok(prep.includes('is_owner_label'),
@@ -589,11 +512,6 @@ test('the export path never writes — no INSERT, UPDATE or DELETE in the module
     'the serving baseline is off limits to self-reports');
 });
 
-// ── The serve-path wiring, pinned as source text ────────────────────────────
-//
-// Behaviour is covered above against the service; these pins are about the
-// ROUTES not quietly dropping the call, the way predictionMethod was once
-// dropped on the floor (routes/crowd.js round history). One rule per surface.
 
 test('every crowd surface applies the override, and none bakes it into a cache', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
@@ -608,11 +526,6 @@ test('every crowd surface applies the override, and none bakes it into a cache',
   // claims against these rows, and the client saw the owner number.
   assert.ok(/confidenceBasis === 'owner_report' \? 'owner_report'/.test(src),
     'served_predictions must record owner_report when that is what shipped');
-  // the alternatives payload IS cached, so its never-bake gate has
-  // to catch both branches applyOwnerReport can take. Gating on
-  // `confidenceBasis === 'owner_report'` only catches the APPLIED one and let
-  // the outranked case — same expiry, same kill switch, `applied: false` —
-  // sit in the ten-minute cache, so a retraction took ten minutes to land.
   // The field is the test, not the branch.
   assert.ok(/carriesOwnerReport[\s\S]{0,200}?ownerReport != null/.test(src)
     && /anyOwnerAsserted[\s\S]{0,200}?carriesOwnerReport/.test(src),
@@ -629,13 +542,6 @@ test('Birdie quotes the same number as the card, with the same attribution', () 
     'the tool result must say whose number it is, or the model narrates a claim as a measurement');
 });
 
-// the precedence rule has no surface exemption.
-//
-// The invariant that makes an owner-set consumer number a disclosure rather
-// than an advertisement is three properties together (migration 031): it is
-// labelled, it expires, and verified user reports outrank it. Birdie held the
-// first two and not the third — it loaded no reports, so the owner's figure
-// was always the answer there, and no divergence was ever stamped from it.
 test('Birdie applies the user-report precedence, not just the label', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
   assert.ok(/ownerReports\.applyOwnerReport\(/.test(src),

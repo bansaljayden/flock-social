@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// CONTACT DISCOVERY: the privacy properties, executed rather than described.
-// ---------------------------------------------------------------------------
-// This is the only feature in the product that asks one person to hand over
-// another person's personal data, and a meaningful share of the people holding
-// the phone are 13. Every claim the code and the privacy policy make about it
-// is asserted here, because a claim about privacy that nothing checks is a
-// claim that will quietly stop being true:
-//
-//   1. A number resolves to ONE canonical whole number or to nothing. The old
-//      rule took the last 10 digits and accepted 7, then asked Postgres for a
-//      suffix match, so one address-book slot covered a thousand real numbers.
-//   2. Matching is a KEYED digest. The same number under two different keys
-//      must produce two unrelated digests, or the digest is a lookup table.
-//   3. The discovery digest and the ban-tombstone digest live in separate
-//      namespaces, so neither table's rows can be compared with the other's.
-//   4. Nobody is findable by phone unless they opted in.
-//   5. Blocked pairs and banned accounts never come back from this path.
-//   6. The response does not say WHICH number produced WHICH person, and its
-//      order carries no trace of the order the numbers arrived in.
-//   7. The budget is charged after normalisation, on hits and misses alike, and
-//      a single-number lookup is metered as a probe rather than as a sync.
-//   8. Nothing about an uploaded number is ever written.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -37,9 +13,6 @@ const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 const { toE164, discoveryDigest, phoneDiscoveryHash, normalizePhoneList } = require('../utils/phone');
 
-// ---------------------------------------------------------------------------
-// 1. utils/phone.js — the canonical form
-// ---------------------------------------------------------------------------
 
 test('a bare NANP number becomes one canonical E.164 string, however it was typed', () => {
   for (const written of [
@@ -51,21 +24,13 @@ test('a bare NANP number becomes one canonical E.164 string, however it was type
 });
 
 test('a fragment resolves to NOTHING, which is the whole point', () => {
-  // THE DEFECT THIS CLOSES. The old comparison stripped non-digits, took the
-  // last 10 and accepted anything 7 or longer, then ran
-  // `... SIMILAR TO '%(5550101|...)'`. That is a suffix match: '5550101' hit
-  // every user whose number ends in those digits, in any of a thousand area
-  // codes. One slot in an uploaded address book bought a thousand numbers of
-  // coverage, and an enumerator wants exactly that.
   for (const fragment of ['5550101', '555-0101', '0101', '12', '', '   ']) {
     assert.strictEqual(toE164(fragment), null, `${fragment} is still a lookup key`);
   }
 });
 
 test('an impossible NANP number is refused before it can be guessed with', () => {
-  // NPA and NXX both begin 2-9 by definition, so these cannot belong to
-  // anybody. Refusing them costs no real user anything and removes about a
-  // fifth of the space a guesser would walk.
+  // NPA and NXX both begin 2-9 by definition, so these cannot belong to anybody.
   for (const impossible of ['0000000000', '1111111111', '0205550101', '1025550101', '2020550101']) {
     assert.strictEqual(toE164(impossible), null, `${impossible} was accepted`);
   }
@@ -76,12 +41,6 @@ test('an international number is kept whole, and a country is never guessed', ()
   assert.strictEqual(toE164('+44 20 7946 0958'), '+442079460958');
   // 011 is the North American dial-out prefix; iOS hands numbers back that way.
   assert.strictEqual(toE164('011 44 20 7946 0958'), '+442079460958');
-  // A bare 10-digit number is read as NANP, and that is a DEFAULT REGION rather
-  // than a guess: there is no country picker anywhere in the client, so a bare
-  // 10-digit string typed by a US teenager and a UK national number of the same
-  // length are the same bytes and nothing can tell them apart. What is NOT
-  // guessed at is a bare national number of any OTHER length, which is where a
-  // wrong guess would silently resolve a stranger's number to a real account.
   assert.strictEqual(toE164('2079460958'), '+12079460958');
   for (const bareForeign of ['07911123456', '0611234567', '861012345678']) {
     assert.strictEqual(toE164(bareForeign), null, `${bareForeign} was guessed at`);
@@ -109,14 +68,10 @@ test('the list is de-duplicated and capped, and order does not survive it', () =
   assert.strictEqual(capped.length, 5);
 });
 
-// ---------------------------------------------------------------------------
-// 2. utils/phone.js — the digest
-// ---------------------------------------------------------------------------
 
 test('the digest is KEYED, so it is not a lookup table of every phone number', () => {
-  // A phone number carries about 30 bits of entropy inside a space a laptop
-  // walks in seconds. A bare SHA-256 of one is not a one-way function in any
-  // sense that matters here; the key is the entire protection.
+  // A phone number carries about 30 bits of entropy inside a space a laptop walks in
+  // seconds.
   const plain = crypto.createHash('sha256').update('+12025550101').digest('hex');
   const keyed = discoveryDigest('+12025550101');
   assert.notStrictEqual(keyed, plain, 'the digest is a bare hash of the number');
@@ -132,9 +87,6 @@ test('the digest is KEYED, so it is not a lookup table of every phone number', (
 
 test('discovery digests cannot be compared against ban-tombstone digests', () => {
   // routes/users.js digests a phone as `phone:<last 10>` for banned_identities.
-  // If this file used the same input, a row in one table would be a row in the
-  // other, and the two tables have completely different retention rules and
-  // completely different reasons to exist.
   const tombstoneShaped = crypto.createHmac('sha256', process.env.JWT_SECRET)
     .update('phone:2025550101').digest('hex');
   assert.notStrictEqual(discoveryDigest('+12025550101'), tombstoneShaped);
@@ -160,9 +112,6 @@ test('phoneDiscoveryHash agrees with normalise-then-digest, for every spelling',
   assert.strictEqual(phoneDiscoveryHash('5550101'), null);
 });
 
-// ---------------------------------------------------------------------------
-// 3. The route
-// ---------------------------------------------------------------------------
 
 const ME = {
   id: 1, email: 'ava@example.com', name: 'Ava', role: 'user',
@@ -265,9 +214,7 @@ async function find(phones) {
 }
 
 test('somebody who has not opted in is not findable, even by their real number', () => {
-  // Dee gave Flock her number. She never agreed to be found with it. This is
-  // the property the whole feature turns on, and before migration 051 every
-  // account with a number on file was findable by anybody who had it.
+  // Dee gave Flock her number.
   return find(['+12025550104']).then((res) => {
     assert.strictEqual(res.status, 200, res.text);
     assert.deepStrictEqual(res.body.users, []);
@@ -299,9 +246,8 @@ test('a banned account is not handed to anybody by this path', async () => {
 });
 
 test('the response does not say which number produced which person', async () => {
-  // Uploaded LAST, matched FIRST, and the other way round: the response order
-  // is the directory's, never the caller's. This is what stops one request
-  // being a straight number-to-person map.
+  // Uploaded LAST, matched FIRST, and the other way round: the response order is the
+  // directory's, never the caller's.
   const res = await find(['+12025550106', '+12025550103', '+12025550102']);
   assert.deepStrictEqual(res.body.users.map((u) => u.id), [2, 3, 6]);
   // Nothing in the payload echoes a number back.
@@ -322,9 +268,7 @@ test('an uploaded number is never written anywhere', async () => {
 });
 
 test('nothing usable in the list costs nothing, and reaches no directory at all', async () => {
-  // A budget denominated in directory reads may only be charged for a directory
-  // read. An address book of email-only contacts, or a first run where the OS
-  // hands back placeholders, must not spend the user's whole allowance.
+  // A budget denominated in directory reads may only be charged for a directory read.
   for (let i = 0; i < 12; i += 1) {
     const res = await find(['not a number', '5550101', '']);
     assert.strictEqual(res.status, 200, `attempt ${i}: ${res.text}`);
@@ -349,9 +293,8 @@ test('the bulk lane is charged on misses as well as hits', async () => {
 });
 
 test('a single-number lookup is metered as a probe, not as an address-book sync', async () => {
-  // "Add this person by their number" is the friend probe's question asked with
-  // a phone number. Under the sync budget a user could do it three times an
-  // hour, which is not a feature.
+  // "Add this person by their number" is the friend probe's question asked with a phone
+  // number.
   for (let i = 0; i < 20; i += 1) {
     const res = await find(['+12025550102']);
     assert.strictEqual(res.status, 200, `lookup ${i}: ${res.text}`);
@@ -362,9 +305,6 @@ test('a single-number lookup is metered as a probe, not as an address-book sync'
 });
 
 test('splitting a list into singles buys an enumerator less, not more', async () => {
-  // 60 single lookups a day against 10 syncs of 200. If the small lane were
-  // ever the cheaper way to walk numbers, it would be a hole rather than a
-  // convenience, so the arithmetic is pinned rather than argued.
   const single = friendsRouter.__budgetLimits().phoneLookup;
   const bulk = friendsRouter.__budgetLimits().contactSync;
   assert.ok(single.daily < bulk.daily * 200,
@@ -372,12 +312,8 @@ test('splitting a list into singles buys an enumerator less, not more', async ()
 });
 
 test('an exhausted budget says so, because here the refusal leaks nothing', async () => {
-  // The block probe in moderation.js shapes its refusal like a miss, and must:
-  // there a miss is an answer about ONE named id. Here the caller already knows
-  // every number they sent and the refusal covers the whole request, so the
-  // honest answer costs nothing. A silent empty result would read as "nobody in
-  // your contacts uses Flock", which is the one sentence this screen must never
-  // say when it does not know.
+  // The block probe in moderation.js shapes its refusal like a miss, and must: there a
+  // miss is an answer about ONE named id.
   for (let i = 0; i < 3; i += 1) await find(['+12025550102', '+12025550103']);
   const over = await find(['+12025550102', '+12025550103']);
   assert.strictEqual(over.status, 429);
@@ -404,9 +340,6 @@ test('a 200-number address book is one statement, not two hundred', async () => 
   assert.strictEqual(queries.filter((q) => /phone_hash = ANY/i.test(q.sql)).length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The consent switch, and keeping the digest in step with the number
-// ---------------------------------------------------------------------------
 
 async function setDiscovery(enabled) {
   const res = await fetch(`${base}/api/users/phone-discovery`, {
@@ -450,9 +383,6 @@ test('you cannot become findable by a number you have not given', async () => {
 });
 
 test('a number this server cannot canonicalise cannot be turned on either', async () => {
-  // A stored value that is not a whole number would produce a null digest, and
-  // a switch that flips to ON while nothing can ever match it is a lie told in
-  // a settings screen.
   myPhone = '555-0101';
   const res = await setDiscovery(true);
   assert.strictEqual(res.status, 400, res.text);
@@ -466,10 +396,7 @@ test('a number this server cannot canonicalise cannot be turned on either', asyn
 });
 
 test('the numbers Edit Profile accepts but the switch must decline are the ones the sentence names', () => {
-  // isMobilePhone() is what the profile save runs. Each of these passes it and
-  // fails toE164: a local number with no area code, and national forms of
-  // other countries. If one of these starts resolving, the sentence above is
-  // the thing to revisit, not this list.
+  // isMobilePhone() is what the profile save runs.
   const validator = require('validator');
   const { toE164 } = require('../utils/phone');
   for (const n of ['5551234', '07911123456', '0412345678']) {

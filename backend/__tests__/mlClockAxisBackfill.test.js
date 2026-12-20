@@ -1,42 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// Migration 023 — the ML corpus's weekly rows move onto the venue wall clock,
-// against a REAL Postgres.
-//
-// The migration is arithmetic plus a day rollover plus a predicate that must
-// separate two collectors writing different clocks into one column. None of
-// that can be checked against a scripted pg fake: the rollover is a SQL CASE
-// reading pre-update values, the "did not touch it" claim is an xmin claim, and
-// the whole file depends on a DO block being allowed to COMMIT (which requires
-// db/migrate.js's @noTransaction mode and the simple query protocol). So this
-// file boots the repo's embedded-postgres dev dependency, applies the real
-// migration chain with db/migrate.js, and then runs 023 the way the runner
-// does — statement by statement, on one session.
-//
-// What is pinned, and why each row exists:
-//   * a full 24-slot Saturday — slots 18..23 must roll into SUNDAY, which is
-//     also the week boundary (6 -> 0), the case a naive "+1 day" gets wrong.
-//   * slot 17 and slot 18 of a midweek day — the two rows either side of the
-//     rollover edge.
-//   * a realtime row sitting at the SAME venue/day/hour a corrected weekly row
-//     lands on. Its hour was always a true wall clock hour; correcting it would
-//     corrupt it. Untouched is proven by xmin, not by values.
-//   * a weekly row already stamped 'venue_local' (written by the fixed
-//     collector) — a fixed point, also proven by xmin.
-//   * a weekly row explicitly stamped 'besttime_index' — the disease stated out
-//     loud, must be corrected like a NULL one.
-//   * a venue with an unusable timezone — this transform never consults one, so
-//     it must be corrected exactly like any other venue and must not raise.
-//   * the whole file run twice — the second run must write NOTHING anywhere
-//     (identical xmin), pinning "idempotent by construction".
-//   * ml_venue_baselines, which is derived-and-stored: rebuilt onto the new
-//     axis, stale slots dropped, source='google' rows untouched, and
-//     buildBaselines.js re-run afterwards must change nothing.
-//
-// The expected (day, hour) pairs are derived by calling the collector's own
-// exported bestTimeSlotToLocal(), not hand-copied — if collectWeekly.js and the
-// SQL ever disagree about the shift, that is the failure this file reports.
-// ---------------------------------------------------------------------------
+// Migration 023 — the ML corpus's weekly rows move onto the venue wall clock, against a
+// REAL Postgres.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -55,45 +19,25 @@ const MIGRATION_FILE = '023_backfill_ml_weekly_local_hours.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59643, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, which is not a nicety: CONN below is assigned to
-// process.env.DATABASE_URL at module scope, before the requires, for the reason
-// the next comment gives. An awaited port would arrive far too late.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('mlClockAxisBackfill');
 const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_axis_test`;
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE
-// Railway database. dotenv never overwrites a variable that is already set, so
-// pinning these two before the requires below guarantees the collector modules
-// can only ever see this embedded instance — and PGSSLMODE in particular,
-// because pg reads it even when a connection string is passed.
+// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
+// database.
 process.env.DATABASE_URL = CONN;
 process.env.PGSSLMODE = 'disable';
-// collectWeekly refuses to start without a BestTime key. The service is
-// stubbed below, so this one is never sent, and pinning it keeps the real one
-// out of the suite.
+// collectWeekly refuses to start without a BestTime key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
-// Both collectors destructure their dependencies at require time, so the stubs
-// have to be in the module cache BEFORE the requires below. Nothing here
-// reaches BestTime: the whole point of this change is that the correction is
-// arithmetic on rows already paid for.
+// Both collectors destructure their dependencies at require time, so the stubs have to be
+// in the module cache BEFORE the requires below.
 function stubModule(request, exports) {
   const filename = require.resolve(request);
   require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
 }
-// Busyness depends ONLY on the venue-local hour: slot s of any BestTime day is
-// the venue's (s+6)%24, and carries 4x that hour. So a row that lands on hour h
-// must read 4h, and a row still on the array-index axis cannot.
+// Busyness depends ONLY on the venue-local hour: slot s of any BestTime day is the
+// venue's (s+6)%24, and carries 4x that hour.
 const FORECAST_HOURS = Array.from({ length: 24 }, (_, slot) => ((slot + 6) % 24) * 4);
 stubModule('../services/weatherService', {
   getWeather: async () => ({ temp: 70, humidity: 50, windSpeed: 3, conditions: 'Clear', isRaining: false }),
@@ -130,9 +74,7 @@ let pool;
 let dataDir;
 const venueIds = {};
 
-// Seed plan. `slot` is what the OLD collectWeekly wrote: a BestTime day_raw
-// index, not an hour. busyness values are deliberately distinct so a row that
-// moved to the wrong slot cannot pass by coincidence.
+// `slot` is what the OLD collectWeekly wrote: a BestTime day_raw index, not an hour.
 const WEEKLY_SEED = [];
 for (let slot = 0; slot < 24; slot++) {
   // Saturday: the rollover crosses the week boundary into Sunday.
@@ -151,9 +93,8 @@ WEEKLY_SEED.push({ tag: 'noTz1', venue: 'notz', day: 2, slot: 1, busyness: 13, a
 // real hour — and it must not move.
 const FIXED_POINT = { tag: 'alreadyLocal', venue: 'ny', day: 4, hour: 19, busyness: 81, axis: 'venue_local' };
 
-// Realtime rows: `hour` here was ALWAYS the venue wall clock. rt2020 lands on
-// exactly the slot Saturday index 14 is corrected into (6, 20), the adjacency
-// that makes a sloppy predicate visible.
+// rt2020 lands on exactly the slot Saturday index 14 is corrected into (6, 20), the
+// adjacency that makes a sloppy predicate visible.
 const REALTIME_SEED = [
   { tag: 'rt2020', venue: 'ny', day: 6, hour: 20, busyness: 97, baseline: 42 },
   { tag: 'rt0300', venue: 'ny', day: 0, hour: 3, busyness: 9, baseline: 5 },
@@ -186,10 +127,6 @@ const byTag = (rows) => Object.fromEntries(
   Object.entries(ids).map(([tag, id]) => [tag, rows.find((r) => r.id === id)])
 );
 
-// Apply the migration exactly as db/migrate.js does in @noTransaction mode:
-// each statement separately, autocommitting, on ONE session (the SET
-// statement_timeout in the file is session scoped, and the DO block may only
-// COMMIT because it is not inside a transaction block).
 async function applyMigration() {
   const client = await pool.connect();
   try {
@@ -229,11 +166,8 @@ test.before(async () => {
     venueIds[key] = rows[0].id;
   }
 
-  // migrate() applied 023 to an EMPTY corpus, so it also installed the
-  // constraint that forbids an undeclared weekly row. Production's corpus
-  // predates the constraint, so reconstruct that state: drop it, seed the rows
-  // the old collectors wrote, and let the migration re-add it. (That the file
-  // can be re-applied at all is one of its claims.)
+  // migrate() applied 023 to an EMPTY corpus, so it also installed the constraint that
+  // forbids an undeclared weekly row.
   await pool.query('ALTER TABLE ml_training_data DROP CONSTRAINT ml_training_data_weekly_axis_declared');
 
   const insertRow = async (tag, venue, mode, day, hour, busyness, axis, baseline) => {
@@ -362,11 +296,8 @@ test('running the whole migration twice writes nothing the second time (fixed po
   const beforeT = await snapshotTraining();
   const beforeB = await snapshotBaselines();
 
-  // Through db/migrate.js itself this time, on a POPULATED table: the batch
-  // loop, its per-batch COMMIT and the constraint statements all have to
-  // survive the runner's @noTransaction path, which is how production will run
-  // them. (The first application above is the same statements on the same kind
-  // of session; this one is the runner.)
+  // (The first application above is the same statements on the same kind of session; this
+  // one is the runner.)
   await pool.query('DELETE FROM schema_migrations WHERE name = $1', [MIGRATION_FILE]);
   await migrate(pool);
   const { rows: reapplied } = await pool.query(
@@ -417,8 +348,7 @@ test('ml_venue_baselines is rebuilt on the corrected axis, and only the collecte
     (r) => r.google_place_id === place && r.day_of_week === day && r.hour === hour
   );
 
-  // Saturday slot 14 (busyness 56) became Saturday 20:00. The realtime row at
-  // the same slot reads 97 and must NOT be averaged in — that missing
+  // The realtime row at the same slot reads 97 and must NOT be averaged in — that missing
   // collection_mode filter is the second half of the two-clock bug.
   assert.strictEqual(at(NY_PLACE, 6, 20).baseline, 56, 'the realtime reading leaked into the baseline');
   // The overnight block is filed under Sunday now.
@@ -437,9 +367,8 @@ test('ml_venue_baselines is rebuilt on the corrected axis, and only the collecte
 });
 
 test('re-running buildBaselines.js after the migration is safe and changes nothing', async () => {
-  // Scope item 3: the rebuild path has to be repeatable, and the migration and
-  // the script have to be the same statement. If they had drifted, this run
-  // would rewrite rows and the xmin snapshot would move.
+  // Scope item 3: the rebuild path has to be repeatable, and the migration and the script
+  // have to be the same statement.
   const before = await snapshotBaselines();
   const result = await refreshCollectedBaselines(pool);
   assert.strictEqual(result.ok, true);
@@ -481,10 +410,8 @@ test('buildBaselines refuses to average a corpus that still holds index-axis row
 });
 
 test('the SQL and collectWeekly.js compute the same shift for all 168 slots', async () => {
-  // The convention pin. collectWeekly.js writes new rows with its JS transform;
-  // 023 corrects old rows with a SQL one. If those ever disagree the corpus
-  // splits in half again, so ask Postgres for its answer to every slot of every
-  // day and compare with the exported function.
+  // collectWeekly.js writes new rows with its JS transform; 023 corrects old rows with a
+  // SQL one.
   const { rows } = await pool.query(`
     SELECT d AS day, s AS slot,
            (s + 6) % 24 AS hour,
@@ -501,12 +428,8 @@ test('the SQL and collectWeekly.js compute the same shift for all 168 slots', as
 });
 
 test('the fixed collectors run for real, land on one clock, and the corpus accepts them', async () => {
-  // The other half of the job: a backfill that corrects history is worthless if
-  // the next collection puts the corpus straight back on two clocks. This runs
-  // BOTH collectors end to end against the migrated database — no BestTime call
-  // (the service is stubbed), so it also proves the INSERT statements
-  // themselves are well formed and satisfy the new CHECK constraint, which
-  // counting placeholders by eye does not.
+  // The other half of the job: a backfill that corrects history is worthless if the next
+  // collection puts the corpus straight back on two clocks.
   const AUSTIN_PLACE = 'ChIJaxisAustin0001';
   const { rows: [venue] } = await pool.query(
     `INSERT INTO ml_venues (google_place_id, name, city, latitude, longitude, venue_category, timezone)
@@ -535,9 +458,6 @@ test('the fixed collectors run for real, land on one clock, and the corpus accep
       `hour ${r.hour} carries the busyness of slot ${r.hour}: the collector wrote the array index as the hour`);
   }
 
-  // collectRealtime is PA-scoped by default since 2026-08-28 (the cron-bomb
-  // guard in besttimeRefreshPrep.test.js); this venue is in austin, so the
-  // scope is named the same way the weekly call above names it.
   process.argv.push('--city=austin');
   try {
     await collectRealtime.run();
@@ -553,9 +473,7 @@ test('the fixed collectors run for real, land on one clock, and the corpus accep
   assert.strictEqual(rt.length, 1);
   assert.strictEqual(rt[0].hour_axis, 'venue_local');
   assert.strictEqual(rt[0].busyness_pct, 64, 'the live reading is the label');
-  // THE JOIN OF THE TWO CLOCKS. collectRealtime stamps this from the weekly
-  // rows at its own venue-local hour. Before the fix the weekly row sitting
-  // there held the busyness of six hours later, so this was 4*((h+18)%24).
+  // collectRealtime stamps this from the weekly rows at its own venue-local hour.
   assert.strictEqual(rt[0].baseline_busyness, rt[0].hour * 4,
     'the realtime row was stamped with a baseline from a different hour — the corpus is back on two clocks');
 
@@ -567,22 +485,6 @@ test('the fixed collectors run for real, land on one clock, and the corpus accep
   assert.strictEqual(bl.baseline, rt[0].hour * 4, 'ml_venue_baselines is on a different axis from the corpus');
 });
 
-// ---------------------------------------------------------------------------
-// The third writer of this column, which was still on the other clock.
-//
-// This file's whole subject is that `hour` means the venue's wall clock and
-// that migration 023's SQL and collectWeekly's bestTimeSlotToLocal must never
-// disagree about the transform. RETRAIN.md recorded a third writer as "still
-// broken, deliberately out of scope": scripts/ml/discoverBestTime.js iterated
-// the same day_raw array, wrote the ARRAY INDEX, and never set hour_axis. Since
-// 023 that meant migration 023's ml_training_data_weekly_axis_declared CHECK
-// raised 23514 on every row it wrote, and its catch suppressed only 23505 — so
-// it logged an error per row, printed "Training rows inserted: 0" and exited 0.
-//
-// It is fixed by IMPORTING the transform, and that is the part worth pinning
-// here rather than in the collector's own suite: a third copy of `(slot + 6)`
-// is a third thing that can drift from the SQL this file compares against.
-// ---------------------------------------------------------------------------
 test('the discovery collector shares this transform rather than keeping its own', () => {
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'scripts', 'ml', 'discoverBestTime.js'), 'utf8'
@@ -604,15 +506,8 @@ test('the discovery collector shares this transform rather than keeping its own'
     "the axis literal is hand-typed instead of taken from the collector that defines it");
 });
 
-// ---------------------------------------------------------------------------
-// 2026-09-04 audit, F5. refreshCollectedBaselines runs from the hourly cron
-// and by hand after a repair, so two can overlap. The upsert
-// overwrote the value whenever it differed while the stamp took GREATEST on
-// its own, so a refresh over an older snapshot committing second published the
-// OLD value under the NEW stamp. Two properties close that: the stamp written
-// is always the evidence date of the value written, and two refreshes cannot
-// run at once.
-// ---------------------------------------------------------------------------
+// refreshCollectedBaselines runs from the hourly cron and by hand after a repair, so two
+// can overlap.
 async function pollUntil(fn, timeoutMs, everyMs = 100) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

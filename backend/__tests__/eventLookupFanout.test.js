@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// HOW MANY TIMES ONE 24 HOUR STRIP ASKS TICKETMASTER.
-//
-// The strip buys its events in one wide call (mlPredictor prefetchEventRange)
-// and then scores its hours one after another, each reading the cache. Two
-// things turned that one call back into a call per hour, in sequence:
-//
-//   1. AN EXPIRED ANSWER. The prefetch skipped any hour with an entry in the
-//      cache and did not look at its age; the hour itself did look, and asked
-//      again. A strip built over an hour after the last one nearby made 23.
-//   2. AN OUTAGE. A failure was remembered per hour, so every hour found out
-//      for itself, each waiting out its own 6 s deadline.
-//
-// Counted here on a clock the test moves, with Ticketmaster faked.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

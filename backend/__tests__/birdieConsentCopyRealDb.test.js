@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// WHICH QUESTION A YES ANSWERED, ON A REAL DATABASE (migration 122).
-//
-// Since October 6, 2026 the web app sends the device's time zone with every
-// Birdie turn, and Birdie is told the date and time it is there. The question
-// the app asks before the first message names both; the question before it did
-// not. The app asks only while users.birdie_ai_consent_at is NULL, so an
-// account that said yes to the earlier question never sees the new one, and
-// its turns carried the zone under a yes that never covered it. The same goes
-// for a yes given in App Store build 1.0 or a web tab on an older bundle, which
-// show the earlier question.
-//
-// POST /api/ai/consent now records which question the client showed, and
-// /chat reads the zone a turn carries only on a yes to one that names it.
-// Walked through the real Birdie router on an embedded Postgres, so the
-// consent statements' CASE, GREATEST and NULL handling are Postgres's own.
-// Gemini is faked, and everything handed to it is kept.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -119,9 +102,7 @@ const consentRow = async (who) => (await pool.query(
   'SELECT birdie_ai_consent_at, birdie_ai_consent_copy FROM users WHERE id = $1', [who.id]
 )).rows[0];
 
-// A turn from today's web app: it asks, and it sends the device's zone. Los
-// Angeles is a zone no developer here is in, so a zone that got through shows
-// up as itself rather than passing as this machine's clock.
+// A turn from today's web app: it asks, and it sends the device's zone.
 const ZONE = 'America/Los_Angeles';
 const turn = (who) => call('POST', '/api/ai/chat', who, {
   messages: [{ role: 'user', text: "what's the move friday" }],
@@ -154,9 +135,7 @@ test('the column is a nullable smallint, and every account starts with none on r
 });
 
 test('a yes recorded before the question named the time zone keeps the zone out of Gemini', async () => {
-  // Every yes given before migration 122 reads like this one: a time and no
-  // question. Today's web app never shows such an account the new question,
-  // and it sends the zone on every turn.
+  // Every yes given before migration 122 reads like this one: a time and no question.
   const ava = await user();
   await pool.query('UPDATE users SET birdie_ai_consent_at = NOW() WHERE id = $1', [ava.id]);
   assertZoneWithheld(await turn(ava));
@@ -216,9 +195,8 @@ test('a repeated yes keeps the first time and the fullest question agreed to', a
   assertZoneRead(await turn(bo));
 });
 
-// No build sends the zone without the flag: the zone joined the turn together
-// with the question that names it. A turn made by hand that sends one and
-// leaves the flag off is held to the same recorded yes, read on this database.
+// No build sends the zone without the flag: the zone joined the turn together with the
+// question that names it.
 const unflaggedTurn = (who) => call('POST', '/api/ai/chat', who, {
   messages: [{ role: 'user', text: "what's the move friday" }],
   timeZone: ZONE,

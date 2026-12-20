@@ -1,17 +1,6 @@
 /**
- * A CLEARED EVENTS SEARCH STAYS CLEARED.
- *
- * The events drawer's search box commits upward and the Ticketmaster search
- * goes out 280ms behind that (screens/ExploreScreen.js). The X button and a
- * box emptied by hand both read "this week nearby" straight away, but neither
- * cancelled the search still waiting on its timer, so it went out a moment
- * later and its answer, being the newest request, replaced the nearby list:
- * search results for a word no longer in the box, under "This week nearby".
- * A late answer to a search already sent is dropped by fetchFeaturedEvents's
- * own sequence, since the clear's read is newer.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test eventsSearchClearCancels --watchAll=false
+ * The events drawer's search box commits upward and the Ticketmaster search goes out
+ * 280ms behind that (screens/ExploreScreen.js).
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';

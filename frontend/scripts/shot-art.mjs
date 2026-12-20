@@ -200,12 +200,7 @@ export const VENUE_ART = [
       <g fill="#4f8a3e"><ellipse cx="368" cy="196" rx="8" ry="24" transform="rotate(-20 368 196)"/><ellipse cx="386" cy="194" rx="8" ry="24" transform="rotate(20 386 194)"/></g>
       <ellipse cx="377" cy="186" rx="7" ry="26" fill="#6aa84f"/>`),
   },
-  /* The Copper Finch's other three photos, in the dining room's colours so the
-     four read as one place. The venue sheet draws each "Happening here" card
-     over a different photo (photos[1..3]), and a card is a wide strip cut from
-     the middle of the picture, so each subject sits between y 80 and y 220.
-     The counter has a quiz board where a bar would have taps: no drinks in
-     any frame. */
+  /* The counter has a quiz board where a bar would have taps: no drinks in any frame. */
   {
     id: 'counter',
     svg: svg(`
@@ -431,14 +426,7 @@ export const VENUE_ART = [
 
 const BY_ID = new Map(VENUE_ART.map((a) => [a.id, a]));
 
-/* Refs that always get a particular picture. The demo venue's photo points at
-   the proxy with the first ref (see the seed in capture-screenshots.mjs).
-   The dining room rather than the burger: the venue sheet repeats the venue's
-   photo behind every "Happening here" card, and a room reads as the place the
-   events happen in. The next three are its further photos, which the rig hands
-   the venue sheet as Place Details would for a listed venue, so each "Happening
-   here" card has a picture of its own; the logo is the owner's profile picture
-   (venue_profiles.photo_url), which the dashboard draws in its round badge. */
+/* Refs that always get a particular picture. */
 const PINNED = {
   'shots-copper-finch': 'dining-room',
   'shots-copper-finch-counter': 'counter',
@@ -447,20 +435,10 @@ const PINNED = {
   'shots-copper-finch-logo': 'burger',
 };
 
-/* Which pictures a screen draws from. A search for pizza that shows croissants
-   and ice cream reads as broken, so a driver can narrow the pool to pictures
-   that fit what its screen is about (setVenueArtTheme). Without a theme every
-   picture except the Copper Finch's five (its dining room, its logo's burger
-   and its three further photos) is in play, so no other venue in a frame
-   carries The Copper Finch's picture, and setVenueArtTheme drops the five
-   from any theme that names one. */
+/* Which pictures a screen draws from. */
 const COPPER_FINCH_ONLY = new Set(Object.values(PINNED));
 const ALL = VENUE_ART.map((a) => a.id).filter((id) => !COPPER_FINCH_ONLY.has(id));
 
-/* Same venue, same picture, for the whole run (every size and theme pass), and
-   neighbours get different ones: refs take pictures from the pool in the order
-   they are first asked for, round robin. Assignments are kept per pool, so a
-   venue keeps its picture on every pass of the same screen. */
 const assigned = new Map(); // `${pool}|${ref}` -> id
 const nextInPool = new Map(); // pool -> next index
 function artIdForRef(ref, theme) {
@@ -484,11 +462,7 @@ export function setVenueArtTheme(context, ids) {
   context.__venueArtTheme = pool.length ? pool : null;
 }
 
-/* Hand out the current pool's pictures to `refs` in that order. A list asks for
-   its photos in whatever order its requests happen to leave (and sorts its rows
-   afterwards), so first-come assignment can put the same picture on three
-   neighbouring rows. A driver that knows the order on screen passes it here and
-   then reloads the images (refreshVisibleVenueArt). */
+/* Hand out the current pool's pictures to `refs` in that order. */
 export function assignVenueArtInOrder(context, refs) {
   const pool = context.__venueArtTheme && context.__venueArtTheme.length ? context.__venueArtTheme : ALL;
   const seen = new Set();
@@ -501,9 +475,8 @@ export function assignVenueArtInOrder(context, refs) {
   }
 }
 
-/* Read the venue photos on screen in document order, give them the pool's
-   pictures in that order, and make the page fetch them again. Only the image
-   URLs change (a cache-busting parameter); the screen itself is untouched. */
+/* Read the venue photos on screen in document order, give them the pool's pictures in
+   that order, and make the page fetch them again. */
 export async function refreshVisibleVenueArt(page) {
   const refs = await page.evaluate(() => [...document.images]
     .map((img) => img.currentSrc || img.src)
@@ -521,9 +494,6 @@ export async function refreshVisibleVenueArt(page) {
   await page.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
 }
 
-/* Rasterise every picture once, at 4:3 and twice the largest size the app asks
-   the proxy for (maxwidth 600), so cards stay sharp at 3x: the photograph in
-   scripts/shot-photos/ when there is one, the drawing otherwise. */
 const PHOTO_DIR = new URL('./shot-photos/', import.meta.url);
 let rendered = null;
 export async function renderVenueArt(sharp) {

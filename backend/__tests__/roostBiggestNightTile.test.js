@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// "BIGGEST NIGHT AHEAD" READS THE WHOLE NIGHT (2026-11-03).
-//
-// The dashboard tile picks the strongest of the six evenings that
-// GET /api/venue-dashboard/intelligence returns in `week`. Each evening was
-// scanned from 5 PM to 11 PM, so a club that peaks at 1 AM showed its 11 PM
-// hour on the tile while Roost, whose week reads the whole night
-// (advisorFacts.nightTailHours), named 1 AM. Pinned here:
-//   1. an evening whose room is still open at 11 PM is scanned on into the
-//      small hours its curve keeps open, up to 4 AM, and keeps its own day's
-//      name; a small-hours peak says so (`afterMidnight`);
-//   2. a room that closes at midnight, a morning that only starts at 4 AM,
-//      and a venue whose curve cannot be read keep the evening alone.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -179,9 +166,6 @@ test('a room that closes at midnight, a morning that starts at 4 AM, and an unre
 });
 
 test('on the night the clocks spring forward, the morning after is never the night\'s peak', async () => {
-  // The strip skips the hour that does not exist and walks on to 5 AM, which
-  // belongs to the next morning (review, 2026-11-03): the peak stays inside
-  // the night, at its own 1 AM.
   springForward = true;
   try {
     const body = await weekFor('PLACE_CLUB_DST', curve({

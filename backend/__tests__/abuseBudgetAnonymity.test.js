@@ -1,61 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — anonymous budget matching (routes/budget.js)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The design is explicit about what it will and will not publish: the ceiling
-// is MIN(non-skipped amounts), it is published as a BAND rather than the raw
-// minimum, and it is withheld entirely until THREE non-skipped submissions
-// exist.
-//
-// This file attacked past that line and found three defects. All three are now
-// fixed in routes/budget.js and every case below asserts the FIXED behaviour;
-// the attacks are kept in the words of the attack so a regression reads as the
-// abuse it would restore.
-//
-//   E. POISON AND RUN (was a defect, closed). budget_submissions had no
-//      relationship to flock_members, so a member could submit $0.01, leave,
-//      and the row went on setting the group MIN forever: the author was then
-//      403'd off their own row, this router has no delete path, and /lock
-//      recomputed the same MIN and committed the group to a cent.
-//      routes/venues.js closed exactly this shape for venue_votes in an earlier change.
-//      Every aggregate here now reads submissions through flock_members, so a
-//      departed account's row is inert until they rejoin.
-//
-//   F. BORROWED ANONYMITY (was a defect, closed by the same join). The >= 3
-//      non-skip threshold exists to give an amount a crowd to hide in, and it
-//      counted ROWS, not present members: one throwaway that submitted and
-//      left carried a two-person flock over the line, and the two people in
-//      the room were shown a band around one of their own amounts. Counting
-//      present members only, the settle now needs three people who are
-//      actually there when it happens. Once it has happened the number stays:
-//      it was shown to everyone present, and taking it back when one of the
-//      three left only told the room which person had shared.
-//
-//   G. DIFFERENCING (was held at the band, CLOSED in an earlier change). A member who
-//      resubmitted and re-read could binary-search the others' minimum, and
-//      bandCeiling floored the answer so the search converged on the BAND EDGE
-//      rather than the figure. The oracle itself is gone now: a ceiling is
-//      published once, when the budget settles, and submissions are refused
-//      after that, so one sample is all there is and a probe cannot be
-//      repeated. The wider form of the same bug, which needed no probing at
-//      all because the number simply MOVED when the last person answered, has
-//      its own file: __tests__/budgetCeilingDifferencing.
-//
-//   H. SKIP COUNT (was a defect, closed). skipCount was returned raw to every
-//      member. The caller knows their own answer, so in a two-person flock it
-//      was a direct read of whether the other person declined to share a
-//      number, and in a three-person flock 0 or 2 named both of the others. It
-//      is now withheld (null) unless it ranges over at least three co-members.
-//
-//   NOTED, and not fixable: one member alone, with no collusion, always learns
-//      the BAND of everyone else's minimum by submitting the maximum. See the
-//      case at the end of section G. The residual the privacy policy and the
-//      terms have to describe is the band, not collusion.
-//
-// No database: pool.query is a semantic fixture. Unmodelled statements throw
-// rather than answering with an empty result.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -73,11 +16,6 @@ const pushMod = require('../services/pushHelper');
 pushMod.pushIfOffline = async () => ({ skipped: true, reason: 'test' });
 pushMod.pushAlways = async () => ({ skipped: true, reason: 'test' });
 
-// ── The semantic world ───────────────────────────────────────────────────────
-// flocks:      id -> { id, creator_id, budget_enabled, budget_locked,
-//                      budget_ceiling, ghost_mode_enabled, name }
-// members:     [{ flock_id, user_id, status }]
-// submissions: [{ flock_id, user_id, amount, skipped }]  (UNIQUE flock_id,user_id)
 let world;
 function freshWorld() {
   return { flocks: new Map(), members: [], submissions: [] };
@@ -89,9 +27,6 @@ function submission(flockId, userId) {
 }
 
 // Every aggregate on this router must read submissions THROUGH flock_members.
-// The fixture answers only queries that carry that join, so dropping it does
-// not quietly return to counting departed accounts: the statement becomes
-// unscripted, dispatch throws, and assertQueriesUnderstood names it.
 const MEMBER_JOIN = "JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id AND bm.status = 'accepted'";
 const overMembers = (flat) => flat.includes(MEMBER_JOIN);
 function memberSubmissions(flockId) {
@@ -186,10 +121,6 @@ async function dispatch(sql, params) {
     const n = memberSubmissions(Number(p[0])).filter((s) => !s.skipped).length;
     return { rows: [{ n }], rowCount: 1 };
   }
-  // routes/budget.js settledCrowdHolds. A SETTLED budget is gated on the
-  // crowd it settled over: every member row that shared an amount, present or
-  // not, which is why this statement is the one aggregate here with no
-  // membership JOIN. It is asked only of a locked flock.
   if (/^SELECT COUNT\(\*\)::int AS n FROM budget_submissions bs WHERE bs\.flock_id = \$1 AND bs\.skipped = false AND bs\.user_id IS NOT NULL$/.test(flat)) {
     const n = world.submissions.filter((s) => s.flock_id === Number(p[0]) && s.user_id != null && !s.skipped).length;
     return { rows: [{ n }], rowCount: 1 };
@@ -218,9 +149,7 @@ async function dispatch(sql, params) {
     return { rows, rowCount: rows.length };
   }
 
-  // routes/budget.js answeringPopulation: the guest half of "who has to
-  // answer". Nobody in these worlds answered from a link; modelled so the
-  // statement is understood, not so it is exercised.
+  // routes/budget.js answeringPopulation: the guest half of "who has to answer".
   if (/^SELECT COUNT\(\*\) AS total FROM guest_rsvps WHERE flock_id = \$1 AND status = 'in' AND COALESCE\(is_hidden, false\) = false$/.test(flat)) {
     return { rows: [{ total: '0' }], rowCount: 1 };
   }
@@ -281,16 +210,11 @@ const submit = (amount) => call('POST', `/api/budget/${FLOCK}/submit`, { amount 
 const skip = () => call('POST', `/api/budget/${FLOCK}/submit`, { amount: 0, skipped: true });
 const status = () => call('GET', `/api/budget/${FLOCK}`);
 
-// ═════════════════════════════════════════════════════════════════════════════
-// E. POISON AND RUN
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE E: a member submits $0.01 and leaves, and the cent leaves with them', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
 
-  // Three of the four real participants say what they can spend. Nothing is
-  // published yet. One member has not answered, so a number now would be a
-  // number that MOVES when they do. See settledCeiling in routes/budget.js.
+  // Three of the four real participants say what they can spend.
   as(2); await submit(60);
   as(3); await submit(75);
   as(4); await submit(80);
@@ -300,9 +224,7 @@ test('ABUSE E: a member submits $0.01 and leaves, and the cent leaves with them'
   assert.strictEqual(s.body.isReady, true, 'three amounts are enough for a number to be publishable');
   assert.strictEqual(s.body.ceiling, null, 'and it is still not published, because user 1 has not answered');
 
-  // The griefer joins the conversation with a cent and then walks out. While
-  // they are IN the flock the cent counts, and it should: a present member who
-  // can only spend a cent is exactly what the ceiling is for.
+  // The griefer joins the conversation with a cent and then walks out.
   const G = 9;
   world.members.push({ flock_id: FLOCK, user_id: G, status: 'accepted' });
   as(G);
@@ -315,9 +237,7 @@ test('ABUSE E: a member submits $0.01 and leaves, and the cent leaves with them'
   world.members = world.members.filter((m) => m.user_id !== G);
   assert.ok(submission(FLOCK, G), 'the row is still in the table');
 
-  // ...and it no longer counts, because every aggregate reads through
-  // flock_members now. The proof is the number the flock finally settles on
-  // when its last member answers.
+  // The proof is the number the flock finally settles on when its last member answers.
   as(1);
   s = await status();
   assert.strictEqual(s.body.submissionCount, 3, 'the departed row stopped being counted');
@@ -350,9 +270,8 @@ test('ABUSE E: a member submits $0.01 and leaves, and the cent leaves with them'
 });
 
 test('ABUSE E2: the LOCK commits the group to the members\' MIN, not a departed account\'s', async () => {
-  // Four members, one of whom never answers, so the budget never settles by
-  // itself and the creator's lock is the publication. That is the path this
-  // case is about.
+  // Four members, one of whom never answers, so the budget never settles by itself and
+  // the creator's lock is the publication.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
   as(1); await submit(70);
   as(2); await submit(65);
@@ -383,10 +302,7 @@ test('ABUSE E2: the LOCK commits the group to the members\' MIN, not a departed 
 });
 
 test('HELD: a LOCKED ceiling does not move when someone leaves afterwards', async () => {
-  // The deliberate exception to recomputing on read. Locking is the group
-  // committing to a number; if a member walks out after that, the figure
-  // everyone agreed to has to stay the figure everyone agreed to, and must not
-  // quietly climb to the MIN of whoever is left.
+  // The deliberate exception to recomputing on read.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
   as(1); await submit(70);
   as(2); await submit(65);
@@ -398,9 +314,8 @@ test('HELD: a LOCKED ceiling does not move when someone leaves afterwards', asyn
   assert.strictEqual(settling.body.ceiling, 60, 'MIN $65, banded to $60');
   assert.strictEqual(settling.body.budgetLocked, true);
 
-  // User 2, whose $65 was the binding constraint, leaves. Three sharers are
-  // still present, so the number is still publishable, and a recompute would
-  // now say $70.
+  // Three sharers are still present, so the number is still publishable, and a recompute
+  // would now say $70.
   world.members = world.members.filter((m) => m.user_id !== 2);
 
   as(1);
@@ -413,9 +328,6 @@ test('HELD: a LOCKED ceiling does not move when someone leaves afterwards', asyn
 });
 
 test('ABUSE E3: a departed submitter cannot hold the lock threshold open either', async () => {
-  // The mirror of E2. Three shared amounts, one of them from an account that
-  // has left: the flock is back to two, and the creator is told so in the
-  // words of the rule rather than handed a two-person reveal.
   seedFlock({ creator: 1, members: [1, 2] });
   as(1); await submit(70);
 
@@ -424,10 +336,7 @@ test('ABUSE E3: a departed submitter cannot hold the lock threshold open either'
   as(G); await submit(10000);
   world.members = world.members.filter((m) => m.user_id !== G);
 
-  // User 2 answers last, so this is the flock's "everyone has answered"
-  // moment. Two present sharers is below the floor, so nothing settles and
-  // nothing is published, and the budget stays open rather than freezing on a
-  // number it is not allowed to show.
+  // User 2 answers last, so this is the flock's "everyone has answered" moment.
   as(2);
   const lastAnswer = await submit(43.20);
   assert.strictEqual(lastAnswer.body.ceiling, null);
@@ -441,9 +350,6 @@ test('ABUSE E3: a departed submitter cannot hold the lock threshold open either'
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// F. BORROWED ANONYMITY — the >=3 threshold counts rows, not people
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE F: a puppet who submits and leaves cannot lend a flock a third person', async () => {
   // A and B share amounts and C has not answered yet. A wants B's number and
@@ -457,10 +363,8 @@ test('ABUSE F: a puppet who submits and leaves cannot lend a flock a third perso
   assert.strictEqual(s.body.isReady, false);
   assert.strictEqual(s.body.ceiling, null, 'correctly withheld at two submissions');
 
-  // A brings in one puppet, who submits anything at all and then LEAVES
-  // before the flock has finished answering, so nothing settles while the
-  // puppet is in it. (A puppet whose answer is the one that completes the
-  // flock is a third person present at the settle: that is ABUSE F2.)
+  // A brings in one puppet, who submits anything at all and then LEAVES before the flock
+  // has finished answering, so nothing settles while the puppet is in it.
   const P = 8;
   world.members.push({ flock_id: FLOCK, user_id: P, status: 'accepted' });
   as(P);
@@ -491,10 +395,7 @@ test('ABUSE F: a puppet who submits and leaves cannot lend a flock a third perso
 });
 
 test('ABUSE F2: a third account present at the settle is the honest residual, and leaving afterwards changes nothing', async () => {
-  // The join does not pretend to stop collusion, and it should not: a third
-  // person who is really in the flock is a third person, and A and the puppet
-  // comparing notes is the documented tradeoff. The puppet has to be in the
-  // roster everyone can see when the number is published.
+  // The puppet has to be in the roster everyone can see when the number is published.
   seedFlock({ creator: 1, members: [1, 2] });
   as(1); await submit(10000);
   as(2); await submit(43.20);
@@ -503,9 +404,8 @@ test('ABUSE F2: a third account present at the settle is the honest residual, an
   world.members.push({ flock_id: FLOCK, user_id: P, status: 'accepted' });
   as(P);
   const settling = await submit(10000);
-  // The puppet's answer completes the flock, so it settles, and the number
-  // goes out to everybody present in that response and fan-out. This is the
-  // publication; nothing after it can take it back from anyone who saw it.
+  // The puppet's answer completes the flock, so it settles, and the number goes out to
+  // everybody present in that response and fan-out.
   assert.strictEqual(settling.body.budgetLocked, true);
   assert.strictEqual(settling.body.ceiling, 40);
 
@@ -521,9 +421,7 @@ test('ABUSE F2: a third account present at the settle is the honest residual, an
   const regret = await skip();
   assert.strictEqual(regret.status, 403, 'a non-member writes nothing here');
 
-  // And the read does not move. It used to go back to "not ready" and no
-  // number here, which withdrew nothing (A was handed 40 at the settle) and
-  // told everyone watching that the account that left had shared an amount.
+  // And the read does not move.
   as(1);
   s = await status();
   assert.strictEqual(s.body.isReady, true, 'a departure after the settle moved isReady');
@@ -531,18 +429,10 @@ test('ABUSE F2: a third account present at the settle is the honest residual, an
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// G. DIFFERENCING — attacked, and it stops at the band
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('CLOSED: resubmit-and-difference gets ONE sample, because the first answer that completes the flock settles it', async () => {
-  // This case used to end "held at the band": the attacker could resubmit as
-  // often as they liked and binary-search the others' minimum, and banding
-  // meant the search converged on a band edge rather than the exact figure.
-  //
-  // An earlier change closed the oracle itself. The attacker's first submission is the
-  // flock's last answer, so it settles the budget and every probe after it is
-  // refused. One sample is not a search.
+  // The attacker's first submission is the flock's last answer, so it settles the budget
+  // and every probe after it is refused.
   seedFlock({ creator: 1, members: [1, 2, 3] });
   const SECRET = 37.42;      // what user 2 can spend
   as(2); await submit(SECRET);
@@ -575,21 +465,7 @@ test('CLOSED: resubmit-and-difference gets ONE sample, because the first answer 
 });
 
 test('NOTED, NOT FIXABLE: one member alone, with no collusion, always learns the band of everyone else\'s minimum', async () => {
-  // The documented tradeoff says COLLUDERS learn a band. The floor is lower
-  // than that: in any flock that reaches the threshold, submitting the maximum
-  // makes the published ceiling a pure function of the other members' minimum.
-  //
-  // VERDICT: not fixable while the feature keeps its point, and left as is on
-  // purpose. The published cap has to be a number every member can afford, and
-  // the only such number is the minimum, so whoever is not the binding
-  // constraint learns a fact purely about the others by arithmetic. Noise
-  // upward would publish a cap somebody cannot pay, which is the one thing the
-  // ceiling exists to prevent; noise downward is what banding already is; a
-  // per-member number would stop being a group cap. What is left is the BAND,
-  // and the honest statement of the residual is "every member learns an
-  // interval containing the lowest amount among the others, never an exact
-  // figure and never a name", which is what the privacy policy and the terms
-  // now have to say, in place of the collusion-only version.
+  // The documented tradeoff says COLLUDERS learn a band.
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(2); await submit(52.75);
   as(3); await submit(140);
@@ -602,9 +478,6 @@ test('NOTED, NOT FIXABLE: one member alone, with no collusion, always learns the
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// H. SKIP COUNT
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE H: skipCount is withheld in a two-member flock, where it named the other person', async () => {
   seedFlock({ creator: 1, members: [1, 2] });
@@ -637,9 +510,6 @@ test('ABUSE H2: withheld in a three-member flock too, where 0 or 2 named both of
 
   as(1);
   const s = await status();
-  // The caller knows their own answer, so a published count of 2 here would
-  // have told user 1 that user 3 skipped, and told user 2 that both of the
-  // others did. Two co-members is not a crowd.
   assert.strictEqual(s.body.skipCount, null);
   assert.strictEqual(s.body.userSkipped, true, 'the caller still sees their own answer');
   assert.strictEqual(s.body.submissionCount, 3);
@@ -651,17 +521,8 @@ test('ABUSE H2: withheld in a three-member flock too, where 0 or 2 named both of
 });
 
 test('ABUSE H3: the split does not move while the flock is answering, whatever its size', async () => {
-  // ROUND 23 SUPERSEDES THE OLD "HELD" CASE HERE, which read the count back
-  // mid-flock in a four-member flock and asserted it was published.
-  //
-  // The floor above is a bound on ONE READ: over three co-members, "one of
-  // them skipped" names nobody. It is not a bound on a SEQUENCE, and the
-  // sequence was published live on both doors. The delta between two
-  // consecutive reads is a fact about the single row written between them, at
-  // any flock size, so a member who reads this route twice around somebody
-  // else's answer learns what that person chose. That is the same shape as the
-  // live ceiling and it is closed the same way: published once, by the answer
-  // that settles the budget, and never on a read.
+  // The floor above is a bound on ONE READ: over three co-members, "one of them skipped"
+  // names nobody.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
   as(2); await skip();
   as(3); await submit(60);
@@ -683,10 +544,8 @@ test('ABUSE H3: the split does not move while the flock is answering, whatever i
 });
 
 test('HELD: the split is still published once, by the answer that settles the budget', async () => {
-  // The fix is a floor, not a deletion, and an earlier change is a schedule, not a
-  // deletion either. A flock big enough for the count to be a count still gets
-  // it, exactly once, at the moment there is no earlier number to compare it
-  // against.
+  // A flock big enough for the count to be a count still gets it, exactly once, at the
+  // moment there is no earlier number to compare it against.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
   as(1); await submit(50);
   as(2); await skip();
@@ -701,18 +560,7 @@ test('HELD: the split is still published once, by the answer that settles the bu
 });
 
 test('ABUSE H4: the settling payload withholds the split in a THREE-member flock too', async () => {
-  // The boundary the floor is actually made of, and until a mutation pass went
-  // looking, the only case that could reach it was never run. The read path
-  // withholds the split unconditionally, and every published case in
-  // this file is a four-member flock, so `(totalMembers - 1) >= 3` was only ever
-  // evaluated where the answer did not depend on the `- 1`. Changing it to
-  // `totalMembers >= 3` left all 4,676 tests green.
-  //
-  // Three members is the one size where that matters. Three amounts are needed
-  // to settle, so a settling three-member flock always has skipCount 0, and 0
-  // published to a caller who knows their own answer says both of the others
-  // shared an amount. Two co-members is not a crowd, which is the whole reason
-  // SKIP_COUNT_MIN_OTHERS counts co-members rather than members.
+  // Three members is the one size where that matters.
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(1); await submit(50);
   as(2); await submit(60);
@@ -748,9 +596,6 @@ test('HELD: the socket fan-out withholds the skip count exactly as the response 
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// WHAT HELD
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('HELD: the raw MIN never reaches the wire on any of the three read paths', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3] });
@@ -763,9 +608,6 @@ test('HELD: the raw MIN never reaches the wire on any of the three read paths', 
   as(1);
   const s = await status();
   assert.strictEqual(s.body.ceiling, 35, 'and so does the read path');
-  // The budget is settled, so neither door is open any more: a resubmission and
-  // a second lock are both refused rather than answering with a number that
-  // could differ from the first one.
   const sub = await submit(37.42);
   assert.strictEqual(sub.status, 409, sub.text);
   const locked = await call('POST', `/api/budget/${FLOCK}/lock`);

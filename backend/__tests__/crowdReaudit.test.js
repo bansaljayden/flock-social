@@ -1,13 +1,5 @@
-// Recheck of the crowd card + ML pipeline (venue-clock rewrite,
-// weekday-offset fix, leave-one-out baseline, feature-parity gate, hours parsing).
-//
-// The regressions these lock were all invisible to the existing suites because
-// they lived in the Google -> venue shaping step, which nothing tested:
-//   1. The field mask fetched utcOffsetMinutes but the shape dropped it, so the
-//      entire venue-clock path (venueLocalNow scoring + trueEventInstant event
-//      window) silently reverted to the server/viewer clock in BOTH routes.
-//   2. calculateCrowdScore baked a place_id-hash "variance" (±5) into the
-//      displayed score — a fabricated number on the dial with no real basis.
+// calculateCrowdScore baked a place_id-hash "variance" (±5) into the displayed score — a
+// fabricated number on the dial with no real basis.
 
 // Must be set before requiring routes/crowd.js: API_KEY is a module-load const.
 process.env.GOOGLE_PLACES_API_KEY = process.env.GOOGLE_PLACES_API_KEY || 'test-key';
@@ -18,13 +10,7 @@ const assert = require('node:assert');
 const { venueLocalNow, calculateCrowdScore } = require('../services/crowdEngine');
 const { toVenueShape } = require('../routes/publicCrowd').__testables;
 const { fetchVenueFromGoogle } = require('../routes/crowd').__testables;
-// fetchVenueFromGoogle stopped calling Google on 2026-08-20 — it now projects a
-// raw payload that services/placeDetailsCache.js owns and shares with
-// routes/venueSearch.js /details, which is what collapsed the venue detail
-// screen's two paid Place Details calls into one. The cache is process-wide and
-// keyed on place id alone, so two tests that stub DIFFERENT Google responses for
-// the SAME id would otherwise see the first one's payload twice. Clearing it is
-// the test-local equivalent of a cold process.
+// Clearing it is the test-local equivalent of a cold process.
 const placeDetailsCache = require('../services/placeDetailsCache');
 
 // A Google Places (New) detail/search result. Fields are unprefixed here — the
@@ -103,10 +89,6 @@ test('a fractional-hour offset (India +330) still yields a coherent venue clock'
   assert.equal(clock.hour, 1);
 });
 
-// --- 1b. "today's hours" use the venue's own weekday, not the viewer's ------
-// Fixing the offset drop exposed this: the card is scored on the venue's day,
-// so the displayed hours must be the venue's day too, or they disagree by a day
-// for a venue west of the viewer across midnight.
 
 function placeWithPerDayHours(offset) {
   // open hour is 8 + weekday, so each day's window is distinguishable.

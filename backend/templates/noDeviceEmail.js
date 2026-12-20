@@ -1,40 +1,13 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE EMAIL THAT STANDS IN FOR A NOTIFICATION (services/noDeviceEmail.js).
-//
-// Two messages, one shape: somebody asked to be this person's friend, or
-// invited them to a plan, and the account has no phone for the notification
-// to ring. The email says who and what, and its one button opens the place in
-// Flock where it is answered.
-//
-// WHAT COMES FROM OTHER PEOPLE. The sender's name and the plan's name are
-// text another account typed. Both are cleaned by `shown()` before they reach
-// a subject line or a body: control characters and line breaks out, runs of
-// space collapsed, a length a subject line can carry. A name that carries a
-// web address is not printed at all, because an inbox turns "example.com"
-// into a link and this message goes out under Flock's own name; the email
-// then says "Someone" or "a plan", and the app still shows the real one. The
-// HTML part escapes everything, so a name can never become markup.
-//
-// THE LAST LINES are the reason the email was sent, the link that stops these
-// emails, and the postal address. Nothing else is small print.
-// ---------------------------------------------------------------------------
+// The email that stands in for a notification (services/noDeviceEmail.js).
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 
 const SENDER_POSTAL = 'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055';
 const MAX_PERSON = 40;
 const MAX_PLAN = 60;
 
-// A letter or digit, a dot, then two or more letters with no space between
-// them ("flock.app", "bit.ly/x"), or a scheme. "Dr. Lee" and "J.R. Smith" pass.
-// Letters in any script, because a web address does not have to be ASCII and
-// an inbox turns one with an accent or in Cyrillic into a link just the same.
-// The second dot is the ideographic full stop, which a browser reads as one;
-// the full-width forms are folded to these by the NFKC step in shown().
-// Marks count as letters on both sides: a label can end in a combining mark,
-// and an ending in Devanagari or Thai has vowel marks inside it.
-// Four numbers with dots between them are an address too ("10.0.0.1"), and
-// some mail apps make a link of one. "Room 2.5" and "v1.2.3" pass.
+// A letter or digit, a dot, then two or more letters with no space between them
+// ("flock.app", "bit.ly/x"), or a scheme.
 const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
 
 function shown(value, max) {

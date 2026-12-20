@@ -1,20 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// SETTING THE HARVESTED VENUES' CURVES ASIDE, AND PUTTING THEM BACK.
-//
-// scripts/ml/setAsideHarvestedCurves.js (2026-11-21) swaps ml_venue_baselines
-// for a copy without the harvested venues' curves and keeps the old table whole
-// under another name, because the collector's hourly recent-deviation rebuild
-// reads the whole table and the harvest had made it nine tenths harvested
-// curves. Pinned here, against a real migrated Postgres: the dry run writes
-// nothing; a lock it cannot get in time leaves everything as it was; the swap
-// keeps every other place's slots value for value, under the same index and
-// key names, with the same defaults, and keeps every old row under the new
-// name; a second swap refuses; and the restore puts back whole curves only for
-// places the live table holds none for.
-//
-// Run: node --test __tests__/setAsideHarvestedCurves.test.js  (from backend/)
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/setAsideHarvestedCurves.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');

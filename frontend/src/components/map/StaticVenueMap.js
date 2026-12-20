@@ -1,37 +1,9 @@
-// A still map of the block a venue is on. It heads a plan's venue card, with a
-// venue photo or without one, and it takes the photo's place in the venue
-// sheet when there is no photo. lib/staticMapUrl.js builds the URL and
-// explains the rules it keeps (venues only, no proxy, the device cache and
-// nothing else).
-//
-// WHAT THIS ADDS TO THE URL:
-//
-// - A box that never changes size. The height is fixed and the image fills it,
-//   so a slow or failed load never moves the address or the buttons under it.
-//   Until the picture arrives the box is the map's own land colour: no
-//   spinner, because a still image filling in is not an action anyone waits on.
-// - Lazy loading. A card scrolled past costs nothing, and each image is 15
-//   requests out of the monthly pool.
-// - The credit. The request asks MapTiler not to bake the attribution into the
-//   image, so the licence's "text on or next to the image" is this line, drawn
-//   at the 12px floor. It renders with the picture or not at all.
-// - A tap that does what tapping a map should: it opens the maps chooser the
-//   caller passes as onOpen (components/ui/MapsChooser.js).
-// - Nothing on failure. A missing key, a bad coordinate, a spending cap that
-//   switched the key off, or a pin icon that is not deployed yet all end the
-//   same way: the caller's fallback, which is whatever the card drew before.
-//
-// The theme arrives as the `dark` prop. This file does not read the theme
-// context, because the screens that use it are rendered on their own in tests
-// with no provider, and because the colors they already hold say which theme
-// is on screen (paletteIsDark below).
+// A still map of the block a venue is on.
 import React from 'react';
 import { venueStaticMapUrl, STATIC_MAP_BUCKETS, STATIC_MAP_CREDIT } from '../../lib/staticMapUrl';
 
-// The app's palette objects both name their page ground `cream`: paper in the
-// light palette, navy in the dark one. A dark ground means the dark theme. Read
-// by brightness rather than by comparing to a hex, so a tuned shade does not
-// flip the map to the wrong theme. Anything unreadable counts as light.
+// The app's palette objects both name their page ground `cream`: paper in the light
+// palette, navy in the dark one.
 export function paletteIsDark(colors) {
   const hex = colors && typeof colors.cream === 'string' ? colors.cream.trim() : '';
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -110,9 +82,8 @@ export default function StaticVenueMap({
           fontSize: '12px',
           lineHeight: '16px',
           fontWeight: 500,
-          // Wraps rather than truncates: on a 320px phone the strip inside a
-          // padded card is about 264px wide, and a credit cut to an ellipsis
-          // is not a credit.
+          // Wraps rather than truncates: on a 320px phone the strip inside a padded card
+          // is about 264px wide, and a credit cut to an ellipsis is not a credit.
           whiteSpace: 'normal',
           pointerEvents: 'none',
           color: dark ? '#e2e8f0' : '#1e293b',

@@ -1,22 +1,6 @@
 /**
- * TAPS ANSWER AT ONCE, AND A REFUSAL PUTS THEM BACK.
- *
- * A UX review of the app's basics (2026-10-30) found the controls people press
- * most waiting a whole round trip before anything moved: a DM reaction, an
- * unsend, a pin, declining a plan, answering a friend request, a settings
- * switch. On a bar's network that wait reads as a tap that missed, and it
- * invites the second tap that then races the first. Each of these now changes
- * the screen on the tap, sends the write, and on a refusal puts back exactly
- * what was there before, with a toast that names what did not happen. A second
- * tap while the first is out sends nothing.
- *
- * The handlers live inside components thousands of lines long, so each one is
- * lifted out of its source file and run against stand-ins for React's state
- * and the API, the way chatEchoOrderAndRetraction.test.js runs App.js's
- * listeners. What runs here is the code that ships.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test tapsAnswerAtOnce --watchAll=false
+ * On a bar's network that wait reads as a tap that missed, and it invites the second tap
+ * that then races the first.
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -115,9 +99,6 @@ const userMessage = (err, fallback) => (err && (err.userFacing || err.isNetworkE
 const refusal = (message, extra = {}) => Object.assign(new Error(message), { userFacing: true, status: 400, ...extra });
 const crash = () => new TypeError("Cannot read properties of undefined (reading 'id')");
 
-// ---------------------------------------------------------------------------
-// DM reactions (screens/DmDetail.js toggleDmReaction)
-// ---------------------------------------------------------------------------
 describe('a DM reaction moves on the tap', () => {
   const { groupReactions } = require('../components/chat/MessageRow');
   const ME = 9;
@@ -259,9 +240,7 @@ describe('a DM reaction moves on the tap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Unsend, in a plan and in a DM (App.js handleUnsendFlockMessage, handleUnsendDm)
-// ---------------------------------------------------------------------------
 describe('an unsend fades the bubble at once and only removes it when the server agrees', () => {
   const helpers = `${statementAt(APP, 'const sameContentId = (a, b) =>')}\n${statementAt(APP, 'const markUnsending = (threads, messageId, on) =>')}`;
   const markUnsending = lift(helpers, 'markUnsending', {});
@@ -385,9 +364,7 @@ describe('an unsend fades the bubble at once and only removes it when the server
   });
 });
 
-// ---------------------------------------------------------------------------
 // Declining a plan (App.js handleDeclineFlockInvite, and Join behind it)
-// ---------------------------------------------------------------------------
 describe('declining a plan moves its card to Declined on the tap', () => {
   const plan = (id, name) => ({ id, name, host: 'Ava', memberStatus: 'invited' });
 
@@ -482,16 +459,11 @@ describe('declining a plan moves its card to Declined on the tap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Friend requests (App.js handleAcceptFriendRequest, handleDeclineFriendRequest,
 // handleCancelOutgoingRequest; the buttons in screens/AddFriends.js)
-// ---------------------------------------------------------------------------
 describe('answering a friend request moves the row on the tap', () => {
   const person = (id, name) => ({ id, name, profile_image_url: null });
 
-  // Accept, Cancel and every other answer land through applyRelationship, the
-  // one writer of where you stand with somebody, so the real one is lifted
-  // with them (and refreshFriendCount, which it calls on an accept).
   function setup({ answer = () => Promise.resolve({}), verify = () => false } = {}) {
     const pending = [person(1, 'Ava'), person(2, 'Bo'), person(3, 'Cy')];
     const outgoing = [person(7, 'Dee'), person(8, 'Eli')];
@@ -722,9 +694,7 @@ describe('answering a friend request moves the row on the tap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pin and unpin in a plan's chat (App.js pinMessage, unpinMessage)
-// ---------------------------------------------------------------------------
 describe('pinning a message changes the bar on the tap', () => {
   const pin = (id, text) => ({ id, messageId: id, text, messageType: 'text', senderId: 2, senderName: 'Bo', pinnedBy: 2 });
   const msg = (id, text, extra = {}) => ({ id, sender: 'Bo', senderId: 2, text, message_type: 'text', reactions: [], ...extra });
@@ -818,10 +788,8 @@ describe('pinning a message changes the bar on the tap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Settings switches that write to the server (App.js Toggle,
-// handleTogglePhoneDiscovery, answerBirdieConsent)
-// ---------------------------------------------------------------------------
+// Settings switches that write to the server (App.js Toggle, handleTogglePhoneDiscovery,
+// answerBirdieConsent)
 describe('a server-backed switch moves on the tap, dims while saving, and snaps back on a refusal', () => {
   const babel = require('@babel/core');
   const toggleSrc = [

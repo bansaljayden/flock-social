@@ -1,34 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Three invariants that live in TWO places each, which is why they drift.
-//
-// PART 1 — PRESENCE PARITY. routes/feedback.js and routes/venueDashboard.js
-// both decide "can we show that this person was actually at this venue", and
-// venueDashboard's comment claimed it ran the same rule. It did not: the flock
-// branch was missing the "at least two accepted members" clause, so a solo
-// flock — one POST with a venue id of your choosing — self-certified a review,
-// and reviews are what the public star rating on the venue card is made of.
-// The clause is adopted now. These tests pin the parity that is real AND the
-// three differences that are deliberate, so neither half can be quietly
-// "fixed" into agreement with the other.
-//
-// PART 2 — THE CALIBRATION ROW BUDGET. The single-venue read carries
-// `LIMIT 50` and therefore must carry `DISTINCT ON (user_id)`: a row budget
-// spent on one account's duplicates is a genuine reporter pushed out of the
-// sample. The batch and alternatives reads carry no LIMIT, so the JavaScript
-// dedupe in crowdEngine.buildCalibrationAdjustment is sufficient there and
-// SQL-level dedupe would only save bytes. That reasoning was re-verified this
-// round and holds — but it holds *because* there is no LIMIT, and adding one is
-// otherwise a reasonable thing to want (only the 28-day window bounds those two
-// queries today). So the invariant is pinned as a rule rather than as three
-// separate facts: A CALIBRATION READ WITH A `LIMIT` MUST HAVE `DISTINCT ON`.
-// Plus the other leg the reasoning stands on: no NULL-reporter row can exist,
-// which is a property of the venue_feedback.user_id foreign key, not of any JS.
-//
-// PART 3 — THE FORECAST PAYWALL. gateForecast() was entirely untested, and it
-// leaked: it blanked `bestTime` while leaving `bestHour`, `bestIndex` and
-// `bestIsNow` — the same answer in three other fields — in a locked response.
-// Frontend gating is cosmetic, so anything left in the payload is shipped.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -71,9 +41,6 @@ const weatherService = require('../services/weatherService');
 weatherService.getWeather = async () => null;
 weatherService.getForecast = async () => [];
 
-// --- Google Places, faked ---------------------------------------------------
-// utcOffsetMinutes stays null so the venue clock falls back to the localHour /
-// localDay these tests pass in, which keeps the cache keys predictable.
 function place(id) {
   return {
     id,
@@ -127,12 +94,6 @@ const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
 
 // Called through the module object by the routes, so they can be stubbed here.
-// A rising evening curve, so the best-time sentence names a real later hour
-// rather than "now" — otherwise the locked/unlocked comparison in PART 3 would
-// be comparing two nulls.
-// 45, not 30: the alternatives route answers a quiet or not-busy target
-// (39 and under) with an empty list before the paid search (Explore audit,
-// 2026-09-05), and the PART 3 alternatives tests need the search to run.
 mlPredictor.predictBusyness = async () => ({
   score: 45,
   label: crowdEngine.getLabel(45),
@@ -180,10 +141,8 @@ test.beforeEach(() => {
   FETCH_THROWS = null;
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   delete process.env.PAYWALL_ENABLED;
-  // The neighbour search is cached across requests, keyed on type and centre,
-  // and every venue faked here shares one address and one type. Without this
-  // a case that scripts an upstream failure quietly reads the list a passing
-  // case left behind and asserts nothing at all.
+  // The neighbour search is cached across requests, keyed on type and centre, and every
+  // venue faked here shares one address and one type.
   crowdRouter.__test.clearCache();
 });
 
@@ -201,13 +160,7 @@ async function call(method, path_, body) {
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 
-// ===========================================================================
-// PART 1 — the review presence rule vs the feedback presence rule
-// ===========================================================================
 
-// routes/feedback.js is read as text rather than required: VERIFIED_PRESENCE_SQL
-// is a module-private constant, and the point of this comparison is the SQL a
-// reader of that file would see.
 const FEEDBACK_SOURCE = fs.readFileSync(require.resolve('../routes/feedback'), 'utf8');
 const FEEDBACK_PRESENCE_SQL = (() => {
   const start = FEEDBACK_SOURCE.indexOf('const VERIFIED_PRESENCE_SQL = `');
@@ -240,10 +193,6 @@ const { FREE_MONTHLY_FORECASTS, recordView } = require('../services/forecastUsag
 test('a review needs a flock somebody else accepted, exactly as feedback does', async () => {
   const sql = await reviewPresenceSql();
 
-  // THE CLAUSE THIS ROUND ADDED. Creating a flock is one request with a
-  // client-supplied venue_id, so without a second accepted member the "proof"
-  // of presence is a document the reviewer wrote themselves. One account could
-  // one-star every competitor on the map.
   const twoMembers = /SELECT COUNT\(\*\) FROM flock_members m WHERE m\.flock_id = f\.id AND m\.status = 'accepted' \) >= 2/;
   assert.match(
     sql.replace(/\s+/g, ' '),
@@ -274,24 +223,6 @@ test('a review needs a flock somebody else accepted, exactly as feedback does', 
 test('the windows are still deliberately different, and in the documented direction', async () => {
   const sql = await reviewPresenceSql();
 
-  // A review is written after the fact — often the next morning — so presence
-  // counts for 30 days on BOTH signals. Forcing feedback's 3-hour tap window on
-  // it would refuse nearly every honest review.
-  // NOW_UTC accepts both the bare NOW() these clauses used to carry and the
-  // (NOW() AT TIME ZONE 'UTC') the event_time comparisons carry now. That
-  // rewrite was a real fix and not a rename: event_time is TIMESTAMP WITHOUT
-  // TIME ZONE holding a UTC wall clock, so a bare NOW() casts the naive side at
-  // the database session zone and the window was right only because Railway
-  // runs UTC. The WINDOW LENGTHS below are what this test is about and they are
-  // unchanged; only the spelling of "now" moved, and these patterns had pinned
-  // the spelling. venueDashboardClockBounds.test.js is what fails if a bare
-  // NOW() comes back against event_time, so widening here loses no guard.
-  // The zone NAME is read in either case, and that is not laxity. Postgres
-  // resolves time zone names case-insensitively, services/photoStore.js already
-  // writes AT TIME ZONE 'utc' in lower case, and flockCompletionSweep.test.js
-  // already reads this same literal with the i flag. Pinning the capitals would
-  // fail a correct rewrite on the case of three letters, which is the defect
-  // this pattern was widened to stop making.
   const NOW_UTC = "(?:NOW\\(\\)|\\(NOW\\(\\) AT TIME ZONE '[Uu][Tt][Cc]'\\))";
   assert.match(sql, new RegExp(`created_at > ${NOW_UTC} - INTERVAL '30 days'`), 'the check-in window is no longer the review window');
   assert.match(sql, new RegExp(`f\\.event_time BETWEEN ${NOW_UTC} - INTERVAL '30 days'`), 'the flock window is no longer the review window');
@@ -299,9 +230,7 @@ test('the windows are still deliberately different, and in the documented direct
   // is kept on the forward edge.
   assert.match(sql, new RegExp(`${NOW_UTC} \\+ INTERVAL '12 hours'`));
 
-  // Feedback is a LIVE crowd report and keeps the tight windows. If this ever
-  // matches 30 days, somebody has "unified" the two rules in the wrong
-  // direction and a day-old tap now verifies a live busyness report.
+  // Feedback is a LIVE crowd report and keeps the tight windows.
   assert.match(FEEDBACK_PRESENCE_SQL, /created_at > NOW\(\) - INTERVAL '3 hours'/,
     'feedback.js widened its check-in window to match reviews; a live report is not a review');
   assert.ok(!/INTERVAL '30 days'/.test(FEEDBACK_PRESENCE_SQL),
@@ -310,10 +239,7 @@ test('the windows are still deliberately different, and in the documented direct
 
 test('the upsert escape hatch is review-only, and stays', async () => {
   const sql = await reviewPresenceSql();
-  // submit-review is an upsert: the same POST edits an existing review.
-  // Presence was proved when it was first written, so locking someone out of
-  // correcting their own words two months later would be absurd. feedback.js
-  // INSERTs, so it has no equivalent and must not grow one.
+  // feedback.js INSERTs, so it has no equivalent and must not grow one.
   assert.match(sql, /FROM venue_reviews WHERE user_id = \$1 AND google_place_id = \$2/,
     'you can no longer edit a review you already wrote');
   assert.ok(!/FROM venue_feedback/.test(FEEDBACK_PRESENCE_SQL),
@@ -328,9 +254,6 @@ test('a presence check that says no still refuses the review', async () => {
   assert.strictEqual(ran(/INSERT INTO venue_reviews/).length, 0, 'the review was written anyway');
 });
 
-// ===========================================================================
-// PART 2 — the calibration row budget
-// ===========================================================================
 
 function scriptFeedback(rows) {
   handlers = [
@@ -363,12 +286,7 @@ const CALIBRATION_PATHS = [
 ];
 
 test('a calibration read with a row budget must spend it on distinct reporters', async () => {
-  // The rule, not the three current answers. buildCalibrationAdjustment keeps
-  // exactly one report per account, so every duplicate row inside a LIMIT is a
-  // slot a genuine reporter does not get — and a handful of accounts holding a
-  // dozen in-window rows each can own the whole sample. Without a LIMIT the
-  // duplicates are merely fetched and discarded, which is why the batch and
-  // alternatives reads are correct as they stand.
+  // The rule, not the three current answers.
   let i = 0;
   for (const p of CALIBRATION_PATHS) {
     scriptFeedback([]);
@@ -394,14 +312,7 @@ test('a calibration read with a row budget must spend it on distinct reporters',
 });
 
 test('no calibration row can arrive without an account attached to it', () => {
-  // The other leg the batch/alternatives reasoning stands on. crowdEngine
-  // counts a NULL-user_id row INDIVIDUALLY (it cannot attribute it, and
-  // dropping evidence is the wrong default), so on the two un-deduped paths a
-  // pile of NULL-reporter rows would each get a vote. Nothing can write one:
-  // routes/feedback.js is the only writer and always binds the authenticated
-  // caller, and the column CASCADEs, so a deleted account takes its reports
-  // with it instead of orphaning them. Change that FK to SET NULL and the
-  // reasoning behind those two queries silently stops holding.
+  // The other leg the batch/alternatives reasoning stands on.
   const sqlDir = path.join(__dirname, '..', 'migrations');
   const files = [
     ...fs.readdirSync(sqlDir).filter((f) => f.endsWith('.sql')).map((f) => path.join(sqlDir, f)),
@@ -431,17 +342,11 @@ test('no calibration row can arrive without an account attached to it', () => {
   assert.ok(sawDefinition, 'venue_feedback is no longer created by any migration; this guard is looking at nothing');
 });
 
-// ===========================================================================
-// PART 3 — the forecast paywall gate
-// ===========================================================================
 
-// The fields the meter sells. Every one of these answers "when should I go",
-// which is the whole product of the gate; the free half below answers "how busy
-// is it right now", which is the commodity Google gives away.
+// The fields the meter sells.
 const PREMIUM_FIELDS = ['bestTime', 'hourly', 'peak', 'bestHour', 'bestIndex', 'bestIsNow'];
-// Since 2026-09-24 a locked card carries no reading of any kind (routes/crowd.js
-// lockedCard). CROWD_FIELDS must be null or absent on it; FACT_FIELDS are the
-// venue's own facts and must survive, or the card would lose its name and hours.
+// CROWD_FIELDS must be null or absent on it; FACT_FIELDS are the venue's own facts and
+// must survive, or the card would lose its name and hours.
 const CROWD_FIELDS = ['score', 'label', 'capacity', 'waitEstimate', 'confidence', 'rawEngineScore',
   'confidenceMeasurement', 'calibration', 'baselineData', 'ownerReport', 'factors', 'supported',
   'confidenceBasis', 'confidenceMeans', 'predictionMethod'];
@@ -474,12 +379,7 @@ test('a spent allowance covers the whole card for a new venue, and an opened ven
   meterUser();
   scriptMeter({ premium: false });
 
-  // Burn the month's allowance on distinct venues. The meter counts venues,
-  // not requests: re-opening one already opened this month is free (pinned
-  // in predictorCorrectness), so only a NEW venue can spend it.
-  // Three through the route prove each new venue spends one and a re-open
-  // spends nothing; the rest are spent on the meter directly, because the
-  // route's own hourly new-venue limiter would refuse thirty in one burst.
+  // Burn the month's allowance on distinct venues.
   let open = null;
   for (let i = 1; i <= 3; i++) {
     const res = await call('GET', `/api/crowd/PW_METER_${i}?localHour=20&localDay=5`);
@@ -547,10 +447,8 @@ test('list previews do not spend the single-venue allowance', async () => {
   scriptMeter({ premium: false });
   NEARBY = [place('PW_NEIGHBOUR')];
 
-  // The batch list and the alternatives strip both run the same predictor, but
-  // neither is the detail view the meter is denominated in, and neither returns
-  // a best time. Charging for them would burn a month's allowance scrolling a
-  // vote list once.
+  // The batch list and the alternatives strip both run the same predictor, but neither is
+  // the detail view the meter is denominated in, and neither returns a best time.
   const batch = await call('POST', '/api/crowd/batch', {
     venues: [{ place_id: 'PW_BATCH', location: { latitude: 39.74, longitude: -104.98 } }],
     localHour: 20,
@@ -565,42 +463,14 @@ test('list previews do not spend the single-venue allowance', async () => {
     'a preview consumed the forecast meter');
 });
 
-// ===========================================================================
-// PART 4 — a place id is ONE path segment of the Google URL
-//
 // Express percent-decodes a path parameter before the route sees it, so
-// `/api/crowd/x%2F..%2Fy` arrives as the string `x/../y`. Interpolated raw into
-// `https://places.googleapis.com/v1/places/${placeId}`, the URL parser then
-// normalises that into a different Google endpoint — called with our
-// server-restricted API key attached — and a `?` or `#` in the id rewrites the
-// query string and field mask the same way.
-//
-// These tests originally asserted the WEAK property: that a traversal id was
-// encoded by the time it reached Google. Both routes now shape-check the id
-// against utils/places.isPlaceIdShaped, so the strong property holds instead —
-// a traversal never reaches Google at all, and never spends a paid call.
-//
-// Both halves are asserted here on purpose. The refusal is what actually
-// protects today. The single-segment check is the reason it still holds if the
-// shape rule is ever loosened, and it is the only thing standing between us and
-// this bug returning: the shape rule is a separate file's decision, and a
-// place id that satisfies it must STILL land as exactly one path segment.
-// ===========================================================================
+// `/api/crowd/x%2F..%2Fy` arrives as the string `x/../y`.
 
 const placesPathOf = (url) => new URL(url).pathname;
 
 // Shaped per utils/places.PLACE_ID_RE, so it gets through to Google.
 const LEGIT_PLACE_ID = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
 
-// BOTH TESTS BELOW NEED A COLD PLACES CACHE, and since 2026-08-20 that cache is
-// process-wide rather than per-route: services/placeDetailsCache.js owns one raw
-// Place Details payload per place id and hands it to routes/crowd.js and
-// routes/venueSearch.js alike, which is what collapsed the venue detail screen's
-// two paid calls into one. The saving and this assertion pull in opposite
-// directions on purpose — each test here asserts that the route DID reach
-// Google, so that what it then checks about the URL is a real check — so each
-// one starts from an empty cache instead of inheriting the previous test's
-// entry for the same id.
 const placeDetailsCache = require('../services/placeDetailsCache');
 
 test('a place id cannot walk out of /v1/places/ on the crowd card', async () => {
@@ -631,9 +501,7 @@ test('a place id cannot walk out of /v1/places/ on the crowd card', async () => 
 test('a place id cannot walk out of /v1/places/ on the alternatives list', async () => {
   placeDetailsCache.__test.reset();
   scriptFeedback([]);
-  // Two `..` segments, so an unencoded id escapes /v1/places/ entirely. One is
-  // not enough — it only pops the id itself and lands back inside the
-  // collection, which is why the id is written this way.
+  // Two `..` segments, so an unencoded id escapes /v1/places/ entirely.
   const res = await call('GET', '/api/crowd/BBBBBB%2F..%2F..%2Fv1%3Aescape/alternatives?localHour=20&localDay=5');
   assert.strictEqual(res.status, 400, res.text);
   assert.strictEqual(fetched.filter((x) => x.includes('/v1/places/')).length, 0,
@@ -652,16 +520,6 @@ test('a place id cannot walk out of /v1/places/ on the alternatives list', async
   }
 });
 
-// ===========================================================================
-// PART 5 — an upstream failure without Google's error envelope
-//
-// __tests__/calibrationQueries.test.js pins that `{ error: ... }` from Places
-// is not published as "there is nobody around you tonight". That covers
-// Google's own failures. It does not cover the two that arrive without that
-// envelope — a gateway answering a non-2xx with some other body, or a body that
-// is not JSON — and both left `places` undefined, which read as a successful
-// search that found nothing and was then cached for an hour.
-// ===========================================================================
 
 function scriptStripCtx(placeId) {
   handlers = [
@@ -684,9 +542,6 @@ for (const [name, response] of [
     assert.strictEqual(res.body.available, false, 'an outage was served as "no competitors nearby"');
     assert.ok(!('competitors' in res.body));
 
-    // And it must not be remembered: the strip is cached for an hour, so a
-    // cached failure freezes the false reading on the dashboard while the
-    // owner's own dial keeps updating beside it.
     SEARCH_RESPONSE = null;
     NEARBY = [];
     scriptStripCtx(placeId);
@@ -712,16 +567,8 @@ test('a venue owner cannot point the dashboard at another Google endpoint', asyn
   }
 });
 
-// ===========================================================================
-// PART 6 — a Google timeout is Google failing, and answers like it
-//
-// utils/upstream.js puts a deadline on every Places call, so an abort REJECTING
-// the fetch is a designed outcome, not a freak one. Both crowd.js calls left
-// that rejection to the route's outer catch, which answers 500 — while the
-// status check one line later answers 502 for the identical condition. 500 says
-// "this server is broken"; the client retry story and the on-call story are
-// different for the two, and only one of them is true here.
-// ===========================================================================
+// utils/upstream.js puts a deadline on every Places call, so an abort REJECTING the fetch
+// is a designed outcome, not a freak one.
 
 test('a timed-out Place Details is a 502, not "this server is broken"', async () => {
   scriptFeedback([]);
@@ -741,16 +588,7 @@ test('a timed-out neighbour search is a 502, and never an empty alternatives lis
   assert.ok(!('alternatives' in res.body));
 });
 
-// --- the neighbour search is bought once, not once per asker -----------------
-//
-// /alternatives deliberately refuses to cache its PAYLOAD whenever any row
-// carries an owner's live reading: that reading is perishable and retractable
-// and must not be served from a ten minute cache. But the payload also carries
-// a Google Text Search, which costs a billed unit every time and is not
-// perishable at all — it answers "which places of this type are within two
-// kilometres". So one owner moving their slider made every request naming that
-// venue or any of its neighbours re-buy the search, for the ninety minutes the
-// reading lives. The two are cached separately now, and these pin both halves.
+// The two are cached separately now, and these pin both halves.
 
 test('two people asking the same neighbourhood buy one Google search', async () => {
   scriptFeedback([]);
@@ -769,8 +607,7 @@ test('two people asking the same neighbourhood buy one Google search', async () 
 
 test('a refused neighbour search is never cached as a list of venues', async () => {
   // The distinction that matters: a zero-result search is an answer and may be
-  // remembered, a 429 is not and must not be. Caching the refusal would publish
-  // "we could not ask" for ten minutes after Google came back.
+  // remembered, a 429 is not and must not be.
   scriptFeedback([]);
   SEARCH_RESPONSE = { ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED' } }) };
   const down = await call('GET', '/api/crowd/ALT_REFUSED/alternatives?localHour=20&localDay=5');
@@ -782,13 +619,6 @@ test('a refused neighbour search is never cached as a list of venues', async () 
   assert.strictEqual(retry.status, 200, 'the refusal was cached and outlived the outage');
 });
 
-// ===========================================================================
-// THE DIAL IS COVERED ON THE LISTS TOO (2026-09-24)
-//
-// A spent month shows no crowd number for a venue it has not opened, on the
-// card (above) and on every list: the batch behind the map pins, the heatmap,
-// the vote list and a plan's event-time scores, and "less crowded nearby".
-// ===========================================================================
 
 const spendMonthExcept = (uid, kept) => {
   for (const id of kept) recordView(uid, id);
@@ -868,12 +698,7 @@ test('a plan lookup that fails withholds list numbers for that request instead o
 });
 
 test('a covered venue lists nothing quieter and buys no search; an opened one lists only opened neighbours', async (t) => {
-  // The server's clock is held still for the whole case. The route keys the
-  // cached list on the hour and day it reads when the request arrives, and
-  // the seed below is keyed on the hour this test reads first; a run that
-  // straddled the top of the hour would miss its own seed and go looking for
-  // neighbours instead. Frozen at the real instant, so the forecast month and
-  // every hourly window read exactly what they would have.
+  // The server's clock is held still for the whole case.
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   process.env.PAYWALL_ENABLED = 'true';
   meterUser();
@@ -888,10 +713,7 @@ test('a covered venue lists nothing quieter and buys no search; an opened one li
   assert.strictEqual(covered.body.crowdLocked, true);
   assert.strictEqual(fetched.length, 0, 'a covered venue still paid Google for a neighbour search');
 
-  // A cached list holding one opened and one unopened quieter neighbour. Keyed
-  // on the server's hour and day, as the route keys it: the caller's
-  // localHour/localDay never reach the key. `new Date()` is the frozen clock
-  // above, the same instant the route reads.
+  // A cached list holding one opened and one unopened quieter neighbour.
   const serverNow = new Date();
   crowdRouter.__test.seedCache(`alt:PW_ALT_SEEN:${serverNow.getHours()}:${serverNow.getDay()}`, {
     currentVenue: { name: 'PW_ALT_SEEN', score: 60, label: 'Usually busy' },
@@ -912,14 +734,8 @@ test('a covered venue lists nothing quieter and buys no search; an opened one li
   assert.strictEqual(pro.body.alternatives.length, 2);
 });
 
-// ===========================================================================
-// PART 7 — "we looked here and found nothing" is cached like any other answer
-//
 // The public demo's whole cost story is its cache (see the header of
-// routes/publicCrowd.js: "area searches 20 min"). The empty-result branch was
-// the one shape that skipped it — and with lat/lng rounded to ~1km buckets, an
-// empty bucket is the cheapest thing in the world to ask for repeatedly.
-// ===========================================================================
+// routes/publicCrowd.js: "area searches 20 min").
 
 const publicCrowdRouter = require('../routes/publicCrowd');
 app.use('/api/public', publicCrowdRouter);
@@ -940,9 +756,6 @@ test('an empty area search is not re-bought from Google on every request', async
 });
 
 test('an upstream failure is still never cached', async () => {
-  // The distinction the branch above must not blur: a zero-result search is an
-  // answer, an outage is not, and caching an outage would freeze "your city has
-  // no spots" on the marketing page for 20 minutes.
   SEARCH_RESPONSE = { ok: false, status: 503, json: async () => ({}) };
   const down = await call('GET', '/api/public/demo/venues?lat=3.33&lng=4.44&localHour=20&localDay=5');
   assert.strictEqual(down.status, 503, down.text);

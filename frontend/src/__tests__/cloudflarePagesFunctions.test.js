@@ -1,39 +1,14 @@
 /**
  * @jest-environment node
  */
-/*
- * The Cloudflare Pages Functions (functions/): the vercel.json rules that
- * look at the User-Agent or the query string, which functions/_middleware.js
- * runs in code because _redirects and _headers match on the path alone, and
- * the Functions around the unchanged api/ handlers. What is pinned here:
- * - who gets what on "/", the five marketing paths and /i/<token>: AI
- *   crawlers, preview bots, people, ?open, exactly one path segment;
- * - the status of every path: each route src/index.js declares answers 200
- *   (read from its route table, through the middleware and a model of Pages'
- *   asset server), each file the build serves answers as itself, and anything
- *   else, a scanner's probe or a mistyped link, is a 404 that carries the app
- *   shell and is never kept;
- * - every Function answer carries vercel.json's security headers, and an
- *   s-maxage answer reaches the browser the way Vercel sent it;
- * - the demo relay signs CF-Connecting-IP and nothing a caller can write;
- * - the share-card proxy sends only signed cards upstream (a secret of 32
- *   characters or more, the same signature the preview page signs with),
- *   keeps only real ones, and lets no caller choose what is drawn;
- * - byte ranges on the background video;
- * - the edge cache keeps what Vercel's CDN kept, and nothing else; a HEAD
- *   miss fills it, and misses that arrive together share one answer;
- * - startup warms the time zone formatters a preview uses.
- * Nothing here leaves the process: fetch is a stand-in for the backend.
- * The configuration files and the build script are in cloudflarePages.test.js.
- */
+/* Nothing here leaves the process: fetch is a stand-in for the backend. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-// The Workers runtime has fetch's classes and Web Crypto as globals; Jest 27's
-// node environment has neither. Node's own implementations of the same WHATWG
-// classes live in the realm outside the test sandbox, so the tests lend them.
+// The Workers runtime has fetch's classes and Web Crypto as globals; Jest 27's node
+// environment has neither.
 const outer = require('vm').runInThisContext('globalThis');
 global.Response = outer.Response;
 global.Headers = outer.Headers;
@@ -169,11 +144,8 @@ function fakeTeamId() {
   return id;
 }
 
-// Waits on the event loop for the condition, bounded by time rather than by a
-// count of turns: the signature check before the upstream call runs on the
-// thread pool, and on a busy machine it took longer than 200 turns of the loop
-// (pre-push of 2026-11-03). A quiet machine still returns within a few turns,
-// and three seconds stays inside Jest's five-second test timeout.
+// A quiet machine still returns within a few turns, and three seconds stays inside Jest's
+// five-second test timeout.
 async function until(condition) {
   const deadline = Date.now() + 3000;
   while (!condition() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
@@ -215,9 +187,6 @@ describe('who gets what', () => {
       expect(context.next).not.toHaveBeenCalled();
     }
     // Vercel matched the list case-sensitively, so "gptbot" is not GPTBot.
-    // Everyone else gets build/landing.html, the home page the Pages build
-    // prerenders (index.html is the shell every app route needs), fetched
-    // from the asset server as /landing and sent under "/"'s own headers.
     for (const ua of [UA.person, UA.twitterbot, UA.applebot, UA.googlebot, botUa('gptbot'), '']) {
       const home = '<!DOCTYPE html><div id="root" data-prerendered=""><main><h1>home</h1></main></div>';
       const { context, res } = await run(SITE + '/?utm_source=x', {
@@ -322,11 +291,7 @@ describe('who gets what', () => {
   });
 
   test('?open, people, AI crawlers and anything but one path segment get the app, from the /i file', async () => {
-    // Only /i is a file (build/i.html, the shell, under /i's headers, which
-    // are /i/*'s). No other invite path has one, and Pages does not apply a
-    // _redirects rewrite to a request a Function serves, so the middleware
-    // asks the asset server for /i itself: without that, every invite link
-    // would be a 404.
+    // Only /i is a file (build/i.html, the shell, under /i's headers, which are /i/*'s).
     const cases = [
       ['/i/' + GOOD_TOKEN + '?open=1', UA.twitterbot],
       ['/i/' + GOOD_TOKEN + '?open', UA.imessage],
@@ -470,25 +435,13 @@ describe('who gets what', () => {
   });
 });
 
-// THE STATUS OF EVERY PATH. Pages, for an output this tree builds: a path
-// _routes.json sends to Functions goes through the real middleware, and
-// everything else, and whatever the middleware hands on, is answered by the
-// model of the asset server (build.pagesAnswer, held to Pages in
-// cloudflarePages.test.js). A request that ran the middleware is answered
-// without _redirects, as Pages does ("Redirects defined in the _redirects
-// file are not applied to requests served by Pages Functions",
-// developers.cloudflare.com/pages/configuration/redirects/), so no route can
-// pass here on a rewrite Pages would skip.
 describe('every route the app answers is a 200, and any other path a 404', () => {
   const ROUTES = JSON.parse(read('cloudflare/_routes.json'));
   const REWRITES = build.parseRedirects(read('cloudflare/_redirects'));
   const NO_REWRITES = build.parseRedirects('');
   const HOME = '<!DOCTYPE html><div id="root" data-prerendered=""><main><h1>home</h1></main></div>';
 
-  // The samples for each APP_PATHS pattern in src/index.js, keyed by its
-  // source. A pattern with no entry fails the test: a route that carries an
-  // id needs a rewrite in cloudflare/_redirects (or a file), and saying
-  // which paths it answers is how the test checks that one does.
+  // The samples for each APP_PATHS pattern in src/index.js, keyed by its source.
   const PATTERN_SAMPLES = {
     '^\\/app(\\/|$)': ['/app', '/app/', '/app/anything', '/app/venue/42/edit'],
     '^\\/signup$': ['/signup'],
@@ -506,10 +459,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     return trimmed || '/';
   };
 
-  // THE ROUTES src/index.js DECLARES, read from its route table: each test in
-  // PAGES, every APP_PATHS pattern, and each path the router compares
-  // against (the marketing root, the two standalone pages). Strict on
-  // purpose: a route written in a shape this cannot read fails here, so no
+  // Strict on purpose: a route written in a shape this cannot read fails here, so no
   // route reaches the site without its status checked.
   function declaredRoutes() {
     const src = read('src/index.js').replace(/\r\n/g, '\n');
@@ -553,9 +503,8 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     const samples = new Set();
     for (const route of exact) {
       samples.add(route);
-      // The router forgives a trailing slash, and Pages answers one with a
-      // 308 to the route. Not on "/", nor on a file name like /index.html,
-      // which no folder stands behind.
+      // The router forgives a trailing slash, and Pages answers one with a 308 to the
+      // route.
       if (route !== '/' && !/\.[a-z]+$/.test(route)) samples.add(route + '/');
     }
     for (const prefix of prefixes) {
@@ -572,11 +521,6 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     return [...samples];
   }
 
-  // A built output, finished by the build itself: every file in public/
-  // (empty: only the names matter here), a bundle, the home page's snapshot,
-  // and what finishOutput adds (the 404 page, the route files, the
-  // app-site-association file). The other prerendered routes are left to
-  // finishOutput, which writes the shell for a snapshot that failed.
   let out;
   let files;
   beforeAll(() => {
@@ -710,9 +654,8 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
       expect([probe, await res.text()]).toEqual([probe, SHELL]);
       expect([probe, res.headers.get('Cache-Control')]).toEqual([probe, 'no-store']);
     }
-    // A spelling the router forgives but Pages cannot match (its files and
-    // rules are case-sensitive) is a 404 as well. The person still gets the
-    // page: the body is the shell, and the router lowercases.
+    // A spelling the router forgives but Pages cannot match (its files and rules are
+    // case-sensitive) is a 404 as well.
     for (const variant of ['/PRIVACY', '/About', '/App/anything']) {
       const { res } = await land(variant);
       expect([variant, res.status, await res.text()]).toEqual([variant, 404, SHELL]);

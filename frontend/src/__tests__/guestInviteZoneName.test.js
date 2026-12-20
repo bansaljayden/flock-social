@@ -1,6 +1,4 @@
-// The invite page and the link preview must agree on what clock they are
-// showing. The preview names its zone; the page did not, so a reader in
-// another zone saw two different times with nothing to explain the gap.
+// The invite page and the link preview must agree on what clock they are showing.
 const fs = require('fs');
 const path = require('path');
 

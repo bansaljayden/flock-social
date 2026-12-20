@@ -1,15 +1,5 @@
-// Owl as a technical drawing, for /ai beside Owl's words, drawn the
-// way StarlingGraphic.js draws Starling: one thermal frame stands at the left,
-// Owl's layers shrink as the frame becomes features, and the room comes out
-// with a point on each person; a warm thing that is not a person (a hot mug)
-// is named and not counted.
-//
-// The frame is drawn, not recorded: three warm people and a hot mug in a cool
-// room, at the camera's 4:3 shape. Isometric projection from world
-// coordinates (x to the lower right, y to the lower left, z up), the same
-// camera as Starling's. The heat colours are set here, cell by cell; every
-// other colour comes from the page's tokens through the .og-* classes in
-// AiPage.css, which are drawn for the navy band. Nothing here moves.
+// The frame is drawn, not recorded: three warm people and a hot mug in a cool room, at
+// the camera's 4:3 shape.
 
 const K = 30;
 const CX = 0.8660254 * K;

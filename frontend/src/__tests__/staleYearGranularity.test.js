@@ -1,26 +1,3 @@
-/**
- * A PROVIDER'S ANSWER MUST NOT LEAK INTO THE PASSWORD FORM.
- *
- * The sign-in screen shows a YEAR field when a Google or Apple tap comes back
- * with 403 {needsDob, dobGranularity:'year'}: the provider has no Flock account
- * yet, so this is account creation, and creation may ask only for a year. It
- * shows a full DATE field when the password path comes back with 403
- * {needsDob} and no flag: the password matched an account that already exists,
- * so this is enforceDobOnLogin writing to a real row, and a derived December
- * 31 written there is permanent and can freeze a real account.
- *
- * The bug this pins: the flag was screen state, set by the provider tap and
- * never cleared, so a person who tapped Google, saw the year field, realised
- * their account was an email one and signed in with a password was either
- * stuck (the empty-date guard read a field year mode never fills, so Sign in
- * did nothing, forever) or, on the venue portal, sent the derived date into
- * the backfill. Both screens now treat the password path as a backfill no
- * matter what a provider answered a moment earlier.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=staleYear
- */
-
 const React = require('react');
 const { render, fireEvent, waitFor } = require('@testing-library/react');
 
@@ -32,9 +9,8 @@ jest.mock('../services/api', () => ({
   googleLoginWithToken: jest.fn(),
 }));
 
-// The hook is replaced so a tap on the Google button answers at once with the
-// creation 403, which is the state under test; the real hook would go to
-// Google. isGoogleSignInAvailable stays true so the button renders.
+// The hook is replaced so a tap on the Google button answers at once with the creation
+// 403, which is the state under test; the real hook would go to Google.
 let mockGoogleAnswer = null;
 jest.mock('../components/auth/useGoogleAuth', () => ({
   __esModule: true,
@@ -130,10 +106,7 @@ describe('the venue portal sign-in half', () => {
     fireEvent.click(getByText('Continue with Google'));
     await waitFor(() => expect(getByLabelText('Year of birth')).toBeTruthy());
 
-    // A year that computes under the floor. In the old code this raised the
-    // read-back panel with a date nobody typed and, once confirmed, sent
-    // December 31 into the backfill. Now the panel has nothing to say about a
-    // provider's year, and the password form sends no date.
+    // A year that computes under the floor.
     fireEvent.change(getByLabelText('Year of birth'), { target: { value: '2013' } });
     expect(queryByText('Check this date')).toBeNull();
 

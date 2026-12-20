@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TABLE INSIGHTS (services/tableInsights.js): last night at the tables, the
-// digest's "Your tables" section, the advisor's table facts and the free
-// forecast. Pinned here:
-//
-//   * every sentence is built from the numbers handed in, with no em dash,
-//     and a typical time is said only over the twenty seating floor;
-//   * the digest section exists only for a venue with seatings that week,
-//     and it names no table number;
-//   * the advisor facts carry source 'table_sensor', the forecast refuses
-//     under four weeks, and a venue with no tables gets one refusal;
-//   * every statement is parameterized and none selects anything about a
-//     person.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -82,9 +69,6 @@ test.after(() => {
   tableHistory.venueTimeZone = realZone;
 });
 
-// ---------------------------------------------------------------------------
-// I2. Last night.
-// ---------------------------------------------------------------------------
 test('last night: counts, a typical turn over the floor, and the full hours as ranges', async () => {
   reset();
   handlers.push([/FROM sensor_table_seatings s .*::date = /, () => ({
@@ -144,9 +128,8 @@ test('a zone Postgres refuses is read again in UTC and reported unknown', async 
 });
 
 test('last night: an hour with fewer readings than tableHistory\'s floor is not called full', async () => {
-  // One test reading with every table drawn in use made a "full" hour, the
-  // same hole tableHistory closed for the usual full hours with
-  // FULL_HOURS_MIN_READINGS.
+  // One test reading with every table drawn in use made a "full" hour, the same hole
+  // tableHistory closed for the usual full hours with FULL_HOURS_MIN_READINGS.
   reset();
   handlers.push([/FROM sensor_table_seatings s/, () => ({ rows: [{ seatings: 30, waited: 0, turn_median: 50, day: '2026-10-18' }] })]);
   handlers.push([/FROM venue_sensor_data v/, () => ({
@@ -160,9 +143,8 @@ test('last night: an hour with fewer readings than tableHistory\'s floor is not 
 });
 
 test('no seating longer than tableHistory\'s MAX_TURN_HOURS reaches a count, a turn or a wait share', async () => {
-  // A unit that lost power with tables seated closes them the next morning:
-  // twelve-hour "turns" that tableHistory leaves out of every figure. The
-  // three seating reads here are bound the same way, with the same constant.
+  // A unit that lost power with tables seated closes them the next morning: twelve-hour
+  // "turns" that tableHistory leaves out of every figure.
   reset({ stats: busyStats });
   await tableInsights.lastNightSummary('place-a', NOW);
   await tableInsights.turnsByDay('place-a', NOW);
@@ -182,9 +164,6 @@ test('hour ranges join whole hours and wrap past midnight in words', () => {
   assert.deepStrictEqual(hourRanges([0]), ['12 AM to 1 AM']);
 });
 
-// ---------------------------------------------------------------------------
-// S7. The digest section.
-// ---------------------------------------------------------------------------
 test('digest section: absent for a venue with no seatings in the week', async () => {
   reset();
   assert.strictEqual(await tableInsights.buildDigestTableFacts('place-a', NOW), null);
@@ -212,10 +191,8 @@ test('digest section: last night, seatings, full hours, turn, waited share and c
 });
 
 test('digest section: the week\'s full hours are this week\'s, by reading count, not the 28-day four-date rule', async () => {
-  // The line never appeared: it read tableHistory.tableStats(placeId, 7),
-  // whose full hours need four distinct dates, and a week has one per cell.
-  // The week is read here instead, with last night's floor: enough readings,
-  // and every table in use in at least half of them.
+  // The line never appeared: it read tableHistory.tableStats(placeId, 7), whose full
+  // hours need four distinct dates, and a week has one per cell.
   reset({ stats: busyStats });
   handlers.push([WEEK_FULL, () => ({ rows: FIXTURE_WEEK })]);
   const week = await tableInsights.weekFigures('place-a', NOW);
@@ -255,9 +232,6 @@ test('digest section: under the floor only the count is said', async () => {
   assert.deepStrictEqual(facts.map((f) => f.id), ['tables_week_seatings']);
 });
 
-// ---------------------------------------------------------------------------
-// I1, I3, I4. The advisor facts.
-// ---------------------------------------------------------------------------
 const CTX = { profile: { google_place_id: 'place-a', user_id: 7, verified: true } };
 
 test('advisor: a venue with no table history gets one refusal that names the unlock', async () => {

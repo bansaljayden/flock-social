@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// authLimiter meters the doors to an account, not the account's own calls
-// ---------------------------------------------------------------------------
-// server.js mounts authLimiter (10 a minute, keyed on the client ADDRESS) on
-// the whole /api/auth router. That is the right meter for a login, a signup or
-// a password reset, where nobody is identified yet and the address is the only
-// key there is. It was also charging GET /api/auth/me, which every app launch
-// sends first. A school or a venue puts everyone behind one public address, so
-// ten cold starts in a minute emptied the bucket: the eleventh phone got a 429,
-// App.js read it as the network being down and showed the unreachable screen,
-// and anybody on that network trying to sign in was refused too.
-//
-// This file runs the REAL authLimiter configuration, lifted out of server.js
-// rather than restated, in front of stub routes shaped like routes/auth.js, and
-// checks both halves: the signed-in routes are never refused by it, and the
-// credential doors still are. It also holds the exemption list to routes that
-// really do require a signed-in account, because a credential door on that
-// list would hand a password guesser an unmetered bcrypt.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -35,9 +16,8 @@ const BACKEND = path.join(__dirname, '..');
 const SERVER = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
 const AUTH_SRC = fs.readFileSync(path.join(BACKEND, 'routes', 'auth.js'), 'utf8').replace(/\r\n/g, '\n');
 
-// The options object server.js hands rateLimit() for authLimiter, evaluated
-// with the same `authRoutes` binding server.js has. Brace-matched, because the
-// object holds braces of its own.
+// The options object server.js hands rateLimit() for authLimiter, evaluated with the same
+// `authRoutes` binding server.js has.
 function realAuthLimiterOptions() {
   const head = 'const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit(';
   const at = SERVER.indexOf(head);
@@ -154,13 +134,8 @@ test('the exemption matches the way Express routes, and nothing wider', () => {
 });
 
 test('every exempt route really does require a signed-in account', () => {
-  // The whole argument for skipping the address meter is that the caller is
-  // already a verified account. A route on the list that does not mount
-  // authenticate is a door with the meter taken off it. POST /logout mounts
-  // authenticateAllowExpired, which is authenticate with the clock waived: the
-  // same signature, account, token_version and ban checks, and still nothing
-  // for a guesser to try (sessionRenewal.test.js holds that variant to the one
-  // route).
+  // The whole argument for skipping the address meter is that the caller is already a
+  // verified account.
   for (const entry of authRoutes.SIGNED_IN_ROUTES) {
     const [method, p] = entry.split(' ');
     const escaped = p.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -173,10 +148,8 @@ test('every exempt route really does require a signed-in account', () => {
 });
 
 test('the one exempt route without authenticate is the renewal, and it spends a refresh credential', () => {
-  // POST /refresh exists for the moment the access token has run out, so it
-  // cannot mount authenticate. Its proof is the refresh credential a sign-in
-  // issued: 32 random bytes compared by hash, with no bcrypt behind it and
-  // nothing a per-address meter could slow a guess at.
+  // POST /refresh exists for the moment the access token has run out, so it cannot mount
+  // authenticate.
   assert.deepStrictEqual([...authRoutes.SESSION_RENEWAL_ROUTES], ['POST /refresh']);
   const handler = /router\.post\('\/refresh', \[[\s\S]*?\n\}\);/.exec(AUTH_SRC);
   assert.ok(handler, 'routes/auth.js no longer declares POST /refresh in the shape this test reads');

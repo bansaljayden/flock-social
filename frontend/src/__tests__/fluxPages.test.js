@@ -1,25 +1,4 @@
-/**
- * /flux and /ai: what they say, what they show, and the slider that builds
- * the Flux case.
- *
- *   1. THE SLIDER. One number places every part (website/flux/fluxData.js).
- *      Its first stop has to be the exploded layout the labelled render was
- *      made from, its last the finished box on its stand, and every stop
- *      needs the render the bar shows where the 3D does not run.
- *   2. THE FILES. Each picture is written at two widths (scripts/
- *      flux_assets.py, and the pitch figures by hand); every srcset width is
- *      checked against the file's own header, AVIF and WebP both. The model
- *      is gzipped GLB, and the button that loads it states its size.
- *   3. THE COPY. Flux is a prototype, its door counter has never been read,
- *      Owl has not run in a venue, and neither page quotes an accuracy
- *      figure (those live on /research, with their limits). The sensor work
- *      asked for no battery life, no working 4G, no decibels and nothing that
- *      reads as surveillance; the site's legal wording asks for no "not a
- *      camera" and no "no tracking".
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false fluxPages
- */
+/** /flux and /ai: what they say, what they show, and the slider that builds the Flux case. */
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -177,13 +156,6 @@ describe('the files the pages name', () => {
   });
 
   test('the case renders, the model and the reel photographs are asked for with a version that moves with their bytes', () => {
-    // /sensor/ is cached for a day with a week of stale-while-revalidate, so a
-    // remade picture under an unchanged URL reaches returning visitors late
-    // (on 2026-10-29 the first visit after a publish still got the old box).
-    // So every URL to a file rewritten under its own name carries a ?v=, and
-    // a hash ties each version to the files' bytes: rewrite them
-    // (scripts/flux_assets.py, the reel photographs) and this fails until the
-    // version is bumped and the new hash is written down here.
     const crypto = require('crypto');
     const hashOf = (urls) => {
       const h = crypto.createHash('sha256');
@@ -247,32 +219,24 @@ describe('the files the pages name', () => {
 describe('what the two pages say', () => {
   const FluxPage = require('../website/FluxPage').default;
   const AiPage = require('../website/AiPage').default;
-  // The server render shows the slider's first stop; the other stops'
-  // captions and the 3D view's part names reach readers too, so every rule
-  // below reads them as well.
+  // The server render shows the slider's first stop; the other stops' captions and the 3D
+  // view's part names reach readers too, so every rule below reads them as well.
   const flux = [readerText(FluxPage), ...data.STEPS.flatMap((s) => [s.title, s.caption]), ...Object.values(data.LABELS)].join(' ');
   const ai = readerText(AiPage);
 
   test('Flux says once where it stands, and claims no venue', () => {
-    // Until 2026-11-27 the page carried one "hasn’t ... yet" line per part. It now
-    // states the stage once, as what exists: a working unit on the bench and
-    // a case designed in 3D. Nothing on either page says Flux runs in a venue.
+    // Nothing on either page says Flux runs in a venue.
     expect(flux).toContain('We’re building it now.');
     expect(flux).toContain('A working unit runs on our bench, and the case on this page is its 3D design.');
     expect(flux).not.toMatch(/runs in (a|your|every) venue|installed in/i);
-    // The doorway sensor has never counted real people. It was wired and
-    // reading at the sensor session's check of 2026-10-21, and the page said
-    // so until 2026-11-26; since the bench session of 2026-11-24 it is switched
-    // off on the Pi (DOOR_SENSOR=off) until shorter wires arrive.
+    // The doorway sensor has never counted real people.
     expect(flux).toContain('It looks down at a doorway from under the case to count people walking in and out.');
     expect(flux).not.toContain('wired up and reading');
     expect(flux).not.toContain('It hasn’t been wired up yet.');
     expect(flux).toContain('Venue trials come next.');
     // /ai states only what has been done (2026-11-28, the papers are final).
     expect(ai).not.toMatch(/come next/);
-    // The pictures that are not of a real unit say so. Since 2026-11-28 the
-    // qualifier is in each picture's alt text, where the captions under them
-    // carried it before.
+    // The pictures that are not of a real unit say so.
     expect(flux).toContain('A mockup of the planned Flux build with its back sheet off');
     expect(flux).toContain('Owl’s path through one frame of generated heat');
     expect(flux).toContain('A dining room in generated heat');
@@ -280,9 +244,7 @@ describe('what the two pages say', () => {
   });
 
   test('the table camera says what the privacy policy says, no more, and speaks of fitting it in the future', () => {
-    // The camera went into the case design and into the privacy policy's
-    // "Table camera (optional, off by default)" on 2026-10-28. The page
-    // describes it in the policy's own terms and stops there.
+    // The page describes it in the policy's own terms and stops there.
     const privacy = fs.readFileSync(path.join(WEBSITE, 'PrivacyPolicy.js'), 'utf8');
     expect(privacy).toContain('Table camera (optional, off by default)');
     expect(flux).toContain('A small color camera, connected by USB, in the pill beside the heat camera.');
@@ -323,9 +285,8 @@ describe('what the two pages say', () => {
   test('no accuracy figure, no decibels, no battery life, no working cellular link', () => {
     for (const [name, text] of [['flux', flux], ['ai', ai]]) {
       expect(`${name}: ${(text.match(/\d+(\.\d+)?\s?%/) || [''])[0]}`).toBe(`${name}: `);
-      // The microphone gives a relative level and the decibel meter the case
-      // is designed around isn't fitted. The page may say exactly that, but
-      // never print a reading in decibels or say the box measures them.
+      // The microphone gives a relative level and the decibel meter the case is designed
+      // around isn't fitted.
       expect(text).not.toMatch(/\d\s?(dB|decibels?)\b/i);
       expect(text).not.toMatch(/\b(measures|reads|reports|shows|gives) (the |a )?(noise |sound )?(level )?(in )?decibels\b/i);
       expect(text).not.toMatch(/battery life|on (a|one) charge|hours? of battery/i);
@@ -344,9 +305,6 @@ describe('what the two pages say', () => {
   });
 
   test('the "106 inputs" line stays out, and Owl on the Pi keeps its limits', () => {
-    // Owl runs on the Pi inside Flux as of the sensor log of 2026-10-21 (10:21
-    // EDT), so both pages say so; it has not run in a venue, and both say venue
-    // trials come next. Its training data is the 28 public sets in models/NOTICE.md.
     // "Runs on the sensor", the figure line C-112 ruled out, stays out.
     expect(flux).toContain('It runs on the Raspberry Pi inside Flux, so each frame is counted on the box that took it.');
     // The meter is bought and designed in, and not yet plugged in (checked on

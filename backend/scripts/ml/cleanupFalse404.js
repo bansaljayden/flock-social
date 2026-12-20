@@ -1,7 +1,4 @@
 // One-off: revert venues falsely marked 404 by transient 5xx in the last 30 min.
-// Reads venue names (one per line) from a file and reverts only those.
-// Sets besttime_attempted_at = NULL and besttime_status = NULL so --skip-attempted
-// will retry them on the next run.
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 const fs = require('fs');
 const { Pool } = require('pg');

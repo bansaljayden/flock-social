@@ -1,16 +1,4 @@
-/**
- * The shell follows the UIScene lifecycle, and its parts have to agree.
- *
- * An app built with the iOS 27 SDK does not launch on iOS 27 without it, and
- * each part below fails in its own quiet way when it is wrong: a manifest that
- * names a class the project does not compile is a black screen, a delegate
- * that builds no window is a black screen, and a delegate that drops a URL
- * means an invite link opens the app and then nothing happens. The web build
- * is green through all of them, and a Mac is not part of the development loop
- * here, so the agreement is checked from the files.
- *
- * codemagicXcodePin.test.js holds the other half: which Xcode builds this.
- */
+/** The shell follows the UIScene lifecycle, and its parts have to agree. */
 const fs = require('fs');
 const path = require('path');
 

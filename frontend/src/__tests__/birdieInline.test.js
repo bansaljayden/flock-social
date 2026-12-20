@@ -1,19 +1,6 @@
 /**
- * BIRDIE AS PART OF THE NEST'S PAGE (components/birdie/BirdiePanel.js with
- * presentation 'inline', components/nest/NestBirdieSection.js; 2026-11-06).
- *
- * Asad's S21: on a new account the docked panel covered everything under the
- * painted birds, Start a flock and Add friends included, and left about 230px
- * for the answer. Inline, Birdie is a section of the page: no backdrop, no
- * sheet, no header bar, no dialog. It shows the consent question word for
- * word, then the latest question and its answer with the venue cards, a line
- * under the answer that says it can be wrong, a follow-up box, and two ways
- * on (the full chat, Done). Older turns are one tap away. A question just
- * asked lands 12px under the top of the Nest's own scroll, never past the
- * Start a flock button of an empty Nest.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test birdieInline --watchAll=false
+ * Inline, Birdie is a section of the page: no backdrop, no sheet, no header bar, no
+ * dialog.
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -305,9 +292,6 @@ describe('the section at rest (NestBirdieSection)', () => {
   });
 
   test('before the yes to Gemini the field never takes focus: a tap, Enter or Space asks instead', () => {
-    // Focusing it set the mode that unmounts it under the consent question:
-    // on iOS the keyboard started to rise and dropped, and a keyboard user's
-    // focus fell to the top of the page.
     const onAskConsent = jest.fn();
     const props = sectionProps({ consented: false, onAskConsent });
     render(<NestBirdieSection {...props} />);
@@ -350,9 +334,6 @@ describe('the section at rest (NestBirdieSection)', () => {
   });
 
   test('an answer that lands after Done does not pull the page back to Birdie', () => {
-    // Done before the answer put the mode at rest, where aiInputRef is the
-    // Nest's own field, and the send's finally focused it: the page jumped
-    // back to the section from wherever the person had scrolled.
     const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
     expect(APP).toContain("if (aiInputRef.current && (modeNow === 'panel' || modeNow === 'fullscreen')) aiInputRef.current.focus();");
     expect(APP).not.toContain("aiChatModeRef.current !== 'inline') aiInputRef.current.focus()");

@@ -1,18 +1,6 @@
 /**
- * EDIT PROFILE PASSES THE SERVER'S ANSWER UP, NOT ONLY WHAT WAS TYPED.
- *
  * PUT /api/users/profile answers with the row it stored, email_verified and
- * phone_discoverable included (backend routes/users.js). The form sent name,
- * email, bio and phone up to the app shell and dropped the rest, so:
- *
- *   - after an email change authUser.email_verified stayed true. App.js's
- *     emailUnconfirmed and the confirm-your-email line keyed off it did not
- *     run until a plan, request or payment handle came back 403.
- *   - after the phone was cleared, the server turned discovery off with it,
- *     and the You tab still read "Find me by phone: On".
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test editProfileServerAnswer --watchAll=false
+ * phone_discoverable included (backend routes/users.js).
  */
 const fs = require('fs');
 const path = require('path');

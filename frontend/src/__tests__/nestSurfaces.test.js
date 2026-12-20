@@ -1,25 +1,4 @@
-/**
- * THE NEST'S SURFACES: FLAT, ONE FAMILY OF RADII, TOKENS WITH A ROLE
- * (2026-11-06).
- *
- * Five rounded white boxes stacked before the list, each with a border AND a
- * shadow AND a fill, is the stock component-kit look, and ten different radii
- * on one screen read as nobody deciding. The rules the Nest keeps now:
- *
- *   - A card, row or group is --bg-card-solid on the cream ground: no border,
- *     no shadow. Depth is for what floats over the page.
- *   - Radii (the index.css scale since 2026-11-07): --r-lg (16) for the
- *     hero only; --r-md (12) for groups, cards, buttons and the segmented
- *     track; --r-sm (10) for a segment; --r-pill for chips, faces and pills.
- *   - The one filled button reads --btn-primary-bg / --btn-primary-fg, where
- *     four isDark ternaries picked the same pair; the dead neo-btn-primary
- *     class and its bevel go.
- *   - The side margin is --nest-gutter, 16 at 320 and 20 from 385 up.
- *   - A face has a ring only where faces overlap, and never a dot.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestSurfaces --watchAll=false
- */
+/** Depth is for what floats over the page. */
 const fs = require('fs');
 const path = require('path');
 
@@ -66,11 +45,6 @@ test('the side margin is the gutter token', () => {
   expect(css).toContain('--nest-gutter: clamp(16px, 5.2vw, 20px);');
 });
 
-// The two edges the page scrolls under (the top of the scroll box, and the
-// strip above the tabs) were drawn in --divider, #eeeeee, which is LIGHTER than
-// the #f1ede0 cream it sits on: 1.01:1, so in light mode the strip cut text
-// through its letters with no line at all. They read --nest-edge now, which
-// has to show on the ground in both themes.
 describe('the scroll edges show on the ground', () => {
   const css = read('index.css');
   const block = (selector) => {

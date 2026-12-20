@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// UPLOAD MIME TRUST — the stored MIME on every chat/DM/story image comes from
-// the payload's magic bytes, never from the sender's claim. The avatar path
-// (routes/users.js detectImageFormat) set the model: type the file server-side
-// from full signatures and build the data URL from that answer. The three
-// user-content sites (routes/messages.js x2 routes, sockets/handlers.js x2
-// events, routes/stories.js POST) all route their INSERT through ONE shared
-// byte-typer, restampImageMime in sockets/handlers.js, which must agree with
-// the avatar typer about what a file IS.
-//
-// This file PROVES the fix at each site and pins the bypasses attempted during
-// the audit:
-//
-//   * plain spoof            — image/png claimed over JPEG bytes: normalized.
-//   * whitespace starvation  — 64+ spaces (or interleaved \n / \t) in front of
-//                              the base64: the WHATWG data: URL decoder strips
-//                              ASCII whitespace, so the image still renders,
-//                              but a fixed 64-char sniff window read only
-//                              padding and kept the false claim. FIXED: the
-//                              whole payload is whitespace-stripped before the
-//                              head is taken. Chat paths only — the stories
-//                              allowlist is whole-string and refuses
-//                              whitespace outright (also pinned here).
-//   * uppercase MIME         — data:IMAGE/PNG;...: rejected (case-sensitive
-//                              allowlists at every site).
-//   * SVG with script        — image/svg+xml is on no allowlist: rejected.
-//   * text/html claim        — rejected (stored-XSS-adjacent).
-//   * MIME parameter smuggle — image/png;charset=utf-8 and ;base64;x=1,:
-//                              rejected (the allowlists demand ';base64,'
-//                              immediately after the subtype).
-//   * double-extension MIME  — image/png.html: rejected.
-//
-// And it pins that the accepted-format set did NOT change: an honestly
-// labelled GIF still sends over chat, and is still refused by stories.
-//
-// No database, no network: pool.query is a scripted dispatcher that rejects
-// unmodelled statements.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -144,17 +107,12 @@ const payloadOf = (dataUrl) => dataUrl.slice(dataUrl.indexOf(',') + 1);
 const SPOOFED = asDataUrl('image/png', JPEG_BYTES);
 const SPOOFED_FIXED = asDataUrl('image/jpeg', JPEG_BYTES);
 
-// The whitespace-starvation spoof: same lie, base64 front-padded with 64
-// spaces. A browser still decodes and renders the JPEG (the WHATWG data: URL
-// processor strips ASCII whitespace before decoding); the old fixed-window
-// sniffer read only padding and let the png claim stand.
+// The whitespace-starvation spoof: same lie, base64 front-padded with 64 spaces.
 const PADDED_PAYLOAD = ' '.repeat(64) + JPEG_BYTES.toString('base64');
 const PADDED_SPOOF = `data:image/png;base64,${PADDED_PAYLOAD}`;
 const PADDED_SPOOF_FIXED = `data:image/jpeg;base64,${PADDED_PAYLOAD}`;
 
-// The claims every site must refuse regardless of payload. Each carries REAL
-// PNG bytes (or live markup), so nothing here can be excused as "the payload
-// was junk anyway".
+// The claims every site must refuse regardless of payload.
 const REJECT_CLAIMS = [
   ['uppercase MIME', `data:IMAGE/PNG;base64,${PNG_BYTES.toString('base64')}`],
   ['SVG with script', asDataUrl('image/svg+xml', SVG_SCRIPT)],
@@ -164,9 +122,6 @@ const REJECT_CLAIMS = [
   ['double-extension subtype', `data:image/png.html;base64,${PNG_BYTES.toString('base64')}`],
 ];
 
-// ---------------------------------------------------------------------------
-// 1. The shared byte-typer cannot be starved by whitespace
-// ---------------------------------------------------------------------------
 
 test('restampImageMime sniffs through whitespace padding — front-padded, interleaved, and en masse', () => {
   const jpegB64 = JPEG_BYTES.toString('base64');
@@ -191,9 +146,6 @@ test('a truthful label with a line-wrapped payload is left character-for-charact
   assert.strictEqual(restampImageMime(url), url);
 });
 
-// ---------------------------------------------------------------------------
-// 2. Parity with the avatar path (the model this fix copied)
-// ---------------------------------------------------------------------------
 
 test('the chat/story byte-typer and the avatar byte-typer agree, format for format', () => {
   const { detectImageFormat, DETECTED_MIME } = require('../routes/users').__testing;
@@ -210,9 +162,6 @@ test('the chat/story byte-typer and the avatar byte-typer agree, format for form
     const out = restampImageMime(asDataUrl('image/x-probe', buf));
     const sniffed = /^data:([\w/+.-]+);base64,/.exec(out)[1];
     if (expected === null) {
-      // A re-typer, not a second gate: unknown bytes keep the declared prefix
-      // and moderateImage stays the judge of whether they are stored at all
-      // (fail-closed on stories; IMAGE_MODERATION_REQUIRED in production).
       assert.strictEqual(sniffed, 'image/x-probe');
     } else {
       // Same MIME string the avatar path would mint for these bytes.
@@ -222,9 +171,6 @@ test('the chat/story byte-typer and the avatar byte-typer agree, format for form
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. REST: each site stores the sniffed MIME and refuses the spoofed claims
-// ---------------------------------------------------------------------------
 
 function scriptFlockSend() {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/, () => ({ rows: [{ id: 1 }] }));
@@ -297,9 +243,6 @@ test('stories: whitespace in the payload never gets in at all (whole-string allo
   assert.strictEqual(wrote('stories').length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The accepted-format set did not move
-// ---------------------------------------------------------------------------
 
 test('an honestly labelled GIF still sends over chat, verbatim', async () => {
   scriptFlockSend();
@@ -316,9 +259,6 @@ test('an honestly labelled GIF is still refused by stories (its allowlist never 
   assert.strictEqual(wrote('stories').length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 5. The socket transport — send_message and send_dm
-// ---------------------------------------------------------------------------
 
 function fakeSocket(id, user) {
   const socketHandlersMap = new Map();

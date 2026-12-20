@@ -1,17 +1,6 @@
 /**
- * KNOW WHEN THEY ANSWER, IN A DIRECT MESSAGE THREAD.
- *
- * The app asked for notifications inside a plan's chat and in Settings, and
- * then on Add Friends while a sent request is waiting. Somebody who ACCEPTED
- * a request never sent one, so none of those reaches them until they are in a
- * plan with someone else. The first thing they wait on is a reply to a
- * message, so the same row is drawn under the header of the thread once they
- * have sent one.
- *
- * Rendered, on the same harness as dmVenueEmptyStates.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test dmNotificationAsk --watchAll=false
+ * Somebody who ACCEPTED a request never sent one, so none of those reaches them until
+ * they are in a plan with someone else.
  */
 
 const mockAskForNotifications = jest.fn();
@@ -61,9 +50,8 @@ const COLORS = {
 const DM = { id: 7, userId: 7, name: 'Sam Diaz', profile_image_url: null, messages: [] };
 
 /**
- * Every name the screen destructures, so a branch is never taken because a
- * prop arrived undefined by accident. The test below this proves the list is
- * still complete against the screen's own parameter list.
+ * Every name the screen destructures, so a branch is never taken because a prop arrived
+ * undefined by accident.
  */
 function dmProps(over = {}) {
   const fn = () => jest.fn();

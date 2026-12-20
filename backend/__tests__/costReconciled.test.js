@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE RECONCILED INVOICE FIGURE IS RECORDED FROM THE DASHBOARD, NOT IN CODE.
-//
-// services/costModel.js carried RECONCILED as a hand-edited constant, and on
-// 2026-09-01 it had stood twelve days stale at a mid-month snapshot because
-// recording a bill meant editing a source file. Migration 059 adds
-// cost_reconciled; this pins the seam around it:
-//   1. readReconciled merges a saved row OVER the code constant for that line,
-//      leaves lines with no row on the code figure, says which is which, and
-//      dates every line on its own. The block carries the newest line date as
-//      asOf and the oldest as oldestAsOf, so a fresh entry for one vendor can
-//      never make another vendor's stale figure look current.
-//   2. A database failure degrades to the code figures, marked, never to nothing.
-//   3. POST /api/admin/costs/reconciled validates by hand and upserts.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -89,9 +75,7 @@ test('a fresh Railway entry cannot make an old Google figure look current', asyn
 });
 
 test('a saved row with no note carries no note, never the code note about another invoice', async () => {
-  // The dashboard form records an amount and a date. The code constant's note
-  // describes the $31.19 invoice of 2026-09-01 specifically, so falling back to
-  // it printed that sentence under a $48.20 October figure.
+  // The dashboard form records an amount and a date.
   rows = [{ line_id: firstId, usd_per_month: '48.20', as_of: '2026-10-02', note: null, updated_at: 'x' }];
   const r = await costModel.readReconciled(pool);
   const l = r.lines.find((x) => x.id === firstId);
@@ -102,10 +86,7 @@ test('a saved row with no note carries no note, never the code note about anothe
 });
 
 test('every code line names, in its note, the amount the line shows', () => {
-  // The panel prints usdPerMonth beside the note. A note that recounts earlier
-  // readings but never the figure on show reads as a second, contradictory
-  // amount for the same line: the Railway line showed $37.10 on 2026-09-30
-  // under a note that named only $32.96 and $36.05.
+  // The panel prints usdPerMonth beside the note.
   for (const l of CODE.lines) {
     const shown = `$${l.usdPerMonth.toFixed(2)}`;
     assert.ok(l.note.includes(shown), `${l.id} shows ${shown} but its note never says so`);
@@ -113,9 +94,8 @@ test('every code line names, in its note, the amount the line shows', () => {
 });
 
 test('every code line\'s last bill is a paid one, dated no later than the reading, and its note names it', () => {
-  // The hub compares the figure on show with `previous` ("Bills up on the
-  // last one"), so `previous` is the newest receipt before the reading. A
-  // note that names a different last bill would contradict the comparison.
+  // The hub compares the figure on show with `previous` ("Bills up on the last one"), so
+  // `previous` is the newest receipt before the reading.
   for (const l of CODE.lines) {
     if (!l.previous) continue;
     assert.ok(l.previous.usdPerMonth > 0, `${l.id} has no amount on its last bill`);
@@ -142,10 +122,8 @@ test('a database failure degrades to the code figures and says so', async () => 
   assert.match(r.readError, /connection terminated/);
 });
 
-// ---------------------------------------------------------------------------
-// The route. Exercised through a minimal express app with the admin gate
-// satisfied, so the validation and the upsert are what is under test.
-// ---------------------------------------------------------------------------
+// Exercised through a minimal express app with the admin gate satisfied, so the
+// validation and the upsert are what is under test.
 const express = require('express');
 const http = require('node:http');
 

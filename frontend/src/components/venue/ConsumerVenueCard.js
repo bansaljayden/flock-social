@@ -1,88 +1,4 @@
-/**
- * THE VENUE CARD A MAP PIN OPENS.
- *
- * The card that slides up from the bottom of Discover when a pin is tapped,
- * and the same card the venue owner dashboard renders in its Map tab so an
- * owner sees their own venue exactly as a consumer does. It was 971 lines of
- * App.js, declared as an arrow function inside FlockAppInner
- * (renderConsumerVenueCard) and CALLED rather than mounted.
- *
- * WHY IT MOVED
- *
- * App.js contributes 515,117 of the 605,663 raw bytes in the boot chunk, which
- * is 85% of it, and FlockAppInner is a single component of about 16,300 lines
- * holding 346 useState calls, so every block declared inside it is both boot
- * weight every user downloads and a body that re-runs on every state change in
- * the app. This card and the three declarations only it used (AnimatedDial,
- * CrowdRealityCheck and getGroupAdmission, carried across below) are about
- * 1,274 lines and roughly 57 KB of comment-free source.
- *
- * It is a legitimate candidate for a fetched chunk rather than a static
- * import, which is the whole point of the move: activeVenue is null at boot
- * and nothing mounts this card until a pin tap, an openVenueDetail call or the
- * window.__flockPanToVenue bridge, so it is not on the first paint path. Two
- * conditions come with that, both of them real:
- *
- *   1. THE CHUNK HAS TO BE WARM BEFORE THE FIRST TAP. A pin tap is the most
- *      common interaction on Discover. Fetching this module on the tap itself
- *      buys boot bytes by charging a round trip at the moment the sheet is
- *      supposed to appear. Warm it when the Discover tab mounts, off the
- *      critical path, so the tap lands on an already resolved module.
- *   2. React.lazy REMEMBERS A REJECTION FOR EVER. A failed fetch is cached,
- *      so a retry button is dead without a re-arm. App.js already solves this
- *      for its screens in rearmLazyScreens; a lazy binding for this card
- *      belongs in the same place, at module scope, never inside FlockAppInner.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 45 names. Forty are declared in
- * FlockAppInner: activeVenue and the crowd state around it, the sensor
- * readings, the venue-pick and back-navigation state, and the setters and
- * handlers behind the actions. Five more were module-level helpers and
- * constants App.js declares once and other surfaces share (crowdColorFor,
- * crowdInkFor, resolveVenuePhoto, HOUR_ORDERING_MIN_GAP, and CROWD_FRESH_MS
- * until 2026-11-06, when the LIVE chip that was its only reader here went), so
- * they stay declared there and arrive here under their own names, which is
- * what lets the body below stay a character-for-character copy of the deleted
- * lines. Nothing here re-derives any of them: the crowd ladder carries the
- * instruction "Never inline another ladder. Call these." and a second copy of
- * the hour-ordering floor is exactly the drift hourOrderingFloor.test.js
- * exists to prevent. Moving those four into src/lib/crowd.js and
- * src/lib/venuePhoto.js, where crowdLabelFor already lives, would turn four
- * props into four imports and is the right follow-up.
- *
- * The names were not read off the page. They came from a Babel scope walk of
- * the block: every referenced identifier whose binding resolves outside it,
- * split by whether the binding is FlockAppInner or module scope. Every one of
- * the forty is a const, so none of them can be reassigned later in the same
- * render and read stale through the props object.
- *
- * THREE THINGS THE CALL SITE OWNS, AND WHY THEY ARE NOT IN HERE
- *
- *   - THE NULL GUARD. The card returns null with no activeVenue, and that
- *     guard is kept below, but it is not enough on its own. Discover renders
- *     the card inside <AnimatePresence>, which animates the exit only when the
- *     child LEAVES the tree. A wrapper that always returns an element whose
- *     body renders null leaves a child mounted for ever and the exit never
- *     runs, so the wrapper in App.js returns null itself before it builds the
- *     element.
- *   - THE KEY. AnimatePresence tracks presence by the key on its direct child.
- *     The key used to sit on the root m.div because that div WAS the direct
- *     child; mounted as a component, the key belongs on the element the
- *     wrapper returns, or switching venues stops remounting the card.
- *   - THE SUSPENSE BOUNDARY. Both call sites need one if the import is lazy,
- *     and only one of them is in App.js: the dashboard calls the same wrapper
- *     through venueDashboardProps, so the boundary goes in the wrapper where
- *     both paths get it.
- *
- * m comes from framer-motion and needs the LazyMotion features provider
- * App.js wraps the app in. This card is always inside that tree.
- *
- * THE FORECAST BLOCK IS SHARED. Its body is CrowdForecastPanel, exported from
- * here, and the venue sheet (components/overlays/VenueDetailSheet.js) draws
- * the same one, so a search row or Birdie's Details shows the forecast on the
- * first tap. That sheet is App.js's too, inside the same LazyMotion tree.
- */
+// The venue card a map pin opens. The owner dashboard's Map tab uses it too.
 import React, { useState } from 'react';
 import { m } from 'framer-motion';
 import Icons from '../ui/Icons';
@@ -90,22 +6,15 @@ import { GoogleMapsMark } from '../ui/GoogleCredit';
 import { crowdLabelFor, compactHourLabel } from '../../lib/crowd';
 import { isLaterDay } from '../../lib/usualNight';
 import { submitVenueFeedback } from '../../services/api';
-// Tables at this venue, for venues whose Flux sensor watches them. The read
-// is lib/tableSummaries.js's (one GET a minute while the card is open, its
-// 404 swallowed); the words are TableAvailability's.
+// Tables at this venue, for venues whose Flux sensor watches them.
 import { useTableSummary } from '../../lib/tableSummaries';
 import TableAvailability from './TableAvailability';
 import { VENUE_PHOTO_PLACEHOLDER } from '../../lib/venuePhoto';
-// REACT_APP_PURCHASES=off (a build that sells nothing): a forecast the server
-// withholds is stated as a limit, with nothing offered and no Pro wording. The
-// App Store build (iap) sells Pro there, so its offers open the App Store
-// sheet as on the web. lib/purchasesBuild.js has the rules.
+// REACT_APP_PURCHASES=off (a build that sells nothing): a forecast the server withholds
+// is stated as a limit, with nothing offered and no Pro wording.
 
-// Animated crowd dial — fills from 0 to target score with counting number,
-// or shows the reading at once under Reduce Motion.
-// Perf notes: caches getComputedStyle (was called every frame), pre-renders the
-// static track to an offscreen canvas, and keeps the parent drop-shadow filter
-// on a SIBLING glow div so the canvas itself isn't re-rasterized 60×/sec.
+// Animated crowd dial — fills from 0 to target score with counting number, or shows the
+// reading at once under Reduce Motion.
 const AnimatedDial = React.memo(function AnimatedDial({ score, color }) {
   const textRef = React.useRef(null);
   const canvasRef = React.useRef(null);
@@ -172,10 +81,7 @@ const AnimatedDial = React.memo(function AnimatedDial({ score, color }) {
       if (t < 1) raf = requestAnimationFrame(tick);
     };
 
-    // Reduce Motion: the ring and the figure at the reading, at once. A count
-    // up driven by requestAnimationFrame is out of reach of both the global
-    // prefers-reduced-motion rule (CSS) and MotionConfig (framer), so the dial
-    // has to ask for itself.
+    // Reduce Motion: the ring and the figure at the reading, at once.
     const reduceMotion = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) {
@@ -203,10 +109,7 @@ const AnimatedDial = React.memo(function AnimatedDial({ score, color }) {
   );
 });
 
-// One option of the reality check. The one tapped is filled at once, in the
-// two colours that swap in dark mode, and the others dim while it is sent:
-// `disabled` alone only changed the cursor, which a phone never shows, so a
-// tap looked like nothing until the thank-you landed.
+// One option of the reality check.
 const realityOptionStyle = (on, busy) => ({
   padding: '4px 12px',
   borderRadius: 'var(--r-sm)',
@@ -219,10 +122,7 @@ const realityOptionStyle = (on, busy) => ({
   opacity: busy && !on ? 0.5 : 1,
 });
 
-// One-tap reality check under the crowd forecast: a report from someone at the
-// venue becomes a dated training row (venue_feedback) AND calibrates the live
-// score for everyone else. Self-contained state; remount per venue via key.
-// Exported for __tests__/venueCardTapFeedback.test.js, which renders it.
+// Self-contained state; remount per venue via key.
 export const CrowdRealityCheck = React.memo(function CrowdRealityCheck({ placeId, venueName, predicted, ownerAsserted }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(null); // 'verified' | 'unverified'
@@ -232,9 +132,8 @@ export const CrowdRealityCheck = React.memo(function CrowdRealityCheck({ placeId
   const sending = React.useRef(false);
   if (!placeId) return null;
   if (sent) {
-    // The forecast only learns from a report the server could verify (a
-    // check-in by tag, or a plan with two people here). The old line promised
-    // every report sharpened it, which was false for nearly all of them.
+    // The forecast only learns from a report the server could verify (a check-in by tag,
+    // or a plan with two people here).
     return (
       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', fontWeight: '500' }}>
         {sent === 'verified'
@@ -249,9 +148,6 @@ export const CrowdRealityCheck = React.memo(function CrowdRealityCheck({ placeId
         onClick={() => setOpen(true)}
         style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', margin: '0 0 8px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}
       >
-        {/* When the number on screen is the bar's own claim, the check is the
-            counterweight: reports from people in the room outrank the owner
-            once three agree, and this button is where those reports come from. */}
         {ownerAsserted ? 'There now? Does this look right?' : 'There now? Rate the crowd'}
       </button>
     );
@@ -259,17 +155,6 @@ export const CrowdRealityCheck = React.memo(function CrowdRealityCheck({ placeId
   const opts = [
     // The words the score ladder actually uses (crowdLabelFor: Quiet, Not Busy,
     // Steady, Busy, Packed), narrowed to the three buckets this control has.
-    //
-    // The comment here used to claim these WERE the ladder's words and that
-    // 'Packed' appeared nowhere else in the product. Both stopped being true on
-    // 2026-08-28, when the ladder was re-cut and gained Packed. So somebody
-    // looking at a card reading "Packed 91" tapped "There now? Rate the crowd"
-    // and was offered Quiet / Moderate / Very Busy: no option matched the word
-    // on their screen and two of the three were words nothing else in the app
-    // says (backend/routes/badge.js calls them legacy aliases).
-    //
-    // Only the WORDS change. `level` is what travels to the server and what the
-    // training export reads, so the stored data is untouched.
     { level: 1, label: 'Quiet' },
     { level: 2, label: 'Steady' },
     { level: 3, label: 'Packed' },
@@ -324,27 +209,6 @@ export const CrowdRealityCheck = React.memo(function CrowdRealityCheck({ placeId
 });
 
 // Group admission likelihood — venue-type, size, and time-aware.
-//
-// ── WHOSE CLOCK, AND WHICH HOUR ──────────────────────────────────────────────
-// This used to read `new Date().getHours()` and `new Date().getDay()`: the
-// PHONE's clock. Every other crowd surface was moved off the device years of
-// bugs ago — migration 023, crowdEngine.venueLocalNow, the whole
-// ML_BASELINE_AXIS_VERIFIED pass — because how busy a place is, is a fact about
-// that place's night. Someone in California opening a Philadelphia bar at 10 PM
-// Friday was asking about 1 AM Saturday there, and this function answered for
-// Friday evening: weekend-evening peak pressure on a room that has already
-// emptied out.
-//
-// Two things follow, and they are one rule:
-//   * `clock` is REQUIRED. There is no device-clock fallback in here, so this
-//     function cannot silently regress to the phone. The caller resolves the
-//     venue's clock the same way the chart does (cd.venueClock, falling back to
-//     the caller's clock only when the SERVER did — `venueClock.local === false`).
-//   * `clock` is the hour the CARD IS SHOWING, not "now". `crowdScore` and
-//     `clock.hour` have to describe the same instant: a forecast strip that
-//     puts a different bar on screen must pass THAT bar's score with THAT
-//     bar's hour and day, or the verdict describes an hour nobody asked about.
-// Without a clock there is no honest answer, so it returns none.
 function getGroupAdmission(crowdScore, partySize, venue, clock) {
   if (!crowdScore && crowdScore !== 0) return null;
   if (!clock || !Number.isFinite(clock.hour) || !Number.isFinite(clock.day)) return null;
@@ -391,22 +255,6 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
     perPersonImpact = 0.8;
   }
   // Bars / breweries — standing room helps, but tables for groups are limited.
-  //
-  // BAR IS TESTED BEFORE ENTERTAINMENT, and the order is the fix. Google types
-  // a lot of rooms both `bar` and `night_club` (or `bar` and `karaoke`), and
-  // `night_club` lives in the entertainment branch below. With entertainment
-  // first, one such venue got a NIGHTCLUB reading here while the same card's
-  // score and wait estimate — genHourly and getWait, both `['bar',
-  // 'night_club'].includes(t)`, bar wins in each — were reading it as a bar. One
-  // card, one venue, two different rooms. Whatever the answer is, the three have
-  // to agree, so this now resolves the ambiguity the same way they do: a venue
-  // carrying a bar tag is a bar. A room typed `night_club` alone carries no bar
-  // tag and still falls through to entertainment, unchanged.
-  //
-  // The related item in DEFERRED.md §3 was NOT this one and was fixed straight
-  // after, the same way: crowdEngine.estimateCapacity tested `night_club`
-  // BEFORE `isBarLike` and published nightclub capacity for a venue its own
-  // score and wait called a bar. Bar wins there now too.
   else if (has('bar', 'pub', 'sports_bar', 'wine_bar', 'cocktail_bar',
     'beer_garden', 'brewery', 'winery', 'distillery', 'taproom')) {
     category = 'bar';
@@ -487,8 +335,6 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
   return { text: 'Reservation needed', color: '#EF4444', icon: 'alert' };
 }
 
-// THE CROWD FORECAST, AS ONE PIECE, FOR THE TWO PLACES A VENUE IS OPENED.
-//
 // This was an inline block inside the card below, so only a map pin's card
 // could draw it. The venue sheet (components/overlays/VenueDetailSheet.js) is
 // what a search row, a chat card and Birdie's Details open first, and it had
@@ -502,15 +348,6 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
 // line under the dial (gone with the app's fine print, 2026-11-28): the label
 // beside the dial says "Flock estimate" for every number that is not the
 // owner's, and the owner line says when it is theirs.
-//
-// The body is the block it was, line for line and at its old indentation, so
-// the move is checkable against the deleted lines. `venue` arrives under the
-// name the body always read it by. Two things in it belong to the map card:
-// the less crowded places nearby, which re-centre the map, and the way back
-// to the venue before, which restores a map pin. Each draws only from data
-// the card passes (crowdAlternatives, allVenues, venueDetailHistory), which
-// default to empty here, so the sheet, which passes none of them and has its
-// own Back and Close, never shows either.
 export function CrowdForecastPanel({
   venue: activeVenue,
   HOUR_ORDERING_MIN_GAP,
@@ -524,9 +361,8 @@ export function CrowdForecastPanel({
   setPartySize,
   setPaywallTrigger,
   venueOwnerView = false,
-  // The day a plan is for, as YYYY-MM-DD, when the sheet was opened for one
-  // (a Birdie card about another day). The bars are always the next hours, so
-  // on another day's plan they are titled as today's.
+  // The bars are always the next hours, so on another day's plan they are titled as
+  // today's.
   planDate = null,
   // The map card's own navigation, below.
   allVenues = [],
@@ -539,16 +375,11 @@ export function CrowdForecastPanel({
   skipCrowdFetchRef,
   venueDetailHistory = [],
 }) {
-                // Only this venue's read. The detail modal writes the same
-                // state for whichever place it has open, and an untagged read
-                // put venue A's score and chart on venue B's card.
+                // The detail modal writes the same state for whichever place it has open,
+                // and an untagged read put venue A's score and chart on venue B's card.
                 const cdTagged = crowdData && crowdData.forPlaceId === activeVenue.place_id ? crowdData : null;
-                // THE DIAL IS COVERED. Once a free account has spent its month,
-                // a venue it has not opened this month gets no crowd reading
-                // from the server at all (routes/crowd.js lockedCard): no score,
-                // no label, no wait. Falling through would draw the "---" ring,
-                // and genHourly below would invent a chart out of a zero. So the
-                // whole widget becomes one block that says what is behind it.
+                // Falling through would draw the "---" ring, and genHourly below would
+                // invent a chart out of a zero.
                 if (cdTagged && cdTagged.forecastAccess?.locked === true && !Number.isFinite(cdTagged.score)) {
                   const limit = Number.isFinite(cdTagged.forecastAccess.limit) ? cdTagged.forecastAccess.limit : null;
                   return (
@@ -575,32 +406,16 @@ export function CrowdForecastPanel({
                 const cd = cdTagged && Number.isFinite(cdTagged.score) ? cdTagged : null;
                 const noEstimate = crowdFetchFailed || (!!cdTagged && !cd);
                 const score = cd ? cd.score : (activeVenue.crowd || 0);
-                // The reading the dial is drawing, which the Now bar and the
-                // trend arrow copy. Any finite read counts, 0 included: a venue
-                // can say its room is empty, and a `score > 0` test left the
-                // Now bar on the model's figure under a dial reading 0. With no
-                // read, `score` is a placeholder 0 and only a positive pin value
-                // is copied, as before.
+                // The reading the dial is drawing, which the Now bar and the trend arrow
+                // copy.
                 const dialScore = cd ? cd.score : (Number.isFinite(score) && score > 0 ? score : null);
-                // One vocabulary, one set of cut points, shared with the
-                // backend and the site. The old local ladder had three bands
-                // against the backend's five, so a 65 the server called "Busy"
-                // this sheet called "Moderate".
+                // One vocabulary, one set of cut points, shared with the backend and the
+                // site.
                 const label = cd ? cd.label : crowdLabelFor(score);
                 const crowdColor = crowdColorFor(score, colors) || '#22C55E';
-                // Whose number the dial draws. The venue's own reading is said
-                // as theirs by the owner line below; every other number is
-                // Flock's estimate, and the label beside the dial says so,
-                // because nothing else beside the figure does now that the
-                // source line under it is gone (2026-11-28).
+                // Whose number the dial draws.
                 const ownersNumber = cd?.confidenceBasis === 'owner_report' || !!cd?.ownerReport?.applied;
 
-                // ── Whose clock? ────────────────────────────────────────────
-                // How busy a place is, is a fact about that place's night. The
-                // backend scores on the venue's clock and returns venueClock
-                // (5e5c2c8). Labelling the bars from the phone instead would
-                // offset the whole chart by the timezone difference: at 11 PM in
-                // Bethlehem an LA bar is at 8 PM and only starting to fill.
                 // `local: false` means the server could not resolve the venue's
                 // offset and used the caller's clock, so we do the same.
                 const vClock = cd?.venueClock?.local ? cd.venueClock : null;
@@ -685,24 +500,12 @@ export function CrowdForecastPanel({
                 };
 
                 const hourlyData = cd?.hourly || genHourly();
-                // The server sent a read with no hour-by-hour curve, so the
-                // bars are the client's category shape above, not a read of
-                // this spot. They used to draw under the same ESTIMATED chip
-                // as a real model curve; the chart's heading tells them apart.
                 const categoryShape = !!cd && !cd.hourly && !crowdFetchFailed;
 
                 // Extract real hours: prefer crowd API, fall back to venue search opening_hours
                 const venueOH = activeVenue.opening_hours;
 
-                // Find the period that actually contains "now". Handles two failure modes
-                // we kept hitting on overnight venues:
-                //   1. Sites like halal grills with 10AM-3AM hours — Google emits a separate
-                //      Saturday early-morning period (12AM-3AM, leftover from Friday) AND the
-                //      main Saturday 10AM-3AM period. Naively picking the first day=6 entry
-                //      grabs the leftover, gives openHour=0, and greys 10AM-11PM.
-                //   2. The backend cd.openHour was sometimes set from the wrong period, so
-                //      we now do this client-side and override cd.openHour entirely.
-                // Handles both legacy format (open.time = "1000") and new format (open.hour = 10).
+                // Find the period that actually contains "now".
                 const activePeriod = (() => {
                   const periods = venueOH?.periods;
                   if (!periods || !periods.length) return null;
@@ -775,55 +578,20 @@ export function CrowdForecastPanel({
                 const waitText = getWait();
 
                 // Peak and best-time come from the server or they do not exist.
-                // There used to be a ~55 line client fallback here that
-                // synthesised a whole 24-hour curve from the single current
-                // score and a type guess, then named a 'best time' off it.
-                // Two problems: the invented recommendation was unconstrained
-                // by the real forecast, and `bestTime: null` is exactly what the
-                // Pro gate sends when the forecast is locked, so the client sat
-                // there fabricating the one thing the paywall had withheld.
                 const peakText = cd?.peak || null;
                 // A closed venue can never be 'Now is good'. Say nothing rather
                 // than guess a replacement hour.
                 const bestText = (isClosed && cd?.bestTime === 'Now is good') ? null : (cd?.bestTime || null);
 
-                // NO STATUS CHIP. A dot and the word LIVE or ESTIMATED sat in the
-                // top corner of this panel until 2026-11-06, when it went with
-                // every other LIVE label and status dot in the product
-                // (noLiveDotLabel.test.js keeps them out). It had already been
-                // wrong three ways, each fixed in turn: LIVE over a cached
-                // reply, LIVE over a category curve because lastUpdated is
-                // stamped when the route builds the payload, and LIVE beside an
-                // hour-old carried reading. The label beside the dial says a
-                // number is Flock's estimate, and the owner line says when the
-                // owner set theirs, so the words carry it and nothing here
-                // claims a freshness the number does not have.
 
-                // Per-bar openness computed once; the chart then runs only as
-                // long as the venue's hours do — trailing closed hours are
-                // trimmed instead of rendering a dead gray tail after close.
                 const chartBars = (() => {
-                  // Per-bar openness now comes from the server. crowd.js ships
-                  // `hourly[i].open` (Google's openNow wins for the Now bar) and
-                  // `hoursToday`, so the client no longer re-derives it. The two
-                  // local tests this replaces disagreed with each other by an
-                  // hour, one inclusive and one exclusive, on top of a ~35 line
-                  // ladder of per-type guesses. Only the client-generated
-                  // fallback curve still needs the Google window.
+                  // Per-bar openness now comes from the server.
                   const apiHourly = !!cd?.hourly;
                   const infos = hourlyData.map((h, i) => {
                     const isNow = i === 0;
                     const parsedH = ((nowHour + i) % 24 + 24) % 24;
-                    // A live score for Now means the venue is open now, whatever
-                    // the posted hours claim.
-                    //
-                    // It does not outrank the card's own closed state. The server
-                    // scores a closed hour like any other and says closed with
-                    // isOpen and hourly[i].open, never with a zero, so a closed
-                    // room nearly always arrives with a positive score, and the
-                    // Now bar used to draw that as a crowd under "Currently
-                    // Closed" and a "---" dial. When the card says closed, now is
-                    // closed.
+                    // A live score for Now means the venue is open now, whatever the
+                    // posted hours claim.
                     const hasLiveNow = isNow && dialScore != null;
                     const hourClosed = (isNow && isClosed) ? true : hasLiveNow ? false : (closedAllDay ? true : (
                       apiHourly
@@ -852,15 +620,13 @@ export function CrowdForecastPanel({
 
                 return (
               <m.div initial={{ opacity: 0, y: 20, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.15, type: 'spring', damping: 20, stiffness: 300 }} style={{ backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', padding: '8px 10px', marginBottom: '6px', border: '1px solid var(--border-subtle)' }}>
-                {/* While the read is out the dial and the bars draw their own
-                    grey shapes; this says so in words a screen reader gets and
-                    nobody else sees. */}
+                {/* While the read is out the dial and the bars draw their own grey
+                    shapes; this says so in words a screen reader gets and nobody else
+                    sees. */}
                 {crowdLoading && <span className="sr-only">Loading the crowd reading</span>}
-                {/* Game night (2026-08-30). A schedule FACT, never a crowd
-                    claim: the same-day ablation measured no lift the model
-                    could stand behind, so this states who plays and stops. The
-                    server applies the same 60km market gate the training
-                    features used and decides everything; this only prints. */}
+                {/* A schedule FACT, never a crowd claim: the same-day ablation measured
+                    no lift the model could stand behind, so this states who plays and
+                    stops. */}
                 {cd?.gameNight?.teams?.length > 0 && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-primary)', fontWeight: '600', margin: '0 0 4px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {cd.gameNight.homeGame && cd.gameNight.homeGame.distanceKm <= 10 && cd.gameNight.homeGame.venueName
@@ -870,13 +636,8 @@ export function CrowdForecastPanel({
                           : cd.gameNight.teams.slice(0, -1).join(', ') + ' and ' + cd.gameNight.teams[cd.gameNight.teams.length - 1]} play tonight`}
                   </p>
                 )}
-                {/* The venue's own number. When the published score IS the
-                    owner's live reading, the user must be able to tell — "the
-                    {venue-type} says" is a different claim from "we think",
-                    and the label is the whole deal that makes an owner-set
-                    number honest. Server decides `applied` AND the words
-                    (ownerReport.noun, category-derived in utils/venueLabel.js);
-                    this only prints them. */}
+                {/* Server decides `applied` AND the words (ownerReport.noun,
+                    category-derived in utils/venueLabel.js); this only prints them. */}
                 {cd?.ownerReport?.applied && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-primary)', fontWeight: '600' }}>
@@ -890,16 +651,10 @@ export function CrowdForecastPanel({
                     })()}
                   </div>
                 )}
-                {/* What visitor reports did to the number, when they moved it.
-                    The "Calibrated from N user reports" line that led this row
-                    went with the fine print (2026-11-28); what is left is data:
-                    the owner's figure when real reports outranked it, and
-                    which way the reports pulled the number. */}
                 {cd?.calibration?.feedbackUsed && ((cd?.ownerReport && !cd.ownerReport.applied) || Math.abs(cd.calibration.predictionDrift) > 15) && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                    {/* The owner's figure when real reports outranked it —
-                        shown as information, never as the number. The two
-                        disagreeing in public is the honest state. */}
+                    {/* The owner's figure when real reports outranked it — shown as
+                        information, never as the number. */}
                     {cd?.ownerReport && !cd.ownerReport.applied && (
                       <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>The {cd.ownerReport.noun || 'venue'} says {cd.ownerReport.percent}%.</span>
                     )}
@@ -926,10 +681,7 @@ export function CrowdForecastPanel({
                   ) : !cd ? (
                     <div className="skeleton" style={{ width: '60px', height: '60px', borderRadius: 'var(--r-pill)', flexShrink: 0 }} />
                   ) : (
-                    /* `score`, not a second variable for the same number. A
-                       separate `dialScore` let the dial and the sentence beside
-                       it quote different figures; the `!cd` branch above already
-                       covers the "no data yet" case. */
+                    /* `score`, not a second variable for the same number. */
                     <AnimatedDial score={score} color={crowdColor} />
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -1013,14 +765,8 @@ export function CrowdForecastPanel({
                       </div>
                     </>
                   ) : (() => {
-                    // The score and the hour, together, or the verdict is about
-                    // an hour nobody is looking at. `score` is the Now bar, so
-                    // the hour it belongs to is the venue's own current hour —
-                    // nowHour/nowDay, the same pair the chart labels its bars
-                    // with, which fall back to the phone only where the SERVER
-                    // fell back (venueClock.local === false). Anything that puts
-                    // a different bar on this card passes that bar's score and
-                    // that bar's hour here as one pair.
+                    // The score and the hour, together, or the verdict is about an hour
+                    // nobody is looking at.
                     const admission = getGroupAdmission(score, partySize, activeVenue, { hour: nowHour, day: nowDay });
                     if (!admission) return null;
                     return (
@@ -1035,13 +781,6 @@ export function CrowdForecastPanel({
                 </m.div>
                 )}
 
-                {/* THE LOCKED FORECAST. The gate (routes/crowd.js
-                    LOCKED_FORECAST_FIELDS) sends `hourly: []`, which is truthy,
-                    so hourlyData above is an empty list and the chart below drew
-                    its heading over an empty 56px gap: it read as a broken card
-                    and did not say it was a Pro feature. One row now says what
-                    is behind it and opens the sheet, the same tap target as the
-                    locked best-time line. */}
                 {cd?.forecastAccess?.locked && !(process.env.REACT_APP_PURCHASES !== 'off') ? (
                   <m.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.4, ease: 'easeOut' }} style={{ marginBottom: '6px', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: '1px dashed var(--border-default)', backgroundColor: 'var(--bg-card-solid)' }}>
                     <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>You've reached this month's limit for hourly charts.</span>
@@ -1054,15 +793,8 @@ export function CrowdForecastPanel({
                     </button>
                   </m.div>
                 ) : (!cd && noEstimate) ? (
-                  /* NO READ IS SAID ONCE. With no read (it failed, or came
-                     back without a number) the dial's column already says so,
-                     and this block used to say it again under an "Expected
-                     Crowd by Hour" heading with no chart under it. A closed
-                     room's column says Closed instead, so there the one line
-                     is here, with no heading over it. A read that came back
-                     tagged for this venue with no finite score is the same
-                     no-read: the chart used to test crowdFetchFailed alone and
-                     pulsed twelve skeleton bars under it for ever. */
+                  /* A closed room's column says Closed instead, so there the one line is
+                     here, with no heading over it. */
                   isClosed ? (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>No crowd read for this spot right now.</p>
                   ) : null
@@ -1070,27 +802,14 @@ export function CrowdForecastPanel({
                 /* Hourly Forecast Graph — fades in immediately, bars animate up */
                 <m.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.4, ease: 'easeOut' }} style={{ marginBottom: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    {/* The hours are the venue's, not the phone's. Say so only
-                        when the two clocks differ, so someone in Pennsylvania
-                        reading an LA bar knows why the chart starts at 8 PM.
-                        A read with no hour-by-hour curve draws the client's
-                        category shape (genHourly), and the heading says so:
-                        the note under the bars that used to tell the two apart
-                        went with the fine print (2026-11-28). */}
+                    {/* The hours are the venue's, not the phone's. */}
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>
                       {categoryShape ? 'Typical crowd for a place like this' : isLaterDay(planDate) ? "Today's crowd by hour" : 'Expected crowd by hour'}{venueLocalTime ? <span style={{ fontWeight: '500' }}> · {venueLocalTime} there</span> : ''}
                     </p>
                     {(() => {
                       if (!cd) return null; // no trend claims without a read
-                      // No trend out of a closed hour or into one. Closed hours
-                      // carry real model scores (the server marks them with
-                      // flags, not zeros), so the `next <= 0` test below never
-                      // caught a closed next hour, and a closed room's number
-                      // could read as Rising.
+                      // No trend out of a closed hour or into one.
                       if (isClosed || hourlyData[1]?.open === false) return null;
-                      // Trend arrow: compare "Now" to next-hour prediction.
-                      // Skip if the next hour is closed or unknown.
-                      //
                       // The dead zone is HOUR_ORDERING_MIN_GAP, the measured
                       // hour-ordering floor. It used to be 5, justified in this
                       // comment by the model's level MAE being about 5 points,
@@ -1101,7 +820,6 @@ export function CrowdForecastPanel({
                       // comparison refuses below the same number, so this arrow
                       // stopped being the one surface willing to name a
                       // direction the best-time sentence beside it refuses to.
-                      // "Now" is the dial's own reading, 0 included (dialScore).
                       const cur = dialScore != null ? dialScore : (Number.isFinite(hourlyData[0]?.score) ? hourlyData[0].score : null);
                       const next = Number.isFinite(hourlyData[1]?.score) ? hourlyData[1].score : null;
                       if (cur == null || next == null || next <= 0) return null;
@@ -1117,20 +835,14 @@ export function CrowdForecastPanel({
                     })()}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '56px' }}>
-                    {/* Skeleton bars while the prediction loads — never fake
-                        colored data. A closed room included: it used to fall
-                        through to genHourly, which drew a curve out of the
-                        placeholder 0 before any read had landed. */}
+                    {/* Skeleton bars while the prediction loads — never fake colored
+                        data. */}
                     {!cd ? [34, 46, 40, 52, 44, 38, 50, 42, 36, 48, 40, 32].map((hgt, i) => (
                       <div key={i} style={{ flex: 1, display: 'flex', alignItems: 'flex-end', height: '100%' }}>
                         <div className="skeleton" style={{ width: '100%', height: `${hgt}px`, borderRadius: '3px 3px 1px 1px' }} />
                       </div>
                     )) : chartBars.map((b, i) => {
                       const barColor = b.hourClosed ? 'var(--text-tertiary)' : (crowdColorFor(b.safeScore, colors) || '#22C55E');
-                      // 56px chart height. The open-bar floor used to be 16px, which
-                      // on a 0.5 scale meant every score at or below 32 drew the same
-                      // height and a dead 8% morning looked exactly like a 32% one.
-                      // 4px is enough to stay visible without flattening the low end.
                       const barH = b.hourClosed ? 10 : Math.max(Math.min(b.safeScore, 100) * 0.5, 4);
                       return (
                       <div key={i} style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', minWidth: 0, height: '100%' }}>
@@ -1156,13 +868,9 @@ export function CrowdForecastPanel({
                       );
                     })}
                   </div>
-                  {/* THE HOURS FIT ONE LINE. A slot is about 26px wide at 390
-                      and 20px at 320, and "10 PM" is about 33px of 12px text,
-                      so every label wrapped to two lines ("10 / PM"). Each is
-                      "10p" on screen now (compactHourLabel) with the full hour
-                      kept for a screen reader, and under 360px every other one
-                      is left blank (index.css .crowd-hour-alt) so the ones
-                      shown have two slots of room. */}
+                  {/* A slot is about 26px wide at 390 and 20px at 320, and "10 PM" is
+                      about 33px of 12px text, so every label wrapped to two lines ("10 /
+                      PM"). */}
                   <div style={{ display: 'flex', gap: '2px', marginTop: '2px' }}>
                     {!cd ? null : chartBars.map((b, i) => (
                       <span key={i} className={i % 2 ? 'crowd-hour crowd-hour-alt' : 'crowd-hour'} style={{ flex: 1, textAlign: 'center', fontSize: 'var(--t-meta)', color: b.isNow ? 'var(--text-primary)' : 'var(--text-tertiary)', fontWeight: b.isNow ? '500' : '400', minWidth: 0, whiteSpace: 'nowrap' }}>
@@ -1215,15 +923,8 @@ export function CrowdForecastPanel({
                 )}
 
                 {/* Quieter Options */}
-                {/* `v.crowd < score` used to do the filtering, and
-                    venuesToMapPins sets crowd to NULL for a venue with no
-                    reading, on purpose. A relational comparison coerces null to
-                    0, so every unscored venue passed "quieter than this" and
-                    `a.crowd - b.crowd` sorted them to the front as the quietest
-                    places nearby, each captioned "No reading yet". The outer
-                    condition also only checked the CATEGORY filter, so the
-                    heading could render over an empty row. Both now ask the same
-                    question, and both require two real numbers. */}
+                {/* The outer condition also only checked the CATEGORY filter, so the
+                    heading could render over an empty row. */}
                 {!venueOwnerView && (crowdAlternatives.length > 0 || (!cd && typeof score === 'number' && allVenues.filter(v => v.id !== activeVenue.id && v.category === activeVenue.category && typeof v.crowd === 'number' && v.crowd < score && v.opening_hours?.openNow !== false).length > 0)) && (
                 <m.div initial={{ opacity: 0, y: 14 }} animate={cd ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }} transition={{ delay: 1.0, duration: 0.4, ease: 'easeOut' }}>
                   <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '4px' }}>Less crowded nearby</p>
@@ -1247,18 +948,6 @@ export function CrowdForecastPanel({
                         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{v.name}</p>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                           <div style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: crowdColorFor(v.score ?? v.crowd, colors) || 'var(--border-mid)' }} />
-                          {/* WHOSE NUMBER IT IS. The nearby list applies the owner
-                              override to every row and RANKS by it, and this cell
-                              printed a name, a dot and a label, so a venue whose
-                              owner had set their own slider to 10 appeared here as
-                              "Quiet", indistinguishable from a Flock reading and
-                              recommended over the venue the person was looking at.
-                              services/ownerReports.js says the source is labelled
-                              on every surface; this was the surface where it was
-                              not, and it is the one where the conflict of interest
-                              is sharpest. Same noun the card uses. It rides in the
-                              label itself ("Quiet, the [noun] says"), where a micro
-                              line under the label used to say it (2026-11-28). */}
                           <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{v.label || crowdLabelFor(v.score ?? v.crowd) || 'No reading yet'}{v.confidenceBasis === 'owner_report' ? `, the ${v.ownerReport?.noun || 'venue'} says` : ''}</span>
                         </div>
                       </button>
@@ -1290,26 +979,16 @@ export function CrowdForecastPanel({
                 );
 }
 
-  // ONE venue card for every map surface. This is the card a tapped pin
-  // opens on Discover, extracted so the venue dashboard's Map tab can render
-  // the exact same thing: same data, same copy, same attribution labels.
-  // With venueOwnerView the informational card is identical; only
-  // consumer ACTIONS are left out (start a flock, check in, the crowd reality
-  // check, nearby navigation), because a venue account acting on those would
-  // either dead-end into consumer-only screens or write user-shaped crowd
-  // signals a venue must never write.
+  // ONE venue card for every map surface.
 export default function ConsumerVenueCard({
-  // Module-level helpers and constants App.js declares once and shares with
-  // other surfaces, so they stay declared there and arrive here. Named exactly
-  // as they are named there, which is what keeps the body below a verbatim
-  // copy of the deleted lines.
+  // Module-level helpers and constants App.js declares once and shares with other
+  // surfaces, so they stay declared there and arrive here.
   HOUR_ORDERING_MIN_GAP,
   crowdColorFor,
   crowdInkFor,
   resolveVenuePhoto,
-  // Declared in FlockAppInner. All forty are const, so none of them can be
-  // reassigned later in the same render and read stale through the props
-  // object the call site builds.
+  // All forty are const, so none of them can be reassigned later in the same render and
+  // read stale through the props object the call site builds.
   activeVenue,
   allVenues,
   checkinJustSaved,
@@ -1357,11 +1036,7 @@ export default function ConsumerVenueCard({
   // consumer card is what you get when nobody asks for the owner variant.
   venueOwnerView = false,
 }) {
-    // THE TABLE SUMMARY, read before the guard because a hook has to run on
-    // every render. The party is the flock's when a venue is being picked for
-    // one, else the number the person set with the Group chips, else two: a
-    // card reading "Group: 5" over "Table for 2" would be the card arguing
-    // with itself.
+    // The table summary, read before the guard because a hook has to run on every render.
     const tableLineParty = pickingVenueForFlockId ? tableParty : (partySize || tableParty);
     const tableSummary = useTableSummary(activeVenue?.place_id || null, tableLineParty);
     if (!activeVenue) return null;
@@ -1373,12 +1048,7 @@ export default function ConsumerVenueCard({
             exit={{ y: 40, opacity: 0 }}
             transition={{ type: 'spring', damping: 22, stiffness: 260, mass: 0.8 }}
             onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', bottom: '12px', left: '8px', right: '8px', top: 'auto', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 45, overflow: 'hidden', maxHeight: 'calc(100% - 24px)', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-            {/* THE CARD THAT HAD THE PHOTO AND NEVER SHOWED IT. This is the
-                primary consumer venue card, the one the map opens on a pin tap
-                and the one the venue dashboard's map tab reuses, and until
-                2026-08-20 it rendered the name, the type, the stars, the
-                address, the crowd forecast and the actions with no image
-                anywhere in it. The photo was already in hand the whole time:
+            {/*
                 venuesToMapPins puts photo_url on every pin, and this card only
                 ever read that field to pass it somewhere else. */}
             {activeVenue.photo_url && (
@@ -1386,9 +1056,7 @@ export default function ConsumerVenueCard({
                 src={resolveVenuePhoto(activeVenue.photo_url)}
                 alt={activeVenue.name || ''}
                 style={{ width: '100%', height: '104px', objectFit: 'cover', display: 'block' }}
-                /* Fall back to the shared placeholder rather than vanishing. A
-                   failed load used to be the one case where the layout silently
-                   changed shape under the reader. */
+                /* Fall back to the shared placeholder rather than vanishing. */
                 onError={(e) => { e.target.onerror = null; e.target.src = VENUE_PHOTO_PLACEHOLDER; }}
               />
             )}
@@ -1405,9 +1073,9 @@ export default function ConsumerVenueCard({
                   {/* Google returns no rating for plenty of places. Unguarded,
                       this printed the literal word "undefined" next to a star. */}
                   {activeVenue.stars != null && (
-                    /* A star rating drawn with the party-popper glyph: every
-                       other rating chip in the app pairs the number with
-                       starFilled, and a popper next to "4.6" says nothing. */
+                    /* A star rating drawn with the party-popper glyph: every other rating
+                       chip in the app pairs the number with starFilled, and a popper next
+                       to "4.6" says nothing. */
                     <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
                       {Icons.starFilled('#fbbf24', 12)}
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)' }}>{activeVenue.stars}</span>
@@ -1448,12 +1116,7 @@ export default function ConsumerVenueCard({
                 venueDetailHistory={venueDetailHistory}
               />
 
-              {/* Tables, for a venue whose Flux sensor watches them. Its own
-                  card above the sensor card rather than a row inside it: that
-                  card needs a current room reading and this needs a table
-                  summary, and a venue can have either without the other.
-                  Hidden entirely, not blank, for the venues with no summary,
-                  which is most of them. */}
+              {/* Tables, for a venue whose Flux sensor watches them. */}
               {tableSummary && (
                 <m.div
                   initial={{ opacity: 0, y: 14 }}
@@ -1468,30 +1131,17 @@ export default function ConsumerVenueCard({
               {/* The venue sensor card. Only renders when a Pi sensor exists for this venue */}
               {sensorData && !sensorData.sensor_data && sensorData.recent_checkins > 0 && (
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-                  {/* NOT "by tag". routes/sensors.js counts every row in
-                      venue_checkins for the hour with no checkin_source filter,
-                      and the app's own Check in button writes 'manual'. So one
-                      person tapping a button in a venue with no tag at all made
-                      this card claim a tag had been tapped. routes/checkin.js
-                      refuses to record a manual tap as 'nfc' for that exact
-                      reason, and this sentence undid the distinction. The
-                      number is right; the four words about how it was collected
-                      were not. */}
+                  {/* routes/sensors.js counts every row in venue_checkins for the hour
+                      with no checkin_source filter, and the app's own Check in button
+                      writes 'manual'. */}
                   {sensorData.recent_checkins} check-in{sensorData.recent_checkins === 1 ? '' : 's'} here in the last hour
                 </p>
               )}
               {sensorData?.sensor_data && (() => {
                 const sd = sensorData.sensor_data;
-                // Number first. A `== null` check alone let a non-numeric
-                // reading through, and every comparison below is false against
-                // NaN, so a garbage value was labelled "Loud" and printed
-                // "NaN dB" beside it.
                 const noiseDb = Number(sd.noise_db);
                 const noiseLabel = !Number.isFinite(noiseDb) ? null
-                  // `color` paints the 6px dot, `ink` paints the word. They
-                  // differ because the saturated hue is correct as a fill and
-                  // unreadable as 12px type on a light card: amber measures
-                  // 2.15:1 there and orange 2.80:1.
+                  // `color` paints the 6px dot, `ink` paints the word.
                   : noiseDb < 50 ? { text: 'Quiet', color: colors.steel, ink: colors.steel }
                   : noiseDb < 70 ? { text: 'Moderate', color: colors.amber, ink: colors.amberText }
                   : noiseDb < 85 ? { text: 'Lively', color: colors.food, ink: colors.foodText }
@@ -1501,8 +1151,7 @@ export default function ConsumerVenueCard({
                   : null;
                 const ageStr = ageMin == null ? '' : ageMin === 0 ? 'just now' : ageMin === 1 ? '1 min ago' : `${ageMin} min ago`;
                 // Backend returns one row per hour (date_trunc); match buckets by
-                // hour-truncated timestamp. Empty hours render as placeholder bars
-                // so the chart structure is always legible.
+                // hour-truncated timestamp.
                 const hourMs = (ts) => { const d = new Date(ts); d.setMinutes(0, 0, 0); return d.getTime(); };
                 const now = new Date();
                 const slotMs = 60 * 60 * 1000;
@@ -1512,12 +1161,8 @@ export default function ConsumerVenueCard({
                   const reading = sensorHistory.find(r => hourMs(r.recorded_at) === slotTs) || null;
                   return { hour: new Date(slotTs).getHours(), reading };
                 });
-                // Newer sensors combine the doorway in/out count with the
-                // thermal count on the device and send `occupancy`, people
-                // inside the room. Older ones send only the thermal count,
-                // which is one camera's view. Prefer the room figure when a
-                // row has it, per row, so a history that spans a firmware
-                // update charts each hour with what that hour actually had.
+                // Newer sensors combine the doorway in/out count with the thermal count
+                // on the device and send `occupancy`, people inside the room.
                 const people = (r) => (typeof r?.occupancy === 'number' ? r.occupancy : r?.thermal_headcount);
                 const hasOccupancy = typeof sd.occupancy === 'number';
                 const band = hasOccupancy && typeof sd.occupancy_low === 'number'
@@ -1539,35 +1184,20 @@ export default function ConsumerVenueCard({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      {/* Whose count it is, and its age beside it. This was a
-                          pulsing green dot and "Live Occupancy", which said live
-                          whatever the age; the age is the honest half of that,
-                          so it is the half that stays. */}
+                      {/* Whose count it is, and its age beside it. */}
                       <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)' }}>Venue sensor</span>
                       {ageStr && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{ageStr}</span>}
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '6px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: 'var(--text-primary)', letterSpacing: '-0.5px', lineHeight: 1 }}>~{hasOccupancy ? sd.occupancy : sd.thermal_headcount}</span>
-                      {/* "in view", not "right now", for the thermal count: it
-                          is one doorway camera's field of view, uncalibrated
-                          against the room. Same honesty rule as the noise band
-                          below, and the same words the sensor's own display
-                          uses. "inside" only when the device sent its room
-                          estimate, which is what that number is. */}
+                      {/* "in view", not "right now", for the thermal count: it is one
+                          doorway camera's field of view, uncalibrated against the room. */}
                       <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{hasOccupancy ? 'people inside' : 'people in view'}</span>
                       {band && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{band}</span>}
                     </div>
 
-                    {/* The band, and only the band. The figure that used to sit
-                        beside it read "72 dB", but no microphone in this project
-                        has ever been calibrated against a sound meter, so what
-                        the sensor reports is a relative index and printing it
-                        with a real unit was a measurement the build cannot make
-                        (DESIGN-STANDARD rule 5). The word is what the reading can
-                        honestly support, and it is also the only part anybody
-                        was going to act on. The sensor's own display says
-                        "level" for the same reason. */}
+                    {/* The band, and only the band. */}
                     {noiseLabel && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
                         <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: noiseLabel.color }} />
@@ -1602,10 +1232,6 @@ export default function ConsumerVenueCard({
                 );
               })()}
 
-              {/* Consumer actions. Never rendered on the owner's map view:
-                  a venue account starting a flock or checking in would
-                  either dead-end into consumer-only screens or write
-                  user-shaped signals a venue must not write. */}
               {!venueOwnerView && (
               <m.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, type: 'spring', damping: 20, stiffness: 280 }} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {pickingVenueForCreate ? (
@@ -1636,15 +1262,7 @@ export default function ConsumerVenueCard({
                     }
                   }} className="hit44 glass-btn glass-primary" style={{ width: '100%', padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.steel, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>{Icons.check('currentColor', 14)} Select Venue</button>
                 ) : venueDetailReturnTo ? (
-                  /* BACK TO CHAT IS NAVIGATION, SO IT IS DRAWN AS NAVIGATION.
-                     It used to be the loudest thing on this sheet: full width,
-                     14px padding, 12px radius, --t-body type and a 16px arrow,
-                     all in solid navy, which made a roughly 48px slab sitting
-                     directly on top of a 10px outlined "Check in". On device
-                     that read as far too big, and the size was the smaller
-                     half of the problem: this control only undoes the tap that
-                     opened the sheet, and it was shouting over the one action a
-                     person standing outside the venue actually came to press.
+                  /*
                      Weight follows consequence, so it now wears exactly the
                      "Details" treatment two rows down (10px padding, 10px
                      radius, --t-meta, 1.5px hairline, 14px glyph). Nothing here
@@ -1669,25 +1287,6 @@ export default function ConsumerVenueCard({
                   const checkedIn = !!lastCheckin && (Date.now() - lastCheckin < 2 * 60 * 60 * 1000);
                   const label = checkinJustSaved || checkedIn ? <>{Icons.check('currentColor', 14)} Checked in</> : 'Check in';
                   const disabled = checkedIn || checkinSaving;
-                  // EXACTLY ONE FILLED BUTTON IN THIS STACK, AND IT IS THE ONE
-                  // THAT DOES SOMETHING. The slot above renders a solid navy
-                  // primary in two of its three branches ("Select Venue" while
-                  // picking, "Start Flock Here" by default), and in those cases
-                  // Check In is correctly the quieter of the two. The third
-                  // branch is the one you reach by tapping a venue card in a
-                  // chat: venueDetailReturnTo is set, the venue is already the
-                  // plan's venue so there is nothing to start, and the slot
-                  // holds a back button. That branch used to leave the sheet
-                  // with its heaviest paint on the control that just retraces
-                  // your last tap, and its real action outlined underneath.
-                  // So when the slot above is carrying navigation rather than
-                  // an action, Check In takes the primary paint. Same box as
-                  // before, only the fill changes, because the geometry here is
-                  // already the one "Start Flock Here" uses and re-sizing a
-                  // device-tested button to signal priority is how the mess
-                  // above got started. Disabled stays muted: "Checked In" is a
-                  // receipt, not an invitation, and a filled slab you cannot
-                  // press is worse than a quiet one.
                   const isTopAction = !pickingVenueForCreate && !!venueDetailReturnTo && !disabled;
                   return (
                     <button className={isTopAction ? 'hit44 glass-btn glass-navy' : 'hit44'}
@@ -1716,10 +1315,7 @@ export default function ConsumerVenueCard({
                   {activeVenue.place_id && (
                     <button className="hit44 glass-btn glass-secondary" onClick={() => { openVenueDetail(activeVenue.place_id, { name: activeVenue.name, formatted_address: activeVenue.addr, place_id: activeVenue.place_id, rating: activeVenue.stars, photo_url: activeVenue.photo_url, photo_attribution: activeVenue.photo_attribution || null, lat: activeVenue.location?.latitude, lng: activeVenue.location?.longitude }); }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)' }}>{Icons.eye('var(--text-secondary)', 14)} Details</button>
                   )}
-                  {/* No "Add to Calendar" here. It saved "Visit <venue>" for today at
-                      8 PM whatever the plan, which is a calendar entry nobody made.
-                      The plan path is the button above: start a flock here, and
-                      the flock's real time lands on the calendar by itself. */}
+                  {/* No "Add to Calendar" here. */}
                 </div>
               </m.div>
               )}

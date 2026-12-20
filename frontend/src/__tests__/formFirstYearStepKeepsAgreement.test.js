@@ -1,27 +1,6 @@
 /**
- * WHERE THE FORM COMES FIRST, A PROVIDER'S YEAR STEP KEEPS THE AGREEMENT AND
- * THE FORM'S ERROR BOX ON SCREEN.
- *
- * On a host where Apple is not offered (a preview deploy, a laptop), the
- * sign-up screen and the venue portal draw the email form first and the
- * providers under it. While a provider's year step is open the form steps
- * aside so there is one year field on screen. But two things inside the form
- * are not fields, and they went with it:
- *
- *   - the agreement ("Creating an account means you agree to..."). On the
- *     venue portal's sign-in half a brand-new Google account is answered 403
- *     needsDob with the proof held, the Google step opens, and the bar's
- *     Continue created the account with no agreement on screen;
- *   - the form's error box. A message meant for it, "Add the year you were
- *     born above first, then continue with Google.", was written into a box
- *     nobody could see, so the Google button looked dead.
- *
- * While a step is open both are now drawn outside the form: the box above the
- * step and the agreement under it, word for word. The providers-first layout
- * (the iPhone app, flockcorp.com) is unchanged, and is pinned at the bottom.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false formFirstYearStepKeepsAgreement
+ * On a host where Apple is not offered (a preview deploy, a laptop), the sign-up screen
+ * and the venue portal draw the email form first and the providers under it.
  */
 
 const React = require('react');
@@ -72,9 +51,6 @@ const api = require('../services/api');
 const SignupScreen = require('../components/auth/SignupScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
-// Guideline 1.2 and 5.1.1(ii): the words and the three pages, as every auth
-// screen draws them (firstSessionAccountFixes.test.js holds the three source
-// copies to one another).
 const CONSENT_TEXT = 'Creating an account means you agree to the Terms, Privacy Policy, and Community Guidelines, including the product analytics they describe.';
 const CONSENT_HREFS = [
   'https://www.flockcorp.com/terms',
@@ -120,10 +96,8 @@ const openSignup = () => {
   return { ...utils, onSignupSuccess };
 };
 
-// A sign-up half with the form first asks the year before Google, so the step
-// opens there only when the server asks for the year after Google's sheet
-// anyway. The step is drawn for whatever the server says, so it is opened
-// here that way.
+// A sign-up half with the form first asks the year before Google, so the step opens there
+// only when the server asks for the year after Google's sheet anyway.
 const openStepFromYearFirst = async (utils) => {
   fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: '1990' } });
   api.googleLoginWithToken.mockRejectedValueOnce(yearAsk());
@@ -131,9 +105,6 @@ const openStepFromYearFirst = async (utils) => {
   await waitFor(() => expect(continueButton(utils)).not.toBeNull());
 };
 
-// The hold is spent (a lapsed token is a 401), so the step puts the Google
-// button back with the year kept. Emptying the year and tapping Google then
-// earns the sentence meant for the form's box.
 const toRetapWithEmptyYear = async (utils) => {
   api.googleLoginWithToken.mockRejectedValueOnce(httpError(401, 'Google sign-in expired.'));
   fireEvent.click(continueButton(utils));

@@ -1,44 +1,13 @@
 /**
- * PAST FLOCKS + PERSON BIO — the 2026-08 history/rerun/bio drop, locked shut.
- *
- * What shipped, each item a thing a later edit can silently unwind:
- *
- *   1. BIO ON THE OWN-PROFILE EDIT SCREEN. A textarea capped at 200 with a
- *      live counter, saved through the existing profile save, optimistic with
- *      rollback on error. The hardcoded fake bio ("Love exploring new
- *      places!") that no server ever saw is gone for good.
- *
- *   2. BIO ON THE PERSON CARD. Opening someone's sheet lazily fetches
- *      GET /api/users/:id/card; loading draws one quiet skeleton line; a
- *      missing bio (404 = blocked either way, or a backend without the route)
- *      renders NOTHING extra — never an error, never a toast.
- *
- *   3. PAST FLOCKS + "DO IT AGAIN". A Past screen lists completed/cancelled
- *      flocks from GET /api/flocks/history with skeleton loading, an inline
- *      retry on failure (a failed load must never read as "nothing here
- *      yet"), and a rerun that lands in the new flock's chat exactly the way
- *      flock creation does.
- *
- * Source-scanning, not rendering, for the same reason as every other App.js
- * suite here: each fact under test is a call-site choice in a 16,500-line
- * monolith.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * A textarea capped at 200 with a live counter, saved through the existing profile save,
+ * optimistic with rollback on error.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-// The Edit Profile form is mounted by the profile and settings screen (the You
-// tab), which left App.js on 2026-08-27 for screens/ProfileSettings.js. The bio
-// state it seeds from (profileBio) stayed in App.js, so both files are read: the
+// The bio state it seeds from (profileBio) stayed in App.js, so both files are read: the
 // state resolves in the first, the mount in the second.
-// The past flocks screen left App.js for screens/PastFlocksScreen.js on
-// 2026-09-13, fetched on demand because nothing can land on it at first
-// paint. The state, the loader and the rerun handler behind it stayed in
-// App.js, so both files are read here as well: the state and the switch arm
-// resolve in the first, the screen in the second.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'PastFlocksScreen.js'), 'utf8');
@@ -70,21 +39,16 @@ function region(startMarker, endMarker) {
   return APP.slice(start, end);
 }
 
-/** THE SCREEN ITSELF. It used to be sliced out of App.js between its own
- *  declaration and the next screen's banner, and that end marker rotted
- *  once already when the create screen moved out from underneath it. The
- *  screen is its own file now, screens/PastFlocksScreen.js, which holds
- *  nothing but this screen, so the region is that file from its export
- *  declaration down. Same shape as flockDetailRebuild.test.js. */
+/**
+ * The screen is its own file now, screens/PastFlocksScreen.js, which holds nothing but
+ * this screen, so the region is that file from its export declaration down.
+ */
 function screenRegion() {
   const start = PAST_FLOCKS.indexOf('export default function PastFlocksScreen(');
   expect(start).toBeGreaterThan(-1);
   return PAST_FLOCKS.slice(start);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// The service wrappers — thin, and shaped exactly like the backend contract
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('api.js wrappers', () => {
   it('getUserCard hits GET /api/users/:id/card', () => {
@@ -114,18 +78,8 @@ describe('api.js wrappers', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Own bio on the edit-profile screen
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('own bio editing', () => {
-  // The form left App.js on 2026-08-26. It was declared inside ProfileScreen,
-  // which is declared inside FlockAppInner, and mounted as an element, so
-  // React rebuilt its component type on every render of the shell and threw
-  // away the DOM holding whatever had been typed, this textarea included. It
-  // is components/EditProfileForm.js now, so the whole file is the region.
-  // ProfileScreen itself left App.js on 2026-08-27 for screens/ProfileSettings.js,
-  // so the Edit Profile mount is now in that screen file, which APP reads.
   const form = fs.readFileSync(
     path.join(__dirname, '..', 'components', 'EditProfileForm.js'),
     'utf8'
@@ -166,9 +120,6 @@ describe('own bio editing', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Bio on the person card
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('person card bio', () => {
   const open = region('const openUserProfile = useCallback', 'const closeUserProfile');
@@ -206,9 +157,6 @@ describe('person card bio', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. Past flocks + Do it again
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('past flocks screen', () => {
   const screen = screenRegion();
@@ -218,10 +166,8 @@ describe('past flocks screen', () => {
   const rerunCode = codeOnly(rerun);
 
   it('the screen is wired into the boundaried switch', () => {
-    // MOUNTED, not called. The screen is a lazy chunk now, so the arm names
-    // every value it reads in one prop bag and renders it as an element
-    // inside a Suspense boundary. Calling it would bundle it back into the
-    // boot chunk and would put its body inside FlockAppInner's own render.
+    // The screen is a lazy chunk now, so the arm names every value it reads in one prop
+    // bag and renders it as an element inside a Suspense boundary.
     const arm = region("if (currentScreen === 'pastFlocks') {", "if (currentScreen === 'detail') {");
     expect(arm).toContain('const pastFlocksProps = {');
     expect(arm).toContain('<React.Suspense fallback={<ScreenChunkFallback />}>');
@@ -230,10 +176,8 @@ describe('past flocks screen', () => {
   });
 
   it('the chunk is re-armable, so one failed fetch is not permanent', () => {
-    // React.lazy remembers a rejected import for ever, so a `const` binding
-    // would leave Past flocks dead for the life of the page after one bad
-    // fetch. The binding is a `let` and the crash fallback's re-arm rebuilds
-    // it.
+    // React.lazy remembers a rejected import for ever, so a `const` binding would leave
+    // Past flocks dead for the life of the page after one bad fetch.
     expect(APP).toContain("let PastFlocksScreen = React.lazy(() => import('./screens/PastFlocksScreen'));");
     expect(APP).toContain("  PastFlocksScreen = React.lazy(() => import('./screens/PastFlocksScreen'));");
   });
@@ -262,14 +206,6 @@ describe('past flocks screen', () => {
   });
 
   it('the real empty state names itself, and carries a bird', () => {
-    // This used to read "one quiet sentence, no illustration" and pinned the
-    // absence of any mark. From TestFlight build 26: "Birds on empty and
-    // error states. Yes. It should be everywhere." So the sentence became a
-    // BirdNote. What is still pinned is the part that mattered: this state
-    // says plainly that there is nothing here, rather than looking like a
-    // load that has not finished.
-    // The title alone since its explainer line went with the fine print
-    // (2026-11-28).
     expect(screen).toContain('title="Nothing here yet"');
     expect(screen).not.toContain('A flock lands here once its night has been and gone.');
     // Still not the full-bleed EmptyMark flock, which belongs to the Nest and
@@ -297,9 +233,7 @@ describe('past flocks screen', () => {
   });
 
   it('a rerun the server reports closed is not opened as tonight\'s plan', () => {
-    // The server answers 201 with closed:true when the plan it just made
-    // ended before its invites landed. Opening that as voting would show a
-    // finished plan as open.
+    // Opening that as voting would show a finished plan as open.
     expect(rerunCode).toContain('if (data.closed) {');
     expect(rerunCode.indexOf('if (data.closed) {')).toBeLessThan(rerunCode.indexOf('newlyCreatedFlockRef.current = f.id'));
   });
@@ -316,9 +250,7 @@ describe('past flocks screen', () => {
     expect(rerunCode).toContain('next.setDate(next.getDate() + 7)');
   });
 
-  // Lifted out of App.js and executed. The server answers 201 with
-  // invitesFailed when the plan was made and its invites could not be sent;
-  // it used to answer 500, and the tap again made a second copy.
+  // Lifted out of App.js and executed.
   const OPEN = 'const handleRerunFlock = useCallback(async (pf) => {';
   const CLOSE = '\n  }, [rerunningFlockId, authUser, needsEmailVerification, showToast]);';
   const RERUN_BODY = APP.slice(APP.indexOf(OPEN) + OPEN.length, APP.indexOf(CLOSE, APP.indexOf(OPEN)));

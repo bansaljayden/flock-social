@@ -1,14 +1,4 @@
-/**
- * The plan list and the DM list are asked for beside /api/auth/me at a cold
- * launch, instead of after /me answers and the signed-in tree mounts.
- *
- * Measured on the local stack: GET /api/flocks started about 440 ms after /me
- * did and was the last of eleven requests at mount, while the server answers
- * it in a few milliseconds. services/api.js primes both reads when /me goes
- * out; the two loaders take them once. This pins the handing out (once, fresh
- * enough, same token), the failure rules, the sign-out, and the one case where
- * the primed list must not be used: an invite redeemed at boot.
- */
+/** services/api.js primes both reads when /me goes out; the two loaders take them once. */
 import { primeBootReads, takeBootRead, dropBootReads, clearLocalSession } from '../services/api';
 
 const fs = require('fs');
@@ -30,9 +20,7 @@ function setOnline(value) {
 }
 const urls = () => global.fetch.mock.calls.map(([u]) => String(u).replace(/^https?:\/\/[^/]+/, ''));
 
-// The Nest's own reads, primed beside the two lists. Answered by default in
-// every test here, so a read nobody scripted cannot fail into request()'s GET
-// retries and land in the next test's fetch mock.
+// The Nest's own reads, primed beside the two lists.
 const NEST_READS = {
   '/api/users/stats': () => jsonRes({ streak: 0, friendCount: 0 }),
   '/api/friends/pending': () => jsonRes({ requests: [] }),
@@ -174,9 +162,6 @@ describe('primeBootReads and takeBootRead', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// App.js: where the reads are primed and taken
-// ---------------------------------------------------------------------------
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
 function callbackFrom(source, marker) {

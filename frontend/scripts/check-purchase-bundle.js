@@ -1,34 +1,5 @@
-// WHAT A BUILT BUNDLE SELLS, CHECKED AGAINST WHAT ITS PURCHASES MODE ALLOWS.
-//
-//   node scripts/check-purchase-bundle.js iap            reads build/static/js
-//   node scripts/check-purchase-bundle.js iap --build    builds first (below)
-//   node scripts/check-purchase-bundle.js off|web [--build] [--dir=<build dir>]
-//
-// REACT_APP_PURCHASES has three modes (src/lib/purchasesBuild.js):
-//   iap  the App Store build. Flock Pro through Apple's in-app purchase and
-//        nothing else: it MUST carry the RevenueCat SDK and the Pro sheet, and
-//        NONE of the web's ways to pay. Guideline 3.1.1: no link, button or
-//        price that leads to a purchase outside the App Store, and Roost is
-//        never sold in the app.
-//   off  sells nothing: none of the web's ways to pay, and no RevenueCat SDK.
-//   web  unset, the website: Stripe's checkout calls are there. Checked so the
-//        patterns below are known to find what they look for.
-//
-// THE STRINGS, NOT THE WHOLE TEXT. Minified code names variables $9, $99 and
-// so on once a scope runs out of shorter names, so "$99" in the raw text can be
-// a variable as easily as a Roost price. The file is tokenized (acorn, which
-// webpack itself parses with) and only its string, template and regular
-// expression literals are searched, plus its names for the one pattern that
-// can be a name (FLOCKFRIENDS).
-//
-// --build runs `npm run build` (scripts/build.js) for the mode, with CI=true
-// and source maps on, into a folder of its own under the system temp folder
-// (--dir moves it), so build/ is never overwritten. The source maps are read
-// too when they are there: their source lists say whether the RevenueCat SDK
-// was bundled, the same signal codemagic.yaml's RevenueCat key step reads.
-//
-// Exits 1 with every problem listed, 0 when the bundle holds exactly what its
-// mode allows.
+// REACT_APP_PURCHASES has three modes (src/lib/purchasesBuild.js): iap the App Store
+// build.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -48,9 +19,8 @@ const WEB_PURCHASE = [
   { label: 'a Roost price', text: '$99' },
 ];
 
-// What the web halves of the Pro sheet, the You tab's Flock Pro row and the
-// venue dashboard say. Their absence is how the iap build shows the halves
-// were compiled out rather than only hidden.
+// What the web halves of the Pro sheet, the You tab's Flock Pro row and the venue
+// dashboard say.
 const WEB_HALF_WORDS = [
   'Opening checkout',
   'Flock Pro is not on sale on the web yet.',

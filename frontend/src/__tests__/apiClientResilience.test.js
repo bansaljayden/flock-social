@@ -1,21 +1,6 @@
 /**
- * API client resilience — the offline / retry / timeout / captive-portal
- * behavior that decides whether Flock feels solid or broken on venue wifi.
- *
- * The one failure mode worth naming: a captive portal (venue wifi with a
- * sign-in page) answers EVERY request with 200 OK and its own HTML login
- * page. Before the guard these tests pin, that HTML was handed to callers as
- * if it were data, and the crash happened later, deep in App.js, as a
- * TypeError on a property read. The contract now: a 2xx that is not JSON on a
- * JSON API is a network failure, thrown with err.isNetworkError (and
- * err.isCaptivePortal), never returned and never surfaced as a SyntaxError.
- *
- * Retry policy pinned here:
- *   - GETs get up to two retries with backoff on fast network failures,
- *     502/503/504, and truncated bodies.
- *   - Timeouts are never retried (one already cost the full budget).
- *   - Captive-portal responses are never retried (deterministic).
- *   - Writes are never retried, full stop: a replayed POST double-posts.
+ * API client resilience — the offline / retry / timeout / captive-portal behavior that
+ * decides whether Flock feels solid or broken on venue wifi.
  */
 
 import request, { getBlockedUsers, getFriendByCode, uploadProfileImage } from '../services/api';
@@ -27,9 +12,6 @@ import { io } from 'socket.io-client';
 const fs = require('fs');
 const path = require('path');
 
-// A plain function, NOT jest.fn(impl): CRA sets resetMocks: true, which
-// strips implementations off every jest.fn between tests, and an io() that
-// returns undefined crashes createSocket.
 jest.mock('socket.io-client', () => {
   const mockInstances = [];
   function mockIo() {
@@ -288,12 +270,8 @@ describe('userSettings sync', () => {
 
   test('every App.js reader of a synced boolean compares against the string, never truthiness', () => {
     const appSource = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    // If one of these patterns disappears, a refactor changed how a synced
-    // boolean is read. String(false) is 'false' and 'false' is truthy, so the
-    // reader MUST compare against the string. Update the reader to keep the
-    // comparison, then update this pin.
-    // The boot-path initializer reads through the guarded helper (lib/storage)
-    // so a storage that throws cannot blank the screen; the comparison stays.
+    // If one of these patterns disappears, a refactor changed how a synced boolean is
+    // read.
     expect(appSource).toContain("lsGet('flock_location_enabled') !== 'false'");
     expect(appSource).toContain("localStorage.getItem('flock_location_enabled') === 'false'");
     expect(appSource).toContain("localStorage.getItem('flock_safety_on') !== 'false'");
@@ -362,13 +340,6 @@ describe('socket resilience', () => {
   });
 
   test('a venue room outlives one screen leaving while another still holds it', () => {
-    // `venue:{placeId}` is joined from two independent effects in App.js, the map
-    // bottom sheet and the venue owner's dashboard, so a verified owner who taps
-    // their own venue and then opens their dashboard holds one room twice. While
-    // the registry was a Set the dashboard's cleanup emitted leave_venue and took
-    // the id out of the replay registry, and the sheet behind it went quiet with
-    // no symptom at all: its listeners were still registered, and the events were
-    // addressed to a room this connection had just been removed from.
     localStorage.setItem('flockToken', 'tok');
     const instance = socketApi.connectSocket();
     instance.connected = true;
@@ -440,10 +411,6 @@ describe('socket resilience', () => {
   });
 
   test('dmVoteVenue tells the truth about whether the vote left the device', () => {
-    // Same contract as sendMessage above, and it did not have it. The guard was
-    // `if (socket?.connected) socket.emit(...)` with no return, so a vote cast
-    // in a tunnel emitted nothing and answered nothing, and the DM vote panel
-    // had no way to know it had just flipped a tile over a dead socket.
     localStorage.setItem('flockToken', 'tok');
     const instance = socketApi.connectSocket();
 

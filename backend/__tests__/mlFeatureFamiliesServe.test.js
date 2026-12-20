@@ -1,24 +1,4 @@
-// ---------------------------------------------------------------------------
-// AN ARTIFACT THAT LISTS THE LIVE AND SPORTS FEATURES IS SERVED THEM.
-//
-// mlLiveFeatureParity and mlSportsParity prove the feature arithmetic equals
-// the Python. This proves the plumbing: that predictBusyness, for an artifact
-// whose feature_names lists the two families, reads the offset row with its
-// readings, the curve an hour earlier and the game schedule, and hands the
-// graph exactly the vector scripts/ml/train/bandEval.js replays for the same
-// reading (the vector the band gate scores). The artifact is the shipped one,
-// with whichever of the eleven names it does not list appended (all of them
-// while v2.6.0-starling shipped; none since 2.8.0-starling, which lists both
-// families), and the graph is replaced by a stand-in that records its input
-// and answers a delta of zero.
-//
-// It also pins that such an artifact is not handed the trailing offset a
-// second time after the model (artifactLearnsOffset), and that its numbers say
-// a live reading is in them exactly when one was in the graph's inputs
-// (liveFeaturesUsedReadings, usedLiveReadings, liveReadingsReached).
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// mlLiveFeatureParity and mlSportsParity prove the feature arithmetic equals the Python.
 
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
@@ -31,9 +11,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// One open of the shipped graph for the six fresh predictors below (see the
-// helper); each still gets its own session object, which is what lets a case
-// replace `run` on it.
 require('./helpers/sharedOnnxSession');
 const B = require('../scripts/ml/train/bandEval');
 const crowdEngine = require('../services/crowdEngine');
@@ -42,9 +19,8 @@ const FX = require('./helpers/bandEvalFixture');
 const MODELS_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'models');
 const PREDICTOR = require.resolve('../services/mlPredictor');
 
-// Three games on the fixture's dates: a home evening game at an arena 2 km from
-// the fixture's venues, an away game, and a home afternoon game elsewhere in
-// market. The fixture's far venue (105) is ~18 km away: in market, not near.
+// Three games on the fixture's dates: a home evening game at an arena 2 km from the
+// fixture's venues, an away game, and a home afternoon game elsewhere in market.
 const SPORTS_ROWS = [
   { is_home: true, event_local_date: '2026-09-04', event_local_time: '19:05:00', venue_lat: 40.6181, venue_lon: -75.4712 },
   { is_home: false, event_local_date: '2026-09-05', event_local_time: '13:00:00', venue_lat: null, venue_lon: null },
@@ -136,27 +112,10 @@ test('predictBusyness hands a live-and-sports artifact the vector the band repla
   }
 });
 
-// ── Whether such an artifact's numbers say a live reading is in them ───────
-//
-// A model that takes the live features is handed no offset after it
-// (artifactLearnsOffset), and under a version the nowcast tables were not
-// fitted on, no nowcast either, so the offset and the nowcast alone said "no
-// live readings" about every number it made, the hour-old reading among its
-// inputs included. That is the number model_when_fresh serves wherever the
-// reading is fresh, and what Birdie is told about it (live_readings).
 
 const SWITCHES = ['CROWD_SERVE_MODE', 'CROWD_NOWCAST_ENABLED', 'CROWD_QMAP_ENABLED', 'CROWD_NO_CURVE_FALLBACK'];
 
-// The fixture through predictBusyness under `env`, for the shipped metadata
-// with the live family in it (appended where the artifact does not list it),
-// the graph a stand-in that records its input. Each response comes back with
-// the vector its graph was handed (null where no graph ran: a rule-engine exit
-// or the curve_offset side).
-// The artifact's version is the one the model nowcast tables were fitted on
-// (NOWCAST_MODEL_FITTED_ON) unless `version` names another: that is the
-// version the shipped artifact carried when these cases were written, and the
-// only one under which a model number can carry a nowcast beside a reading in
-// its inputs. `version` is a retrained artifact's, which gets no nowcast.
+// `version` is a retrained artifact's, which gets no nowcast.
 async function serveLiveArtifact(env, { version = null } = {}) {
   const fx = FX.buildFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-live-readings-'));
@@ -224,9 +183,6 @@ for (const [label, env, version = null] of [
   ['with the model and the nowcast on', { CROWD_SERVE_MODE: 'model', CROWD_NOWCAST_ENABLED: 'true' }],
   ['under model_when_fresh with the nowcast on', { CROWD_SERVE_MODE: 'model_when_fresh', CROWD_NOWCAST_ENABLED: 'true' }],
   ['under model_when_fresh with the nowcast off', { CROWD_SERVE_MODE: 'model_when_fresh' }],
-  // The November ship: a retrained version, which the model nowcast tables
-  // were not fitted on (nowcastBaseKey), so its model side carries no nowcast
-  // and the reading in its inputs is the only live reading in its numbers.
   ['under model_when_fresh with the nowcast on, for a retrained version', { CROWD_SERVE_MODE: 'model_when_fresh', CROWD_NOWCAST_ENABLED: 'true' }, '2.8.0-retrained'],
   // And the shipped version itself, as production serves it.
   ['with the model and the nowcast on, for the shipped version, as production serves it', { CROWD_SERVE_MODE: 'model', CROWD_NOWCAST_ENABLED: 'true' }, '2.8.0-starling'],

@@ -1,19 +1,6 @@
 /**
- * SOMEBODY JOINED: THE CARD SETS ITS COUNT FROM THE SERVER'S, IT DOES NOT ADD ONE.
- *
- * A person who answered a plan's invite link as a guest and then joined with
- * their account is one person. The server retires the guest answer, announces
- * it as removed, and then announces the join. A card that had loaded the
- * plan's guests takes the guest off and one off its count, then adds one for
- * the member: right. A card that had never opened the plan holds no guest row,
- * so nothing came off, and the join's "+1" left it counting the same person
- * twice until its next read.
- *
- * The join event now carries how many are going, read after the join
- * (backend utils/guestRsvp.js goingCount), and the card uses it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * A person who answered a plan's invite link as a guest and then joined with their
+ * account is one person.
  */
 
 const fs = require('fs');
@@ -42,9 +29,7 @@ const join = (extra = {}) => ({ flockId: 41, userId: 13, userName: 'Priya Shah',
 
 describe('a join that carries the going count', () => {
   test('a card that never loaded the guests is not left counting the joiner twice', () => {
-    // Three members and Priya's guest answer: four going. The card came from
-    // the list read, which carries the count and no guest rows, so the
-    // "guest removed" event before this one changed nothing on it.
+    // Three members and Priya's guest answer: four going.
     const card = { id: 41, memberCount: 4, members: [{ id: 9, status: 'accepted' }] };
     const [after] = hear([card], join({ going: 4 }));
     expect(after.memberCount).toBe(4);

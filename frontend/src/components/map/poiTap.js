@@ -1,17 +1,4 @@
-// WHICH BASEMAP PLACES OPEN AS VENUES WHEN TAPPED, AND FROM WHAT ZOOM.
-//
-// The Flock basemap draws places from OpenStreetMap as small glyphs once the
-// map is at street level (flockStyle/buildFlockStyle.js, "THE POI POLICY"):
-// food and drink from zoom 15, nightlife from 14, culture from 13. They exist in
-// every city, not only where Flock collects crowd readings, but they are only
-// pictures on the canvas, so a tap on one did nothing. From POI_TAP_MIN_ZOOM a
-// tap on one of the places below is looked up on the server
-// (GET /api/venues/resolve-poi, one free IDs-only Google lookup, cached) and
-// opens in the same venue sheet as a search result.
-//
-// Only places a group would go to are offered. A bus stop, a pharmacy or a
-// school is drawn but not opened, and casinos are drawn but not opened either:
-// Flock's audience starts at 13.
+// Only places a group would go to are offered.
 
 export const POI_TAP_MIN_ZOOM = 15;
 
@@ -38,14 +25,7 @@ const opens = (layerId, props) => {
   return false;
 };
 
-/**
- * The place a tap opens, from the features the map reports under it, or null.
- * Pure: the map query happens in poiUnderTap.
- *
- * @param {Array} features  map.queryRenderedFeatures results
- * @param {number} zoom     the map's zoom when it was tapped
- * @returns {{name: string, lat: number, lng: number, layerId: string} | null}
- */
+/** The place a tap opens, from the features the map reports under it, or null. */
 export function pickTappablePoi(features, zoom) {
   if (!(zoom >= POI_TAP_MIN_ZOOM) || !Array.isArray(features)) return null;
   for (const layerId of TAPPABLE_POI_LAYER_IDS) {
@@ -65,8 +45,8 @@ export function pickTappablePoi(features, zoom) {
 }
 
 /**
- * Ask the map what is under a tap, at street zoom only, on the layers this
- * style actually has (asking MapLibre about a layer it does not have throws).
+ * Ask the map what is under a tap, at street zoom only, on the layers this style actually
+ * has (asking MapLibre about a layer it does not have throws).
  */
 export function poiUnderTap(map, point) {
   if (!map || !point) return null;

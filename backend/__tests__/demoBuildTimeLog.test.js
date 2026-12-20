@@ -1,6 +1,3 @@
-// The demo's cold area build says where its time went (routes/publicCrowd.js
-// logBuildTime): one line for a slow build, naming the four steps in order,
-// and nothing for a quick one, so a hit or a fast miss never fills the log.
 const { test } = require('node:test');
 const assert = require('node:assert');
 

@@ -1,34 +1,7 @@
 'use strict';
 
-// THE MAPTILER METER.
-//
-// How many map sessions and API requests this billing period has used, read
-// from MapTiler's own service API, so the money hub can say how close the
-// account is to the Flex allowance and to the spending limit. Nothing in this
-// repo counts map loads: the map runs in the browser and talks to MapTiler
-// directly, so MapTiler is the only place the count exists.
-//
-// GET https://service.maptiler.com/v1/analytics/api_usage/timeline
-//   period=current_billing_period  the period the bill is for, which runs from
-//                                  the day the plan renews, not the calendar month
-//   classifier=services            totals per service, never per key
-//   format=json                    one answer carries every group (session,
-//                                  request, export) and the period's first day
-// Header: Authorization: Token <MAPTILER_SERVICE_TOKEN>
-//
-// THE TOKEN. It is read from process.env.MAPTILER_SERVICE_TOKEN at call time
-// and goes nowhere but that header. It is never logged, never returned and
-// never part of an error: a failure is logged by its HTTP status or the
-// error's name alone, because a fetch error's message can quote the request.
-//
-// A FAILURE IS NEVER A ZERO. With no token the answer is 'unset'; a refusal, a
-// timeout or an answer in a shape this file does not know is 'failed', with
-// our own words for why and no numbers.
-//
-// HELD FOR 30 MINUTES. The analytics are daily figures, so reading them on
-// every hub load would only cost MapTiler calls. One process holds the cache;
-// the application runs on one server (Railway numReplicas 1), so there is no
-// second copy to disagree with it.
+// Nothing in this repo counts map loads: the map runs in the browser and talks to
+// MapTiler directly, so MapTiler is the only place the count exists.
 
 const costModel = require('./costModel');
 
@@ -66,10 +39,7 @@ function addOneMonth(ymd) {
   return ymdOfMs(Date.UTC(y, m, Math.min(d, last)));
 }
 
-// Which allowance a session item draws on. Map and weather sessions share the
-// main pool; search and 3D sessions have their own. MapTiler names its items
-// in the answer's legend, and an item this file cannot place counts against
-// the main pool, so an unfamiliar name can only bring a warning forward.
+// Which allowance a session item draws on.
 function sessionPool(text) {
   if (/search|geocod/i.test(text)) return 'searchSessions';
   if (/\b3d\b|splat/i.test(text)) return 'sessions3d';
@@ -77,8 +47,8 @@ function sessionPool(text) {
 }
 
 /**
- * Dollars past the Flex allowances for a set of counts, in cents, rounded once
- * at the end (the hub's rule: sum unrounded, round once).
+ * Dollars past the Flex allowances for a set of counts, in cents, rounded once at the end
+ * (the hub's rule: sum unrounded, round once).
  */
 function overageCents({ sessions = 0, searchSessions = 0, sessions3d = 0, requests = 0 } = {}) {
   const r = costModel.RATES.maptiler;
@@ -100,10 +70,7 @@ function included() {
   };
 }
 
-/**
- * Turn MapTiler's JSON answer into totals. Returns null for a shape this file
- * does not know, which the caller reports as a failed read.
- */
+/** Turn MapTiler's JSON answer into totals. */
 function parseTimeline(body) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.datasets) || !isYmd(body.since)) return null;
   const labels = new Map();
@@ -120,9 +87,8 @@ function parseTimeline(body) {
       if (!Number.isFinite(v) || v < 0) return null;
       count += v;
     }
-    // Today's usage arrives apart from the closed days, as estimated_data
-    // ({date, value}) for a day already missing from data. Without it the
-    // meter read 0 through the whole first day of every period.
+    // Today's usage arrives apart from the closed days, as estimated_data ({date, value})
+    // for a day already missing from data.
     const est = ds.estimated_data;
     if (est && typeof est === 'object' && !ds.data.some((p) => p && p.date === est.date)) {
       const v = Number(est.value);
@@ -140,10 +106,7 @@ function parseTimeline(body) {
   return { since: body.since, until: isYmd(body.until) ? body.until : null, totals, byItem };
 }
 
-/**
- * The period's arithmetic and the pace, from parsed totals and today's date.
- * Separate from the read so the suite can work it at any boundary.
- */
+/** The period's arithmetic and the pace, from parsed totals and today's date. */
 function summarize(parsed, now = new Date()) {
   const today = ymdOfMs(now.getTime());
   const since = parsed.since;
@@ -236,15 +199,7 @@ async function readOnce({ fetchImpl, now, token }) {
   return summarize(parsed, now);
 }
 
-/**
- * This billing period's MapTiler usage.
- *
- * @param {object} [opts]
- * @param {Function} [opts.fetchImpl] a fetch, for the suite; global fetch otherwise
- * @param {Date} [opts.now]
- * @param {boolean} [opts.force] skip the hold, but not within a minute of the last read
- * @returns {Promise<object>} { status: 'read'|'unset'|'failed', ... } with `cached`
- */
+/** This billing period's MapTiler usage. */
 async function readUsage({ fetchImpl = null, now = new Date(), force = false } = {}) {
   const token = plainToken();
   if (!token) return { ...unset(), cached: false };

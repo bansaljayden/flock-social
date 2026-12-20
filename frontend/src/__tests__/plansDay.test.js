@@ -1,10 +1,4 @@
-/**
- * A DAY ON PLANS: its order, what is still coming up, and the add form.
- *
- * On a phone the Add button appeared dead. Its form was drawn under everything
- * else on the day, below the bottom of the screen, so the tap changed nothing
- * the person could see (tools/e2e/plans.spec.js holds that in a real browser).
- */
+/** Its order, what is still coming up, and the add form. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import CalendarScreen from '../screens/CalendarScreen';

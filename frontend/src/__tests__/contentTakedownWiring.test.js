@@ -1,41 +1,9 @@
-/**
- * Live moderation takedowns, client side.
- *
- * WHAT THIS COVERS
- *   1. services/socket.js really registers 'content_removed' and
- *      'content_restored' THROUGH THE SUBSCRIPTION REGISTRY, so the listener
- *      survives the socket instance being replaced (token swap, fatal-auth
- *      teardown, session expiry). socket.io-client is mocked, so this is the
- *      real module under a fake transport, not a source scan.
- *   2. App.js's takedown reducers, extracted from source and evaluated. They
- *      are pure functions of state precisely so they can be exercised without
- *      mounting a 17k-line component that pulls in maplibre and a QR scanner.
- *   3. The cross-file invariant: every content type
- *      backend/routes/admin.js can emit a takedown for is accounted for in
- *      App.js. This repo has shipped "a route widened a set of values and the
- *      thing behind it did not" three separate times (migrations 003, 016 and
- *      017 each fix an instance), and a takedown type the client silently
- *      ignores is that same bug.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- * It is the first test file in frontend/, so that command goes from "no tests
- * found" to running this.
- */
+/** Live moderation takedowns, client side. */
 
 const fs = require('fs');
 const path = require('path');
 
-// ───────────────────────────────────────────────────────────────────────────
-// A fake socket.io-client. Every io() call records a new instance and every
-// .on() lands in a map we can inspect, which is how "did the registry re-apply
-// the subscription to the NEW instance?" becomes an assertion.
-// ───────────────────────────────────────────────────────────────────────────
-// NOTE: plain functions, not jest.fn(). react-scripts sets resetMocks: true,
-// which strips the implementation off every jest mock function before each
-// test — a jest.fn() factory here returns undefined from the second test on.
+// NOTE: plain functions, not jest.fn().
 jest.mock('socket.io-client', () => {
   const instances = [];
   const io = () => {
@@ -78,34 +46,22 @@ const {
 const instances = socketIoClient.__instances;
 const has = (instance, event, cb) => !!instance.handlers.get(event)?.has(cb);
 
-// ───────────────────────────────────────────────────────────────────────────
-// Source readers. App.js cannot be imported here (it is the whole app), so the
-// pure reducers are lifted out of it by name and evaluated.
-// ───────────────────────────────────────────────────────────────────────────
+// App.js cannot be imported here (it is the whole app), so the pure reducers are lifted
+// out of it by name and evaluated.
 const APP_PATH = path.resolve(__dirname, '../App.js');
 const VENUE_DASHBOARD_PATH = path.resolve(__dirname, '../screens/VenueDashboard.js');
 const SOCKET_PATH = path.resolve(__dirname, '../services/socket.js');
 const ADMIN_PATH = path.resolve(__dirname, '../../../backend/routes/admin.js');
 
-// Normalised to LF: these files are CRLF on disk, and a multi-line assertion
-// written with \n would pass on a checkout with one convention and fail on the
-// other, which is a test failure that says nothing about the code.
 const readSource = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
 const appSource = readSource(APP_PATH) + readSource(VENUE_DASHBOARD_PATH);
 const socketSource = readSource(SOCKET_PATH);
 const adminSource = readSource(ADMIN_PATH);
 
 /**
- * Pull `const <name> = …;` out of a source file, from a module-scope
- * declaration (column 0) to the semicolon that closes it. Strings, template
- * literals and both comment styles are skipped so a `;` or a brace inside one
- * cannot end the scan early — the reducers below carry long prose comments
- * with apostrophes and braces in them.
+ * Pull `const <name> = …;` out of a source file, from a module-scope declaration (column
+ * 0) to the semicolon that closes it.
  */
 function extractDeclaration(source, name) {
   const start = source.search(new RegExp(`^const ${name} = `, 'm'));
@@ -168,9 +124,6 @@ const {
   dropContentById,
 } = reducers;
 
-// ───────────────────────────────────────────────────────────────────────────
-// 1. socket.js — the subscription registry
-// ───────────────────────────────────────────────────────────────────────────
 describe('socket.js takedown subscriptions', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -256,9 +209,6 @@ describe('socket.js takedown subscriptions', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 2. The reducers
-// ───────────────────────────────────────────────────────────────────────────
 describe('applyTakedownToFlocks', () => {
   const flocks = () => ([
     { id: 1, memberCount: 3, messages: [{ id: 10, text: 'hi' }, { id: 11, text: 'bye' }], guests: [] },
@@ -336,9 +286,8 @@ describe('applyTakedownToFlocks', () => {
     for (const contentType of ['dm', 'story', 'venue_review', 'venue_promotion', 'venue_event']) {
       // A message id…
       expect(applyTakedownToFlocks(before, { contentType, contentId: 10, flockId: 1 })).toBe(before);
-      // …and a guest id. Separate tables share an id space, so a venue_review
-      // with id 5 must not be able to evict the guest whose row id is 5. The
-      // type guard is the only thing standing between those two.
+      // Separate tables share an id space, so a venue_review with id 5 must not be able
+      // to evict the guest whose row id is 5.
       expect(applyTakedownToFlocks(before, { contentType, contentId: 5, flockId: 2 })).toBe(before);
     }
   });
@@ -436,9 +385,7 @@ describe('applyTakedownToDms', () => {
     expect(applyTakedownToDms(before, { contentType: 'dm', contentId: null })).toBe(before);
   });
 
-  // A reply carries a verbatim copy of the body it quotes, rendered above the
-  // bubble. Dropping the original and leaving the quote leaves the exact words
-  // on screen, which is the one thing the takedown is for.
+  // A reply carries a verbatim copy of the body it quotes, rendered above the bubble.
   test('strips the quote out of every reply to the taken-down message', () => {
     const before = [{
       userId: 7,
@@ -551,9 +498,6 @@ describe('dropContentById', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3. Client and server agree on what a takedown is
-// ───────────────────────────────────────────────────────────────────────────
 describe('the client is in step with routes/admin.js', () => {
   const serverTypes = (() => {
     const start = adminSource.indexOf('const TAKEDOWN_TARGETS = {');
@@ -597,13 +541,8 @@ describe('the client is in step with routes/admin.js', () => {
   });
 
   test('the open composers that quote or edit the content are cleared with it', () => {
-    // The reply bar quotes the message body under "Replying to …", so a
-    // takedown that leaves it open leaves the removed words on screen. Scoped
-    // per type: messages.id and direct_messages.id are separate sequences.
-    // The FLOCK half of this pin left 2026-08-27 with the flock reply
-    // feature itself: the affordance was wired to nothing and was removed,
-    // so no flock reply bar exists to leak removed words. DM reply is real
-    // and its hygiene stays pinned.
+    // The reply bar quotes the message body under "Replying to …", so a takedown that
+    // leaves it open leaves the removed words on screen.
     expect(appSource).toContain(
       'setDmReplyingTo(prev => (prev && sameContentId(prev.id, ev.contentId) ? null : prev))'
     );
@@ -633,9 +572,6 @@ describe('the client is in step with routes/admin.js', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4. The venue dashboard's swallowed reads
-// ───────────────────────────────────────────────────────────────────────────
 describe('venue dashboard list reads', () => {
   test('neither incoming flocks nor reviews swallows a failure into an empty list', () => {
     expect(appSource).not.toContain('getIncomingFlocks().catch(');
@@ -678,10 +614,6 @@ describe('venue dashboard list reads', () => {
   });
 
   test('the confident empty states are suppressed when the read never landed', () => {
-    // The unverified branch (2026-09-04) sits between the failed-read guard
-    // and the empty state: a feed the server withheld is not an empty feed.
-    // And a loading line ahead of it since 2026-10-03: a read that has not
-    // answered yet is not told it has no flocks either.
     expect(appSource).toMatch(/\(venueListErrors\.incomingFlocks \|\| venueListErrors\.incomingFlocksLocked\) \? null : !venueListLoaded\.incomingFlocks \? \([\s\S]{0,400}?\) : venueListErrors\.incomingFlocksUnverified \? \(/);
     expect(appSource).toContain('venueListErrors.reviews ? (');
   });

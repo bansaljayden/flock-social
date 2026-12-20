@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// DRINK DEALS GO ONLY TO PEOPLE WE KNOW ARE 21 (utils/over21.js, App Store
-// Guideline 1.4.3).
-//
-// Flock's floor is 13 and the iPhone app asks for no date of birth, so a venue
-// promotion or a Ticketmaster event about alcohol is served only to an account
-// whose stored date of birth makes it 21 today. This file pins the word list
-// word for word, the matcher's edges, the age rule, and every serving path:
-// /public-promotions, /public-events (a venue's own events on its card), the
-// three Ticketmaster event endpoints (whose answers are cached for everyone in
-// a cell, so the filter has to run per viewer on the way out), the crowd card's
-// event name, and the path that carries neither (Birdie). The owner's own
-// lists are pinned to stay whole.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -114,9 +101,6 @@ const AGE_30 = `${thisYear - 30}-01-01`;
 const AGE_20 = `${thisYear - 20}-12-31`; // 19 or 20 depending on the day, never 21
 const viewerDob = (dob) => [DOB_SQL, () => ({ rows: dob === undefined ? [] : [{ date_of_birth: dob }] })];
 
-// ===========================================================================
-// 1. The list, word for word
-// ===========================================================================
 
 test('the drink words are exactly the reviewed list', () => {
   assert.deepStrictEqual([...over21.DRINK_WORDS], [
@@ -227,9 +211,6 @@ test('an event is read by its name, headliners and genres, never by its logistic
   assert.strictEqual(over21.eventIsOver21(null), false);
 });
 
-// ===========================================================================
-// 2. The age rule
-// ===========================================================================
 
 test('21 by the stored date of birth, on the birthday and not the day before', () => {
   const now = new Date('2026-10-18T12:00:00Z');
@@ -263,9 +244,6 @@ test('the viewer is read from users.date_of_birth, and any failure is "not known
   assert.strictEqual(untouched.calls.length, 0);
 });
 
-// ===========================================================================
-// 3. /public-promotions
-// ===========================================================================
 
 const WINGS = { id: 11, title: 'Half-price wings', description: null, time_slot: 'All Day', days: 'Daily' };
 const DRAFTS = { id: 12, title: '$5 drafts', description: null, time_slot: 'Late Night', days: 'Fri-Sun' };
@@ -334,14 +312,7 @@ test('the owner\'s own list still carries every deal it wrote', async () => {
   assert.strictEqual(ran(DOB_SQL).length, 0);
 });
 
-// ===========================================================================
-// 3b. /public-events (a venue's own events, on its card)
-// ===========================================================================
-//
-// The rows below are what the SELECT hands back, so they have already passed
-// the verified, banned, hidden, deleted, date and reported tests the SQL runs
-// (venuePublicEventsRealDb.test.js runs that SQL on a real Postgres). What is
-// left to the route, and pinned here, is the 21 rule on the way out.
+// /public-events (a venue's own events, on its card)
 
 const dayAhead = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const QUIZ = { id: 21, title: 'Quiz night', event_date: dayAhead(3), event_time: '8 PM' };
@@ -395,9 +366,6 @@ test('every box a venue event card prints is read, and only the title can say th
   assert.strictEqual(over21.venueEventIsOver21(null), false);
 });
 
-// ===========================================================================
-// 4. The event endpoints
-// ===========================================================================
 
 const tmEvent = (id, name, extra = {}) => ({
   id,
@@ -481,9 +449,6 @@ test('a list with no drink event costs no birthday read', async () => {
   assert.strictEqual(ran(DOB_SQL).length, 0);
 });
 
-// ===========================================================================
-// 5. The paths that are pinned by their source
-// ===========================================================================
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
@@ -494,13 +459,6 @@ test('the crowd card drops a drink event\'s name for every viewer', () => {
 });
 
 test('Birdie is handed a deal only through the 21 rule, and no event', () => {
-  // Its tools and its context line were read for this: venues, crowd numbers
-  // without the event alert, the user's own plans and friends, weather. Since
-  // 2026-11-03 a search result also carries the venue's deal (routes/ai.js
-  // withVenueDeals), and it is read through utils/venueDeals.js, which applies
-  // the 21 rule for the person asking. Birdie still reads no deal or event
-  // table itself, so the one door a deal has is the one with the rule on it;
-  // birdieVenueDeals.test.js walks it with minors and accounts with no age.
   const src = read('routes/ai.js');
   assert.doesNotMatch(src, /venue_promotions|venue_events|eventAlert|nearestName|app\.ticketmaster\.com|\/api\/events/);
   assert.match(src, /require\('\.\.\/utils\/venueDeals'\)/);
@@ -509,9 +467,8 @@ test('Birdie is handed a deal only through the 21 rule, and no event', () => {
 });
 
 test('venue events reach their owner, admins, moderators, and the venue card through ONE gated read', () => {
-  // Until 2026-10-20 this pinned "nobody but the owner, admins and moderators".
-  // GET /public-events is the one change to that: a single read, gated the way
-  // the promotions read is, with the 21 rule on its way out.
+  // GET /public-events is the one change to that: a single read, gated the way the
+  // promotions read is, with the 21 rule on its way out.
   const readers = fs.readdirSync(path.join(__dirname, '..', 'routes'))
     .filter((f) => f.endsWith('.js') && /venue_events/.test(read(`routes/${f}`)))
     .sort();

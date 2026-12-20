@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE FLOCK LIST RUNS AS A NAMED STATEMENT AND FALLS BACK WHEN A MIGRATION
-// CHANGES ITS RESULT ROW.
-//
-// GET /api/flocks is parsed and planned once per pooled connection instead of
-// on every request (routes/flocks.js, queryFlockList). Its SELECT starts with
-// `f.*`, so a migration that adds a column to flocks makes Postgres refuse the
-// already-prepared statement with 0A000 on the server that was running before
-// the deploy. Pinned here:
-//   1. The list goes out named, with the same text and values as before.
-//   2. On 0A000 the same request answers from an unnamed query, and every later
-//      request in this process skips the named one.
-//   3. Any other database error still reaches the route's own 500.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

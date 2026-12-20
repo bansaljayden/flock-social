@@ -1,108 +1,6 @@
 /**
- * THE CHAT'S BOOKKEEPING: which bubble a stored row is, where it goes, and
- * what a late answer from the server may put back.
- *
- * Nine things, each of which went wrong quietly:
- *
- *   1. Two sends that look alike (two photos with no caption, "ok" twice) in
- *      flight together were matched to their echoes on content, so the one
- *      the server finished first settled the first bubble. Each send now
- *      carries its own client id, the server hands it back on the sender's
- *      copies, and the echo is matched on that alone (echoMatches).
- *   2. A flock message reached only the device that sent it, and an own
- *      message with no bubble was dropped, so a second device never showed
- *      what its owner said. The server echoes to the whole account now and
- *      the app shows it.
- *   3. A failed or sending bubble was thrown away when ANY stored row had the
- *      same text, another member's included, and the reload store with it.
- *      Only the caller's own row, issued after the send began, counts now,
- *      one row per send (sendLandedAs, landedSends).
- *   4 and 5. An unsent or taken-down message, and a blocked member's words,
- *      stayed in reply quotes and in the pinned bar. The takedown's clear now
- *      takes the pin too, and unsend and block run through it.
- *   6. A history read already in flight when a message was unsent, hidden or
- *      its sender blocked put it straight back. Retractions are logged and a
- *      read drops whatever was retracted after it went out.
- *   7. A typing name stayed up forever when its stop was lost. Names expire
- *      unless refreshed, and the typist refreshes while typing.
- *   8. Rows were appended in arrival order, which is not the server's order,
- *      so the thread reordered itself on reload (orderByServerId).
- *   9. The same account reacting from two devices: the second device's
- *      "already reacted" rolled back a reaction the server kept.
- *   10. Two captionless photos, one landed and one failed: a history read
- *      matched the landed row to whichever bubble came first, so the photo
- *      that never arrived could vanish (reload store included) while the
- *      bubble left behind offered to retry the one that had. A stored row
- *      never settles a photo by its looks now; its own echo does, even once
- *      the row is already on screen, and so does a stored row that carries
- *      the send's client id (tenthTraceFixes.test.js).
- *   11. A history read that went out before a block, answering after it,
- *      replaced the pins and the page, and pins or quotes of the blocked
- *      person's OLDER messages came back. A read overtaken by a later one of
- *      the same chat now changes nothing, and a block drops the blocked
- *      person's pins and quotes by the author id both carry.
- *   12. A block cleaned quotes only of messages loaded here, so a quote of an
- *      older one survived every keepOlder merge. The author id reaches those.
- *   13. Your own DM from another device, into a thread this device did not
- *      have, made an inbox row named after you.
- *   14. A photo sent over REST whose row a history read brought in while the
- *      send was in flight: the answer gave the bubble that row's id, so the
- *      thread held two rows under one id. The bubble goes instead, flock and
- *      DM.
- *   15. A live row built before a block and landing after it kept its quote
- *      of the blocked person: a reply by somebody else in any plan but the
- *      open one, and your own echo in a DM thread emptied for the person who
- *      was blocked. The quote goes by its author id, which the DM quote now
- *      carries too.
- *   16. Two reads of the DM list answering out of order: the older answer
- *      replaced the list last and took away the thread the newer one brought
- *      in. An overtaken read changes nothing, and the newest puts the loading
- *      flag down.
- *   17. A pin or unpin answer cut before a block and landing after it put the
- *      blocked person's pin back on the bar. It is filtered like the live copy.
- *   18. A socket send that landed but lost its echo: a history read brought
- *      its row in and took the bubble down, and then the eight second timer
- *      failed it anyway and stored it, so the next read put the delivered
- *      message back as a failed copy with a retry. The timer fails only a
- *      bubble still on screen and still sending.
- *   19. A read of the DM list that went out before a block and landed after
- *      it put the blocked person's row back: name, photo, last message. The
- *      read notes where the retraction log stood, and anybody blocked since
- *      is left as the block left them.
- *   20. The same delivered message came back two more ways. Over HTTP: the
- *      socket came back, its read brought the row in, the request's answer
- *      was lost, and the failure path toasted, failed and stored it anyway.
- *      And through the timer, when the read's merge had not rendered yet by
- *      the time the timer fired. Then the opposite, from deciding early: a
- *      read that matched a look-alike sent from another device was taken for
- *      this send's delivery, and the send was left sending with no way to
- *      fail. A failure path now queues an update that fails the bubble only
- *      if the newest state still shows it sending, and the toast and the copy
- *      in the reload store follow what that update decided, as the render
- *      commits (settleSendFailures).
- *   21. The newest message unsent, or taken down, while the phone's socket was
- *      down: nobody told this device, the next read came back without it, and
- *      the merge carried it across as a row "newer than the page". Only a row
- *      that arrived after the read went out rides across it now (`held`).
- *   22. A catch-up after more than a page of messages: the newest fifty came
- *      back and the scrollback was spliced under them, hiding the ones in
- *      between where "Load earlier" could never reach. A full page that
- *      reaches nothing on screen replaces it and puts "Load earlier" back.
- *      And "on screen" is measured before the socket dropped: one message
- *      that arrived live between the reconnect and the read sat above the
- *      hole, shared the page, and made it look joined. The reconnect sampler
- *      keeps the lists as they stood while the socket was last up, and the
- *      catch-up measures its page against that (heldBeforeDrop, `reach`).
- *
- * App.js cannot be imported (it is the whole app), so its pure helpers are
- * lifted out by name and run, the way chatSurface.test.js and
- * contentTakedownWiring.test.js do it. The socket handlers and the two
- * callbacks behind 10 to 13 are lifted too and run against stand-ins for the
- * refs and setters they close over. Where a behaviour is only reachable
- * through a mounted hook it is pinned on the source instead, and says so.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * Which bubble a stored row is, where it goes, and what a late answer from the server may
+ * put back.
  */
 
 const fs = require('fs');
@@ -234,10 +132,6 @@ function between(source, from, to) {
   return source.slice(start, end);
 }
 
-// The arrow function a socket subscription is handed inside an effect, found
-// by the line that subscribes (`const unsub = onNewMessage(`) and
-// brace-matched to its end, skipping strings and comments the way the two
-// extractors above do.
 function liftListener(source, opener) {
   const at = source.indexOf(opener);
   if (at === -1) throw new Error(`liftListener: no \`${opener}\` in source`);
@@ -292,9 +186,6 @@ const bubble = (id, text, { clientId, afterId, failed = false, image = null, typ
   ...(image ? { image } : {}), ...(failed ? { failed: true } : { pending: true }),
 });
 
-// ---------------------------------------------------------------------------
-// 1. Which send an echo belongs to
-// ---------------------------------------------------------------------------
 describe('an echo settles the bubble that sent it, not the one that looks like it', () => {
   test('client ids are short, safe for the server, and different every time', () => {
     const ids = new Set();
@@ -348,11 +239,7 @@ describe('an echo settles the bubble that sent it, not the one that looks like i
   });
 });
 
-// ---------------------------------------------------------------------------
-// The two live handlers, lifted and run. Each closes over refs and setters
-// inside FlockAppInner; these are stand-ins with the same names.
-// ---------------------------------------------------------------------------
-// `blocked` is who this device has blocked by the time the row lands.
+// The two live handlers, lifted and run.
 function flockEcho({ flocks, pending = [], blocked = [] }) {
   const state = { flocks, storeRemoved: [], timersCleared: [] };
   const pendingEchoRef = { current: new Map(pending) };
@@ -405,14 +292,8 @@ const AT = '2026-09-25T20:00:00Z';
 const flockWire = (id, over = {}) => ({ id, flock_id: 7, sender_id: ME, sender_name: 'Ava', message_text: '', message_type: 'text', created_at: AT, ...over });
 const dmWire = (id, over = {}) => ({ id, sender_id: ME, receiver_id: 5, sender_name: 'Ava', message_text: 'hey', message_type: 'text', created_at: AT, ...over });
 
-// ---------------------------------------------------------------------------
-// 2. The sender's other devices
-// ---------------------------------------------------------------------------
 describe("an own message with no bubble is this account's other device, and it is shown", () => {
   test('the flock echo handler appends it through the history mapper instead of dropping it', () => {
-    // The old handler ended in `if (staleIdx === -1) return prev;` under a
-    // comment saying the server echoed only to the sending socket, which the
-    // server no longer does.
     const handler = between(appSource, 'const unsub = onNewMessage((msg) => {', '// ── RECEIPTS ARRIVING');
     // Through the history mapper, minus a quote of somebody blocked (15).
     expect(handler).toMatch(/if \(at === -1\) \{[\s\S]*?updated\.push\(withoutBlockedQuote\(mapFlockRow\(msg, authUser\?\.id\), blockedIdsRef\.current\)\);/);
@@ -455,9 +336,6 @@ describe("an own message with no bubble is this account's other device, and it i
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. Only your own later row settles an unsettled send
-// ---------------------------------------------------------------------------
 describe('a history read only settles a send that could really be it', () => {
   test("another member's identical line does not take your failed one", () => {
     const failed = bubble(1700000000001, 'ok', { failed: true, afterId: 10 });
@@ -553,9 +431,6 @@ function liftedFlockLoader(flocks = [{ id: 7, messages: [], pins: [] }], { atTop
   return { state, reads, load, retractionsRef };
 }
 
-// ---------------------------------------------------------------------------
-// 10. A photo is settled by its own echo, never by a row that looks like it
-// ---------------------------------------------------------------------------
 describe('a stored row never settles a photo; its own echo does', () => {
   const THUMB = 'data:image/jpeg;base64,THUMB';
   const photo = (id, clientId, { failed = false } = {}) => bubble(id, '', {
@@ -659,12 +534,6 @@ describe('a stored row never settles a photo; its own echo does', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// A photo arrives live as its thumbnail
-// ---------------------------------------------------------------------------
-// The server sends image_url null on every live copy of a row that has a
-// thumbnail, the history read's rule (toLiveImageShape in
-// backend/sockets/handlers.js), instead of the full photo to every socket.
 describe('a live photo row carries its thumbnail and no full image', () => {
   const FULL = 'data:image/jpeg;base64,FULLFULL';
   const THUMB = 'data:image/jpeg;base64,THUMB';
@@ -718,9 +587,6 @@ describe('a live photo row carries its thumbnail and no full image', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4 and 5. A pin and a quote go with the message
-// ---------------------------------------------------------------------------
 describe('the takedown clear takes the pin as well as the bubble and the quotes', () => {
   const flocks = () => ([{
     id: 1,
@@ -759,9 +625,6 @@ describe('the takedown clear takes the pin as well as the bubble and the quotes'
   });
 });
 
-// ---------------------------------------------------------------------------
-// 12. A block reaches quotes and pins of messages that are not loaded here
-// ---------------------------------------------------------------------------
 describe('a block takes the blocked person\'s words out of every quote and pin, loaded or not', () => {
   function block({ flocks, selectedFlockId = null }) {
     const state = { flocks, reads: [] };
@@ -845,9 +708,6 @@ describe('a block takes the blocked person\'s words out of every quote and pin, 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 6. A late history answer does not bring back what was retracted
-// ---------------------------------------------------------------------------
 describe('a history read older than an unsend, a takedown or a block', () => {
   const log = [
     { seq: 1, kind: 'flock', messageId: 5 },
@@ -928,9 +788,6 @@ describe('a history read older than an unsend, a takedown or a block', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 11. A read from before a block, answering after it
-// ---------------------------------------------------------------------------
 describe('a read from before a block does not bring back the blocked person\'s pins and quotes', () => {
   const blockedSince = () => H.retractedSince([{ seq: 1, senderId: 9 }], 0, 'flock');
 
@@ -1043,9 +900,6 @@ describe('a read from before a block does not bring back the blocked person\'s p
   });
 });
 
-// ---------------------------------------------------------------------------
-// 7. Typing names expire unless refreshed
-// ---------------------------------------------------------------------------
 describe('a typing name that is not refreshed comes off the screen', () => {
   test('the expiry outlasts two refreshes, so one lost frame does not blink it', () => {
     expect(H.TYPING_REFRESH_MS).toBeGreaterThan(0);
@@ -1065,9 +919,6 @@ describe('a typing name that is not refreshed comes off the screen', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 8. The server's order
-// ---------------------------------------------------------------------------
 describe('rows sit in id order once both have one', () => {
   test('a row that arrives late goes in front of the newer one it lost the race to', () => {
     const list = [{ id: 10 }, { id: 12 }, { id: 11 }];
@@ -1100,9 +951,6 @@ describe('rows sit in id order once both have one', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 9. A second device's reaction
-// ---------------------------------------------------------------------------
 describe("the same account reacting on two devices keeps the reaction the server kept", () => {
   function runReaction({ had = false, failWith }) {
     const state = {
@@ -1161,9 +1009,6 @@ describe("the same account reacting on two devices keeps the reaction the server
   });
 });
 
-// ---------------------------------------------------------------------------
-// The two transport helpers
-// ---------------------------------------------------------------------------
 describe('the wire', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -1215,16 +1060,10 @@ describe('the wire', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 14. A photo sent over REST whose row a history read already brought in
-// ---------------------------------------------------------------------------
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const PHOTO = 'data:image/jpeg;base64,PHOTO';
 const PHOTO_THUMB = 'data:image/jpeg;base64,THUMB';
 
-// The two send paths, lifted and run with the socket down, so each send goes
-// over REST and waits for a test to answer it: sends[n] is the nth POST's
-// { resolve, reject }.
 function liftedFlockTransmit(flocks) {
   const state = { flocks, toasts: [], failedStored: [] };
   const sends = [];
@@ -1297,9 +1136,8 @@ describe('a photo sent over REST whose row a history read already brought in', (
     await flush();
     expect(run.sends).toHaveLength(1);
     const bubbleId = run.state.flocks[0].messages.find((m) => m.pending).id;
-    // A read lands while the POST is out (a reconnect's catch-up, a way back
-    // into the chat). It carries the photo's row and, rightly, leaves the
-    // bubble up: no stored row settles a photo (10).
+    // A read lands while the POST is out (a reconnect's catch-up, a way back into the
+    // chat).
     const landed = row(21, '', { type: 'image', thumb: PHOTO_THUMB });
     run.state.flocks = [{ ...run.state.flocks[0], messages: H.mergeHistory(run.state.flocks[0].messages, [row(20, 'before'), landed]) }];
     expect(run.state.flocks[0].messages.map((m) => m.id)).toEqual([20, 21, bubbleId]);
@@ -1360,9 +1198,6 @@ describe('a photo sent over REST whose row a history read already brought in', (
   });
 });
 
-// ---------------------------------------------------------------------------
-// 15. A live row built before a block keeps no quote of the blocked person
-// ---------------------------------------------------------------------------
 describe('a live row built before a block does not bring back a quote of the blocked person', () => {
   // Cy (9) is blocked by the time these rows land. Bo (2) is not.
   const quoteOf = (id, text, senderId, name) => ({ id, message_text: text, message_type: 'text', sender_id: senderId, sender_name: name });
@@ -1410,9 +1245,8 @@ describe('a live row built before a block does not bring back a quote of the blo
   });
 
   test('your own DM echo, in a thread emptied for the person who was blocked, lands without their words', () => {
-    // Bo (5) blocked this account, so the thread was emptied and left open
-    // under the notice that it is closed. Your own reply to Bo, sent from
-    // another device a moment before, is exempt from the sender check.
+    // Your own reply to Bo, sent from another device a moment before, is exempt from the
+    // sender check.
     const run = dmEcho({ threads: [{ userId: 5, name: 'Bo', messages: [], unread: 0 }], blocked: [5] });
     run.handler(dmWire(44, { message_text: 'on my way', reply_to: { id: 40, message_text: 'where are you', sender_id: 5, sender_name: 'Bo' } }));
     const [own] = run.state.threads[0].messages;
@@ -1423,9 +1257,6 @@ describe('a live row built before a block does not bring back a quote of the blo
   });
 });
 
-// ---------------------------------------------------------------------------
-// 16. Two reads of the DM list answering out of order
-// ---------------------------------------------------------------------------
 describe('two reads of the DM list answering out of order', () => {
   const conv = (userId, name, over = {}) => ({
     userId, name, image: null, lastMessage: 'hi', lastMessageTime: AT, lastMessageIsYou: false, unread: 0, ...over,
@@ -1457,9 +1288,7 @@ describe('two reads of the DM list answering out of order', () => {
 
   test('an older answer landing last does not take away the thread the newer one brought in', async () => {
     const run = liftedDmListLoader([{ ...conv(5, 'Bo'), messages: [] }]);
-    // A reconnect's read leaves first, before your message from another
-    // device is stored. That message's echo, for a thread this device does
-    // not hold, starts the second.
+    // A reconnect's read leaves first, before your message from another device is stored.
     const reconnectRead = run.load();
     const echoRead = run.load();
     run.reads[1].resolve({ conversations: [conv(8, 'Di', { lastMessageIsYou: true }), conv(5, 'Bo')] });
@@ -1506,9 +1335,6 @@ describe('two reads of the DM list answering out of order', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 17. A pin or unpin answer cut before a block
-// ---------------------------------------------------------------------------
 describe('a pin or unpin answer cut before a block does not put their pin back', () => {
   // applyPins and the two taps that call it, lifted and run. Each answer
   // waits for a test to give it: answers[n] resolves the nth request.
@@ -1529,10 +1355,8 @@ describe('a pin or unpin answer cut before a block does not put their pin back',
       showToast: (message) => state.toasts.push(message),
       apiPinFlockMessage: answer,
       apiUnpinFlockMessage: answer,
-      // Both taps change the bar before the answer and read the flock through
-      // flocksRef to do it (tapsAnswerAtOnce.test.js runs that half). The
-      // server's answer still lands through applyPins, which is what these
-      // tests are about.
+      // Both taps change the bar before the answer and read the flock through flocksRef
+      // to do it (tapsAnswerAtOnce.test.js runs that half).
       pinBusyRef: { current: new Set() },
       editPins: runLifted(`${liftCallback(appSource, 'editPins')}\nreturn editPins;`, {
         useCallback: (fn) => fn,
@@ -1584,10 +1408,6 @@ describe('a pin or unpin answer cut before a block does not put their pin back',
   });
 });
 
-// settleSendFailures, lifted: what runs as each render commits and carries out
-// what a send's failure update decided, the toast and the copy in the reload
-// store, or nothing at all (App.js, sendFailuresRef). 18 and 20 call it on
-// every commit, as the app's layout effect does.
 function liftedSettleSendFailures(sendFailuresRef) {
   return runLifted(`${liftCallback(appSource, 'settleSendFailures')}\nreturn settleSendFailures;`, {
     useCallback: (fn) => fn,
@@ -1595,17 +1415,9 @@ function liftedSettleSendFailures(sendFailuresRef) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// 18. A socket send that landed, lost its echo, and was brought in by a read
-// ---------------------------------------------------------------------------
 describe('a send delivered while its echo was lost never comes back as a failed copy', () => {
-  // The send path and the history read, lifted and run over ONE state, so the
-  // read settles the bubble the send drew. The socket is up and takes the
-  // send; its echo is what never arrives. The failure timer is held so a test
-  // can fire it: timers[n] is the nth timer's { fn, ms }. Every update here
-  // renders and commits at once, and settleSendFailures runs on each commit
-  // as it does in the app. The reload store is the real one, in jsdom's
-  // localStorage.
+  // The send path and the history read, lifted and run over ONE state, so the read
+  // settles the bubble the send drew.
   function liftedSocketSendAndRead(flocks) {
     const state = { flocks, errors: [], acks: [], toasts: [] };
     const timers = [];
@@ -1717,18 +1529,14 @@ describe('a send delivered while its echo was lost never comes back as a failed 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 19. A read of the DM list that went out before a block
-// ---------------------------------------------------------------------------
 describe('a DM list read from before a block does not put the blocked person back', () => {
   const conv = (userId, name, over = {}) => ({
     userId, name, image: null, lastMessage: 'hi', lastMessageTime: AT, lastMessageIsYou: false, unread: 0, ...over,
   });
   const thread = (userId, name, over = {}) => ({ ...conv(userId, name, over), messages: [] });
 
-  // loadDmConversations and handleUserBlocked, lifted and run over ONE list and
-  // ONE retraction log, the way FlockAppInner holds them. Each list read waits
-  // for a test to answer it: reads[n] is the nth read's { resolve, reject }.
+  // loadDmConversations and handleUserBlocked, lifted and run over ONE list and ONE
+  // retraction log, the way FlockAppInner holds them.
   function liftedListAndBlock({ threads, selectedDmId = null, deleted = [] }) {
     const state = { threads, deleted, flocks: [], screens: [] };
     const reads = [];
@@ -1844,18 +1652,7 @@ describe('a DM list read from before a block does not put the blocked person bac
   });
 });
 
-// ---------------------------------------------------------------------------
-// 20. A send's failure is decided by the newest state, on both transports
-// ---------------------------------------------------------------------------
 describe("a send's failure is decided by the newest state, whatever the transport", () => {
-  // The send path, the history read and the live echo, lifted and run over
-  // ONE state the way React holds it: `rendered` is what the last render
-  // committed and all that flocksRef can see, setFlocks only queues an update
-  // for the next render(), and each render() ends with settleSendFailures, as
-  // the app's layout effect does on every commit. The failure timer is held
-  // (timers[n]) and fireDue() fires every one still set; each request waits
-  // for a test to answer it (posts[n]); the reload store is the real one, in
-  // jsdom's localStorage.
   function liftedSendReadAndEcho({ socketUp }) {
     const state = { rendered: [{ id: 7, messages: [row(20, 'before')], pins: [] }], queue: [], toasts: [], cleared: [] };
     const timers = [];
@@ -2113,9 +1910,8 @@ describe("a send's failure is decided by the newest state, whatever the transpor
   });
 });
 
-// loadDmMessages, lifted the way liftedFlockLoader is: reads[n] is the nth
-// read's { resolve, reject }, and the thread list and "Load earlier" flags are
-// plain state.
+// loadDmMessages, lifted the way liftedFlockLoader is: reads[n] is the nth read's {
+// resolve, reject }, and the thread list and "Load earlier" flags are plain state.
 function liftedDmLoader(threads, { atTop = {} } = {}) {
   const state = { threads, atTop, blocked: {}, errors: [], acks: [] };
   const reads = [];
@@ -2153,9 +1949,6 @@ const dmSrv = (id, { senderId = 5 } = {}) => ({
   message_text: `d${id}`, message_type: 'text', created_at: AT,
 });
 
-// ---------------------------------------------------------------------------
-// 21. A newer row this device held, missing from the answer
-// ---------------------------------------------------------------------------
 describe('a message unsent while the socket was down does not come back with the next read', () => {
   test('a newer row that was on screen when the read went out, and is not in its answer, goes', () => {
     // Bob's 900 was the newest in the flock and on screen. He unsent it while
@@ -2206,9 +1999,6 @@ describe('a message unsent while the socket was down does not come back with the
   });
 });
 
-// ---------------------------------------------------------------------------
-// 22. A catch-up page that does not reach what was on screen
-// ---------------------------------------------------------------------------
 describe('a catch-up after more than a page of messages leaves no hidden hole', () => {
   const run = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => row(from + i, `m${from + i}`, { senderId: 2 }));
   const wire = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => srv(from + i, `m${from + i}`, { senderId: 2 }));
@@ -2287,9 +2077,7 @@ describe('a catch-up after more than a page of messages leaves no hidden hole', 
   });
 
   test('a row that arrived live after the reconnect does not make the page look joined', () => {
-    // Up to 100 on screen when the socket dropped. It came back, the room was
-    // rejoined, and 181 arrived live before the catch-up read went out, so
-    // 181 is on screen as the read leaves. The page is 132 to 181.
+    // Up to 100 on screen when the socket dropped.
     const before = run(51, 100);
     const local = [...before, row(181, 'live', { senderId: 2 })];
     const held = H.heldServerIds(local);
@@ -2519,11 +2307,7 @@ describe('a catch-up after more than a page of messages leaves no hidden hole', 
   });
 });
 
-// The two flags a chat screen reads are single values; the reads are per
-// conversation. A slow read of the chat you left used to print "This
-// conversation did not load" over the one you opened, and its finally took
-// down the new chat's spinner mid-read, flashing its empty state (app audit
-// 2026-10-03).
+// The two flags a chat screen reads are single values; the reads are per conversation.
 describe('the chat flags belong to the conversation on screen', () => {
   test('a slow read of the chat you left touches neither flag of the chat you opened', async () => {
     const spinner = [];

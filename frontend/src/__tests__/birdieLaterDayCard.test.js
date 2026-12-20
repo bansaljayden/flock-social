@@ -1,15 +1,6 @@
 /**
- * BIRDIE'S CARD FOR A LATER DAY (2026-11-06).
- *
- * Asked for a place "on the 13th", Birdie's cards came back with no crowd row
- * (the crowd tool could only speak about the next twelve hours). The server
- * now looks the place up for that day and the card carries how busy it usually
- * is then (`usual`, backend routes/ai.js A LATER DAY). The card draws it as one
- * line with small bars, "Usually busiest 7-9 PM Fri", when it has no number for
- * now; a live number keeps its row.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=birdieLaterDayCard
+ * The card draws it as one line with small bars, "Usually busiest 7-9 PM Fri", when it
+ * has no number for now; a live number keeps its row.
  */
 const React = require('react');
 const { render, screen, fireEvent, within } = require('@testing-library/react');
@@ -158,10 +149,8 @@ describe('the card', () => {
     expect(screen.getByText('Steady')).toBeTruthy();
   });
 
-  // The server sends a card about another day with no number for now (THE
-  // CARDS OF A LATER DAY, backend). Should one ever carry it, the row says
-  // whose hour the number is, so under an answer about the 13th "Steady 62%"
-  // cannot read as the 13th's crowd.
+  // The server sends a card about another day with no number for now (THE CARDS OF A
+  // LATER DAY, backend).
   test('a number for now on a card about another day says it is right now', () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 10, 5, 15, 44));
     try {
@@ -173,10 +162,8 @@ describe('the card', () => {
     }
   });
 
-  // At 320 wide the card leaves the row 159px, and at 390-430 it leaves 209px
-  // (measured in a browser, review 2026-11-06). The words wrap instead of
-  // losing the day or the hours to an ellipsis, and the bars hold one width
-  // however long the venue is open.
+  // The words wrap instead of losing the day or the hours to an ellipsis, and the bars
+  // hold one width however long the venue is open.
   test('the words wrap and are never cut; the bars are a sparkline of at most 48px', () => {
     const allNight = {
       ...USUAL, source: 'category_typical', busiest: { start: 21, end: 22 },
@@ -197,10 +184,8 @@ describe('the card', () => {
     expect(Number(short.container.querySelector('svg[data-usual-bars]').getAttribute('width'))).toBe(20);
   });
 
-  // jsdom resolves no var() and reads no stylesheet, so the two fills are read
-  // off the card and resolved against index.css's own light and dark blocks.
-  // The busiest bars took --accent-steel's fallback #2d5a87, which is what
-  // --border-mid (the other bars) is in dark: every bar was the same blue.
+  // jsdom resolves no var() and reads no stylesheet, so the two fills are read off the
+  // card and resolved against index.css's own light and dark blocks.
   test('the busiest bars and the rest are different colours in light and in dark', () => {
     const fs = require('fs');
     const path = require('path');
@@ -275,9 +260,8 @@ describe('the open pill', () => {
     expect(cardOpenPill({ is_open: null }, now)).toBeNull();
   });
 
-  // A search about Los Angeles made from New York: the pill read the opening
-  // on the phone's clock (8 PM for a 5 PM opening). The card now carries the
-  // venue's zone and the pill says the hour, and decides "today", there.
+  // A search about Los Angeles made from New York: the pill read the opening on the
+  // phone's clock (8 PM for a 5 PM opening).
   test('with the venue\'s zone: the hour and the day are the venue\'s, whatever the phone\'s clock', () => {
     const askedFromNewYork = new Date(Date.parse('2026-11-05T20:44:00Z')); // 3:44 PM ET, 12:44 PM PT
     const fivePmInLa = '2026-11-06T01:00:00Z'; // 5 PM PT, 8 PM ET

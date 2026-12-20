@@ -1,23 +1,3 @@
-/**
- * A DOUBLE TAP ON CREATE POSTS ONE DEAL, NOT TWO.
- *
- * The Promotion and Event modals on the venue dashboard hand their form to an
- * onSave that awaits the network, and the dashboard closes the modal only once
- * that resolves. Create had no in-flight state, so for the whole round trip it
- * stayed live over the same form. POST /promotions and POST /events are plain
- * INSERTs with nothing unique behind them, so a double tap on iOS, or a retap
- * while the request was slow, published the same deal (or event) twice on the
- * venue card.
- *
- * These drive the real modals from App.js: a second tap while a save is in
- * flight must not reach onSave, and a save that comes back without closing
- * the modal (a refusal the dashboard shows as a toast) must give the button
- * back so the owner can fix the text and try again.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern venueModalDoubleSubmit
- */
-
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PromoModal, EventModal } from '../App';
@@ -72,9 +52,8 @@ describe.each(MODALS)('$name', ({ Modal, fill }) => {
   });
 
   test('a save that leaves the modal open gives the button back, with the form intact', async () => {
-    // The dashboard answers a refusal (profanity screen, a taken-down row) with
-    // a toast and keeps the modal open. Holding the button after that would be
-    // a dead control over text the owner is about to correct.
+    // The dashboard answers a refusal (profanity screen, a taken-down row) with a toast
+    // and keeps the modal open.
     const first = deferred();
     const onSave = jest.fn()
       .mockImplementationOnce(() => first.promise)

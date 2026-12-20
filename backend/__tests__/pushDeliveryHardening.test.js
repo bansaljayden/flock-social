@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Push delivery — hardening round.
-//
-// `__tests__/pushDelivery.test.js` already pins deep links, the visibility gate,
-// the debounce and the stale-token codes. This file covers the defects that
-// survived it:
-//
-//   1. TEXT INTEGRITY. Every caller clips a preview with `substring(0, 100)`.
-//      A JS string is UTF-16, so that cuts CODE UNITS: a message whose 100th
-//      unit lands inside an emoji leaves a LONE SURROGATE. FCM's JSON parser
-//      rejects unpaired surrogates (400 INVALID_ARGUMENT), and because the
-//      complaint is about the PAYLOAD the token is correctly kept — so the same
-//      message fails forever, silently. Titles were never normalised at all.
-//   2. BLOCKING. routes/flocks.js awaited the whole push fan-out BEFORE it
-//      responded. firebase-admin's own deadline is 15s per attempt with retries,
-//      so an unreachable FCM held a flock-status response open for a minute.
-//      Its four call sites now push after responding; the deadline below is
-//      kept as the property that stops any FUTURE caller reintroducing it.
-//   3. TOKEN PRUNING. Deleting by row id alone can delete a token that has
-//      since been handed to a different account.
-//   4. ACTOR STATE. The visibility gate checked whether the RECIPIENT was
-//      banned or deleted, never whether the person the push NAMES was.
-//   5. CROWD ALERTS. Unsolicited pushes: an em dash in user-visible copy, a
-//      sentence that said "it's moderate now but expected to get moderate
-//      soon", a peak "coming up" that was the hour already in progress, a
-//      busyness claim about a venue with no data behind it, and a whole
-//      weather-and-scoring sweep run on a deployment where push is off.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
@@ -71,9 +44,6 @@ function on(re, fn) { handlers.push([re, fn]); }
 // with no high before it. Either one makes the JSON body invalid UTF-8.
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-// ---------------------------------------------------------------------------
-// 1. Text integrity
-// ---------------------------------------------------------------------------
 test('a preview clipped mid-emoji is not handed to FCM as broken UTF-16', () => {
   // Exactly how routes/messages.js and sockets/handlers.js build the preview.
   const raw = 'a'.repeat(99) + '\u{1F600}' + ' more text';
@@ -161,9 +131,6 @@ test('control characters never reach a lock screen', () => {
   assert.strictEqual(msg.notification.body, 'line one line two');
 });
 
-// ---------------------------------------------------------------------------
-// 2. A push must never hold a request open
-// ---------------------------------------------------------------------------
 test('a provider that never answers does not hold the caller forever', async () => {
   reset();
   // firebase-admin's own deadline is 15s per attempt and it retries, while
@@ -191,9 +158,6 @@ test('a provider that throws never rejects into the route that triggered it', as
   assert.ok(!log.some((q) => /DELETE FROM device_tokens/i.test(q.sql)), 'an unknown error is not a dead token');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Token pruning
-// ---------------------------------------------------------------------------
 test('the provider saying a token is gone deletes that token, scoped to the account', async () => {
   reset();
   on(/FROM device_tokens/i, () => ({ rows: [{ id: 11, token: 't1' }, { id: 12, token: 't2' }] }));
@@ -210,10 +174,8 @@ test('the provider saying a token is gone deletes that token, scoped to the acco
   const del = log.find((q) => /DELETE FROM device_tokens/i.test(q.sql));
   assert.ok(del, 'the dead token was pruned');
   assert.deepStrictEqual(del.params[0], [11]);
-  // A device token is transferable: routes/notifications.js reassigns the SAME
-  // ROW to a new account on ON CONFLICT (token) DO UPDATE. Deleting by id alone
-  // can therefore delete a registration that now belongs to someone else and
-  // was never the one that failed.
+  // A device token is transferable: routes/notifications.js reassigns the SAME ROW to a
+  // new account on ON CONFLICT (token) DO UPDATE.
   assert.ok(/user_id\s*=\s*\$2/i.test(del.sql), 'the delete is scoped to the user we pushed to');
   assert.strictEqual(del.params[1], 9);
 });
@@ -307,9 +269,6 @@ test('a transient provider failure never deletes a token', async () => {
   assert.ok(!log.some((q) => /DELETE FROM device_tokens/i.test(q.sql)));
 });
 
-// ---------------------------------------------------------------------------
-// 4. Who the push NAMES
-// ---------------------------------------------------------------------------
 test('a banned account cannot reach anyone through a push that names them', async () => {
   reset();
   on(/FROM user_blocks/i, () => ({ rows: [] }));
@@ -332,9 +291,6 @@ test('the actor question is actually asked of the database', async () => {
   await pushHelper.canNotify(1, { type: 'flock_invite', flockId: 7, fromUserId: 2 });
   const q = log.find((e) => /FROM users u/i.test(e.sql));
   assert.deepStrictEqual(q.params, [1, 7, 2]);
-  // Pinned against the SQL, not just the JS branch that reads the column: with
-  // a stubbed pool, a fix that reads `row.actor_banned` while the query stopped
-  // computing it would look identical from here.
   assert.match(q.sql, /FROM users a WHERE a\.id = \$3/i);
 });
 
@@ -349,15 +305,12 @@ test('a push that names nobody does not ask the database about nobody', async ()
   assert.ok(!/\$3/.test(q.sql), q.sql);
 });
 
-// ---------------------------------------------------------------------------
-// 5. Crowd alerts — unsolicited notifications
-// ---------------------------------------------------------------------------
 const { buildAlertMessage, pickPeak, hasEnoughData } = crowdAlerts.__testables;
 
 function score(n, label) { return { score: n, label }; }
 
 test('no crowd alert copy contains an em dash', () => {
-  // DESIGN-STANDARD rule 1, and this string went to a lock screen.
+  // house rule 1, and this string went to a lock screen.
   const cases = [
     buildAlertMessage({ venueName: 'The Pearl', currentScore: score(30, 'Not Busy'), eventScore: score(90, 'Very Busy'), peak: null }),
     buildAlertMessage({ venueName: 'The Pearl', currentScore: score(30, 'Not Busy'), eventScore: score(60, 'Moderate'), peak: null }),
@@ -372,9 +325,8 @@ test('no crowd alert copy contains an em dash', () => {
 });
 
 test('an alert never says a venue is going from busy to busy', () => {
-  // The rule engine's bands are 20/40/60/80, so a 41 -> 57 jump clears the
-  // +15 "getting busier" trigger without changing the word. The old copy read
-  // "It's moderate now but expected to get moderate soon."
+  // The rule engine's bands are 20/40/60/80, so a 41 -> 57 jump clears the +15 "getting
+  // busier" trigger without changing the word.
   const msg = buildAlertMessage({
     venueName: 'The Pearl',
     currentScore: score(41, 'Moderate'),
@@ -416,9 +368,8 @@ test('a peak that is "coming up" is never the hour already in progress', () => {
 });
 
 test('a venue we hold no data on never gets a busyness claim attached to it', () => {
-  // crowdAlerts builds a venue stub with types [], rating 0, reviews 0 when the
-  // place is not in ml_venues. Scoring that stub is scoring the clock, not the
-  // venue, and the app has a standing rule against showing fabricated numbers.
+  // crowdAlerts builds a venue stub with types [], rating 0, reviews 0 when the place is
+  // not in ml_venues.
   assert.strictEqual(hasEnoughData({ known: false, reviews: 0 }), false);
   assert.strictEqual(hasEnoughData({ known: true, reviews: 0 }), false);
   assert.strictEqual(hasEnoughData({ known: true, reviews: 120 }), true);
@@ -460,9 +411,8 @@ function scriptBusyFlock() {
   on(/FROM users u/i, () => ({ rows: [{ is_banned: false, actor_banned: false, can_see: true }] }));
 }
 
-// Drives the whole sweep with a scripted provider and reports what came out.
-// The clock is pinned: the sweep scores the venue on the hour it is actually
-// run, so on a real clock this test would pass at 9pm and prove nothing at 4am.
+// The clock is pinned: the sweep scores the venue on the hour it is actually run, so on a
+// real clock this test would pass at 9pm and prove nothing at 4am.
 async function runSweep(sendResult) {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-15T00:00:00Z') }); // Fri 8pm ET
   reset();
@@ -489,9 +439,7 @@ async function runSweep(sendResult) {
 }
 
 test('the alert claim is not burned when nothing could be delivered', async () => {
-  // Every recipient is registered but has no live device: sent 0. Counting the
-  // call as delivery marked the flock alerted forever on the strength of a
-  // notification that reached nobody.
+  // Every recipient is registered but has no live device: sent 0.
   const { sent, released } = await runSweep({ sent: 0, failed: 0 });
   assert.strictEqual(sent.length, 1, 'the sweep really did reach the provider');
   assert.strictEqual(released, 1, 'a flock nobody could be told about stays retryable');

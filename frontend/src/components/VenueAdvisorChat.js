@@ -6,88 +6,9 @@ import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 import { landingTop, awayFromEnd } from '../lib/threadLanding';
 
-// Roost, the chat half of the venue advisor: a Q&A thread on the venue
-// dashboard, below the insight cards.
-//
-// TWO WAYS IN, AND THE ANSWER ALWAYS SAYS WHICH KIND IT IS.
-//
-// The COMPOSER IS THE SURFACE. A box you type into is anchored at the bottom of
-// the card, always drawn, always the last thing the eye lands on, exactly the
-// way Birdie's box sits under Birdie's thread. Suggested questions (chips) are
-// the empty state's starting points, four of them, chosen by the server from
-// what this venue's data can actually answer; once a conversation exists they
-// fold away behind one line, because furniture that helped you start does not
-// need to sit between you and the thing you are already doing. The owner can
-// ask anything about their business, and the server routes it to exactly one of
-// three answers.
-//
-// It did not start that way. The field rendered only when the server said
-// `freeText: true`, and the server said false on every deploy because both of
-// its flags defaulted off, so a built and tested feature reached its owner as
-// an ABSENCE: no field, no explanation, nothing to notice was missing. Both
-// flags now default on (services/advisorFreeText.js), and this file no longer
-// has a state where the field is gone: when the server declines, the box is
-// still there, disabled, and its placeholder says typed questions are off. A decline
-// the owner can read is a decline. A decline they cannot see is a bug.
-//
-// Then it read as a widget rather than a conversation: a heading, a paragraph,
-// four chips, a disclosure, and a thin pill squeezed in underneath. The report
-// said "you actually should be typing it, like how you would type to" a
-// conversational AI assistant. What changed. The composer grew into a real box that
-// grows with the question. The thread became an exchange: the owner's words in
-// their own bubble on their own side, Roost's answer plain and full width
-// beneath it, which is how every chat that has to print long answers with
-// citations under them does it. The chips receded to one line once a
-// conversation exists. The explainer went (2026-11-28). And the thread
-// stopped being thrown away every time the owner touched the tab strip above
-// it.
-//
-//   grounded  built from typed facts about this venue. Renders with its
-//             sources line, exactly as a chip answer does, because it IS a
-//             chip answer: free text is another way to reach the same
-//             pipeline, never a second pipeline.
-//   advice    trade knowledge shaped by the venue's own numbers. Since
-//             2026-10-28 it reads like any other answer, and its sources line
-//             names the trade ("general restaurant practice") beside any of
-//             the venue's own facts it used. The inset rule and the "General
-//             advice, not from your data." line under every answer are gone:
-//             sources go at the end, not a disclaimer.
-//   refusal   declined, in quieter ink, saying what is missing. It never
-//             carries an upsell.
-//
-// EVERY ANSWER HAS ONE SHAPE (2026-10-28): a short direct answer first, up to
-// four points under it, and one sources line at the end. The server writes
-// the points as lines starting with a bullet, so a build that predates this
-// still reads them as paragraphs.
-//
-// The product name and the free-text field's availability both arrive from the
-// server (`name` and `freeText` on /questions), so a rename is one backend
-// line and the field explains itself rather than vanishing when the server
-// would decline it.
-//
-// WIRING (App.js, venue dashboard). Render below <VenueInsightCards ...>:
-//
-//   import VenueAdvisorChat from './components/VenueAdvisorChat';
-//   import { getAdvisorQuestions, askAdvisor, askAdvisorQuestion } from './services/api';
-//   ...
-//   <VenueAdvisorChat
-//     fetchQuestions={getAdvisorQuestions}
-//     ask={askAdvisor}
-//     askQuestion={askAdvisorQuestion}
-//     colors={colors}
-//   />
-//
-// Props are injected rather than imported (the VenueInsightCards pattern) so
-// this file has no dependency on the contended api.js and tests hand it
-// fixtures.
+// Roost, the chat half of the venue advisor: a Q&A thread on the venue dashboard, below
+// the insight cards.
 
-// THE BRAND IS SAID ONCE ON THIS SCREEN. VenueInsightCards titles the surface
-// "Roost"; this block sits a few hundred pixels below it in the same scroll, so
-// titling it "Roost" too printed the product name twice on one screen and told
-// the owner nothing either time. It is titled for what it is instead. The name
-// still arrives from the server for the places it belongs (the field's screen
-// reader label, the locked and error states, which can be read without the
-// cards above them in view), so a rename is still one backend line.
 const ADVISOR_NAME = 'Roost';
 const BLOCK_TITLE = 'Ask a question';
 
@@ -124,9 +45,7 @@ const QUIET_LINK_STYLE = {
   cursor: 'pointer',
 };
 
-// Human names for fact sources, mirroring the server's vocabulary. Unknown
-// sources fall back to their own id with the underscores removed, so a new
-// server-side source never renders as raw snake_case.
+// Human names for fact sources, mirroring the server's vocabulary.
 const SOURCE_LABELS = {
   intake: 'your settings',
   owner_report: 'your own readings',
@@ -141,9 +60,7 @@ const SOURCE_LABELS = {
   // venue shut (backend services/advisorFacts.js weekendClosedFact).
   google_listing: 'your Google listing',
   arithmetic: 'arithmetic on your numbers',
-  // What is typical for this kind of place: for a venue with no crowd history
-  // of its own, the dashboard's Week Ahead that Roost answers from (backend
-  // services/kindForecast.js). Said the way the answer itself says it.
+  // Said the way the answer itself says it.
   category_pattern: "Flock's forecast for places like yours",
   cohort_reported: 'readings from venues like yours',
   table_sensor: 'your table sensor',
@@ -156,12 +73,8 @@ const SOURCE_LABELS = {
 };
 const sourceLabel = (s) => SOURCE_LABELS[s] || String(s || '').replace(/_/g, ' ');
 
-// WHAT MADE A FORECAST NUMBER, when a serving switch made it without the
-// model. A week-ahead peak keeps source 'model_holdout' even then, and the
-// server sends the served arithmetic beside it as numberSource (only while a
-// switch is on). These are the server template's own words for the same
-// sources (advisorPhrasing SERVED_SOURCE_PHRASES); a model-made source keeps
-// its source's label.
+// A week-ahead peak keeps source 'model_holdout' even then, and the server sends the
+// served arithmetic beside it as numberSource (only while a switch is on).
 const SERVED_SOURCE_LABELS = {
   venue_pattern: "your venue's usual pattern",
   venue_pattern_live: "your venue's usual pattern and live readings",
@@ -175,8 +88,6 @@ export const answerSourceLabel = (s) => {
 };
 
 // The date a source speaks for, the way every card on this screen writes one.
-// Only a calendar date is printed: "owner-set" settings and a season carry no
-// day worth naming beside the source.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const sourceDate = (asOf) => {
   const m = typeof asOf === 'string' ? asOf.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
@@ -187,10 +98,8 @@ const sourceDate = (asOf) => {
   return `${month} ${Number(m[3])}${sameYear ? '' : `, ${m[1]}`}`;
 };
 
-// ONE LINE, AT THE END, naming every distinct source an answer used and the
-// latest date it speaks for. Until 2026-10-28 the template answer printed a
-// "(Model estimate, as of Aug 19.)" chip after every line as well; the sources are listed once, at the end. Answers with no sources (refusals,
-// small talk) render no line: a refusal quotes nothing.
+// One line, at the end, naming every distinct source an answer used and the latest date
+// it speaks for.
 export const sourcesLine = (sources) => {
   if (!Array.isArray(sources) || sources.length === 0) return null;
   const order = [];
@@ -213,11 +122,7 @@ export const sourcesLine = (sources) => {
 // The bullet the server writes in front of each point (advisorAnswer BULLET).
 const POINT = /^•\s+/;
 
-// THE ANSWER'S SHAPE: the short answer first, a little heavier so it reads
-// alone, then the points as a list. A refusal keeps one weight throughout.
-// `quiet` is the refusal ink. It is also written out as data-ink because the
-// CSS parser the test suite runs on drops an inline colour that is a custom
-// property, so the rendered tree would otherwise not say which ink it holds.
+// The short answer first, a little heavier so it reads alone, then the points as a list.
 const AnswerText = ({ text, quiet }) => {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   const ink = quiet ? 'quiet' : 'answer';
@@ -266,52 +171,14 @@ const AnswerText = ({ text, quiet }) => {
   );
 };
 
-// What the owner reads while the server works, and WHERE they read it: in the
-// thread, in the place the answer is about to occupy, not as a word printed on
-// the button they just pressed. Which sentence is true depends on which door
-// the question came in by: a chip is already routed, so we are genuinely
-// reading their numbers. A typed question has not been routed yet, and the
-// router may well send it somewhere their numbers cannot go, so promising to
-// read them would be a small lie told several times a day.
 const PENDING_CHIP = 'Reading your numbers…';
 const PENDING_TYPED = 'Working on it…';
 
-// BIRDIE IS PRESENT WHILE ROOST WORKS, AND ONLY VISUALLY (build 26
-// review, 2026-08-21: "have Birdie pop out when it's talking so that it feels
-// interactive. Like you're not just talking to a blank wall.")
-//
-// He is the ANSWER'S AVATAR, the way every chat that prints long answers draws
-// one: he appears the moment the question is sent, in the place the answer is
-// about to occupy, and he is still standing there when it lands. He does not
-// blink out of existence at the exact moment there is finally something to
-// read. That is what makes the card an exchange rather than a form that
-// briefly played an animation.
-//
-// WHAT THE MOTION IS ALLOWED TO MEAN. Exactly one thing: an answer is in
-// flight. He pops in when the turn opens and bobs while the server is working,
-// and the bob stops when the turn resolves. Nothing about him changes with
-// WHAT resolved. A refusal gets the same bird, the same size, in the same
-// place, holding just as still as a grounded answer does, because a mascot
-// that looked pleased with one answer and sorry about another would be making
-// a claim about an answer it has not read. Roost's answers are fact-gated and
-// the bird is not a fact: he is company, never a source, and he never lets a
-// declined question look like a failed one.
-//
-// Still photographs plus two CSS keyframes (index.css, roostPop/roostBob,
-// both collapsed by the global reduced-motion rule), never the animated
-// BirdieBird — that rAF loop stays on Birdie's own consumer surface
-// (birdBrandMoments.test.js rule 2), because this is a work tool.
-//
-// 44px, not smaller. Below about 40 the photograph turns to a smudge and the
-// register belongs to an icon instead (the same rule the App.js call sites are
-// held to).
+// He does not blink out of existence at the exact moment there is finally something to
+// read.
 const AVATAR_SIZE = 44;
 
-// WHAT TO ASK NEXT, under the latest answer only (backend
-// services/advisorFollowUps.js). The server suggests; this card decides what
-// it can actually take, so a suggestion is never a button that declines: a
-// chip only when it is on this venue's own list, a typed question only when
-// typed questions are on and the owner has said yes to them.
+// What to ask next, under the latest answer only (backend services/advisorFollowUps.js).
 const NEXT_MAX = 2;
 const NEXT_MAX_CHARS = 80;
 export const nextSteps = (followUps, { offered, labelFor, typedOk }) => {
@@ -329,11 +196,8 @@ export const nextSteps = (followUps, { offered, labelFor, typedOk }) => {
   return out.filter((f) => (f.kind === 'intent' ? f.label : f.text));
 };
 
-// WHAT A TYPED QUESTION FOLLOWS ON FROM (backend services/advisorFollowOn.js):
-// the latest answered turn's `context`, exactly as the server sent it, so
-// "what else" and "what about Wednesdays" are read against that answer. A
-// refusal or a greeting carries none, and a turn still pending or failed is
-// passed over, so a follow-on after an error reads the answer before it.
+// A refusal or a greeting carries none, and a turn still pending or failed is passed
+// over, so a follow-on after an error reads the answer before it.
 export const followOnFrom = (thread) => {
   const turns = Array.isArray(thread) ? thread : [];
   for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -356,10 +220,6 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
         animation: 'fadeSlideIn 0.25s ease-out',
       }}
     >
-      {/* THE OWNER'S SIDE. Their own words, in their own bubble, pushed to
-          their own edge. Nothing else in this card is right aligned, so the
-          shape alone says who is speaking before a word is read, and the
-          answer below is then free to run the full width it needs. */}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <p
           className="selectable"
@@ -382,18 +242,11 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
           {turn.question}
         </p>
       </div>
-      {/* ROOST'S SIDE, and Birdie standing in it. The bird is a fixed column
-          on the left of every answer, so nothing moves vertically when the
-          turn goes from pending to answered: the words simply arrive under a
-          bird who was already there. `flex-start` puts his head level with the
-          first line and his feet a couple of lines down, which is where a
-          photographed bird wants to stand. The thread lands a tall answer on
-          this row's top. */}
+      {/* Roost's side, and Birdie standing in it. */}
       <div data-roost-answer="" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', margin: `${ANSWER_GAP_PX}px 0 0` }}>
         <span
-          /* The two classes are the ONLY difference between a turn in flight
-             and a turn that has resolved. They are added when the turn opens
-             and removed when it settles, whatever it settled into. */
+          /* The two classes are the ONLY difference between a turn in flight and a turn
+             that has resolved. */
           className={pending ? 'roost-pop' : undefined}
           data-roost="avatar"
           aria-hidden="true"
@@ -423,16 +276,11 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
           )}
           {turn.status === 'done' && (
             <>
-              {/* A refusal wears the same chrome as an answer: quieter ink, no
-                  lock icon, no upsell, and the same bird beside it holding the
-                  same still pose. The text itself says what is missing.
-                  Small talk ('small_talk', a greeting answered in kind) is
-                  NOT a refusal and takes the normal ink: only 'refusal' is
-                  drawn quiet. */}
-              {/* Roost's answer and its sources line select and copy, as
-                  Birdie's answers do (index.css .selectable): an owner pastes
-                  them into a note or a message to staff. The chips under
-                  them stay controls. */}
+              {/* A refusal wears the same chrome as an answer: quieter ink, no lock icon,
+                  no upsell, and the same bird beside it holding the same still pose. */}
+              {/* Roost's answer and its sources line select and copy, as Birdie's answers
+                  do (index.css .selectable): an owner pastes them into a note or a
+                  message to staff. */}
               <div className="selectable">
                 <AnswerText text={turn.answer.text} quiet={turn.answer.mode === 'refusal'} />
                 {sourcesLine(turn.answer.sources) && (
@@ -463,74 +311,36 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
   );
 };
 
-// Matches services/advisorFreeText.js FREE_TEXT_MAX_CHARS. The server rejects
-// anything longer with a plain message; this stops the owner writing past it in
-// the first place, which is the kinder half of the same rule.
+// The server rejects anything longer with a plain message; this stops the owner writing
+// past it in the first place, which is the kinder half of the same rule.
 const QUESTION_MAX_CHARS = 280;
 // Where the character count starts showing itself.
 const COUNTER_FROM = 220;
 
-// The composer's resting height and its ceiling. It starts at one comfortable
-// line and grows with the question, instead of scrolling a long one out of
-// sight inside a single line, which is the difference between a box you write
-// in and a box you fill in. Past the ceiling it scrolls, because a card on a
-// dashboard cannot become a page.
+// The composer's resting height and its ceiling.
 const COMPOSER_MIN_HEIGHT = 44;
 const COMPOSER_MAX_HEIGHT = 132;
 
-// How tall the scrollback gets before it becomes scrollback. A short thread
-// just makes the card taller; a long one keeps the composer where the thumb
-// left it, and the conversation above it is scrolled, not the dashboard.
+// How tall the scrollback gets before it becomes scrollback.
 const THREAD_MAX_HEIGHT = 340;
 
-// The room between the owner's question and Roost's answer under it. An answer
-// that lands at the top of the scrollback keeps it, so its first line is never
-// drawn against the edge it was cut under.
+// The room between the owner's question and Roost's answer under it.
 const ANSWER_GAP_PX = 10;
 
-// The invitation. It names both halves of what the field takes, because an
-// owner who reads "ask about your venue" will only ever ask for numbers, and
-// half of what Roost is good at is the other kind of question.
 const PLACEHOLDER_TEXT = 'Your numbers, prices, or how to fill the room';
 // Said in the field itself while the server declines typed questions.
 const PLACEHOLDER_OFF = 'Typed questions are off right now';
 
-// A THREAD THAT SURVIVES THE TAB STRIP ABOVE IT.
-//
-// The venue dashboard unmounts this card the moment the owner switches to
-// Promotions, Reviews or Settings, and Roost's own cards send them to Settings
-// by name. A conversation thrown away by a trip to the tab it just told you to
-// take is not a conversation, it is a form that clears itself. The turns live
-// in module scope, keyed to the signed in session, so a remount picks the
-// thread back up and a different account never inherits one. It is memory, not
-// storage: a reload starts clean, and nothing about the venue is written to
-// disk.
+// The venue dashboard unmounts this card the moment the owner switches to Promotions,
+// Reviews or Settings, and Roost's own cards send them to Settings by name.
 let threadStore = { key: null, turns: [] };
 
-// Two DIFFERENT absences, and they used to answer to one name.
-//
-// `NO_SESSION` is nobody signed in. `UNREADABLE_SESSION` is a realm whose
-// localStorage cannot be read at all, which a browser with storage blocked
-// does deterministically on every access rather than intermittently. Both used
-// to return 'anon', so in a storage-blocked realm every account would have
-// collapsed to one key and the identity check below would have been inert.
-//
-// That state is not reachable today and the separation is here so it cannot
-// become reachable quietly. services/api.js reads the same key with a bare
-// `localStorage.getItem('flockToken')` and no try/catch, so a realm that
-// throws on read has no working API client at all: there is no browser state
-// where a request can be authorised AND this function cannot see under whose
-// token it went. If that ever changes, these two keys are already told apart.
+// `NO_SESSION` is nobody signed in.
 const NO_SESSION = 'anon';
 const UNREADABLE_SESSION = 'storage-unreadable';
 
-// WHICH SIGN-IN, NOT WHICH TOKEN STRING. The token is renewed about once a day
-// for the same person now (services/api.js, RENEWING THE SESSION), and keyed on
-// its tail a renewal read as an account switch: the owner's thread was dropped,
-// and a renewal made on the way out with a question discarded that question's
-// answer as somebody else's. signInKey names the account and the moment it
-// signed in, which a renewal keeps and a switch does not. A token it cannot
-// read falls back to the tail, as before.
+// signInKey names the account and the moment it signed in, which a renewal keeps and a
+// switch does not.
 const sessionKey = () => {
   try {
     const token = window.localStorage.getItem('flockToken') || '';
@@ -540,87 +350,27 @@ const sessionKey = () => {
   }
 };
 
-// WHOSE TURNS THESE ARE IS RE-READ, NOT REMEMBERED (security rounds 26 and 27).
-//
-// `flockToken` is a SHARED localStorage key. A second tab signing in as another
-// owner overwrites it under this realm's feet, and so does an in-app sign-in
-// that never unmounts this card. Two shapes of the same bug, because the fix
-// for the first left the second one standing.
-//
-// the hand-off stamped `sessionKey()` onto the store on every thread
-// change, re-reading localStorage at the moment of the write. The next turn
-// re-labelled account A's conversation with account B's key, and the next mount
-// of this card restored A's thread into B's. Reading the key once at mount
-// closed that.
-//
-// once at mount is not enough either, because the card does not have
-// to remount for the account to change. A mounted card went on DRAWING A's
-// thread after the token became B's, sent A's next question with B's token
-// (services/api.js reads the token at call time, on every request), and
-// appended B's answer to A's live conversation. Dropping the module store,
-// which is all an earlier change did, does nothing about any of that: the turns React is
-// rendering are held in component state, and nothing was clearing it.
-//
-// So identity is a live value here. It is re-read when the browser says the
-// store moved, when this tab comes back to the front, on a slow tick that costs
-// one localStorage read, immediately before a question is sent, and again when
-// its answer lands. Any of those finding a different key drops the module
-// store, the rendered thread, and whatever was half typed in the box. That
-// thread is the owner's revenue, footfall and staffing numbers, and this repo
-// has already had one round of parallel sessions writing to production as the
-// wrong user through exactly this shared key, so it is not hypothetical.
-//
-// The tick is the belt to the storage event's braces, and it is here because
-// the storage event is delivered to every document EXCEPT the one that wrote
-// the value. Cross tab, the listener fires. Same tab, nothing fires at all, and
-// a listener that covers only half the cases is the half that reads as covered.
-//
-// HOW LONG THE PREVIOUS ACCOUNT'S ANSWERS CAN SIT ON THE NEW ONE'S SCREEN.
-//
-// At two seconds they could sit there for two seconds, measured: still drawn at
-// 1999ms, gone at 2001ms. Two things shortened that without buying a second
-// mechanism. The first is free: this card re-reads the key on every commit of
-// its own (see the effect that calls checkOwner with no dependency array), and
-// an in-app sign-in re-renders the tree that owns this card, so in the case the
-// tick exists for the switch is usually caught in the same frame the app
-// notices it. The second is the tick itself, now 400ms, which is what covers a
-// sign-in that somehow re-renders nothing here. The cost of that is one
-// localStorage read every 400ms, a synchronous string fetch measured in
-// microseconds, against a window in which a venue's revenue and staffing
-// answers are drawn for the wrong owner.
+// `flockToken` is a SHARED localStorage key.
 const IDENTITY_POLL_MS = 400;
 
 const restoreThread = () => {
-  // SECURITY ROUND 5, 2026-08-20. This used to `return []` and LEAVE THE TURNS
-  // IN PLACE. The read was already safe — a different key never renders
-  // somebody else's thread — but the previous account's questions and Roost's
-  // answers about their venue's numbers went on sitting in this tab's memory
-  // for as long as the tab lived, reachable from a heap snapshot and from any
-  // later code that reads threadStore without asking whose it is. This repo has
-  // already been bitten once by browser-scoped state outliving the account that
-  // made it (parallel checkouts sharing one localStorage wrote to production as
-  // the wrong user), so the rule here is that a key mismatch DROPS the data
-  // rather than merely declining to show it. Sign-out is not the trigger and
-  // must not have to be: the next read after the session changes is.
+  // Sign-out is not the trigger and must not have to be: the next read after the session
+  // changes is.
   if (threadStore.key !== sessionKey()) {
     if (threadStore.turns.length) threadStore = { key: null, turns: [] };
     return [];
   }
-  // A turn still in flight when the card unmounted will never land: its
-  // promise resolves into a discarded update. It comes back as something the
-  // owner can press again, never as a thinking line that thinks forever.
+  // A turn still in flight when the card unmounted will never land: its promise resolves
+  // into a discarded update.
   return threadStore.turns.map((t) => (t.status === 'pending' ? { ...t, status: 'error' } : t));
 };
 
-// Drops the held thread. Sign out is the real caller if a screen ever wants
-// one; the suite calls it between tests so one conversation cannot leak into
-// the next.
+// Sign out is the real caller if a screen ever wants one; the suite calls it between
+// tests so one conversation cannot leak into the next.
 export const clearAdvisorThread = () => { threadStore = { key: null, turns: [] }; };
 
-// `unverifiedNote`: what the greeter says in place of the server's reason while
-// the venue is not verified. The dashboard passes it, because the intel card at
-// the top of the same tab already prints that reason with the button, and this
-// box printing it again was the third copy on one tab.
+// `unverifiedNote`: what the greeter says in place of the server's reason while the venue
+// is not verified.
 const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, withdrawConsent, colors, unverifiedNote = null }) => {
   const navy = colors?.navy || 'var(--text-primary)';
   const navyBg = colors?.navyBg || navy;
@@ -630,13 +380,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [lead, setLead] = useState([]);
   const [groups, setGroups] = useState([]);
   const [freeText, setFreeText] = useState(false);
-  // ASKED BEFORE THE FIRST TYPED QUESTION (App Store Guideline 5.1.2(i)). A
-  // typed question goes to Google's Gemini with the venue's name, numbers and
-  // the details the owner filled in, so the composer is replaced by a question
-  // naming all of that until the owner says yes, and the server refuses typed
-  // questions without the yes on its own (ROOST_CONSENT_REQUIRED). The chips
-  // send no typed words and stay usable either way. `aiConsent` is the
-  // server's record, read on /questions; an absent value is read as no.
+  // Asked before the first typed question (App Store Guideline 5.1.2(i)).
   const [aiConsent, setAiConsent] = useState(false);
   const [consentDeclined, setConsentDeclined] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
@@ -650,56 +394,26 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [focused, setFocused] = useState(false);
   const [lockedReason, setLockedReason] = useState(null);
   const [thread, setThread] = useState(restoreThread);
-  // Lazy initialiser: read at mount alongside restoreThread above, so the two
-  // agree about whose card this is on the first render. It does not stay fixed
-  // after that; see forgetOwner below.
+  // Lazy initialiser: read at mount alongside restoreThread above, so the two agree about
+  // whose card this is on the first render.
   const [ownerKey, setOwnerKey] = useState(sessionKey);
   // The same value, reachable from a callback created under an older render.
-  // The turn handlers compare against this rather than the captured `ownerKey`,
-  // so a switch is never missed by a stale closure.
   const ownerKeyRef = useRef(ownerKey);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   const boxRef = useRef(null);
   const scrollRef = useRef(null);
-  // What the landing effect below knows about the scrollback: the box and the
-  // newest turn it last saw, where it last put the thread itself, and whether
-  // the owner scrolled away from the end on purpose.
   const landedRef = useRef({ box: null, key: null, status: null });
   const autoTopRef = useRef(null);
   const readerAwayRef = useRef(false);
-  // Re-arm on mount, not just disarm on unmount. A ref initialised to true
-  // is only true for the first mount: React 18 StrictMode mounts, unmounts and
-  // remounts in dev, and a real remount happens any time the owner leaves the
-  // Analytics tab and comes back. Without the re-arm the flag stays false, the
-  // fetch resolves into a discarded update, and the card is a skeleton forever.
+  // Re-arm on mount, not just disarm on unmount.
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
 
-  // The card changes hands. EVERYTHING the old hands wrote goes, and that is
-  // more than the conversation.
-  //
-  // The thread and the draft are the obvious half: the thread is what is on
-  // screen, and a half typed question would otherwise be sent under a token its
-  // author never had. `ownerKeyRef` is written first and synchronously, so a
-  // turn resolving in this same tick reads the new identity instead of the one
-  // React has not committed yet.
-  //
-  // THE OTHER HALF IS THE CARD ITSELF, and dropping only the thread left it
-  // standing. GET /questions answers FOR AN ACCOUNT: the server offers a venue
-  // only the chips its own data can support, so the chip list that comes back
-  // is a statement about which of that venue's data classes are populated, and
-  // `freeText` is that account's entitlement. Clearing the turns and keeping
-  // the chips handed owner A's data inventory and owner A's entitlement to
-  // owner B, and the mirror case was worse for a paying customer: an owner A
-  // locked out with a 403 left B reading A's locked card copy, with no way back
-  // to a working one short of a remount, however entitled B was.
-  //
-  // So the surface goes back to knowing nothing, and the load effect below
-  // re-runs because `ownerKey` is one of its inputs. A skeleton for one round
-  // trip is the honest state here. Nothing about the new owner is known yet.
+  // `ownerKeyRef` is written first and synchronously, so a turn resolving in this same
+  // tick reads the new identity instead of the one React has not committed yet.
   const forgetOwner = useCallback((nextKey) => {
     ownerKeyRef.current = nextKey;
     threadStore = { key: null, turns: [] };
@@ -729,14 +443,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     return live;
   }, [forgetOwner]);
 
-  // Four ways to hear that the token moved, because no one of them hears all
-  // of it. `storage` fires here when ANOTHER tab signs in, which is the case
-  // the report describes and the only one an event covers. Focus and visibility
-  // catch a switch made while this tab sat in the background. The interval
-  // catches an in-app sign-in in this very tab, where no event of any kind is
-  // dispatched to the document that did the writing. The fourth is below this
-  // one: a read on every commit of this card, which usually beats the interval
-  // to that same case.
+  // Four ways to hear that the token moved, because no one of them hears all of it.
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return undefined;
     const onStorage = (e) => {
@@ -758,23 +465,10 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     };
   }, [checkOwner]);
 
-  // A FOURTH WAY, AND IT COSTS NOTHING BUT A STRING READ.
-  //
-  // No dependency array, so this runs after every commit of this card. An
-  // in-app sign-in changes the state that owns the venue dashboard, which
-  // re-renders this card in the same frame the app learns about the new
-  // account, and that is the case the storage event cannot cover because a
-  // document is never told about its own write. Catching it here is what keeps
-  // the previous owner's answers from being drawn for a whole tick of the
-  // interval below. The interval stays for the sign-in that re-renders nothing
-  // here, which is the only case left.
+  // No dependency array, so this runs after every commit of this card.
   useEffect(() => { checkOwner(); });
 
-  // Hand the thread to the next mount of this card, but only while the signed
-  // in session is still the one these turns were written under. If the token
-  // moved (another tab signed in, or this app did), the turns belong to an
-  // account that is no longer the one being served: drop them rather than
-  // re-label them. See the comment above restoreThread.
+  // See the comment above restoreThread.
   useEffect(() => {
     if (sessionKey() !== ownerKey) {
       threadStore = { key: null, turns: [] };
@@ -790,9 +484,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       const data = await fetchQuestions();
       if (!alive.current) return;
       setName(data?.name || ADVISOR_NAME);
-      // `lead` is the four the server chose. An older server that only sends
-      // `groups` still renders: the first four grouped questions become the
-      // lead, so a deploy skew shows a shorter list, never an empty one.
+      // `lead` is the four the server chose.
       const grouped = Array.isArray(data?.groups) ? data.groups : [];
       const flat = grouped.flatMap((g) => (Array.isArray(g.questions) ? g.questions : []));
       setLead(Array.isArray(data?.lead) && data.lead.length ? data.lead : flat.slice(0, 4));
@@ -821,26 +513,16 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     }
   }, [fetchQuestions, askQuestion]);
 
-  // `ownerKey` is a real input to this, not a spare dependency. The questions,
-  // the free text entitlement and the locked state all belong to whoever is
-  // signed in, so a change of account is a change of answer and has to re-run
-  // the whole load rather than only emptying the thread above it.
+  // `ownerKey` is a real input to this, not a spare dependency.
   useEffect(() => { if (ownerKey) load(); }, [load, ownerKey]);
 
-  // The box grows with what is in it. Measured against the real scroll height
-  // rather than counted in characters, because where a line wraps depends on
-  // the words and on how much room the screen gave them.
+  // The box grows with what is in it.
   const fitBox = useCallback(() => {
     const el = boxRef.current;
     if (!el || !el.style || typeof el.scrollHeight !== 'number') return;
     el.style.height = 'auto';
     let content = el.scrollHeight;
-    // An empty box still has to be tall enough for its own invitation. A
-    // placeholder contributes nothing to scrollHeight, and at 320px this one
-    // wraps onto a second line, so the resting box measured one line high and
-    // cut the invitation in half. The text is borrowed for the length of one
-    // measurement and handed back before the browser paints; the value React
-    // controls is the empty string on both sides of it.
+    // An empty box still has to be tall enough for its own invitation.
     if (!el.value) {
       el.value = el.placeholder || '';
       content = el.scrollHeight;
@@ -861,30 +543,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     return () => window.removeEventListener('resize', fitBox);
   }, [fitBox]);
 
-  // WHERE THE THREAD LANDS WHEN IT CHANGES (2026-11-03).
-  //
-  // It pinned to its end on every change. Filming the LionCage demo, the
-  // answer to "How did we do yesterday?" was taller than the scrollback, and
-  // pinned to the end its first line ("Thursday came in 20 points above...")
-  // sat cut under the card's top edge: the lead sentence, the one that
-  // matters, was the one scrolled out of view.
-  //
-  // Now the owner's own question pins to the end, with Birdie standing where
-  // the answer will land. An answer that fits pins to the end too, as before.
-  // One taller than the scrollback, points and follow-up chips together,
-  // lands with its first line at the top (lib/threadLanding.js, the geometry
-  // Birdie's panel lands its answers with), keeping the room it has under its
-  // question. The view never moves for an answer if the owner scrolled away
-  // to read something while it was coming (onThreadScroll); their next
-  // question brings them back down.
-  //
-  // A remount that restores the thread (the dashboard unmounts this card on
-  // every tab switch) lands the way an answer does. Before paint, not after,
-  // because landing on an old conversation and then jumping is worse than
-  // either. `state` is in here because a restored thread is already in hand
-  // on the first render and the card is still drawing its skeleton, so the
-  // scroller does not exist yet and the thread never changes again. Without
-  // it a remount landed the owner at the top of an old conversation.
+  // It pinned to its end on every change.
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box || typeof box.scrollHeight !== 'number') return;
@@ -905,9 +564,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     box.scrollTop = top != null ? top : box.scrollHeight;
   }, [thread, state]);
 
-  // The owner's own scrolling: away from the end on purpose, or back at it. A
-  // scroll the effect above made lands where it was put and says nothing about
-  // the owner, and neither does arriving at the end it pinned to.
+  // The owner's own scrolling: away from the end on purpose, or back at it.
   const onThreadScroll = useCallback((e) => {
     const box = e.currentTarget;
     const auto = autoTopRef.current;
@@ -916,15 +573,10 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     readerAwayRef.current = awayFromEnd(box);
   }, []);
 
-  // One turn, whichever door it came in by. `run` is the call that produces the
-  // answer; the thread does not care which endpoint answered, only that the
-  // answer arrived carrying its own mode.
+  // `run` is the call that produces the answer; the thread does not care which endpoint
+  // answered, only that the answer arrived carrying its own mode.
   const runTurn = useCallback(async (key, question, run, typed = false, previous = null) => {
-    // WHO IS ASKING, read at the moment the request is issued rather than at
-    // mount. If the token has already moved, this question was composed by
-    // somebody who is no longer signed in: forget them and send nothing, since
-    // the request would go out under the new account's token and its answer
-    // would land in the old account's conversation.
+    // Who is asking, read at the moment the request is issued rather than at mount.
     const askedUnder = ownerKeyRef.current;
     const issuedUnder = sessionKey();
     if (issuedUnder !== askedUnder) {
@@ -933,26 +585,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     }
     setBusy(true);
     setThread((t) => [...t, { key, question, typed, status: 'pending', answer: null, ...(previous ? { previous } : {}) }]);
-    // The token can also move while this one request is in flight, and it is
-    // the answer that carries the other account's business. Whatever comes back
-    // was authorised by whoever was signed in when it left, so if that is no
-    // longer who is signed in, it is not appended.
-    //
-    // A STALE RESPONSE DISCARDS ITSELF AND DOES NOTHING ELSE. It used to call
-    // forgetOwner on the way out, which is a stale request reaching forward in
-    // time to wipe state belonging to whoever is signed in NOW, and that was
-    // destructive rather than merely late: owner A asks, owner B signs in and
-    // the identity check correctly drops A's thread, B asks their own question,
-    // and then A's request finally lands and takes B's live pending turn, B's
-    // half typed follow up and, because it also released the busy flag under a
-    // request that was still in flight, B's own answer with it. The turn B was
-    // waiting on resolved into a thread that no longer had a row to update.
-    //
-    // Dropping the thread is the job of whoever NOTICES the change (checkOwner,
-    // the storage listener, the guard at the top of this function). It already
-    // happened, at the moment it was noticed, under the account it belongs to.
-    // By the time a response from a replaced session arrives there is nothing
-    // left for it to do but stop.
+    // The token can also move while this one request is in flight, and it is the answer
+    // that carries the other account's business.
     const stillMine = () => sessionKey() === issuedUnder;
     try {
       const answer = await run();
@@ -960,10 +594,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       setThread((t) => t.map((turn) => (turn.key === key ? { ...turn, status: 'done', answer } : turn)));
     } catch (err) {
       if (!alive.current || !stillMine()) return;
-      // The server has no yes on record for typed questions (this card's state
-      // was stale, or the yes was withdrawn on another device). Nothing was
-      // sent to Google. The turn comes back out of the thread, the words go
-      // back in the box, and the question is shown in the composer's place.
+      // The turn comes back out of the thread, the words go back in the box, and the
+      // question is shown in the composer's place.
       if (Number(err?.status) === 403 && err?.data?.code === 'ROOST_CONSENT_REQUIRED') {
         setThread((t) => t.filter((turn) => turn.key !== key));
         if (typed) setDraft(question);
@@ -971,11 +603,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         setConsentDeclined(false);
         return;
       }
-      // The server's own sentence for a refusal (too short, too many this
-      // hour, plan, not connected yet) used to be thrown away for "That did
-      // not go through. Try again", with a Try again that could not work
-      // (chat audit, 2026-09-05). A 4xx with a real sentence renders as a
-      // quiet answer; the error row stays for 5xx and the network.
       // A build that does not sell on the web (off, and iap, the App Store
       // one) names no plan, so a plan refusal (the server's "needs a venue
       // plan upgrade") is reworded there like the locked state, and so it is
@@ -990,9 +617,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         ? (said ? { ...turn, status: 'done', answer: { mode: 'refusal', text: said } } : { ...turn, status: 'error' })
         : turn)));
     } finally {
-      // Only the account that issued this request gets its busy flag back. The
-      // new owner's own in flight question keeps the card busy, so a late
-      // arrival from the replaced session cannot open the door to a double send.
+      // Only the account that issued this request gets its busy flag back.
       if (alive.current && stillMine()) setBusy(false);
     }
   }, [forgetOwner]);
@@ -1009,20 +634,15 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     return new Map(all.map((q) => [q.id, q.label]));
   }, [lead, groups]);
 
-  // A follow-up is asked exactly the way its kind is always asked: a chip
-  // through /ask, a typed question through /question, so retry and the thread
-  // treat it like any other turn.
-  // The second argument tags the analytics event as a tapped follow-up
-  // (services/api.js advisorVia); a retry of the turn is an ordinary ask.
+  // The second argument tags the analytics event as a tapped follow-up (services/api.js
+  // advisorVia); a retry of the turn is an ordinary ask.
   const askNext = useCallback((f) => {
     if (busy || !f) return;
     if (f.kind === 'intent' && typeof ask === 'function') {
       runTurn(`${f.id}-${Date.now()}`, f.label, () => ask(f.id, { via: 'follow_up' }));
       return;
     }
-    // A tapped question follows on from the answer it was offered under, the
-    // same way a typed one does, so "What else could we try?" sets that
-    // answer's moves aside (backend services/advisorFollowOn.js).
+    // sets that answer's moves aside (backend services/advisorFollowOn.js).
     if (f.kind === 'question' && typeof askQuestion === 'function') {
       const previous = followOnFrom(thread);
       runTurn(`typed-${Date.now()}`, f.text,
@@ -1030,9 +650,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     }
   }, [ask, askQuestion, busy, runTurn, thread]);
 
-  // A typed question carries the last answer's context, so "what else" and
-  // "what about Wednesdays" are read against it (followOnFrom above). The
-  // turn keeps it too, so a retry asks the same thing.
+  // A typed question carries the last answer's context, so "what else" and "what about
+  // Wednesdays" are read against it (followOnFrom above).
   const submitQuestion = useCallback((e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const text = draft.trim();
@@ -1042,12 +661,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     runTurn(`typed-${Date.now()}`, text, () => askQuestion(text, previous ? { previous } : undefined), true, previous);
   }, [askQuestion, busy, draft, runTurn, thread]);
 
-  // Enter sends, Shift and Enter make a line. On a phone the return key is
-  // drawn as Send (enterKeyHint below) and does the same thing, so the two
-  // platforms agree without either being told about the other's keyboard.
-  // isComposing is checked because an IME candidate list also ends on Enter,
-  // and sending half a word someone was still spelling is a rude way to be
-  // fast.
+  // Enter sends, Shift and Enter make a line.
   const onKeyDown = useCallback((e) => {
     if (e.key !== 'Enter' || e.shiftKey) return;
     if (e.nativeEvent && e.nativeEvent.isComposing) return;
@@ -1058,10 +672,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   // One value for the send control's look and its behaviour.
   const canAsk = !busy && freeText && draft.trim().length > 0;
 
-  // The question in the composer's place: drawn while typed questions are on
-  // and the owner has not said yes, unless they chose Not now. Without a way
-  // to record the answer (a caller that passes no grantConsent) there is no
-  // card, and the server's own refusal answers in the thread instead.
+  // The question in the composer's place: drawn while typed questions are on and the
+  // owner has not said yes, unless they chose Not now.
   const canRecordConsent = typeof grantConsent === 'function';
   const askingConsent = freeText && !aiConsent && canRecordConsent;
 
@@ -1101,9 +713,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   }, [consentBusy, withdrawConsent]);
 
   const retry = useCallback((turn) => {
-    // The same guard askIntent and submitQuestion have. Without it a tap on
-    // Retry while another turn was still pending sent a second paid
-    // question on top of the first.
+    // The same guard askIntent and submitQuestion have.
     if (busy) return;
     setThread((t) => t.filter((x) => x.key !== turn.key));
     if (turn.key.startsWith('typed-')) {
@@ -1147,12 +757,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     );
   }
 
-  // The card's name line and a line under it, in the global skeleton (the
-  // sweep and its reduced-motion rule live in index.css). They were two flat
-  // grey bars in --border-light that never moved and that no screen reader
-  // heard as a wait. The two bars are the busy part and the sentence sits
-  // beside them, not inside (components/ui/Skeleton.js SkeletonStatus says
-  // why).
+  // The card's name line and a line under it, in the global skeleton (the sweep and its
+  // reduced-motion rule live in index.css).
   if (state === 'loading') {
     return (
       <div style={CARD_STYLE}>
@@ -1168,9 +774,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const started = thread.length > 0;
 
   // The four the server picked for this venue, and the rest behind a word.
-  // Every one of them has data behind it: a question that could only decline is
-  // not offered. This is how a venue with nothing in the corpus finds out what
-  // CAN be answered, which is why the chips are never deleted, only folded.
   const chipBlock = (
     <>
       <div>
@@ -1223,12 +826,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     <div style={CARD_STYLE}>
       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: 0 }}>{BLOCK_TITLE}</p>
 
-      {/* First run only. Once there is a conversation, the conversation is the
-          thing to read. Before a word is exchanged, Birdie is the greeter, the
-          same shape Birdie's own panel opens with, because this surface has to
-          "feel like a regular chat" (build 26 review, 2026-08-21). Under him,
-          only the server's reason when it will not answer yet: the lead-in
-          paragraph that explained the surface went on 2026-11-28. */}
+      {/* Once there is a conversation, the conversation is the thing to read. */}
       {!started && (
         <div data-roost="greeter" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '14px 0 2px' }}>
           <BirdieStill size={88} eager />
@@ -1240,19 +838,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         </div>
       )}
 
-      {/* Birdie stays behind the conversation as a whisper, exactly as he
-          does behind his own thread in the consumer panel: fixed to the
-          scrollback's frame (not its content, so he does not ride away with
-          the scroll), faint enough to read through, and pointer-transparent.
-          The opacity is a token (index.css --roost-whisper) because the same
-          photograph needs a little more presence on the dark surface.
-
-          HE IS SIZED BY THE PANE, not by a number. A fixed 150px bird was the
-          obvious version and it was wrong: a one-turn thread is barely taller
-          than that, so the first thing an owner ever saw behind their first
-          answer was a cropped torso. Bottom-anchored and told to fill the
-          frame instead, he scales down to stand on the floor of a short
-          thread and up to 200px on a long one, and he is never cut. */}
+      {/* The opacity is a token (index.css --roost-whisper) because the same photograph
+          needs a little more presence on the dark surface. */}
       {started && (
         <div style={{ position: 'relative', margin: '12px 0 2px' }}>
           <div
@@ -1290,9 +877,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         </div>
       )}
 
-      {/* Empty, the chips are the offer. Started, they are one quiet line the
-          owner can reopen. Above the composer either way, because they have
-          always been a shortcut PAST the way in and never the way in. */}
+      {/* Empty, the chips are the offer. */}
       <div style={{ marginTop: started ? '6px' : '10px' }}>
         {started ? (
           <>
@@ -1309,18 +894,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         ) : chipBlock}
       </div>
 
-      {/* THE COMPOSER. Last thing in the card, so it is the last thing the eye
-          lands on and the thing a thumb reaches first, which is where Birdie
-          puts its box for the same reason. It is drawn in every state: when
-          the server declines free text the box stays and goes quiet, with the
-          server's reason under it, because an owner who can see a disabled
-          field knows the feature exists and knows why it is not answering,
-          and an owner shown nothing at all knows neither.
-
-          Until the owner says yes to typed questions going to Google's Gemini
-          (askingConsent above), the question takes the composer's place. Not
-          now leaves the chips working and puts a single line here that brings
-          the question back. */}
+      {/* Last thing in the card, so it is the last thing the eye lands on and the thing a
+          thumb reaches first, which is where Birdie puts its box for the same reason. */}
       {askingConsent && !consentDeclined && (
         <div
           role="group"
@@ -1420,13 +995,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
               overflowY: 'hidden',
             }}
           />
-          {/* One value drives the look AND the behaviour, the fix App.js's own
-              Birdie button records having needed: a control drawn at half
-              opacity that still accepts a press is a control that lies. */}
-          {/* hit44: drawn at thirty four so it sits inside the box without
-              growing it, with a transparent forty four point target laid over
-              it (index.css). The box does not clip its overflow, which is the
-              one condition that class has. */}
+          {/* hit44: drawn at thirty four so it sits inside the box without growing it,
+              with a transparent forty four point target laid over it (index.css). */}
           <button
             className="hit44"
             type="submit"
@@ -1452,9 +1022,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
           </button>
         </div>
 
-        {/* The count appears only once it matters. A counter sitting under an
-            empty box is noise; a counter that appears as the room runs out is
-            the warning the server would otherwise deliver as a rejection. */}
+        {/* The count appears only once it matters. */}
         {freeText && draft.length > COUNTER_FROM && (
           <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '4px 0 0', textAlign: 'right' }}>
             {QUESTION_MAX_CHARS - draft.length} characters left

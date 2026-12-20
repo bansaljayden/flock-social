@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Covers two round-13 auth fixes that are otherwise only exercised in
-// production the first time they matter:
-//
-//   1. The banned-user DELETE carve-out. It used to live inside the middleware
-//      as `/\/users\/me\/?(\?|$)/.test(req.originalUrl)` — unanchored, run
-//      against a URL that INCLUDES the query string. So
-//      `DELETE /api/flocks/42?x=/users/me` matched, skipped the ban check, and
-//      let a banned harasser delete a flock (CASCADE takes every message in it
-//      with it — the exact evidence a moderator was reviewing), plus deletes on
-//      blocks, safety contacts, friends, calendar, promotions and reactions.
-//      There is no URL matching any more: routes opt in explicitly.
-//
-//   2. token_version / the `tv` JWT claim. The OAuth account-claim transfers
-//      the row but used to leave the squatter's existing 24h token live.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

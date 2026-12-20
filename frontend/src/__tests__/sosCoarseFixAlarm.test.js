@@ -1,18 +1,3 @@
-/**
- * A COARSE FIX READS THE SAME ON THE ALARM SCREEN AS IN THE EMAIL.
- *
- * Since an earlier change the SOS email calls a fix the phone put wider than a
- * kilometre an area to search, not a spot, because a pin drawn from a cell
- * tower two kilometres off is exactly the claim that makes somebody stop
- * looking when they arrive. The flock's alarm was still handed six decimal
- * places and "See where they are". The server now sends the radius with the
- * alarm (routes/safety.js, alertFlockMembers, which builds the push in
- * services/sosPushes.js), and the alarm screen uses the email's words, over
- * both transports.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false sosCoarseFixAlarm
- */
 const fs = require('fs');
 const path = require('path');
 const { intentFromData } = require('../services/pushNavigation');

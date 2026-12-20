@@ -1,87 +1,19 @@
-// ===========================================================================
-// ROUND 24 — venue_owner_reports as LABELS. Export-only, owner-median anchored.
-//
-// The owner's 0-100 slider (migration 031, routes/venueDashboard.js /busy-now)
-// exists twice over: once as tonight's published number, and once as the only
-// LIVE 0-100 label source the plan has — BestTime froze 2026-05-18, and the
-// 3-level user report cannot locate the centre of a 20-point window
-// (MODEL-EPOCH-FINDING.md: the per-venue calibration layer measures +1.661pp
-// on real 0-100 observations and +0.122pp, CI straddling zero, on the 3-level
-// scale). This module is the second half: each reading becomes a training row.
-//
-// THE OWNER-MEDIAN ANCHOR, which is the whole design.
-//
-// An owner is a single self-interested reporter. "Packed" is social proof and
-// "quiet, come now" fills seats; both inflate or deflate the ABSOLUTE level,
-// and no floor-of-three can fix it because there is only ever one owner. So
-// the absolute level is simply not taken from them:
-//
-//   busyness_pct = clamp(0..100, baseline_busyness + (busy_percent - owner_median))
-//
-// where owner_median is the median of that venue's own usable readings. The
-// model trains on deltas against the served baseline (label_type 'delta', see
-// services/mlPredictor.js), so this row teaches exactly
-// `busy_percent - owner_median`: the owner's reading RELATIVE TO THEIR OWN
-// TYPICAL CLAIM. An owner who always says 90 contributes zero delta on every
-// row — constant inflation cancels out of the label entirely — while an owner
-// who honestly tracks their room contributes its real dynamics. The anchor
-// needs a real median to mean anything, hence the floor: at least
-// MIN_OWNER_REPORTS_FOR_ANCHOR readings across MIN_OWNER_REPORT_DAYS distinct
-// venue-local dates before a single row leaves this path.
-//
-// WHAT THIS PATH MUST NEVER DO: feed serving. ml_venue_baselines is the
-// anchor production serves against; a self-report that could reach it would
-// let an owner steer the model's baseline as well as tonight's number. This
-// module writes CSV rows and nothing else — it runs on the export's read-only
-// pool (default_transaction_read_only=on), so a write is a 25006, not a risk.
-//
-// ROWS EXCLUDED AT SOURCE: retracted = true (the owner withdrew the claim)
-// and diverged = true (three or more verified user reporters contradicted it
-// while it was live — routes/crowd.js stamps it via services/ownerReports.js).
-// A reading real people falsified is not a label.
-//
-// HANDOFF — prepare_features.py MUST change before an 'owner_report' row can
-// train, and this file may not make that change (the retrain agent owns it):
-//   1. LABEL_SOURCE_VALUES must gain 'owner_report' and derive_label_provenance
-//      must recognise it, or enforce_label_contract raises on the first row.
-//   2. The sample-weight ladder must gain a tier for it: OWNER_LABEL_WEIGHT
-//      (0.10). The argument: above a weekly snapshot (0.05 — not about the
-//      moment at all) and below the user_report tier argued at 0.15, because a
-//      user_report row is three or more verified strangers agreeing and this
-//      is ONE reporter whose incentives point at the number, with only the
-//      median anchor between them and the label. Without the tier, the ladder's
-//      `is_realtime != 1 -> 0.05, forecast -> 0.3, else 1.0` would hand an
-//      owner's tap MORE weight than a live BestTime observation.
-// Until both land, an 'owner_report' row stops prepare_features.py by name.
-// That interlock is deliberate — same as an earlier change's — and must not be softened
-// from this side.
-// ===========================================================================
+// This module is the second half: each reading becomes a training row.
 
 const { getSeason, isHoliday, isSchoolBreak } = require('../config');
 
-// Written into label_source / label_provenance for these rows. Deliberately
-// NOT a value migration 025's CHECK allows: nothing may ever write it into
-// ml_training_data itself. It exists only in the export.
+// Written into label_source / label_provenance for these rows.
 const OWNER_LABEL_SOURCE = 'owner_report';
 
-// The sample-weight tier argued for in the handoff above. Not read by this
-// file (weights are prepare_features.py's job); exported and pinned by
-// __tests__/ownerBusyReports.test.js so the number the handoff argues for and
-// the number the docs quote cannot drift apart.
+// The sample-weight tier argued for in the handoff above.
 const OWNER_LABEL_WEIGHT = 0.10;
 
 const OWNER_ENABLE_ENV = 'FLOCK_EXPORT_OWNER_LABELS';
 
-// The anchor floor. A median of two readings is one outlier away from being
-// either of them; five readings across three different venue-local dates is
-// the first shape where "this owner's typical claim" is a statement about the
-// owner rather than about one evening.
 const MIN_OWNER_REPORTS_FOR_ANCHOR = 5;
 const MIN_OWNER_REPORT_DAYS = 3;
 
-// Same memory-grouping assumption as the feedback path, same refusal when it
-// expires. The write path caps owners at 48 readings a day, so this is years
-// of headroom.
+// Same memory-grouping assumption as the feedback path, same refusal when it expires.
 const OWNER_ROW_CAP = 500000;
 
 function ownerExportRequested(env = process.env) {
@@ -96,19 +28,9 @@ const OWNER_EXCLUSION_REASONS = {
   unusable_percent: { kind: 'corrupt', why: "busy_percent is outside the table's CHECK domain of 0-100, so something wrote past the constraint" },
 };
 
-// One candidate row per non-retracted, non-diverged reading at a corpus venue,
-// clocked on the VENUE's wall (same contract as every other exporter: the hour
-// column is the venue-local hour or the row does not exist). Verified claims
-// only, enforced at the source the way the feedback query enforces
-// verified = true: the write path already refuses unverified venues, and this
-// join is what keeps that true for rows written before a venue lost its badge.
-// `venueClause` is an extra condition on ml_venues v from the caller, which
-// owns the venue population (export_training_data.js harvestedClause).
+// `venueClause` is an extra condition on ml_venues v from the caller, which owns the
+// venue population (export_training_data.js harvestedClause).
 function ownerCandidateQuery(city, baselineAggregateSql, optional = {}, venueClause = '') {
-  // Migration 044's provenance column. Naming a column that does not exist is a
-  // hard SQL error, so a database on 036 but not 044 selects a literal NULL,
-  // which is also the honest value for those rows: nothing recorded whether
-  // their stored false was a Ticketmaster answer or a timeout.
   const eventsObservedSelect = optional.events_observed
     ? 'c.events_observed          AS ctx_events_observed'
     : 'NULL::boolean              AS ctx_events_observed';
@@ -189,10 +111,6 @@ function numOrNull(v) {
 }
 
 // The boolean equivalent, and the reason it exists rather than `=== true`.
-// 036's whole doctrine is "NULL means not observed, never 0", and `=== true`
-// silently violates it: it answers false for a NULL, which is the fabricated
-// negative observation migration 044 was written to end. Three states in, three
-// states out; rowToCsv writes the null as an empty field.
 function boolOrNull(v) {
   if (v === null || v === undefined) return null;
   return v === true;
@@ -204,10 +122,6 @@ function median(nums) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-// Group readings per venue, then one cell per (dow, hour, local_date) with the
-// NEWEST reading in the cell — an owner nudging the slider three times in one
-// hour is one opinion about one moment, exactly the one-vote-per-account rule
-// the feedback path keeps, applied to the only account there is.
 function groupOwnerVenues(rows) {
   const venues = new Map();
   for (const row of rows) {
@@ -224,9 +138,7 @@ function groupOwnerVenues(rows) {
   return [...venues.values()];
 }
 
-// One venue's cells -> training rows, or the reasons why not. The anchor is
-// computed over the venue's USABLE cells (one per venue-hour-date), so a burst
-// of same-hour updates cannot drag the median toward one evening.
+// One venue's cells -> training rows, or the reasons why not.
 function ownerVenueToTrainingRows(venueGroup) {
   const cells = [...venueGroup.cells.values()].map((c) => c.row);
   const excluded = [];
@@ -274,21 +186,8 @@ function ownerVenueToTrainingRows(venueGroup) {
       price_level: meta.price_level,
       rating: meta.rating,
       review_count: meta.review_count,
-      // Weather and events come from venue_owner_report_context (036), the
-      // side table the slider POST fills at insert time — the moment the
-      // reading describes, recorded when it was cheap and true. Rows written
-      // before that migration (or whose capture degraded — weather outage,
-      // venue outside the corpus) have no context row and stay empty, never 0:
-      // same doctrine and same known prepare_features fillna blocker as the
-      // feedback path.
-      //
-      // THESE LINES USED TO SAY `x === true`, WHICH IS NOT THE SAME
-      // DOCTRINE. `=== true` maps NULL to false, so on the two event columns it
-      // converted every honest "we did not observe" that migration 044 exists
-      // to preserve back into "we observed nothing nearby": the fabricated
-      // negative, re-manufactured one layer down from the fix. boolOrNull keeps
-      // the three states apart all the way to the CSV, and events_observed
-      // below says which of them this row is in.
+      // boolOrNull keeps the three states apart all the way to the CSV, and
+      // events_observed below says which of them this row is in.
       temperature: numOrNull(meta.ctx_temperature),
       humidity: numOrNull(meta.ctx_humidity),
       wind_speed: numOrNull(meta.ctx_wind_speed),
@@ -301,10 +200,6 @@ function ownerVenueToTrainingRows(venueGroup) {
       event_type: meta.ctx_nearest_event_type ?? null,
       event_hours_until: null,
       has_nearby_event: boolOrNull(meta.ctx_has_nearby_event),
-      // migration 044's answer to "was that false a measurement?",
-      // carried straight through. NULL stays NULL, because on a pre-044 context row
-      // nothing recorded which it was, and inventing either answer here is the
-      // fabrication this round removed.
       events_observed: boolOrNull(meta.ctx_events_observed),
       nearest_event_distance_km: numOrNull(meta.ctx_nearest_event_distance_km),
       nearest_event_attendance: numOrNull(meta.ctx_nearest_event_attendance),
@@ -312,9 +207,7 @@ function ownerVenueToTrainingRows(venueGroup) {
       total_nearby_attendance: numOrNull(meta.ctx_total_nearby_attendance),
       nearest_event_type: meta.ctx_nearest_event_type ?? null,
       baseline_busyness: meta.baseline_busyness,
-      // An owner's reading is an observation of ONE MOMENT. is_realtime=1 is
-      // the truthful value; what separates it from a BestTime live row is
-      // label_provenance, which is what the weight ladder keys on.
+      // An owner's reading is an observation of ONE MOMENT.
       collection_mode: 'realtime',
       busyness_pct: anchoredLabel,
       city: meta.city,
@@ -335,10 +228,7 @@ function ownerVenueToTrainingRows(venueGroup) {
   return { rows, excluded, anchored: usable.length, ownerMedian };
 }
 
-// Runs per city inside the export's own loop. `deps` carries the two things
-// this module deliberately does not own: rowToCsv (the 44-column contract has
-// ONE writer) and BASELINE_AGGREGATE_SQL (the anchor has ONE definition).
-// Passed in rather than required back to keep the module graph acyclic.
+// Runs per city inside the export's own loop.
 async function exportOwnerCity(pool, city, stream, counters, deps) {
   const { rowToCsv, baselineAggregateSql, write, optional = {}, venueClause = '' } = deps;
   const q = ownerCandidateQuery(city, baselineAggregateSql, optional, venueClause);
@@ -392,9 +282,6 @@ function newOwnerCounters() {
   return { candidates: 0, emitted: 0, anchoredVenues: 0, excluded: {}, corrupt: [] };
 }
 
-// The census, run on EVERY export whether the path is enabled or not — the
-// number that matters is the day it stops being zero, and the only way that
-// day gets noticed is if the export says so out loud every time.
 async function ownerCensus(db) {
   try {
     const { rows: [row] } = await db.query(

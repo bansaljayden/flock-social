@@ -1,54 +1,8 @@
 #!/usr/bin/env node
-/* A whole Flock, running on this machine, for a browser to actually use.
- *
- * WHY THIS EXISTS RATHER THAN POINTING A BROWSER AT PRODUCTION.
- * backend/.env holds PGHOST=caboose.proxy.rlwy.net, which is the live Railway
- * database. An end to end run against that creates real accounts, real flocks
- * and real messages in production, spends real money on Google Places, Vision
- * and Gemini on every loop, and pollutes the PostHog funnel that is the only
- * instrument for whether the product works. On a product with roughly zero
- * users, that pollution is not noise, it is most of the data.
- *
- * So this boots the real server.js against a throwaway embedded Postgres and
- * serves the real production frontend build against it. Same code, no blast
- * radius, and it can be thrown away and rebuilt in a minute.
- *
- * THE THREE ENVIRONMENT TRAPS, all of which backend/scripts/e2e-local.js hit
- * first and documented:
- *   1. server.js runs dotenv on backend/.env, and dotenv never overrides a
- *      value that is already set. PGHOST is pre-set to empty here so the
- *      production host cannot leak in. server.js has its own quarantine guard
- *      that refuses to boot on a Railway host, and this keeps that guard
- *      looking at the embedded database rather than tripping on the leak.
- *   2. .env sets PGSSLMODE=require for the Railway proxy. Embedded Postgres
- *      speaks no TLS, so the pool dies at the handshake without an override.
- *   3. PostgreSQL 18's default io_method=worker leaves io_worker children alive
- *      forever when a run is killed. sync starts none.
- *
- * AND THE FRONTEND TRAP, which is worse because it fails silently:
- * services/api.js reads `process.env.REACT_APP_API_URL || <the Railway
- * production URL>`. A build made without that variable set is a local looking
- * app talking to production. build.js sets it explicitly and this file refuses
- * to serve a bundle that still names the production host.
- *
- * Usage:
- *   node tools/e2e/build.js     # once, and after any frontend change
- *   node tools/e2e/stack.js     # boots, prints the URL, stays up until stopped
- *   curl -X POST http://127.0.0.1:3199/__stack/stop   # stops it from a script
- *
- * Stop it, do not end it: an ended process leaves its Postgres children and
- * its data folder behind (the note on the stop route says more).
- */
+/* A whole Flock, running on this machine, for a browser to actually use. */
 'use strict';
 
-// UTC, before anything reads a Date. Production on Railway runs in UTC, and
-// flocks.event_time is a naive TIMESTAMP, so the server's process zone is part
-// of the product's behaviour: a UTC process round-trips plan times correctly
-// and a local-zone process shifts every plan by its offset. The first run of
-// this harness ran in America/New_York and every robot reported plans four
-// hours late, which read as the worst defect of the day until the venue agent
-// checked what zone Railway actually runs in. The harness's job is to match
-// production, not to demonstrate a fragility that is already documented.
+// UTC, before anything reads a Date.
 process.env.TZ = 'UTC';
 
 const path = require('path');
@@ -58,9 +12,7 @@ const { createRequire } = require('module');
 const net = require('net');
 const { execFileSync } = require('child_process');
 
-// Resolve backend dependencies the way the backend itself would. A plain
-// path.join into backend/node_modules assumes nothing was hoisted, and both
-// embedded-postgres and express live at the repository root here.
+// Resolve backend dependencies the way the backend itself would.
 const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -115,9 +67,6 @@ function programOf(pid) {
   } catch { return ''; }
 }
 
-// Ends every postgres.exe from this repo's embedded binaries whose parent
-// process no longer exists, and returns how many. Windows only; one process
-// listing, asked for only when the database port is found taken.
 function endOrphanedWorkers() {
   const script = [
     '$all = Get-CimInstance Win32_Process',
@@ -148,15 +97,8 @@ function endOrphanedWorkers() {
   } catch { return 0; }
 }
 
-// WHAT AN ENDED RUN LEFT BEHIND. A stack that was ended rather than stopped
-// leaves its Postgres running with no parent, still holding the port, and its
-// data folder in the temp directory; the next boot then refused to start for
-// a port held by nothing anybody could see. Each folder is named for the pid
-// of the run that made it, so one whose process is gone belongs to nobody:
-// its Postgres (the pid on the first line of postmaster.pid, ended only if
-// that pid is a postgres program today) is stopped and the folder removed.
-// A pid some other process has since taken keeps its folder; that errs toward
-// leaving a folder, never toward removing a live stack's database.
+// A pid some other process has since taken keeps its folder; that errs toward leaving a
+// folder, never toward removing a live stack's database.
 async function clearDeadRuns() {
   let ended = 0;
   for (const name of fs.readdirSync(os.tmpdir())) {
@@ -175,13 +117,8 @@ async function clearDeadRuns() {
       if (fs.existsSync(dir)) await new Promise((r) => setTimeout(r, 250));
     }
   }
-  // The harder case, and the usual one on Windows: the server is gone too and
-  // ONE OF ITS WORKERS is not, still holding the listening socket it
-  // inherited. Nothing names it. postmaster.pid points at a dead process and
-  // the port reads as held by a pid that does not exist. What marks it is
-  // that it is a postgres.exe out of this repo's own embedded binaries whose
-  // parent is gone: a worker of a live server always has that server as its
-  // parent, and a live server has the node process that started it.
+  // postmaster.pid points at a dead process and the port reads as held by a pid that does
+  // not exist.
   if (process.platform === 'win32' && await portTaken(PG_PORT)) ended += endOrphanedWorkers();
   if (ended) {
     log(`stopped ${ended} database process(es) an earlier run left behind`);
@@ -193,11 +130,7 @@ async function clearDeadRuns() {
 async function main() {
   await clearDeadRuns();
 
-  // A stack left running from an earlier run holds these ports, and the next
-  // one used to die inside postgres with "could not create any TCP/IP
-  // sockets", which names neither the port nor the cause. That earlier stack
-  // also still holds its own database, so a run against it is not the fresh
-  // one this suite assumes. Say which port is taken and stop.
+  // Say which port is taken and stop.
   const taken = [];
   for (const [name, port] of [['postgres', PG_PORT], ['api', API_PORT], ['web', WEB_PORT]]) {
     if (await portTaken(port)) taken.push(`${name} ${port}`);
@@ -213,16 +146,7 @@ async function main() {
     process.exit(1);
   }
 
-  // The refusal that makes the rest of this safe to run unattended: a build made
-  // without REACT_APP_API_URL is a local looking app talking to the production
-  // database, and it looks completely normal doing it.
-  //
-  // Asserted as "the local base is present", not "the production host is
-  // absent". The production hostname is also the hardcoded Apple Sign-In
-  // redirectURI and api.js's own fallback string, so it ships in every bundle
-  // regardless and an absence check fails on a correct build. Substitution is
-  // the property. The stronger proof is the runtime one in the playwright
-  // setup, which watches where the first request actually goes.
+  // Asserted as "the local base is present", not "the production host is absent".
   const jsDir = path.join(BUILD_DIR, 'static', 'js');
   const bundles = fs.existsSync(jsDir) ? fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')) : [];
   const pointed = bundles.filter((f) => fs.readFileSync(path.join(jsDir, f), 'utf8').includes(API_BASE));
@@ -248,15 +172,7 @@ async function main() {
   log('starting embedded postgres (first run downloads binaries)');
   await pg.initialise();
   await pg.start();
-  // CREATE DATABASE by hand, with the encoding forced, rather than
-  // pg.createDatabase(). That helper takes only a name, and on Windows initdb
-  // defaults the cluster to WIN1252, so the database inherited an encoding in
-  // which no emoji can be stored: through the API, reacting with a heart was a
-  // 500 while a plain x was a 201, and emoji_reactions stayed empty for the
-  // stack's whole life. Railway is UTF8, so every spec that types anything
-  // outside Latin-1 was red on the harness rather than on the app. TEMPLATE
-  // template0 with the C locale is the one combination that permits an
-  // explicit encoding regardless of what the cluster defaulted to.
+  // Create database by hand, with the encoding forced, rather than pg.createDatabase().
   {
     const { Client } = backendRequire('pg');
     const admin = new Client({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/postgres` });
@@ -277,15 +193,10 @@ async function main() {
   process.env.NODE_ENV = 'development';
   process.env.PORT = String(API_PORT);
   process.env.JWT_SECRET = 'e2e-local-secret';
-  // No Google, Gemini, Vision or Resend keys are set on purpose. Every one of
-  // those degrades rather than throwing, and a run that cannot spend money is
-  // a run that can be left going.
+  // No Google, Gemini, Vision or Resend keys are set on purpose.
   process.env.PUBLIC_WEB_URL = WEB_BASE;
-  // The web build is served from a different port than the API, so every call
-  // is cross origin. server.js's allowlist is exact hosts only and deliberately
-  // holds no pattern (two successive regexes over *.vercel.app were bypassed),
-  // so 127.0.0.1:3199 is not on it and never should be. EXTRA_CORS_ORIGIN is
-  // the opt-in that exists for precisely this, and it is UNSET in production.
+  // The web build is served from a different port than the API, so every call is cross
+  // origin.
   process.env.EXTRA_CORS_ORIGIN = WEB_BASE;
   // FRONTEND_URL is the first entry of that same allowlist, and it also decides
   // where emailed links point.
@@ -296,19 +207,11 @@ async function main() {
   await waitFor(async () => (await fetch(`${API_BASE}/api/health`)).ok, 60000, 'the api');
   log(`api up on ${API_BASE}`);
 
-  // Static server with SPA fallback. frontend/src/index.js is a path router
-  // (/, /app, /privacy, /i/:token, /admin/moderation ...), so every unknown
-  // path has to return index.html or half the app 404s under a browser.
+  // Static server with SPA fallback.
   const express = backendRequire('express');
   const app = express();
-  // THE WAY TO STOP IT FROM A SCRIPT. ctrl-c works in a terminal and nowhere
-  // else: on Windows a background process cannot be sent SIGINT or SIGTERM,
-  // only ended, and an ended process runs none of the stop below. Every
-  // scripted run therefore left its Postgres children behind without a parent
-  // and its data folder in the temp directory, a few of each per run, until
-  // somebody cleared them by hand. A script asks instead:
-  //   curl -X POST http://127.0.0.1:3199/__stack/stop
-  // and waits for the process to leave. The server listens on 127.0.0.1 only.
+  // A script asks instead: curl -X POST http://127.0.0.1:3199/__stack/stop and waits for
+  // the process to leave.
   app.post('/__stack/stop', (_req, res) => {
     res.json({ stopping: true });
     stop();
@@ -334,12 +237,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     log('stopping');
-    // Asked to leave first, on Windows. The library's stop there is
-    // `taskkill /f /t`, and a server that sees a child die before its own
-    // turn comes forks a recovery process, which is then left with no parent
-    // holding the port (clearDeadRuns says what that costs the next boot).
-    // pg_ctl has the server shut itself down; the library's stop is for when
-    // that did not work.
+    // Asked to leave first, on Windows.
     const server = pg.process;
     let left = false;
     if (process.platform === 'win32' && server && server.spawnfile) {
@@ -357,9 +255,8 @@ async function main() {
     // asked when the server has left.
     if (left) pg.process = undefined;
     else try { await pg.stop(); } catch { /* already gone */ }
-    // The library removes the folder inside its own stop, once, and a file a
-    // server process is still letting go of makes that fail on Windows. A few
-    // patient tries, so a stopped stack leaves nothing in the temp directory.
+    // The library removes the folder inside its own stop, once, and a file a server
+    // process is still letting go of makes that fail on Windows.
     for (let i = 0; i < 20 && fs.existsSync(dataDir); i += 1) {
       try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* still closing */ }
       if (fs.existsSync(dataDir)) await new Promise((r) => setTimeout(r, 250));

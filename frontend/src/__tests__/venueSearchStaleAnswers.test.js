@@ -1,22 +1,3 @@
-/**
- * DISCOVER SEARCH: A SEARCH THAT IS NO LONGER WANTED WRITES NOTHING.
- *
- * Typing "tacos" and tapping the clear X inside the 800 ms debounce left the
- * timer armed, because the X sets the query straight to '' without passing
- * through handleVenueQueryChange. The timer then ran the search anyway: the
- * dropdown reopened with taco rows under an empty box, and the map swapped the
- * nearby pins the clear had just asked for for taco pins. A search already in
- * flight when the X was tapped did the same when it landed, and two debounced
- * searches could land out of order (a cache hit answers at once while an older
- * uncached one is still out) with the older one winning.
- *
- * These tests compile the REAL doVenueSearch out of App.js and run it against
- * stand-ins for its state setters, so they fail if the guard in the shipped
- * source regresses, not only if a pinned string moves.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venueSearchStaleAnswers --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -34,9 +15,6 @@ const SCOPE = [
   // Which query the rows answer, and the request a newer search aborts
   // (discoverSearchKeepsRows.test.js).
   'setVenueResultsFor', 'venueSearchAbortRef', 'venueSearchErrorRef',
-  // The query Return committed, and the one way an answer becomes the pins
-  // (discoverSearchCommitsPins.test.js): a typed search no longer moves the map,
-  // unless the full results list is open over it.
   'pendingPinsCommitRef', 'commitSearchPins', 'searchResultsOpenRef',
 ];
 

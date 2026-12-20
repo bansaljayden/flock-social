@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Paid-tier boundary round for the venue product (audit 2026-08-14). The
-// previous pass proved the tier CANNOT BE WRITTEN by a venue; this one proves
-// the paid features are actually BEHIND it, and that the things which cost real
-// money to serve demand a proven claim rather than a claimed one.
-//
-// Pinned here:
-//   1. /intelligence (the forecast) and /strip (you against the venues around
-//      you) sit behind requireVenueTier('pro'), which is Roost. They were once
-//      open to every venue owner, free tier included. A stored 'premium', the
-//      retired middle plan's value, is served as Roost (VENUE-PRICING.md
-//      section 4).
-//   2. Both refuse an UNVERIFIED claim, before spending a Google Places call and
-//      before reading the place-id-keyed cache. An unverified claim on someone
-//      else's place id bought a forecast and a competitor list on the shared
-//      Places budget.
-//   3. public-promotions/:placeId serves a verified author's deals on EVERY
-//      plan, and reads no plan to do it: deals are free, so there is no
-//      downgrade for the public read to follow. The other half of that line,
-//      every free route answering with billing on, is venueNeverGate.test.js.
-//   4. submit-review requires evidence the reviewer was there: the same trust
-//      rule venue_feedback.verified uses (HMAC-signed NFC tap, or accepted
-//      membership in a flock that met at the venue). ON CONFLICT stopped one
-//      account repeating itself; nothing stopped it rating a competitor it had
-//      never visited.
-//   5. Admin verify answers 409 naming the conflicting owner when another
-//      account already holds the verified claim on that place, instead of a 500
-//      from the unique partial index (migration 002).
-//
-// Everything drives the real Express routers against a scripted pg fake, so the
-// assertions are about what the routes actually send, spend and write.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -152,9 +121,6 @@ const UNVERIFIED_CTX = { id: 10, google_place_id: 'PLACE_A', verified: false };
 
 const SOURCE = require('fs').readFileSync(require.resolve('../routes/venueDashboard'), 'utf8');
 
-// ---------------------------------------------------------------------------
-// 1. The forecast and the strip are Roost
-// ---------------------------------------------------------------------------
 
 for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/strip']) {
   test(`GET ${path} is refused on the free tier once billing is on`, async () => {
@@ -192,9 +158,6 @@ for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/s
     assert.strictEqual(ran(/FROM venue_profiles vp LEFT JOIN venue_subscriptions/).length, 0, 'it read a tier with billing disabled');
   });
 
-  // ---------------------------------------------------------------------------
-  // 2. Verified claims only — before any money is spent
-  // ---------------------------------------------------------------------------
 
   test(`GET ${path} refuses an unverified claim and spends nothing`, async () => {
     handlers = [ctxIs(UNVERIFIED_CTX)];
@@ -209,9 +172,8 @@ for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/s
 }
 
 test('the cache cannot hand an unverified claimant the verified owner\'s forecast', async () => {
-  // The cache is keyed by place id, and two profiles can name the same place
-  // while only one is verified (the unique index in migration 002 is partial).
-  // A verification check placed after cacheGet would be no check at all.
+  // The cache is keyed by place id, and two profiles can name the same place while only
+  // one is verified (the unique index in migration 002 is partial).
   handlers = [ctxIs(VERIFIED_CTX)];
   const warm = await call('GET', '/api/venue-dashboard/intelligence');
   assert.strictEqual(warm.body.available, true, 'the cache never warmed, so this proves nothing');
@@ -235,13 +197,9 @@ test('both routes check verification before touching the cache', async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. Deals are free: the public read serves every verified author, any plan
-// ---------------------------------------------------------------------------
 
-// Emulates the real filter so the assertion is about behaviour, not SQL text:
-// a verified author, and nothing about what the author pays. The fake reads
-// only the place id, because that is all the route binds.
+// Emulates the real filter so the assertion is about behaviour, not SQL text: a verified
+// author, and nothing about what the author pays.
 const promoRows = (authors) => [/FROM venue_promotions p/, () => ({
   rows: authors
     .filter((a) => a.verified)
@@ -296,9 +254,6 @@ test('billing on or off, the public read is the same statement', async () => {
   assert.deepStrictEqual(first.params, second.params);
 });
 
-// ---------------------------------------------------------------------------
-// 4. A review requires a visit
-// ---------------------------------------------------------------------------
 
 const visited = (yes) => [/AS visited/, () => ({ rows: [{ visited: yes }] })];
 const reviewInsert = [/INSERT INTO venue_reviews/, () => ({ rows: [{ id: 1, rating: 5 }] })];
@@ -331,9 +286,8 @@ test('the visit rule is the one venue_feedback.verified uses', async () => {
   handlers = [visited(true), reviewInsert];
   await call('POST', '/api/venue-dashboard/submit-review', REVIEW);
   const q = ran(/AS visited/)[0];
-  // Signed taps only. Migration 004 records unsigned URL visits as
-  // 'nfc_unverified', so an allowlist is the difference between proof of
-  // presence and proof that someone opened a link.
+  // Migration 004 records unsigned URL visits as 'nfc_unverified', so an allowlist is the
+  // difference between proof of presence and proof that someone opened a link.
   assert.ok(/checkin_source = 'nfc'/.test(q.sql), 'the check-in signal is not restricted to signed taps');
   assert.ok(!/<>\s*'manual'/.test(q.sql), 'a blocklist would trust unsigned taps');
   // ...or the flock the product itself created.
@@ -354,9 +308,6 @@ test('validation still runs before the presence query', async () => {
   assert.strictEqual(log.length, 0, 'an invalid body reached the database');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Admin verify: a taken place is a 409, not a 500
-// ---------------------------------------------------------------------------
 
 const ADMIN = { id: 99, name: 'Root', role: 'admin' };
 const verifyReturns = (row) => [/UPDATE venue_profiles SET verified/, () => ({ rows: row ? [row] : [] })];
@@ -373,9 +324,6 @@ test('verifying a place another account already holds is a 409 naming the confli
 });
 
 test('a blocked write is a 409 even when the conflicting owner has no user id', async () => {
-  // venue_profiles.user_id is nullable, so reading the refusal off
-  // conflict_user_id alone would have answered 200 with a row of nulls — the
-  // admin told the claim was verified when the UPDATE never fired.
   CURRENT_USER = ADMIN;
   handlers = [verifyReturns({ id: null, business_name: null, verified: null, google_place_id: 'PLACE_A', conflict_user_id: null })];
   const res = await call('PUT', '/api/admin/venues/7/verify', { verified: true, googlePlaceId: 'PLACE_A' });
@@ -440,18 +388,13 @@ test('a non-boolean `verified` is refused instead of coerced', async () => {
     assert.strictEqual(res.status, 400, `accepted ${JSON.stringify(bad)}`);
     assert.strictEqual(log.length, 0, 'the bad value reached the database');
   }
-  // An absent `verified` still means "verify", so it also has to name the
-  // place that was checked. An empty body names nothing and is refused before
-  // the database, rather than granting whatever the claim points at by then.
+  // An empty body names nothing and is refused before the database, rather than granting
+  // whatever the claim points at by then.
   log = [];
   const bare = await call('PUT', '/api/admin/venues/7/verify', {});
   assert.strictEqual(bare.status, 400);
   assert.strictEqual(bare.body.code, 'PLACE_ID_REQUIRED');
   assert.strictEqual(log.length, 0, 'a verify naming no place reached the database');
-  // The admin who meets this is on a console tab opened before the rule
-  // shipped, which sends {verified:true} and prints the server's error as it
-  // is. So the words say nothing happened and what to do about it, and only
-  // then name the field for someone sending the request by hand.
   assert.match(bare.body.error, /^Nothing was changed\./);
   assert.match(bare.body.error, /Reload the moderation console and verify again\./);
   assert.match(bare.body.error, /googlePlaceId/);
@@ -465,10 +408,7 @@ test('a non-boolean `verified` is refused instead of coerced', async () => {
   assert.strictEqual(log[0].params[0], true);
 });
 
-// A grant names the listing the admin checked. An owner can re-point a claim
-// at any unverified place id and ask again, so a decision that carried only
-// the profile id verified whatever the claim named by the time the admin
-// clicked: check place A, grant place B.
+// A grant names the listing the admin checked.
 test('a verify is bound, in the same statement, to the place the admin checked', async () => {
   CURRENT_USER = ADMIN;
   handlers = [verifyReturns({ id: 7, business_name: 'V', verified: true, google_place_id: 'PLACE_A', conflict_user_id: null, place_changed: false, place_taken: false })];
@@ -499,9 +439,8 @@ test('a claim that moved to another place since it was checked is refused as cha
 });
 
 test('a claim whose row moved under the write is refused as changed too', async () => {
-  // The snapshot still named the checked place and nobody else holds it, yet
-  // the UPDATE found nothing: the switch committed while the grant waited on
-  // the row lock. That is a changed claim, not a taken place.
+  // The snapshot still named the checked place and nobody else holds it, yet the UPDATE
+  // found nothing: the switch committed while the grant waited on the row lock.
   CURRENT_USER = ADMIN;
   handlers = [verifyReturns({
     id: null, business_name: null, verified: null, google_place_id: 'PLACE_A',
@@ -535,17 +474,8 @@ test('a non-admin cannot verify anything', async () => {
   assert.strictEqual(log.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 6. The weekly evening peak ranks on the ordering axis, and the axis field
-//    never reaches the owner
-//
-// HOUR-RANKING-EVAL.md moved every "which hour is better" decision off the
-// model's score and onto the popular-times curve. /intelligence kept its own
-// argmax on `score`, so the owner's Week Ahead named a different peak hour
-// than every other surface for the same evening — and once mlPredictor started
-// carrying `baselineScore` on each entry, this route began publishing the
-// internal ordering field that routes/crowd.js has always stripped.
-// ---------------------------------------------------------------------------
+// HOUR-RANKING-EVAL.md moved every "which hour is better" decision off the model's score
+// and onto the popular-times curve.
 
 // An evening where the two axes DISAGREE: the model likes 8 PM, the baseline
 // curve likes 9 PM. Ranking on the wrong one is visible in the answer.
@@ -609,9 +539,7 @@ test('the internal ordering field never reaches the owner', async () => {
 });
 
 test('the route ranks through crowdEngine.orderingAxis rather than its own argmax', () => {
-  // The whole build, from its first line to the cache write. Each day and
-  // today pick their peak through peakOf (2026-11-04), which ranks on the
-  // ordering axis.
+  // The whole build, from its first line to the cache write.
   const route = SOURCE.slice(SOURCE.indexOf('async function buildIntelligence('), SOURCE.indexOf("cacheSet(`intel:"));
   assert.match(route, /const peak = peakOf\(read\);/, 'each day ahead');
   assert.match(route, /peakOf\(scanEntries\(todayHourly, own\)\)/, 'today');

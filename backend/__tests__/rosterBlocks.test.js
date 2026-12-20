@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — BLOCKS ON THE FLOCK DETAIL ROSTER, and the head count they must
-// not move.
-//
-// GET /api/flocks/:id returns the roster a blocked person used to sit in, which
-// is why frontend/src/App.js still keeps its own Set of blocked ids and re-runs
-// it over `data.members` after every refetch. That is a filter at the wrong
-// layer: it is one build behind the server, it is empty until the blocked-users
-// call returns, and any other client has none of it at all.
-//
-// The server-side filter exists (routes/flocks.js, GET /:id and GET
-// /:id/members). What was never pinned is the SHAPE of the decision, and that
-// is the part a future edit will get wrong:
-//
-//   IDENTITY IS FILTERED. COUNTS ARE NOT.
-//
-// A blocked member's name, face and reliability score stop being served. The
-// number of people going does not change, because a head count is a fact about
-// the plan and not an identity. Move it into the roster SQL and the count
-// silently decrements for the blocker alone: two people would read a different
-// "4 going" for the same night, the momentum meter would disagree with itself,
-// and the flock list's member_count (a plain COUNT, unfiltered) would contradict
-// the detail screen on the same device.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -135,9 +112,6 @@ function scriptDetail({ invisible = [{ id: 3 }], creatorName = 'Ava' } = {}) {
   on(INVISIBLE_IDS, () => ({ rows: invisible }));
 }
 
-// ===========================================================================
-// Identity is filtered
-// ===========================================================================
 
 test('the detail roster serves no part of a blocked member: not the name, not the face, not the score', async () => {
   scriptDetail();
@@ -146,9 +120,7 @@ test('the detail roster serves no part of a blocked member: not the name, not th
 
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(res.body.members.map((m) => m.id), [1, 2, 4]);
-  // The name is the obvious one. The avatar renders the same person's face and
-  // the reliability score is a claim about them, so a filter that dropped only
-  // the name would not be a filter.
+  // The name is the obvious one.
   for (const leak of ['Mallory', 'mallory.jpg', '"reliability_score":12']) {
     assert.ok(!res.text.includes(leak), `blocked member leaked via ${leak}`);
   }
@@ -168,9 +140,8 @@ test('the block is mutual, so the person who blocked YOU disappears too', async 
 });
 
 test('a blocked HOST is withheld by name in SQL and dropped from the roster in the same breath', async () => {
-  // creator_name is decided in the query (it is free there, and the invite-card
-  // branch returns before any roster work), the roster row after it. Both, or
-  // the host is unnameable in the header and named three lines further down.
+  // creator_name is decided in the query (it is free there, and the invite-card branch
+  // returns before any roster work), the roster row after it.
   scriptDetail({ invisible: [{ id: 3 }], creatorName: null });
 
   const res = await call('GET', '/api/flocks/9');
@@ -181,18 +152,13 @@ test('a blocked HOST is withheld by name in SQL and dropped from the roster in t
 });
 
 test('guests are never touched by the block filter', async () => {
-  // A guest has no account, so there is no block relationship to apply. They
-  // are also not in `members`, so a filter that walked the wrong array would
-  // drop a stranger's RSVP for no reason at all.
+  // A guest has no account, so there is no block relationship to apply.
   scriptDetail();
   const res = await call('GET', '/api/flocks/9');
   assert.deepStrictEqual(res.body.guests.map((g) => g.name), ['Sam', 'Tam']);
   assert.deepStrictEqual(res.body.guests.map((g) => g.id), ['guest:12', 'guest:13']);
 });
 
-// ===========================================================================
-// Counts are not
-// ===========================================================================
 
 test('every count on the detail payload still counts the blocked member', async () => {
   scriptDetail();
@@ -204,9 +170,6 @@ test('every count on the detail payload still counts the blocked member', async 
   assert.strictEqual(res.body.flock.guest_count, 1);
   assert.strictEqual(res.body.flock.going_count, 4);
 
-  // The momentum meter is derived from the same roster and must be derived from
-  // the whole of it: a score that moved when you blocked someone would be a
-  // second, subtler leak — and a wrong reading of the plan.
   assert.strictEqual(res.body.momentum.accepted, 4);
   assert.strictEqual(res.body.momentum.totalMembers, 6, '4 members + 2 guests');
   assert.strictEqual(res.body.momentum.responded, 5, 'Cleo has not answered; Mallory has');
@@ -230,10 +193,7 @@ test('the roster query carries no block predicate — that is the decision, not 
 
 test('the members list answers with the same roster and the same head count', async () => {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
-  // Matches the SHAPE, not the spelling. The avatar column is wrapped in the
-  // >12000 base64 guard now (the same one routes/messages.js has always
-  // carried), so a matcher pinned to the bare column name stopped matching
-  // and every roster read fell through to "unscripted query" and a 500.
+  // Matches the SHAPE, not the spelling.
   on(/SELECT u\.id, u\.name,[\s\S]*?profile_image_url[\s\S]*?fm\.status/, () => ({ rows: ROSTER }));
   on(/FROM guest_rsvps/, () => ({ rows: GUESTS }));
   on(INVISIBLE_IDS, () => ({ rows: [{ id: 3 }] }));
@@ -258,29 +218,16 @@ test('the flock list counts heads the same way, so the two screens cannot disagr
   assert.strictEqual(res.body.flocks[0].going_count, 4);
 
   const sql = sqlOf(/member_previews/).replace(/\s+/g, ' ');
-  // member_count / guest_count / going_count are plain COUNTs with no block
-  // predicate; only member_previews, which carries names and faces, has one.
-  // This is the assertion this whole test exists for, and its text is unchanged:
-  // the count moved to a different PLACE in the statement (see below) and must
-  // not have quietly started counting different rows on the way.
+  // member_count / guest_count / going_count are plain COUNTs with no block predicate;
+  // only member_previews, which carries names and faces, has one.
   assert.match(sql, /\(SELECT COUNT\(\*\) FROM flock_members WHERE flock_id = f\.id AND status = 'accepted'\) AS member_count/);
   const previews = sql.slice(sql.indexOf('AS member_previews') - 900, sql.indexOf('AS member_previews'));
   assert.match(previews, /NOT EXISTS \( SELECT 1 FROM user_blocks b/, 'the identity-bearing column is the one that is filtered');
 
-  // ── and the second thing this SQL is now pinned on ────────────────────────
-  // Those two counts used to be spelled FIVE times between them: member_count,
-  // guest_count, and going_count re-running both because a SELECT list cannot
-  // reference its own output aliases. Postgres does not deduplicate identical
-  // scalar subqueries, it executes each one, so the home list paid for four
-  // index scans per flock row to produce three numbers. They live in one LATERAL
-  // now and are read three times. Counting the spellings is the assertion,
-  // because "computed once" is not something a text match on one of them can
-  // tell you.
+  // Postgres does not deduplicate identical scalar subqueries, it executes each one, so
+  // the home list paid for four index scans per flock row to produce three numbers.
   assert.strictEqual((sql.match(/COUNT\(\*\) FROM flock_members WHERE flock_id = f\.id AND status = 'accepted'/g) || []).length, 1,
     'the accepted-member count must be spelled once, not once per column that reads it');
-  // The one other count over flock_members is the divisor of a new bill,
-  // which leaves out banned accounts and so is a different number, spelled
-  // once, in the same lateral, and read once.
   assert.strictEqual((sql.match(/COUNT\(\*\) FROM flock_members/g) || []).length, 2,
     'a third count over flock_members crept into the list query');
   assert.strictEqual((sql.match(/COUNT\(\*\) FROM flock_members bfm JOIN users bu ON bu\.id = bfm\.user_id AND bu\.is_banned IS NOT TRUE WHERE bfm\.flock_id = f\.id AND bfm\.status = 'accepted'\)::int AS billable_count/g) || []).length, 1);
@@ -289,13 +236,7 @@ test('the flock list counts heads the same way, so the two screens cannot disagr
     'and the guest count once');
   assert.match(sql, /\(c\.member_count \+ c\.guest_count\)::int AS going_count/,
     'going_count reads the two values already in hand rather than re-running both counts');
-  // Where they moved to is still unfiltered. If a future edit filters the counts
-  // by block inside the lateral it is the same bug this file was written for,
-  // just one indent deeper: two people would read a different head count for the
-  // same night.
-  // indexOf FIRST, and asserted: `slice(-1)` on a missing marker is the last
-  // character of the statement, which contains no "user_blocks" and would have
-  // made the assertion below pass for the wrong reason.
+  // Where they moved to is still unfiltered.
   assert.ok(sql.includes('LEFT JOIN LATERAL'), 'the counts are computed in a lateral');
   const lateral = sql.slice(sql.indexOf('LEFT JOIN LATERAL'));
   assert.ok(!/user_blocks/.test(lateral),

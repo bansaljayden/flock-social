@@ -1,31 +1,5 @@
-// ---------------------------------------------------------------------------
-// Source-level pins for scripts/ml/train/train_model.py — the script that
-// actually fits the crowd model.
-//
-// The 2026-08-15 pre-retrain audit hardened prepare_features.py and
-// quick_eval.py and never looked at the trainer, which had no checks at all: it
-// accepted whatever the pickle held and wrote numbers into model_metadata.json
-// that nothing verified. Every pin below was written after reproducing the
-// corresponding defect on a synthetic fixture (no database, no paid API):
-//
-//   * the popular_times baseline back in the feature matrix under another name
-//     trained happily and reported an excellent number;
-//   * a target that was not `y_actual - baseline` was still reconstructed as
-//     `baseline + clamp(delta)`, which is invisible in training and wrong in
-//     serving, because the server adds the model's output to a baseline;
-//   * `delta_clamp_range` in the metadata could say one thing while the trainer
-//     hardcoded another, so the reported metrics described a reconstruction
-//     services/mlPredictor.js would never perform;
-//   * training on CUDA with `n_jobs=-1` and reporting as if the run were
-//     reproducible: same seed, same data, CPU vs GPU moved predictions by 2.02
-//     busyness points and 16 threads vs 1 by 2.06.
-//
-// There is no Python test runner in this repo, so these are source-level pins.
-// They cannot check the arithmetic; they can make it impossible for a leak
-// guard, the seed, the held-out early-stopping set or the delta contract to be
-// removed without a red test. If one fails, the message names what it protects.
-// Do not relax a pin to make a retrain run.
-// ---------------------------------------------------------------------------
+// Source-level pins for scripts/ml/train/train_model.py — the script that actually fits
+// the crowd model.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -58,21 +32,7 @@ function pyDictKeys(source, name) {
 // ── Leakage ────────────────────────────────────────────────────────────────
 
 test('review_count is filled the same way in training and in serving', () => {
-  // TWO HALVES OF ONE IMPUTATION, which is the shape this file exists to guard.
-  //
-  // prepare_features.py used to do review_count.fillna(0) while filling `rating`
-  // with the median. Zero is not a neutral fill: it is the minimum of the range
-  // and it means "nobody has ever been here", so a venue with no Google data was
-  // described to the model as average-rated with no reviews. That pairing is a
-  // learnable signature for the collection path rather than the venue, which is
-  // the same leakage shape as the weekly weather defect. The trainer now imputes
-  // the median and publishes it as median_review_count.
-  //
-  // Serving must follow the ARTIFACT, not the trainer's current source: a model
-  // trained on the zero fill has to be served the zero fill, or every cold venue
-  // moves under weights that never saw that value. So the metadata key is the
-  // switch: v2.6.0-starling, which predates it, kept its zero, and the shipped
-  // 2.8.0-starling carries the key and is served the median.
+  // Two halves of one imputation, which is the shape this file exists to guard.
   assert.match(PREPARE_PY, /median_review_count/,
     'the trainer no longer computes a review_count median');
   assert.ok(!/\['review_count'\]\.fillna\(0\)/.test(PREPARE_PY),
@@ -244,9 +204,6 @@ test('early stopping, when used, is held out by whole cities and scored on the g
 });
 
 test('the hyperparameter search is either really run or honestly labelled', () => {
-  // Audit finding 19: the search object was CONSTRUCTED and never fitted on the
-  // weighted path, while metadata.best_params presented a hardcoded dict as its
-  // output.
   assert.match(TRAIN_PY, /'source': 'fixed_from_v2\.3\.0_search'/,
     'when no search runs, metadata must say the params are fixed values');
   assert.match(TRAIN_PY, /'searched_this_run': False/,
@@ -291,23 +248,8 @@ test('the clamp used in training is the one the server will apply', () => {
     'training must clamp the delta first, add it to the baseline, then clip to the ' +
     '0..100 busyness range');
 
-  // THE SERVE CLAMP IS DELIBERATELY WIDER THAN THE TRAINING-TIME RECORD.
-  //
-  // Until 2026-08-19 there was one number in three places and this test pinned
-  // all three equal. The dispersion lab (scripts/ml/train/RETRAIN-V27-LOG.md)
-  // then measured the shipped model as too NARROW — prediction sd 21.6 against
-  // an actual 36.65 — and found exactly one widener that clears the ship gate:
-  // clamp the delta at +/-50 and push scores outside [25, 65] by one point
-  // (within-10 +0.26pp CI [+0.17, +0.37], MAE-neutral, 2000-resample date-block
-  // bootstrap). So mlPredictor.reconstructScore now overrides
-  // metadata.delta_clamp_range (+/-30) on purpose, and that key keeps its
-  // original meaning: the range the TRAINING run reported against.
-  //
-  // What must still hold, and is what this section pins now: the ship gate
-  // scores the reconstruction PRODUCTION PERFORMS. quick_eval.py's reconstruct()
-  // and mlPredictor's reconstructScore are one formula in two languages, so
-  // their four constants are compared number by number rather than described
-  // twice in prose.
+  // What must still hold, and is what this section pins now: the ship gate scores the
+  // reconstruction PRODUCTION PERFORMS.
   const serveClampLo = PREDICTOR_JS.match(/const DELTA_CLAMP_LO = (-?\d+);/);
   const serveClampHi = PREDICTOR_JS.match(/const DELTA_CLAMP_HI = (-?\d+);/);
   const pushLow = PREDICTOR_JS.match(/const EXTREMES_PUSH_LOW = (-?\d+);/);
@@ -335,17 +277,12 @@ test('the clamp used in training is the one the server will apply', () => {
     [Number(pushLow[1]), Number(pushHigh[1])],
     'the push band must be identical on both sides');
 
-  // The trainer's own fallback still has to match the artifact it produced:
-  // that pair is the training-time record, and a mismatch there means a model
-  // was MEASURED against a range its own metadata does not state.
   const trainerDefault = TRAIN_PY.match(/DEFAULT_DELTA_CLAMP = \((-?[\d.]+), (-?[\d.]+)\)/);
   assert.ok(trainerDefault, 'train_model.py must declare DEFAULT_DELTA_CLAMP');
   assert.deepEqual(METADATA.delta_clamp_range,
     [Number(trainerDefault[1]), Number(trainerDefault[2])],
     'the shipped artifact\'s delta_clamp_range must match the trainer\'s fallback');
-  // And the serve clamp may only ever be WIDER than the recorded training
-  // range. Narrower would mean production truncates deltas the reported
-  // metrics counted in full — the direction that flatters the model.
+  // And the serve clamp may only ever be WIDER than the recorded training range.
   assert.ok(Number(serveClampLo[1]) <= METADATA.delta_clamp_range[0]
     && Number(serveClampHi[1]) >= METADATA.delta_clamp_range[1],
     'the serve clamp must not be narrower than the range training reported against');
@@ -354,12 +291,6 @@ test('the clamp used in training is the one the server will apply', () => {
 });
 
 test('the score quantile map is one table in two languages, and both default OFF', () => {
-  // The qmap (2026-08-20, armed by default since 2026-08-28) is a post-hoc
-  // recalibration of the PUBLISHED number. It has the same failure mode the
-  // clamp had before it was pinned: if the gate scores one table and production
-  // serves another, the gate's verdict describes a product nobody shipped. So
-  // the two knot arrays are compared number by number, the flag name is
-  // compared as a string, and both sides are required to be off by default.
   const nums = (src, name) => {
     const m = src.match(new RegExp(name + String.raw`\s*=\s*(?:np\.array\()?\[([^\]]*)\]`));
     return m ? m[1].split(',').map((v) => Number(v.trim())) : null;
@@ -374,18 +305,12 @@ test('the score quantile map is one table in two languages, and both default OFF
   assert.deepEqual(jsY, pyY, 'the qmap y knots differ between the serve path and the gate');
   assert.equal(jsX.length, jsY.length);
 
-  // Same artifact string on both sides: the table is one model's quantile grid
-  // and applying it to another model is the silent-wrongness case both sides
-  // refuse.
+  // Same artifact string on both sides: the table is one model's quantile grid and
+  // applying it to another model is the silent-wrongness case both sides refuse.
   const jsFit = PREDICTOR_JS.match(/const QMAP_FITTED_ON = '([^']+)';/);
   const pyFit = QUICK_EVAL_PY.match(/QMAP_FITTED_ON = '([^']+)'/);
   assert.ok(jsFit && pyFit, 'both sides must record the artifact the table was fitted on');
   assert.equal(jsFit[1], pyFit[1], 'the two sides disagree about which model the table belongs to');
-  // "Refit it or do not enable it." While the table was the shipped
-  // artifact's (v2.6.0-starling) this was an equality. 2.8.0-starling ships
-  // with no table of its own, so the second half is what has to hold, and on
-  // both sides: its gate ran with the map off and recorded that, and the serve
-  // path applies the map to the fitted version and no other.
   assert.equal(jsFit[1], '2.6.0-starling');
   if (jsFit[1] !== METADATA.model_version) {
     assert.equal(METADATA.ship_gate.score_qmap_enabled, false,
@@ -407,10 +332,7 @@ test('the score quantile map is one table in two languages, and both default OFF
   assert.match(QUICK_EVAL_PY, /'score_qmap_enabled': bool\(QMAP_ENABLED\)/,
     'a gate run must record which reconstruction produced its numbers');
 
-  // The map runs AFTER reconstructScore and BEFORE getLabel. Both halves matter:
-  // the first because the table's x grid is the distribution of reconstructed
-  // scores, the second because a band that describes a different number than
-  // the card shows is the bug this ordering exists to prevent.
+  // The map runs AFTER reconstructScore and BEFORE getLabel.
   const iRecon = PREDICTOR_JS.indexOf('score = reconstructScore(rawOutput, baseline || 0);');
   const iQmap = PREDICTOR_JS.indexOf('score = applyScoreQuantileMap(score);');
   const iLabel = PREDICTOR_JS.indexOf('const label = getLabel(score);');
@@ -422,10 +344,6 @@ test('the score quantile map is one table in two languages, and both default OFF
 // ── Honest reporting ───────────────────────────────────────────────────────
 
 test('the metric published to users is labelled with the population it was measured on', () => {
-  // mlPredictor.js line ~1256 publishes metadata.training_metrics.within_15
-  // verbatim as the venue card's `confidence`, and that figure is a blend in
-  // which ~84% of rows are weekly snapshots where busyness_pct EQUALS
-  // baseline_busyness by construction.
   assert.match(PREDICTOR_JS, /metadata\.training_metrics\?\.within_15/,
     'this pin exists because the server publishes that key as user-facing confidence');
   assert.match(TRAIN_PY, /'population': \(/,
@@ -452,13 +370,8 @@ test('the trainer only writes numbers it measured, and never invents a search re
   assert.match(TRAIN_PY, /metadata\['hyperparameters'\] = \{\*\*hp_info, 'params': params\}/);
 });
 
-// ── nothing reaches the matrix that nobody measured ──
-//
-// prepare_features.py is read as source below and, when a Python with pandas
-// is on the box, actually executed on fixtures. The source pins say what the
-// code must contain; the fixture run says what it must DO to a row, which is
-// the half a regex cannot check. Neither touches the CSVs, the pickles, the
-// models directory or a database.
+// The source pins say what the code must contain; the fixture run says what it must DO to
+// a row, which is the half a regex cannot check.
 
 const { spawnSync } = require('child_process');
 const os = require('os');
@@ -480,13 +393,6 @@ function pyStringDict(source, name) {
 }
 
 test('(a) one event-type vocabulary in three files, and the two legacy words map by their reading', () => {
-  // eventService.mapEventType returned 'concert' for Ticketmaster's Music
-  // segment and 'film' for Film from commit 25113d2 to 73c0374; the fixed
-  // function returns 'music' for Music and lets Film fall through to 'other'.
-  // Production holds 1,964 live realtime rows written under the old function
-  // (philly 1,547, lehigh 417, 2026-09-01 to 09-04). Without the alias each
-  // trained as has_nearby_event = 1 with all five etype slots at 0, a corner
-  // serving never produces.
   const prepare = pyStringList(PREPARE_PY, 'EVENT_TYPE_VOCABULARY');
   const exporter = (() => {
     const m = EXPORT_JS.match(/const EVENT_TYPE_VOCABULARY = \[([^\]]*)\];/);
@@ -517,12 +423,7 @@ test('(a) one event-type vocabulary in three files, and the two legacy words map
 });
 
 test('(c)(g) a missing weather reading is filled the way serving fills it, and the norms see only readings', () => {
-  // Weekly rows carry no weather since repairWeeklyWeather.js. The city-month
-  // MEDIAN this file used to fill with gave every weekly venue-batch one
-  // temperature on all 168 rows (18,621 of 18,621 venues on the 2026-08-30
-  // export), fed 88% imputed values into the climate norms (moved by up to
-  // 3.56F) and left the weekly rows with a nonzero per-city anomaly while
-  // serving hands an imputed temperature to the model with anomaly 0.
+  // Weekly rows carry no weather since repairWeeklyWeather.js.
   assert.ok(!/city_month_temp/.test(PREPARE_PY), 'the city-month median fill is back');
   assert.ok(!/global_temp_median/.test(PREPARE_PY), 'the global median fill is back');
   assert.ok(!/= 20\.0\s*$/m.test(PREPARE_PY.split('def add_weather_features')[1].split('\ndef ')[0]),
@@ -562,11 +463,6 @@ test('(c)(g) a missing weather reading is filled the way serving fills it, and t
 });
 
 test('(d) an unknown-provenance realtime row is not a live label, and the default says no', () => {
-  // 4,577 live rows (2026-09-01 to 09-04) now sit beside 457,402 rows whose
-  // label_source is NULL and unrecoverable (migration 025). The old guard
-  // raised only when EVERY realtime row was unknown, so it stopped firing the
-  // day the first live row landed and left the 457,402 at weight 1.0 with
-  // nothing said.
   assert.match(PREPARE_PY, /def exclude_unknown_provenance\(/);
   assert.match(PREPARE_PY, /train_df, unknown_train = exclude_unknown_provenance\(train_df, 'train'\)/);
   assert.match(PREPARE_PY, /holdout_df, unknown_holdout = exclude_unknown_provenance\(holdout_df, 'holdout'\)/,
@@ -595,9 +491,6 @@ test('(e)(f) the split stays whole-city, the holdout never fits on itself, and i
     'a per-city statistic fitted on the holdout is a holdout self-fit');
   assert.match(EXPORT_JS, /const isHoldout = HOLDOUT_CITIES\.includes\(city\);/,
     'the exporter routes whole cities; a venue is in exactly one city, so no venue can sit on both sides');
-  // is_realtime is a provenance flag hardcoded to 1 at serving (PRE-RETRAIN-AUDIT
-  // finding 18). It left feature_cols on 2026-09-25, once every reader took it
-  // from the key both pickles carry, through prepare_features.realtime_flags.
   assert.match(PREPARE_PY, /'is_realtime': train_df\['is_realtime'\]\.values\.astype\(np\.int8\)/);
   assert.match(PREPARE_PY, /'is_realtime': holdout_df\['is_realtime'\]\.values\.astype\(np\.int8\)/);
   assert.match(PREPARE_PY, /PRE-RETRAIN-AUDIT finding 18/);
@@ -741,10 +634,6 @@ test('prepare_features.py, run on fixtures', { skip: PY_PANDAS ? false : 'python
     'every row with a type lights exactly one slot; the all-zero corner is gone');
   assert.equal(out.event.unknown_raises, true);
 
-  // (c) the norm is the mean of the three READINGS in band 40 (60, 70, 80 ->
-  // 70); the two rows with no reading take it (band 30 has no cell, so it
-  // takes the table mean, also 70 here) and sit at anomaly 0; the other three
-  // slots take serving's outage values; weather_unknown marks the two rows.
   assert.deepEqual(out.weather.cells, [[40, 5, 70, 3]]);
   assert.deepEqual(out.weather.temperature, [60, 70, 70, 70, 80]);
   assert.deepEqual(out.weather.anomaly, [-10, 0, 0, 0, 10]);

@@ -1,6 +1,5 @@
-// Starling's holiday calendar lookups — the layer between holidays.json and
-// both collection stamping and live inference. These mirror the manual spot
-// checks from the 2026-08-12 encode session.
+// Starling's holiday calendar lookups — the layer between holidays.json and both
+// collection stamping and live inference.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { specialNightFor, isHolidayEve, specialNightContext } = require('../scripts/ml/specialNights');

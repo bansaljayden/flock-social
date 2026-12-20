@@ -1,12 +1,4 @@
-/* SOS EMERGENCY SHEET — scoped es- classes, used only by EmergencySheet.js.
-   Every surface and text color is a theme token from index.css, so light and
-   dark parity is automatic. The two literal colors are deliberate and theme-
-   independent: #b91c1c is the app's destructive red (same as .glass-danger,
-   6.47:1 with white on every surface) and #2d5a87 is brand steel navy.
-
-   Safety-critical surface: boring and instantly readable. No gradients, no
-   glass, no decorative motion — one 200ms settle on open, collapsed by the
-   global prefers-reduced-motion rule and the scoped one below. */
+/* SOS emergency sheet — scoped es- classes, used only by EmergencySheet.js. */
 
 .es-backdrop {
   position: fixed;
@@ -139,9 +131,6 @@
   color: var(--text-primary);
 }
 
-/* Dead-because-no-contacts is a different statement than busy-sending:
-   the control is inert, not in flight, so it goes flat gray at full
-   opacity instead of a washed-out red that still promises action. */
 .es-btn.es-dead:disabled {
   background: var(--bg-tertiary);
   border-color: var(--border-default);
@@ -174,19 +163,8 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
-   THE STAND-DOWN BAND
-   ---------------------------------------------------------------------------
-   Sits between the header and the action list, and is the one control on this
-   sheet that ENDS an alarm rather than raising one. It is green-tinted for
-   exactly that reason: every red control here frightens somebody, and a person
-   trying to withdraw an alert must not be reaching into the same colour they
-   just used to send it.
-
-   It stays quieter than Call 911 in weight and height, because it is not more
-   urgent than an emergency call. The band around it carries the fact (an alert
-   is out) so the button itself does not have to explain the situation.
---------------------------------------------------------------------------- */
+/* The stand-down band Sits between the header and the action list, and is the one control
+   on this sheet that ENDS an alarm rather than raising one. */
 .es-standdown {
   margin: 14px 0 0;
   padding: 12px;

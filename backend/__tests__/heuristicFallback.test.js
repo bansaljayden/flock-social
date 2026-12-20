@@ -1,22 +1,4 @@
-// The heuristic crowd fallback, characterized. An earlier change's mutation sweep
-// deliberately left the rule-engine half of services/crowdEngine.js unswept:
-// its several hundred comparison thresholds are tuned constants, not
-// invariants, and pinning them would freeze tuning. That was right for the
-// VALUES — but it left the STRUCTURE around them (bounds, fallthroughs,
-// day/hour handling, category dispatch, NaN paths) with zero behavioral
-// coverage, and this is the code that answers whenever the ONNX model is
-// unavailable, including every cold start until the model loads.
-//
-// So nothing in this file asserts a tuned number. It asserts the shapes the
-// code's own comments claim: every score is an integer in 0..100 for every
-// category at every (day, hour); no input can poison the arithmetic into NaN
-// or a throw; the factor breakdown sums to the score; the categories the
-// comments call peaks really score above the hours they call dead; dispatch
-// precedence between overlapping type lists; and that the model/fallback
-// boundary in mlPredictor is invisible to the caller except through the
-// honest predictionMethod/modelVersion channel.
-//
-// Run: node --test  (from backend/)
+// The heuristic crowd fallback, characterized.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,18 +13,6 @@ const {
   venueLocalNow,
 } = require('../services/crowdEngine');
 
-// ---------------------------------------------------------------------------
-// The engine reads timestamp.getDay() and timestamp.getHours() — the LOCAL
-// wall clock of the Date it is handed, which is the convention the whole
-// venue-clock effort standardized on: crowdAlerts.venueWallClock constructs a
-// Date whose getHours()/getDay() read back the VENUE's hour and day (pinned in
-// venueClockConsistency.test.js), and routes/crowd.js hands that Date here.
-// This subclass drives (day, hour) directly, which both makes the exhaustive
-// sweep timezone-proof and pins the convention: if the engine ever switched to
-// getUTCDay()/getUTCHours(), every test built on FakeClock goes red at once,
-// because the underlying anchor instant's UTC fields do not match the
-// sentinels.
-// ---------------------------------------------------------------------------
 class FakeClock extends Date {
   constructor(day, hour) {
     super(2026, 7, 12, 12, 0, 0, 0); // anchor: Wed Aug 12 2026, noon local
@@ -53,10 +23,6 @@ class FakeClock extends Date {
   getHours() { return this._hour; }
 }
 
-// One representative type list per dispatch branch in getVenueContextBonus /
-// estimateCapacity / estimateWait, plus the type strings the frontend can
-// produce that the engine has NO rule for (App.js activity categories:
-// bowling, lounges, spas, pool halls, dance clubs, theaters, climbing gyms).
 // Unknown types must fall through to the base time curve, not throw.
 const CATEGORY_TYPES = {
   steakhouse: ['steak_house'],
@@ -96,14 +62,6 @@ const CATEGORY_TYPES = {
   untyped: [],
 };
 
-// ---------------------------------------------------------------------------
-// Copy. estimateWait's strings are printed on the venue card as "Est. wait:
-// ...", which makes them the most-viewed user copy the rule engine produces.
-// Two of them carried an em dash ("45+ min — reserve ahead", "Packed — expect
-// waits") while DESIGN-STANDARD §A2 read PASS, because that audit only looked at
-// src/website/. This is a copy rule, not a tuned value, so pinning it freezes
-// nothing the header above wants left free.
-// ---------------------------------------------------------------------------
 test('copy: no wait estimate carries an em dash, for any category at any score', () => {
   const seen = new Set();
   for (const [name, types] of Object.entries(CATEGORY_TYPES)) {
@@ -121,11 +79,7 @@ test('copy: no wait estimate carries an em dash, for any category at any score',
 });
 
 test('copy: no string literal in the crowd services carries an em dash', () => {
-  // The behavioural sweep above covers estimateWait. This covers the rest of
-  // what these two files can say to a person, the same way
-  // safetyPathAudit.test.js holds routes/safety.js. Comments are stripped
-  // first: an em dash in a comment is prose for the next reader, which is the
-  // one place the rule does not apply.
+  // The behavioural sweep above covers estimateWait.
   const fs = require('node:fs');
   const path = require('node:path');
   for (const f of ['services/crowdEngine.js', 'services/ownerReports.js']) {
@@ -158,17 +112,12 @@ function sumFactors(f) {
 }
 const clamp100 = (n) => Math.max(0, Math.min(100, n));
 
-// The intercept of the scoring formula, derived instead of hardcoded so this
-// file pins the RELATIONSHIP (score = clamp(base + sum of published factors))
-// without freezing the tuned base constant.
 const SCORE_BASE = (() => {
   const r = calculateCrowdScore({ types: [] }, null, new FakeClock(1, 3));
   return r.score - sumFactors(r.factors);
 })();
 
-// ---------------------------------------------------------------------------
-// 1. Bounds: exhaustive over every category at every (day, hour)
-// ---------------------------------------------------------------------------
+// Bounds: exhaustive over every category at every (day, hour)
 
 test('every category at every (day, hour): score and confidence are integers in 0..100, label matches, factors sum to score', () => {
   const venueBase = { user_ratings_total: 12000, rating: 4.7, price_level: 3 };
@@ -220,9 +169,6 @@ test('bounds hold across review tiers, price levels and every weather shape', ()
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. Poison: no optional field can produce NaN, and none can throw
-// ---------------------------------------------------------------------------
 
 test('no garbage in any optional field yields NaN, a throw, or an out-of-bounds score', () => {
   const garbage = [undefined, null, NaN, 'abc', '', 0, -5, {}, [], true, Infinity];
@@ -298,15 +244,10 @@ test('the documented rating anchors hold, and the factor is monotone in rating',
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. Day and hour handling
-// ---------------------------------------------------------------------------
 
 test('the engine scores on getDay()/getHours() — the venue wall clock convention', () => {
-  // A real local Friday-evening Date and a FakeClock claiming the same (day,
-  // hour) must score identically: nothing but getDay() and getHours() may
-  // influence the time inputs. Find a real Friday near the anchor so the test
-  // does not hardcode a weekday that depends on the machine's calendar.
+  // Find a real Friday near the anchor so the test does not hardcode a weekday that
+  // depends on the machine's calendar.
   let friday = null;
   for (let d = 10; d <= 16; d++) {
     const cand = new Date(2026, 7, d, 22, 0, 0, 0);
@@ -336,9 +277,8 @@ test('two timestamps with the same weekday and hour are the same prediction', ()
 });
 
 test('the weekday numbering is venueLocalNow\'s numbering: 0=Sunday, 5=Friday', () => {
-  // venueLocalNow (pinned in venueClockConsistency.test.js) emits getUTCDay()
-  // numbering; the engine's weekend rules must live on the same axis. July 3
-  // 2026 12:00 UTC is a Friday.
+  // venueLocalNow (pinned in venueClockConsistency.test.js) emits getUTCDay() numbering;
+  // the engine's weekend rules must live on the same axis.
   const fridayInstant = new Date(Date.UTC(2026, 6, 3, 12, 0, 0));
   assert.equal(venueLocalNow(0, fridayInstant).day, 5);
   // And day 5 really is treated as a weekend night by the scoring: a bar at
@@ -350,12 +290,6 @@ test('the weekday numbering is venueLocalNow\'s numbering: 0=Sunday, 5=Friday', 
 });
 
 test('no category scores its own 2 AM above its own 10 PM on the same Friday', () => {
-  // What the rules claim: every category's small-hours branches are penalties
-  // or wind-downs (bars -5 at 0-5, clubs' 0-2 bonus is below their 22-23
-  // bonus, everything else is "closed"/"dead" at 2 AM), and the base time
-  // curve gives 2 AM its floor. So 2 AM <= 10 PM must hold for EVERY category
-  // — including night_club, whose after-midnight bonus is deliberately
-  // smaller than its prime-time one.
   for (const [name, types] of Object.entries(CATEGORY_TYPES)) {
     for (const price of [undefined, 0, 2, 4]) {
       for (const reviews of [200, 3000]) {
@@ -369,16 +303,8 @@ test('no category scores its own 2 AM above its own 10 PM on the same Friday', (
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. Category dispatch: the peaks the comments claim, above the hours they
-//    call dead. All threshold-agnostic orderings — retuning a bonus keeps
-//    these green; deleting a branch, dropping a `return`, or reordering the
-//    dispatch does not.
-// ---------------------------------------------------------------------------
+// Category dispatch: the peaks the comments claim, above the hours they call dead.
 
-// Context bonus in isolation: reviews 150 sits in the multiplier-1.0 tier and
-// below every price/popularity threshold, and a null rating zeroes the rating
-// factor, so factors.venueContext IS the raw category bonus.
 function ctx(types, day, hour, price) {
   return calculateCrowdScore(
     { types, user_ratings_total: 150, rating: null, price_level: price },
@@ -433,9 +359,7 @@ test('dead hours the comments name are penalties, not merely smaller bonuses', (
 });
 
 test('fine dining is gated on price: a cheap bistro has no fine-dining rule', () => {
-  // isFineDining requires price_level >= 3. Below the gate the same types fall
-  // through the whole dispatch chain to zero — french_restaurant matches no
-  // other category.
+  // isFineDining requires price_level >= 3.
   assert.equal(ctx(['french_restaurant'], 5, 20, 1), 0);
   assert.ok(ctx(['french_restaurant'], 5, 20, 4) > 0);
 });
@@ -474,20 +398,7 @@ test('dispatch precedence over overlapping type lists is stable', () => {
   assert.equal(ctx(['sushi_restaurant', 'restaurant'], 6, 19, 2), ctx(['sushi_restaurant'], 6, 19, 2));
 });
 
-// ---------------------------------------------------------------------------
-// One card, one room.
-//
-// A venue Google types both `bar` and `night_club` is scored, sized and
-// wait-estimated by three different functions in services/crowdEngine.js, and
-// until 2026-08-20 estimateCapacity was the only one of the three that tested
-// night_club first. The card read bar, bar, NIGHTCLUB: 300 heads on a
-// 1,500-review room where the bar ladder says 200, published next to a bar
-// score and a bar wait.
-//
-// What these tests pin is the agreement, not the rungs. Whatever room the
-// score decides it is in, the capacity and the wait must be in that same room,
-// and a tuning pass can move any number here without breaking them.
-// ---------------------------------------------------------------------------
+// What these tests pin is the agreement, not the rungs.
 
 test('a venue typed both bar and night_club is a BAR everywhere on the card', () => {
   const reviews = 1500;
@@ -512,9 +423,7 @@ test('a venue typed both bar and night_club is a BAR everywhere on the card', ()
 });
 
 test('a room typed night_club ALONE keeps the nightclub ladder', () => {
-  // The fix is only about the both-typed case. A club carrying no bar tag
-  // matches none of the bar-family branches and lands on its own rungs, which
-  // are the pre-fix nightclub numbers exactly.
+  // The fix is only about the both-typed case.
   for (const [reviews, max] of [[2500, 400], [1500, 300], [700, 200], [120, 100]]) {
     assert.deepEqual(
       estimateCapacity({ types: ['night_club'], user_ratings_total: reviews }, 100),
@@ -528,38 +437,21 @@ test('a room typed night_club ALONE keeps the nightclub ladder', () => {
 });
 
 test('the bar-before-night_club ordering in estimateCapacity is pinned in source', () => {
-  // The behavioral tests above would also pass if someone deleted the
-  // night_club branch outright, and they say nothing about the ORDER that
-  // produced the agreement. This one reads the file: inside estimateCapacity
-  // the bar-family branches must all appear before the night_club branch, so
-  // the ordering cannot silently flip back the way it stood before.
+  // The behavioral tests above would also pass if someone deleted the night_club branch
+  // outright, and they say nothing about the ORDER that produced the agreement.
   const fs = require('node:fs');
   const path = require('node:path');
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'services', 'crowdEngine.js'), 'utf8'
   );
 
-  // Either spelling of the declaration, which is how photoCacheCost.test.js
-  // reads sendPhoto. d75678d widened that one and rewrote the far bound of this
-  // one in the same commit, and left this end pinned to the keyword. Nothing
-  // holds it there: estimateCapacity is exported from the module.exports object
-  // at the bottom of crowdEngine.js and is called from nowhere above its own
-  // declaration, so `const estimateCapacity = (venue, score) => {` is a rename
-  // and not a change. Pinned to the keyword it answered that rewrite with
-  // "estimateCapacity must still be a named function", a red on correct code,
-  // which is the half of the class the far bound below does not cover.
+  // Either spelling of the declaration, which is how photoCacheCost.test.js reads
+  // sendPhoto.
   const decl = /(?:function\s+estimateCapacity\b|(?:const|let|var)\s+estimateCapacity\s*=)/.exec(src);
   assert.ok(decl, 'estimateCapacity is no longer declared in crowdEngine.js under any spelling');
   const start = decl.index;
   // End at this function's own column-zero close brace rather than at the next
-  // `\nfunction ` declaration. The old bound fell back to `undefined` (the rest
-  // of the file) whenever the NEXT function was not spelled as a declaration,
-  // which is a behaviour-preserving thing to write. The ordering assertions
-  // below are all first-occurrence indexOf calls, so a body that runs past the
-  // end of estimateCapacity happily finds a bar guard or a night_club branch
-  // belonging to some later function and reports the ordering of code this test
-  // is not about. That failure is silent in the direction that matters: it
-  // passes.
+  // `\nfunction ` declaration.
   const end = src.indexOf('\n}', start);
   assert.ok(end > start, 'estimateCapacity has no column-zero closing brace; this parser needs updating rather than crowdEngine.js');
   const body = src.slice(start, end);
@@ -579,11 +471,7 @@ test('the bar-before-night_club ordering in estimateCapacity is pinned in source
 });
 
 test('popularity really amplifies the context bonus, in both directions', () => {
-  // "Popular venues get these bonuses AMPLIFIED by their popularity
-  // multiplier" — so the published venueContext factor of a landmark venue
-  // must sit strictly outside the raw bonus of a multiplier-1.0 venue at the
-  // same (types, day, hour): further above zero at a peak, further below at a
-  // dead hour. Dropping the multiplication makes them equal.
+  // Dropping the multiplication makes them equal.
   const landmark = (types, day, hour) => calculateCrowdScore(
     { types, user_ratings_total: 12000, rating: null },
     null, new FakeClock(day, hour)
@@ -594,9 +482,6 @@ test('popularity really amplifies the context bonus, in both directions', () => 
     'a landmark steakhouse\'s dead-afternoon penalty must be amplified below the raw penalty');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Weather: clamped, and signed the way its comments claim
-// ---------------------------------------------------------------------------
 
 test('the weather factor never leaves its own ±15 clamp, whatever the reading', () => {
   const extremes = [
@@ -633,15 +518,10 @@ test('rain helps indoor venues and hurts parks; heat helps dessert; wind hurts o
     'high wind must penalize an outdoor venue');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Confidence: honest structure
-// ---------------------------------------------------------------------------
 
 test('a live weather reading is worth exactly 15 confidence points', () => {
-  // Load-bearing across files: predictBusyness subtracts this same 15 when the
-  // model runs without weather, "so a degraded prediction cannot report an
-  // undegraded number". If the rule engine's weather bonus moves, that
-  // compensation in mlPredictor.js must move with it.
+  // Load-bearing across files: predictBusyness subtracts this same 15 when the model runs
+  // without weather, "so a degraded prediction cannot report an undegraded number".
   const clock = new FakeClock(5, 20);
   const venues = [
     { types: ['bar'], user_ratings_total: 800, rating: 4.4, price_level: 2 },
@@ -670,10 +550,8 @@ test('confidence never falls as the venue\'s data gets richer', () => {
 });
 
 test('the fallback never claims model provenance', () => {
-  // The rule engine's data sources are Google + time patterns (+ weather when
-  // it has a reading) — never 'ml_model'. The honest signal that the model
-  // did NOT run is the predictionMethod/modelVersion pair, which mlPredictor
-  // attaches at the boundary (pinned below).
+  // The rule engine's data sources are Google + time patterns (+ weather when it has a
+  // reading) — never 'ml_model'.
   const clock = new FakeClock(5, 20);
   const venue = { types: ['bar'], user_ratings_total: 800, rating: 4.4 };
   const withWx = calculateCrowdScore(venue, { temp: 70 }, clock);
@@ -682,9 +560,6 @@ test('the fallback never claims model provenance', () => {
   assert.deepEqual(withWx.dataSourcesUsed, ['google_places', 'time_patterns', 'weather']);
 });
 
-// ---------------------------------------------------------------------------
-// 7. Forecast, capacity, wait: derived surfaces stay coherent
-// ---------------------------------------------------------------------------
 
 test('the hourly forecast is 1-hour steps of the same scoring function, labels included', () => {
   const venue = { types: ['bar'], user_ratings_total: 800, rating: 4.4, price_level: 2 };
@@ -744,9 +619,6 @@ test('every category yields a non-empty wait string at every score', () => {
 });
 
 test('fine dining at peak says reservations, not a generic table wait', () => {
-  // Regression pin for the unreachable branch: estimateWait accepted a
-  // priceLevel parameter but never forwarded it to isFineDining, so
-  // `undefined >= 3` kept every fine-dining venue on the generic strings.
   assert.equal(estimateWait(95, ['french_restaurant'], 4), 'Reservation needed');
   assert.equal(estimateWait(20, ['french_restaurant'], 4), 'Walk-in likely');
   // Below the price gate the same types are a normal restaurant.
@@ -755,15 +627,8 @@ test('fine dining at peak says reservations, not a generic table wait', () => {
   assert.match(estimateWait(95, ['steak_house'], 4), /reserve/i);
 });
 
-// ---------------------------------------------------------------------------
-// 8. The model/fallback boundary, from the caller's seat
-// ---------------------------------------------------------------------------
 
 test('with no model on disk, predictBusyness IS the rule engine plus an honest method tag', async () => {
-  // Force the cold-start / model-missing path without touching the real model
-  // files: mlPredictor checks fs.existsSync before anything else, so a fresh
-  // module registry plus a patched existsSync exercises exactly the branch
-  // that runs on every boot until the model loads.
   const fs = require('fs');
   const realExists = fs.existsSync;
   fs.existsSync = (p) => (/crowd_model\.onnx|model_metadata\.json/.test(String(p)) ? false : realExists(p));
@@ -790,11 +655,8 @@ test('with no model on disk, predictBusyness IS the rule engine plus an honest m
     assert.equal(r.predictionMethod, 'rule_engine');
     assert.equal(r.modelVersion, null);
 
-    // Same response shape the ML path publishes, so no caller can tell the
-    // difference structurally, because routes read these exact keys. The two event
-    // fields are part of that shape rather than an ML-only extra: a caller
-    // reads their ABSENCE as a street that was checked, so the exit that never
-    // checks one is the exit that most needs to say so.
+    // Same response shape the ML path publishes, so no caller can tell the difference
+    // structurally, because routes read these exact keys.
     assert.deepEqual(Object.keys(r).sort(), [
       'confidence', 'dataSourcesUsed', 'eventsObserved', 'eventsUnavailableReason',
       'factors', 'label', 'modelVersion', 'predictionMethod', 'score',
@@ -806,31 +668,18 @@ test('with no model on disk, predictBusyness IS the rule engine plus an honest m
     const f = await ml.predictHourlyForecast(venue, wx, 20, 4, ts);
     assert.deepEqual(f, generateHourlyForecast(venue, wx, 20, 4, ts));
     for (const entry of f) {
-      // predictionMethod joined every hourly entry in the skew fixes of
-      // 2026-08-19: a strip must never mix ML hours and rule-engine hours
-      // without saying so. On this rung every entry is the rule engine, and
-      // the deepEqual above already pinned that the ML-path forecast and
-      // generateHourlyForecast agree entry for entry.
+      // On this rung every entry is the rule engine, and the deepEqual above already
+      // pinned that the ML-path forecast and generateHourlyForecast agree entry for
+      // entry.
       assert.deepEqual(Object.keys(entry).sort(),
         ['baselineScore', 'eventsObserved', 'eventsUnavailableReason',
           'hour', 'label', 'predictionMethod', 'score']);
       assert.equal(entry.predictionMethod, 'rule_engine');
-      // The event pair joined every hourly entry on 2026-08-20. predictBusyness
-      // had carried it since the contract landed and the strip copied five
-      // fields out of the result and dropped it, so the one surface that shows
-      // a whole night at once was the one with no way to tell a Ticketmaster
-      // outage from a genuinely quiet street. On this rung no lookup is ever
-      // attempted, and that is what the entry says rather than staying silent.
+      // On this rung no lookup is ever attempted, and that is what the entry says rather
+      // than staying silent.
       assert.equal(entry.eventsObserved, false);
       assert.equal(entry.eventsUnavailableReason, 'not_attempted');
-      // baselineScore joined every hourly entry on 2026-08-20, when the
-      // best-time and peak lines moved off model deltas and onto the
-      // popular-times curve for ORDERING (see crowdEngine.orderingAxis and
-      // HOUR_ORDERING_MIN_GAP). On this rung there is no curve — the category
-      // prior is answering — and null is what makes crowdEngine fall the whole
-      // candidate set back to model scores instead of ranking a mixed strip on
-      // two different numbers. A non-null here would be the rule engine
-      // claiming a baseline it does not have.
+      // A non-null here would be the rule engine claiming a baseline it does not have.
       assert.equal(entry.baselineScore, null);
     }
   } finally {

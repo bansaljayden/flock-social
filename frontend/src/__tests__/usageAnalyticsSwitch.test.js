@@ -1,26 +1,3 @@
-/**
- * "SHARE USAGE ANALYTICS", THE SWITCH IN THE YOU TAB.
- *
- * The app asks no analytics question on screen, so this switch is the one
- * place a person turns signed-in analytics off, and the privacy policy sends
- * them here by this name. The real ProfileSettings is rendered, with a Toggle
- * built exactly like App.js's (pinned below), and driven through:
- *
- *   - it sits in the Safety and privacy card, with its one line under it
- *   - it shows the account's answer, from what the page already knew and then
- *     from a fresh read
- *   - off calls the endpoint with optOut true, on with optOut false, and the
- *     switch lands where the server's answer lands
- *   - a tap before anything is known, or while one is in flight, does nothing
- *   - a refused off says so under the switch, and the switch stays where the
- *     account still is
- *
- * services/api.js's side of the same switch (PostHog stopped at the tap and
- * started again) is in accountAnalytics.test.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false usageAnalyticsSwitch
- */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
@@ -73,14 +50,11 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const PROFILE_SRC = read('screens', 'ProfileSettings.js');
 const APP_SRC = read('App.js');
 
-// The line under the switch went with the screen's other fine print
-// (2026-11-28). The privacy policy is now the one place that says what the
-// analytics are tied to, so the screen must not grow a second account of it.
+// The privacy policy is now the one place that says what the analytics are tied to, so
+// the screen must not grow a second account of it.
 const OLD_LINE = "Which screens you open and a few actions, tied to your account's ID number, never to your name or your email. No ads, no selling.";
 
-// App.js's Toggle, the one every switch on this screen is drawn with. Copied
-// rather than imported (App.js does not export it); the first test pins the
-// original so the copy cannot drift from it.
+// App.js's Toggle, the one every switch on this screen is drawn with.
 const Toggle = ({ on, onChange, label }) => (
   React.createElement('button', { className: 'hit44', role: 'switch', 'aria-checked': !!on, 'aria-label': label, onClick: onChange })
 );
@@ -139,9 +113,6 @@ afterEach(() => {
 });
 
 test('the Toggle here is App.js\'s Toggle', () => {
-  // App.js's draws the value a server write is heading to while it is out
-  // (tapsAnswerAtOnce.test.js runs that); this switch has no write in flight
-  // here, so it draws `on` and passes the tap through, which is the copy above.
   expect(APP_SRC).toContain('const Toggle = ({ on, onChange, label, pendingOn }) => {');
   expect(APP_SRC).toContain('const shown = saving ? pending : !!on;');
   expect(APP_SRC).toContain('<button className="hit44" role="switch" aria-checked={shown} aria-label={label} aria-busy={saving || undefined} onClick={saving ? undefined : onChange}');

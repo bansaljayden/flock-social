@@ -1,32 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE CONTEXT FEATURES ARE ONE COMPUTATION: CALENDAR, WEATHER, EVENTS.
-//
-// The retrain carries the date (day of week, hour, the weekend and
-// Friday/Saturday flags, the holidays and special nights), the weather and the
-// nearby events. Each family is built twice: by prepare_features.py from the
-// columns collectRealtime.js stored with a live reading, and by
-// mlPredictor.buildFeatureMap from what serving has at request time (the
-// venue's clock, weatherService's reading, getNearbyEvents' answer). The
-// pieces had constants pinned here and there; nothing ran both builders over
-// the same inputs and compared the values the model is handed.
-//
-// This does, on a random grid of live rows across every configured city and a
-// year of dates chosen to hit special nights, holiday eves, federal holidays
-// and school breaks: readings with and without weather (a missing reading
-// takes the climate norm on both sides), every weather code group, events
-// observed and not, every event type, bars and not. Every column of every
-// family must agree after the float32 cast the model sees; a float64
-// difference below 1e-9 (numpy's and V8's trigonometry disagreeing in the last
-// bit) is counted and reported, never a changed value.
-//
-// is_holiday and is_school_break are not computed in Python: the collector
-// stamps them with config.isHoliday / isSchoolBreak of the reading's local
-// date and training reads the column. The grid stamps them the way
-// collectRealtime.storeReading does, so this also pins that the stamp is the
-// function serving calls.
-//
-// Skipped, not failed, where Python with pandas is absent. Run: node --test
-// ---------------------------------------------------------------------------
+// The retrain carries the date (day of week, hour, the weekend and Friday/Saturday flags,
+// the holidays and special nights), the weather and the nearby events.
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-context-parity';

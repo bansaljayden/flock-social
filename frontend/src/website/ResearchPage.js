@@ -8,19 +8,7 @@ import { shareThisPage } from './shareCard';
 import { citePaper } from './scholarCitation';
 import { OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE, OWL_DOI_URL } from './owlPaper';
 
-// Two documents, read in order: a three-page summary first (the questions,
-// the findings, the equations and every model input), and the full paper for
-// a reader who wants every table and figure. The summary is the primary
-// button and the thumbnail; its first page links to the paper. A mid-length
-// cut of the paper was dropped: it repeated the full paper's abstract and
-// findings without being short. They live in public/papers/, not
-// public/research/: a folder named like the page makes a static server answer
-// /research with the folder instead of the app. The paper keeps the URL the
-// single paper always had, and the full paper's old URL redirects to it
-// (vercel.json, cloudflare/_redirects), so old links still land. Since
-// 2026-11-28 the research is two papers, the forecast and Owl, as each is its
-// own thesis: the forecast paper keeps that URL, so an old link lands on the
-// main study, and Owl's paper has its own.
+// The summary is the primary button and the thumbnail; its first page links to the paper.
 const SUMMARY_URL = '/papers/flock-research-summary.pdf';
 const SUMMARY_THUMB = '/papers/flock-research-summary-p1.png';
 const SUMMARY_PAGES = 3;
@@ -33,11 +21,8 @@ export const FORECAST_TITLE = 'Starling: Real-Time Venue Crowd Forecasting with 
 // Owl's paper is named in owlPaper.js, which its own page shares.
 export { OWL_TITLE };
 
-// The forecast paper as Google Scholar indexes it (scholarCitation.js), in the
-// words of its first page (one citation per page, so the main study's): the title, the one author, the affiliation and
-// "November 2026". Scholar takes a full date as year/month/day or a year alone,
-// and the paper names no day, so the date is the year. Change these when the
-// paper's first page changes.
+// Scholar takes a full date as year/month/day or a year alone, and the paper names no
+// day, so the date is the year.
 export const PAPER_CITATION = {
   title: FORECAST_TITLE,
   authors: ['Jayden Bansal'],
@@ -47,34 +32,6 @@ export const PAPER_CITATION = {
 };
 
 // Why the research exists and what it found, in plain words, then the paper.
-// Built on the landing page's own stylesheet (.lp: Fraunces display, Hanken
-// body, navy chapters on cream stock) so it reads as the same site. Reached
-// from the landing page's menu only: it is reference reading for the people
-// who go looking, so nothing in the scrolling pages or the footer points here.
-//
-// Every number below is one the paper reports, on the data it names. The crowd
-// figures are the online correction (weekly curve + 0.85 x offset + nowcast)
-// that production served from 2026-09-26 until its two- and three-hour nowcast
-// weights went to zero in mid-October, replayed on all 119,939 live readings of
-// 2026-09-09..10-08 against the stored weekly curve (MODEL-METRICS.md, the
-// month section). The readings of 09-09..25 came before it went live, so the
-// chart's scope line calls them replayed, never served. Its weights were
-// fitted on 09-01..05, so the line says they were fixed before the first one, and
-// says it of that forecast only: the nowcast weights served from mid-October
-// were chosen on these same readings (MODEL-METRICS.md, "The two- and
-// three-hour nowcast weights set to zero"). Production has served Starling
-// in model mode since the evening of 2026-11-01 (v2.6.0-starling until
-// 2.8.0-starling replaced it with the ship of 2026-11-26;
-// backend/scripts/ml/RETRAIN.md), so the charted forecast is named by its
-// dates and never as the number on a card today. The counter's figures are
-// owl-4.9 with its crowd model and the heat rule as deployed on all six real
-// benchmark sets, which also guided Owl's development (paper Figure 14 and
-// Table 18). Flux has run owl-5.1 since 2026-11-03; the paper reports it
-// (Section 14.7), and this chart does not.
-//
-// November's score belongs to 2.8.0-starling, not the current model.
-// It measures within-10-point agreement with the provider's stored labels.
-// Section 7.2 reports their weekly repetition and separate real-reading results.
 const DESCRIPTION = 'Two papers from Flock: forecasting how busy a place will be, and counting the people in a room with a thermal camera, with every test behind them.';
 
 // Share of readings or frames, in percent. `us` is Flock's number, `them` the
@@ -95,11 +52,7 @@ const COUNTER = [
 
 const pct = (v) => `${v.toFixed(1)}%`;
 
-// Bars are drawn to 80% of the row so the value printed after them always
-// fits. The value is the information; the bar is decoration. `scope` is what
-// the figures were measured on, in body type right under the title (a small
-// caption under the bars until 2026-11-28): a figure is never shown without
-// it.
+// Bars are drawn to 80% of the row so the value printed after them always fits.
 function Chart({ title, scope, usLabel, themLabel, rows }) {
   return (
     <figure className="rs-chart">
@@ -159,10 +112,7 @@ export default function ResearchPage() {
             <h1>Can AI tell how busy a place is right now?</h1>
             {/* September's figures describe a historical replay on real
                 readings; November's score below is a provider-data benchmark. */}
-            {/* The three big-number tiles that stood here on 2026-11-28 came
-                off the same day, and
-                the lead paragraph (54.9% against 30.2%, 80.5% within 10, and the
-                second question) came off that evening. The September figures live in the charts below. */}
+            {/* The September figures live in the charts below. */}
             <p className="rs-hero-note">
               <strong>Our crowd model reached 96% accuracy on the November
               provider-data benchmark.</strong>{' '}
@@ -177,10 +127,8 @@ export default function ResearchPage() {
 
             <div className="rs-paper">
               <a className="rs-thumb" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1}>
-                {/* The slot paints 96 to 150 CSS px, so a 520px PNG would be
-                    3.5x its width at 1x. WebP candidates at 300w and 520w;
-                    `sizes` mirrors .rs-thumb img in ResearchPage.css. The PNG
-                    stays as the fallback for browsers without WebP. */}
+                {/* The slot paints 96 to 150 CSS px, so a 520px PNG would be 3.5x its
+                    width at 1x. */}
                 <picture>
                   <source
                     type="image/webp"
@@ -261,13 +209,6 @@ export default function ResearchPage() {
           </div>
         </section>
 
-        {/* The credits. Generated from the research database (researchThanks.js
-            says which rows and why), so a set the paper never scored is never
-            thanked as if it had been, and every count source carries the
-            attribution line its licence asks for, word for word. */}
-        {/* Paper, not sand: since 2026-11-13 it follows the sand charts band
-            directly (the "What it covers so far" / "What's next" band between
-            them was removed), and neighbouring bands never share a colour. */}
         <section className="lp-sec lp-sec-paper rs-thanks" aria-labelledby="rs-h-thanks">
           <div className="lp-wrap">
             <img

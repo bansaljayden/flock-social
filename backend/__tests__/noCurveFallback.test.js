@@ -1,13 +1,3 @@
-// ---------------------------------------------------------------------------
-// A VENUE WITH NO CURVE OF ITS OWN: CROWD_NO_CURVE_FALLBACK.
-//
-// services/mlPredictor.js can answer the no-baseline exit with the shipped
-// artifact's category_baselines value instead of the rule engine, for a venue
-// with 200 or more Google reviews and no ml_venue_baselines row at all. What
-// this file pins, against the real artifact's metadata with Postgres scripted
-// and the ONNX session stubbed to throw (so any model run on these paths
-// would show up as rule_engine_fallback):
-//
 //   * switched off (unset, empty, or any value that is not exactly
 //     "category_curve"), a venue with no curve gets today's answer, compared
 //     whole, and the presence probe is never sent; a bad value warns once;
@@ -50,10 +40,6 @@
 //     by default, and --allow-version=<v> scores exactly the artifact named v,
 //     its own table, while production keeps serving the table beside the
 //     artifact it was measured with (3.0.0-starling) only.
-//
-// __tests__/noCurveFallbackSurfaces.test.js takes the same number through the
-// real routes. No network, no database. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
 
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
@@ -103,9 +89,8 @@ function venue(over = {}) {
 
 const tableValue = (category, dow = DOW, hour = HOUR) => META.category_baselines[`${category}_${dow}_${hour}`];
 
-// What the no-baseline exit answers today: the rule engine's own result plus
-// the four fields the exit sets. No Ticketmaster key in this process, so the
-// lookup says why it saw nothing.
+// What the no-baseline exit answers today: the rule engine's own result plus the four
+// fields the exit sets.
 function todaysAnswer(v, weather, ts, method = 'rule_engine_no_baseline') {
   return {
     ...crowdEngine.calculateCrowdScore(v, weather, ts),
@@ -116,17 +101,9 @@ function todaysAnswer(v, weather, ts, method = 'rule_engine_no_baseline') {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Plumbing
-// ---------------------------------------------------------------------------
 
-// A scripted Postgres. `curves` maps a place id to its ml_venue_baselines rows
-// as { 'day_hour': baseline }; a place id it does not name has no row at all.
-// `fail` is a pattern for statements that throw. Every read answers with what
-// the table held when it was SENT, the way a Postgres snapshot does, so a read
-// that is slow to come back still says what it saw. `holdPresence` keeps each
-// presence probe in flight until releasePresence(); `curveDelayMs` holds every
-// whole-curve read that long.
+// `curves` maps a place id to its ml_venue_baselines rows as { 'day_hour': baseline }; a
+// place id it does not name has no row at all.
 const CURVE_READ = /^SELECT day_of_week, hour, baseline, source, updated_at FROM ml_venue_baselines WHERE google_place_id = \$1$/;
 function scriptedDb({ curves = {}, fail = null, holdPresence = false, curveDelayMs = 0 } = {}) {
   const sent = [];
@@ -180,9 +157,8 @@ function allSlots(level) {
   return curve;
 }
 
-// The shape a real artifact presents, so every load gate opens, and a run()
-// that throws: nothing in this file may reach the model. `sessionFails` makes
-// the session itself fail to open, which leaves the server with no model.
+// The shape a real artifact presents, so every load gate opens, and a run() that throws:
+// nothing in this file may reach the model.
 function stubOrt({ sessionFails = false } = {}) {
   const inputName = META.onnx_input_name || 'input';
   const session = {
@@ -205,9 +181,6 @@ function stubOrt({ sessionFails = false } = {}) {
   };
 }
 
-// A fresh predictor on `db`, with the switches set to `env` for the whole call
-// (they are read at call time) and the metadata rewritten on the way in when
-// `mutateMeta` is given. Load logs are kept out of the test output.
 // `modelLoads: false` opens no session, so the server serves without a model.
 async function withPredictor({ db = scriptedDb(), env = {}, mutateMeta, modelLoads = true } = {}, fn) {
   const saved = Object.fromEntries(SWITCH_ENV.map((k) => [k, process.env[k]]));
@@ -268,9 +241,6 @@ async function capturingWarnings(fn) {
 const FALLBACK_KEYS = ['baselineData', 'baselineScore', 'confidence', 'confidenceMeasurement', 'dataSourcesUsed',
   'eventsObserved', 'eventsUnavailableReason', 'factors', 'label', 'modelVersion', 'predictionMethod', 'score'];
 
-// ---------------------------------------------------------------------------
-// 1. Off: exactly today's answer.
-// ---------------------------------------------------------------------------
 
 test('switched off, a venue with no curve gets exactly today\'s answer, and no presence probe is sent', async () => {
   const statements = [];
@@ -320,9 +290,7 @@ test('a value that is not exactly "category_curve" leaves it off, and says so on
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. On: the table's typical level, and every gate.
-// ---------------------------------------------------------------------------
+// On: the table's typical level, and every gate.
 
 test('switched on, a venue with 200+ reviews and no row at all gets the table\'s typical level for its category at that hour', async () => {
   await withPredictor({ env: { [SWITCH]: ON } }, async (p, db) => {
@@ -330,9 +298,6 @@ test('switched on, a venue with 200+ reviews and no row at all gets the table\'s
     const r = await p.predictBusyness(v, WX, TS);
     const value = Math.round(tableValue('bar'));
     assert.equal(value, 66, 'bar, Friday 9 PM, on the shipped table (66.2, 3.0.0-starling\'s)');
-    // The confidence is the venue's input-completeness ladder, the rule
-    // engine's own figure for it, and the block says so: the table's only
-    // figure describes generated readings.
     const ladder = crowdEngine.calculateCrowdScore(v, WX, TS).confidence;
     assert.notEqual(ladder, 76, 'the fixture must tell the ladder from the old figure');
     assert.deepStrictEqual(r, {
@@ -403,9 +368,8 @@ test('the category is guessCategory(types), the hour and weekday are the scored 
 });
 
 test('the category is read off the first three Google types, the ones the table was measured on', async () => {
-  // The study read google_type_1..3 (types[0..2] of the same Places array the
-  // card passes whole). A bar fourth in the list was never part of what it
-  // scored: this place was measured with the restaurant row.
+  // The study read google_type_1..3 (types[0..2] of the same Places array the card passes
+  // whole).
   const types = ['american_restaurant', 'restaurant', 'food', 'bar', 'point_of_interest', 'establishment'];
   const restaurant = Math.round(tableValue('restaurant'));
   assert.notEqual(restaurant, Math.round(tableValue('bar')), 'the two rows differ at this hour');
@@ -423,9 +387,7 @@ test('the category is read off the first three Google types, the ones the table 
 });
 
 test('a place the table has no row for keeps today\'s answer: guessCategory\'s catch-all restaurant is not a category', async () => {
-  // guessCategory answers 'restaurant' for any list it does not recognise and
-  // for none. Served, every one of these would get the restaurant row as what
-  // is typical for its kind of place, with a figure measured on none of them.
+  // guessCategory answers 'restaurant' for any list it does not recognise and for none.
   const unnamed = [
     ['airport', 'point_of_interest', 'establishment'],
     ['lodging', 'point_of_interest', 'establishment'],
@@ -603,9 +565,6 @@ test('another artifact\'s table has not been measured, so another version keeps 
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. The presence probe.
-// ---------------------------------------------------------------------------
 
 test('the presence probe: a no is trusted for a few minutes and a yes a day, and a refusal or a failure is not remembered', async () => {
   const curved = placeIdFor('C');
@@ -637,9 +596,6 @@ test('the presence probe: a no is trusted for a few minutes and a yes a day, and
     } finally {
       Date.now = realNow;
     }
-    // A few minutes: long enough that a venue looked at again and again is
-    // probed a handful of times an hour, short enough that a no from before
-    // the collector reached the venue does not stand for long.
     assert.ok(I.CURVE_ABSENT_RECHECK_MS >= 60 * 1000 && I.CURVE_ABSENT_RECHECK_MS <= 10 * 60 * 1000);
     assert.ok(I.CURVE_ABSENT_RECHECK_MS < I.BASELINE_CACHE_TTL);
     // A refused caller neither asks nor teaches the cache anything.
@@ -673,11 +629,6 @@ test('the presence probe: a no is trusted for a few minutes and a yes a day, and
 });
 
 test('a strip that has just read the venue\'s rows is not overruled by a cached no from before they existed', async () => {
-  // 13:30, a card: no rows, so the probe says no and the no is held an hour.
-  // 14:05, the collector writes the venue's rows. 14:20, a card again, with
-  // its strip: the whole-curve read primes every slot the curve has, and the
-  // hours the curve says zero still take the no-baseline exit. They must keep
-  // the rule engine, not get the category's level beside the venue's own bars.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves });
@@ -735,14 +686,7 @@ test('a probe is charged to the account like the slot lookup it follows', async 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3b. A no that went stale, and one response, one answer.
-//
-// The table may only stand on a no that nothing newer contradicts. Once any
-// read in this process has seen the venue's rows, no response serves the
-// table for it, and inside one response the headline and the strip agree on
-// whether the venue has a curve.
-// ---------------------------------------------------------------------------
+// The table may only stand on a no that nothing newer contradicts.
 
 // Date.now, shifted by clock.shift for the length of fn.
 async function shiftedClock(fn) {
@@ -757,22 +701,14 @@ async function shiftedClock(fn) {
 }
 
 test('a presence probe never puts its no over an answer that landed after it was sent', async () => {
-  // A headline's probe is sent while the venue has no rows and is slow to
-  // come back. Meanwhile the collector writes the rows and a strip reads
-  // them, which says yes. The probe then lands with the no it saw. Written
-  // last, that no stood for the whole window, and every hour whose slot was
-  // still a zero took the category's level over a venue with a curve.
+  // A headline's probe is sent while the venue has no rows and is slow to come back.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves, holdPresence: true });
   await withPredictor({ db, env: { [SWITCH]: ON, CROWD_SERVE_MODE: 'curve_offset' } }, async (p) => {
     const I = p._internals;
     const headline = p.predictBusyness(v, WX, TS);
-    // The probe is held, so the headline cannot answer before it is sent. One
-    // that answers anyway sent none, and waiting for it would wait forever:
-    // that is what a retrained artifact did (its own table is not measured,
-    // so the fallback is off for its version), and the suite hung here at the
-    // 2026-11-05 rehearsal instead of failing.
+    // The probe is held, so the headline cannot answer before it is sent.
     const first = await Promise.race([
       db.presenceSent().then(() => 'probe sent'),
       headline.then(() => 'answered first', () => 'answered first'),
@@ -794,11 +730,8 @@ test('a presence probe never puts its no over an answer that landed after it was
 });
 
 test('a remembered curve with rows says the venue has a curve, as the read that fetched it did', async () => {
-  // A strip remembers a venue's rows for ten minutes and replays them instead
-  // of reading again. The replay is the same evidence as the read: rows, so a
-  // curve. Here the rows were read while the switch was off, so that read
-  // answered nothing, and the no from before the collector reached the venue
-  // is still held when the switch is back on.
+  // A strip remembers a venue's rows for ten minutes and replays them instead of reading
+  // again.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves });
@@ -827,11 +760,8 @@ test('a remembered curve with rows says the venue has a curve, as the read that 
 });
 
 test('an empty remembered curve is not a fresh no: past the recheck window the gate asks again', async () => {
-  // A strip reads a venue with no rows: that read's no is noted, and the empty
-  // curve is remembered for ten minutes. The collector then writes the
-  // venue's first rows. Replaying the remembered empty curve says nothing new,
-  // so it must not make the old no look fresh: past the recheck window the
-  // gate asks again, and the venue keeps the rule engine.
+  // A strip reads a venue with no rows: that read's no is noted, and the empty curve is
+  // remembered for ten minutes.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves });
@@ -891,9 +821,6 @@ test('a no older than the recheck window is asked again where the table would be
       assert.equal(db.presence().length, 2);
     });
   });
-  // A probe the account may not make answers unknown, and unknown is not a
-  // no: past the window the venue keeps the rule engine rather than standing
-  // on the old no.
   await withPredictor({ env: { [SWITCH]: ON } }, async (p, db) => {
     const I = p._internals;
     const w = venue();
@@ -908,10 +835,7 @@ test('a no older than the recheck window is asked again where the table would be
 });
 
 test('the slot lookup that finds the venue\'s rows says the venue has a curve too', async () => {
-  // A no is held from before the collector reached the venue. A headline for
-  // another hour then reads that hour's three rows and finds the neighbours:
-  // the venue has a curve, zero at this hour, and that read is newer than the
-  // no. The table must not be put over it.
+  // A no is held from before the collector reached the venue.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves });
@@ -931,8 +855,7 @@ test('the slot lookup that finds the venue\'s rows says the venue has a curve to
 
 test('a venue\'s rows counted when its owner saves the profile say it has a curve too', async () => {
   // routes/venueProfile.js counts a claimed venue's rows on every save
-  // (services/venueCorpus.js checkCorpusMembership). That count is a read of
-  // the same table, so it is the same yes.
+  // (services/venueCorpus.js checkCorpusMembership).
   const CORPUS = require.resolve('../services/venueCorpus');
   const freshCorpus = () => {
     delete require.cache[CORPUS];
@@ -1009,9 +932,8 @@ test('one response: a headline that came back the table before its strip read th
   });
 });
 
-// The collector writes `curve` for the venue right after its next whole-curve
-// read comes back: after a strip's read and before the strip's first hour.
-// That read still answers with what the table held when it was sent.
+// The collector writes `curve` for the venue right after its next whole-curve read comes
+// back: after a strip's read and before the strip's first hour.
 function landsAfterCurveRead(db, curves, placeId, curve) {
   const send = db.query;
   db.query = async (text, params = []) => {
@@ -1026,14 +948,6 @@ function landsAfterCurveRead(db, curves, placeId, curve) {
 
 const SLOT_READ = /FROM ml_venue_baselines WHERE google_place_id = \$1 AND \(/;
 
-// ONE STRIP, ONE READ (2026-11-22). The strip's whole-curve read now answers
-// every hour it shows, the hours it has no row for included
-// (mlPredictor.fillUnmeasuredStripSlots), so a curve the collector writes
-// after that read no longer reaches the strip's later hours through queries of
-// their own: those queries were 24 sequential round trips on a cold card. The
-// strip is one answer, the read's, and the rows are picked up by the next
-// whole-curve read (CURVE_CACHE_TTL, ten minutes) or, sooner, once any read in
-// this process has seen them, which is what agreeWithStrip repairs from.
 test('one strip, one read: a curve that lands during a strip leaves every hour on the strip\'s own read, and once the rows are seen the repair scores every hour and the headline from them', async () => {
   const v = venue();
   const curves = {};
@@ -1056,9 +970,6 @@ test('one strip, one read: a curve that lands during a strip leaves every hour o
     const quiet = db.sent.length;
     assert.strictEqual(await p.agreeWithStrip(headline, strip, v, WX, TS), headline);
     assert.equal(db.sent.length, quiet);
-    // A read elsewhere in this process counts the rows (a profile save does;
-    // services/venueCorpus.js), and the repair scores every hour of the array
-    // the caller was handed from them.
     p.noteCurveRowsSeen(v.place_id);
     const agreed = await p.agreeWithStrip(headline, strip, v, WX, TS);
     for (const h of strip) assert.equal(h.predictionMethod, 'ml', h.hour);
@@ -1103,16 +1014,10 @@ test('one strip, one read: a venue with no curve costs the strip its whole-curve
 const tsAt = (h) => { const d = new Date(TS); d.setHours(h); return d; };
 
 test('one strip, one read: on a full cache the fill never writes a zero over a later hour\'s real baseline that its own writes evicted', async () => {
-  // Review of bb5bb9b7 (2026-11-22): deciding each slot as it wrote, the fill's
-  // first writes evicted the oldest cache entry, which was a later hour of the
-  // same strip holding a real baseline, and when the loop reached that hour it
-  // wrote a zero there. Every slot is decided first now, so an evicted hour is
-  // a plain miss and its own query answers it.
+  // Every slot is decided first now, so an evicted hour is a plain miss and its own query
+  // answers it.
   const v = venue();
   const curves = { [v.place_id]: allSlots(70) };
-  // The whole-curve read answers from a snapshot taken before the rows landed
-  // (empty), while a slot read sees them: the one way a fresh read can lack a
-  // slot the cache already holds a real answer for.
   const db = scriptedDb({ curves });
   const send = db.query;
   db.query = async (text, params = []) => {
@@ -1214,9 +1119,6 @@ test('one strip, one read: a whole-curve read still in flight when another read 
 });
 
 test('one strip, one read: the fill\'s thirty seconds run from when the read was sent, so a slow read cannot stretch them', async () => {
-  // An earlier pass: an empty snapshot took 10 s to come back, the rows
-  // landed while it was out, and a strip 35 s after it was sent still filled
-  // zeros because its completion was only 25 s old.
   const v = venue();
   const curves = {};
   const db = scriptedDb({ curves });
@@ -1286,10 +1188,8 @@ test('one strip, one read: rows the self-baseline read sees contradict a remembe
 });
 
 test('one strip, one read: from a fresh read the fill gives every hour exactly what the per-slot path gives it, on a partial curve over midnight', async () => {
-  // Rows at some hours and not others, neighbours with rows around empty
-  // hours, and a strip that runs into the next weekday. The per-slot path is
-  // the same strip once its remembered read is older than the fill trusts
-  // (FILL_READ_MAX_AGE_MS), so every unheld hour asks its own slot.
+  // Rows at some hours and not others, neighbours with rows around empty hours, and a
+  // strip that runs into the next weekday.
   const tomorrow = (DOW + 1) % 7;
   const curveOf = () => ({ [`${DOW}_18`]: 40, [`${DOW}_20`]: 60, [`${DOW}_21`]: 70, [`${DOW}_23`]: 30, [`${tomorrow}_1`]: 25 });
   for (const env of [{ CROWD_SERVE_MODE: 'curve_offset' }, { [SWITCH]: ON, CROWD_SERVE_MODE: 'curve_offset' }]) {
@@ -1334,9 +1234,6 @@ test('one strip, one read: from a fresh read the fill gives every hour exactly w
 });
 
 test('one strip: a headline scored after the rows are seen, on the slot the strip answered, is scored again with every hour, so the dial and that bar read one slot', async () => {
-  // The strip first, on its own read, then a read elsewhere sees the rows, and
-  // the headline after that reads the strip's cached miss under the yes, so it
-  // comes back as the rule engine rather than the table.
   const v = venue();
   const curves = {};
   const db = landsAfterCurveRead(scriptedDb({ curves }), curves, v.place_id, allSlots(50));
@@ -1366,9 +1263,8 @@ test('one strip: once any read has seen the venue\'s rows, every hour the table 
     const headline = await p.predictBusyness(v, WX, TS);
     const strip = await p.predictHourlyForecast(v, WX, HOUR, 3, TS);
     for (const h of strip) assert.equal(h.predictionMethod, METHOD, h.hour);
-    // The collector reaches the venue and a read elsewhere in this process
-    // counts its rows (a profile save does; services/venueCorpus.js). No hour
-    // of this strip read them.
+    // The collector reaches the venue and a read elsewhere in this process counts its
+    // rows (a profile save does; services/venueCorpus.js).
     curves[v.place_id] = allSlots(50);
     p.noteCurveRowsSeen(v.place_id);
     const agreed = await p.agreeWithStrip(headline, strip, v, WX, TS);
@@ -1399,12 +1295,8 @@ const curveRowsOf = (curve) => Object.entries(curve).map(([k, baseline]) => {
 });
 
 test('one strip: an answer the agreement replaces takes back every count it added, so the coverage block counts each venue-hour once', async () => {
-  // Three hours on the table; then the venue's curve is loaded and primed
-  // before the headline, so the headline is already the curve's number, made
-  // under curve_offset with an hour-old reading blended in. The agreement
-  // scores the three hours again, and the headline with them because its own
-  // hour was one of them. Each replaced answer has to take back what it
-  // added: its method, its curve_offset answer and its nowcast lag bucket.
+  // Each replaced answer has to take back what it added: its method, its curve_offset
+  // answer and its nowcast lag bucket.
   const v = venue();
   const curves = {};
   const db = withRecentReadings(scriptedDb({ curves }), v.place_id, [{ d: '2026-09-04', h: HOUR - 1, v: 80 }]);
@@ -1421,11 +1313,8 @@ test('one strip: an answer the agreement replaces takes back every count it adde
     assert.deepEqual(strip.map((h) => h.predictionMethod), ['ml', 'ml', 'ml']);
     assert.equal(agreed.predictionMethod, 'ml');
     assert.equal(agreed.score, strip[0].score);
-    // Four venue-hours, three bars and the headline, every one the curve's
-    // number with a reading 1, 2, 3 and 1 hours old in it. Since 2026-10-14
-    // the curve_offset table weights a reading 2 or 3 hours old at zero, so
-    // only the two hour-old readings moved a number and are counted; the
-    // replaced headline must still take its own lag-1 count back.
+    // Four venue-hours, three bars and the headline, every one the curve's number with a
+    // reading 1, 2, 3 and 1 hours old in it.
     const c = p.predictionCoverage();
     assert.equal(c.total, 4);
     assert.equal(c.ml, 4);
@@ -1448,9 +1337,6 @@ test('switched off, the agreement step and every read leave nothing behind: the 
     const sent = db.sent.length;
     assert.strictEqual(await p.agreeWithStrip(headline, strip, v, WX, TS), headline);
     assert.equal(db.sent.length, sent, 'nothing read');
-    // The slot lookup found rows, the strip read the curve, the strip below
-    // replays it from memory, and a caller primes the cache the advisor's
-    // way: none of it writes a presence answer while the switch is off.
     const seven = new Date(TS);
     seven.setHours(19);
     await p.predictBusyness(v, WX, seven);
@@ -1461,9 +1347,7 @@ test('switched off, the agreement step and every read leave nothing behind: the 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. The strip, the counter, the figure.
-// ---------------------------------------------------------------------------
+// The strip, the counter, the figure.
 
 test('the strip carries the table\'s number hour by hour, names it, and ranks the hours on it', async () => {
   for (const env of [{ [SWITCH]: ON }, { [SWITCH]: ON, CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' }]) {
@@ -1478,10 +1362,6 @@ test('the strip carries the table\'s number hour by hour, names it, and ranks th
         assert.equal(h.score, value, h.hour);
         assert.equal(h.baselineScore, value, h.hour);
         assert.equal(h.numberSource, 'category_typical', h.hour);
-        // A plain no on every hour, with the serving switches off too: the
-        // fallback is a switch, and while it is on each hour says what made
-        // it, which is what lets the venue dashboard's strip name a peak the
-        // table made instead of captioning it as the crowd model's.
         assert.equal(h.liveReadings, false, `${h.hour}: no live reading reached it`);
       });
       // Every hour has the table's value as its ordering axis, so best time
@@ -1572,9 +1452,6 @@ test('the table\'s figure is a record of real readings, and still never publishe
     assert.equal(I.NO_CURVE_FALLBACK_FITTED_ON, '3.0.0-starling');
     assert.equal(I.NO_CURVE_FALLBACK_SWITCH, ON);
     assert.equal(I.NO_CURVE_FALLBACK_METHOD, METHOD);
-    // The integer on the card is the venue's input-completeness ladder, with
-    // or without a weather reading (the ladder prices that itself), and the
-    // block beside it claims no measurement.
     for (const weather of [WX, null]) {
       const v = venue();
       const r = await p.predictBusyness(v, weather, TS);
@@ -1591,15 +1468,10 @@ test('the table\'s figure is a record of real readings, and still never publishe
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. The words.
-// ---------------------------------------------------------------------------
 
 test('its name starts with rule_engine, so app builds already shipped never show it as LIVE', () => {
-  // The venue card in the iOS builds people already have shows LIVE over any
-  // method that does not start with rule_engine, and a fresh lastUpdated. That
-  // rule, as it reads in those builds (ConsumerVenueCard isLiveNow before
-  // "only 'ml' is LIVE"):
+  // The venue card in the iOS builds people already have shows LIVE over any method that
+  // does not start with rule_engine, and a fresh lastUpdated.
   const shippedIsLive = (cd) => {
     if (!cd?.lastUpdated) return false;
     const method = String(cd.predictionMethod || '');
@@ -1642,9 +1514,7 @@ test('crowdEngine hedges it as a category prior, says its confidence is input co
   assert.equal(crowdEngine.describeServedArithmetic({ predictionMethod: 'rule_engine_no_baseline' }), null);
 });
 
-// ---------------------------------------------------------------------------
-// 6. The re-measure a retrain needs (scripts/ml/train/noCurveFallbackEval.js).
-// ---------------------------------------------------------------------------
+// The re-measure a retrain needs (scripts/ml/train/noCurveFallbackEval.js).
 
 const EVAL = require.resolve('../scripts/ml/train/noCurveFallbackEval');
 const CANDIDATE = '2.9.0-starling';
@@ -1670,10 +1540,8 @@ test('the no-curve eval refuses a retrained artifact by default, and --allow-ver
   assert.throws(() => evalScript.versionGate(CANDIDATE, FITTED, '2.9.1-starling'), /names another artifact than the one loaded \(2\.9\.0-starling\)/);
   assert.throws(() => evalScript.versionGate(FITTED, FITTED, CANDIDATE), /names another artifact than the one loaded \(3\.0\.0-starling\)/);
 
-  // End to end, on a candidate whose table differs from 3.0.0's at the one
-  // slot scored: a bar on a Friday at 9 PM with no curve and 900 reviews.
-  // Dated before the quarantined window (services/labelQuarantine.js): a live
-  // row from 23 October to 25 November is not read as a reading at all.
+  // End to end, on a candidate whose table differs from 3.0.0's at the one slot scored: a
+  // bar on a Friday at 9 PM with no curve and 900 reviews.
   const date = '2026-10-09';
   const hour = 21;
   const y = 40;
@@ -1705,10 +1573,8 @@ test('the no-curve eval refuses a retrained artifact by default, and --allow-ver
   const watched = [META_FILE, path.join(models, 'model_metadata.json'), path.join(models, 'crowd_model.onnx')];
   const before = watched.map(sha);
 
-  // The eval loads the artifact through the serving code; the model itself
-  // never runs (stubOrt throws if it does) and no database is reachable. It
-  // rewrites the database keys (bandEval.isolateFromDatabases) and TZ
-  // (bandEval.pinUtcClock); every one of them is put back after.
+  // The eval loads the artifact through the serving code; the model itself never runs
+  // (stubOrt throws if it does) and no database is reachable.
   const ENV_KEYS = ['DATABASE_URL', 'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGSSLMODE', 'PGSERVICE', 'TZ'];
   const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   const savedOrt = require.cache[ORT];
@@ -1754,9 +1620,6 @@ test('the no-curve eval refuses a retrained artifact by default, and --allow-ver
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  // What production serves is untouched: an artifact that says it is
-  // 2.9.0-starling, loaded by the server with the switch on, still sends a
-  // venue with no curve to the rule engine.
   await withPredictor({
     env: { [SWITCH]: ON },
     mutateMeta: (m) => ({ ...m, model_version: CANDIDATE }),

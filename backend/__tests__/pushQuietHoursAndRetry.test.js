@@ -1,30 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The four delivery defects fixed on 2026-08-25, pinned.
-//
-//   1. PRESENCE IS NOT ATTENTION. A socket in `user:{id}` used to suppress a
-//      push for the whole ACCOUNT, so a laptop tab left open on flockcorp.com
-//      silenced the owner's phone indefinitely. Covered in
-//      __tests__/pushDelivery.test.js, next to the rest of the visibility gate.
-//
-//   2. QUIET HOURS, which did not exist. A 3am DM rang a phone at 3am, and for
-//      an audience of 15 to 22 year olds that is the single most likely reason
-//      somebody turns notifications off in iOS Settings, which iOS never asks
-//      about again. This file pins the window, what breaks through it, and that
-//      a held notification is HELD rather than dropped.
-//
-//   3. OBSERVABILITY. Every outcome writes one row to push_sends, and the row
-//      carries the type and the counts and no message text.
-//
-//   4. RETRY, without touching the deadline. services/firebaseService.js races
-//      firebase-admin's own four attempts with an 8 second timeout on purpose;
-//      the retry therefore lives OUTSIDE the send, in push_outbox, released by
-//      a later sweep. This file pins both halves: the retry happens, and the
-//      deadline is still 8 seconds.
-//
-//   5. THE DURABLE DEBOUNCE. Two of the three debounces in the push path were
-//      in-heap Maps, which do not exist across two Railway instances. The chat
-//      one now claims a row in push_debounce as well.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -76,9 +50,6 @@ function reset() {
 const offline = { sockets: { adapter: { rooms: new Map() }, sockets: new Map() } };
 
 // A fixed-offset IANA zone in which the wall clock is currently `target` hours.
-// Etc/GMT+N is UTC minus N and Etc/GMT-N is UTC plus N, which is the sign
-// convention everybody gets wrong once. Using a real zone rather than faking
-// the clock keeps the Intl path under test instead of stubbed out.
 function zoneWhereLocalHourIs(target) {
   const utcHour = new Date().getUTCHours();
   let offset = (((target - utcHour) % 24) + 24) % 24; // 0..23
@@ -105,14 +76,7 @@ function visible() {
   on(/FROM users u/i, () => ({ rows: [{ is_banned: false, actor_banned: false, can_see: true }] }));
 }
 
-// ---------------------------------------------------------------------------
-// 1. THE WINDOW ITSELF
-//
-// The single most important assertion in this file is the second test. Flock
-// exists so that people go OUT, between roughly 8pm and 1am. A quiet window
-// copied from a productivity app (21:00 to 08:00) would mute every hour the
-// product is for, and it would look completely reasonable in a code review.
-// ---------------------------------------------------------------------------
+// The single most important assertion in this file is the second test.
 test('quiet hours are 02:00 to 08:00 and nothing else', () => {
   const { isQuietHour, QUIET_START_HOUR, QUIET_END_HOUR } = pushHelper;
   assert.strictEqual(QUIET_START_HOUR, 2);
@@ -155,9 +119,6 @@ test('the release lands after the window closes, not on its edge', () => {
   assert.strictEqual(quietWindowEnd(zoneWhereLocalHourIs(20)), null);
 });
 
-// ---------------------------------------------------------------------------
-// 2. HELD, NOT DROPPED
-// ---------------------------------------------------------------------------
 test('a 3am group chat message is held until morning rather than ringing', async () => {
   reset();
   const zone = zoneWhereLocalHourIs(3);
@@ -260,9 +221,6 @@ test('a message at 9pm is delivered at 9pm', async () => {
   assert.strictEqual(res.sent, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 3. THE LEDGER
-// ---------------------------------------------------------------------------
 test('every outcome writes exactly one ledger row, and it carries no message text', async () => {
   reset();
   visible();
@@ -332,9 +290,6 @@ test('the rollup answers did pushes go out this week and did they land', async (
   assert.strictEqual(stats.totals.suppressed, 9);
 });
 
-// ---------------------------------------------------------------------------
-// 4. RETRY, OUTSIDE THE DEADLINE
-// ---------------------------------------------------------------------------
 test('the send deadline is untouched, and the retry is not inside it', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'firebaseService.js'), 'utf8');
   assert.match(src, /const SEND_TIMEOUT_MS = 8000;/,
@@ -485,9 +440,6 @@ test('a released notification re-checks visibility, so a blocked one still goes 
   assert.strictEqual(sends.length, 0, 'the gate that runs at send time has to run at RELEASE time too');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE DEBOUNCE, ACROSS INSTANCES
-// ---------------------------------------------------------------------------
 test('the chat debounce claims a durable row, not just a heap entry', async () => {
   reset();
   visible();
@@ -529,9 +481,6 @@ test('a debounce claim the database cannot answer sends rather than swallows', a
     'a duplicate notification is a small cost; a lost one is the defect this whole change removes');
 });
 
-// ---------------------------------------------------------------------------
-// 6. TOKENS THAT ROT
-// ---------------------------------------------------------------------------
 test('a clean batch marks its tokens alive, a mixed one does not', async () => {
   reset();
   visible();
@@ -567,9 +516,6 @@ test('maintenance ages out tokens FCM has already expired and trims the ledger',
   assert.strictEqual(await pushHelper.sweepPushMaintenance(), false);
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE APP ICON BADGE
-// ---------------------------------------------------------------------------
 test('the badge is the unread DM count, and it reaches the aps payload', async () => {
   reset();
   // Registered first: canNotify's own block lookup and the badge count both
@@ -633,9 +579,6 @@ test('a cleared inbox clears the icon on the next notification of any kind', asy
     'aps.badge is absolute, which is the whole reason it can be sent on every type');
 });
 
-// ---------------------------------------------------------------------------
-// 8. NOTHING NEW RUNS WHEN PUSH IS NOT CONFIGURED
-// ---------------------------------------------------------------------------
 test('a deployment with no Firebase still touches no database', async () => {
   reset();
   const wasEnabled = firebaseService.isEnabled;
@@ -654,9 +597,6 @@ test('a deployment with no Firebase still touches no database', async () => {
 
 
 test('a held notification is not released once its message has been hidden or unsent', async () => {
-  // The body was stored verbatim and handed back hours later whatever had
-  // happened to the row (UGC-loop audit, 2026-09-05). With the row named in
-  // the payload the sweep re-reads it and drops the push.
   for (const [data, table] of [
     [{ type: 'flock_message', flockId: 5, senderId: 2, messageId: 900 }, 'messages'],
     [{ type: 'dm_message', senderId: 2, dmId: 901 }, 'direct_messages'],

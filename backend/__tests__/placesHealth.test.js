@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE ALARM FOR THE OUTAGE NOBODY PAID FOR.
-//
-// Google Places answered 429 from 2026-09-01 to 2026-09-05. Venue pins and
-// photos were dead for five days and the only thing that noticed was a human,
-// by eye, on day five. Railway's log had been printing
-// "[PublicDemo] Places search failed: HTTP 429" the entire time.
-//
-// utils/placesBudget.js could not have caught it: it counts what Flock SPENDS,
-// and a refused call costs nothing, so the money watch stays quiet through a
-// total outage. utils/placesHealth.js counts OUTCOMES instead, which is free.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -24,9 +13,7 @@ const {
 test.beforeEach(() => __resetPlacesHealth());
 
 test('a quiet app is not an alarm', () => {
-  // THE WHOLE OBJECTION TO A FREE WATCHER, PINNED. Flock has almost no traffic,
-  // so "no successful Places calls today" must not be read as an outage. Zero
-  // calls attempted is nobody using the app, and silence is the correct answer.
+  // Zero calls attempted is nobody using the app, and silence is the correct answer.
   const h = placesHealthStatus();
   assert.strictEqual(h.unhealthy, false);
   assert.strictEqual(h.consecutiveFailures, 0);
@@ -100,10 +87,7 @@ test('reasons are deduped and newest first, so the alert says WHAT broke', () =>
 });
 
 test('the status carries a `day`, or the money watch goes silent forever', () => {
-  // NOT COSMETIC. server.js sayOnceToday() treats a missing day as "already
-  // spoke today" — its own comment says a reader that returns no day would turn
-  // the alarm into the thing that fails quietly. Every other leg's status
-  // reader returns one; this one must too.
+  // Every other leg's status reader returns one; this one must too.
   const h = placesHealthStatus();
   assert.strictEqual(typeof h.day, 'string');
   assert.match(h.day, /^\d{4}-\d{2}-\d{2}$/);
@@ -123,22 +107,13 @@ test('recording never throws, whatever it is handed', () => {
 });
 
 test('every Places call site records an outcome', () => {
-  // THE FAILURE MODE THIS PINS: a new Places call site added later that logs
-  // its own error and tells the health counter nothing. The alarm would then be
-  // watching a shrinking share of the app while looking just as green.
+  // A new Places call site added later that logs its own error and tells the health
+  // counter nothing.
   const fs = require('fs');
   const path = require('path');
   const root = path.join(__dirname, '..');
 
-  // THE LIST IS DISCOVERED, NOT WRITTEN DOWN. A hardcoded list is a list
-  // somebody forgets to extend: the alarm would then watch a shrinking share of
-  // the app while staying just as green, which is the failure this whole test
-  // exists to prevent. So every server file that actually talks to Places is
-  // found by scanning, and each one must report.
-  //
-  // scripts/ml/ is excluded on purpose. Those are hand-run CLI tools, not
-  // request paths — nobody is waiting on one, and a corpus build failing is
-  // not a user-visible outage.
+  // scripts/ml/ is excluded on purpose.
   const PLACES_FETCHERS = [];
   for (const dir of ['routes', 'services']) {
     for (const f of fs.readdirSync(path.join(root, dir))) {
@@ -154,13 +129,7 @@ test('every Places call site records an outcome', () => {
     `expected to find the known Places callers, found ${PLACES_FETCHERS.length}: ${PLACES_FETCHERS}`,
   );
 
-  // Three recording shapes, all correct. The route files record at each exit;
-  // services/placeDetailsCache.js has six exits and one caller so it wraps its
-  // worker once; crowd.js, ai.js and badge.js pass the ok expression straight
-  // in. What every one of them must do is record a SUCCESS as well as a
-  // failure — a file that only ever reported failures would never clear the
-  // streak and the alarm would stick on forever.
-  // recordPlacesResult(true), or any expression whose truth is an `.ok`.
+  // Three recording shapes, all correct.
   const SUCCESS = /recordPlacesResult\(\s*(true\b|[A-Za-z_$][\w$]*\.ok\b)/;
   const FAILURE = /recordPlacesResult\(\s*(false\b|[A-Za-z_$][\w$]*\.ok\b)/;
 
@@ -179,13 +148,8 @@ test('every Places call site records an outcome', () => {
 });
 
 test('a cached Places answer is never recorded as health', () => {
-  // THE SUBTLE WAY THIS ALARM COULD HAVE LIED. routes/crowd.js serves its
-  // alternatives search from a ten-minute cache, and the cached branch fakes
-  // `searchResponse = { ok: true }` so the code below it needs no change.
-  // Recording that as a success would let stale answers clear the failure
-  // streak for as long as the cache lasts, which is exactly the window where an
-  // outage is hardest to see. The record therefore sits INSIDE the branch that
-  // actually asked Google, next to the setCache call, not after the join.
+  // The record therefore sits INSIDE the branch that actually asked Google, next to the
+  // setCache call, not after the join.
   const fs = require('fs');
   const path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
@@ -201,11 +165,7 @@ test('a cached Places answer is never recorded as health', () => {
 });
 
 test('only NOT_FOUND, or an INVALID_ARGUMENT naming the place id, is read as Google answering about it', () => {
-  // A retired id answers NOT_FOUND, and that is Google working. Counted as a
-  // failure, one tap on a stale saved venue built the streak that mailed
-  // "Google Places is down". An id that never decoded (one Birdie's model made
-  // up) answers INVALID_ARGUMENT and did the same. Everything else that says no
-  // keeps counting, a dead API key's INVALID_ARGUMENT above all.
+  // A retired id answers NOT_FOUND, and that is Google working.
   const keyInfo = (reason) => [
     { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com', metadata: { service: 'places.googleapis.com' } },
   ];
@@ -237,10 +197,8 @@ test('every Place Details caller that reads Google\'s error body counts NOT_FOUN
   // others share the one predicate so they cannot drift apart again.
   const fs = require('fs');
   const path = require('path');
-  // routes/ai.js is not listed: Birdie's crowd lookup reads Place Details
-  // through services/placeDetailsCache.js, so the cache's check covers it.
-  // routes/publicCrowd.js joined them when its inline 404 check let an id that
-  // never decoded arm the alarm (__tests__/publicDemoPlaceIdHealth.test.js).
+  // routes/ai.js is not listed: Birdie's crowd lookup reads Place Details through
+  // services/placeDetailsCache.js, so the cache's check covers it.
   for (const rel of ['services/placeDetailsCache.js', 'routes/badge.js', 'routes/publicCrowd.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
     assert.match(src, /isPlaceNotFoundAnswer\(/, `${rel} records a retired place id as a Places failure again`);
@@ -248,10 +206,8 @@ test('every Place Details caller that reads Google\'s error body counts NOT_FOUN
 });
 
 test('a missing API key is NOT an outage', () => {
-  // services/placeDetailsCache.js returns kind:'unconfigured' when
-  // GOOGLE_PLACES_API_KEY is unset, and deliberately does not record it. That
-  // is our own missing config, not Google refusing us, and counting it would
-  // fire this alarm on every dev box that never set the variable.
+  // services/placeDetailsCache.js returns kind:'unconfigured' when GOOGLE_PLACES_API_KEY
+  // is unset, and deliberately does not record it.
   const fs = require('fs');
   const path = require('path');
   const src = fs.readFileSync(

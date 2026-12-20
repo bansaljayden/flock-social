@@ -1,62 +1,4 @@
-/**
- * No unused billable Google API key may ship in the bundle.
- *
- * WHY THIS FILE EXISTS
- *
- * `REACT_APP_GOOGLE_MAPS_API_KEY` had ZERO consumers in `frontend/src` — no
- * `process.env` read, no `maps.googleapis.com/maps/api/js` script tag, no
- * `google.maps` call, no `@react-google-maps` import. The maps are MapLibre GL
- * against MapTiler tiles (`App.js`, `website/LiveDemo.js`), which read
- * `REACT_APP_MAPTILER_KEY` instead. Google Maps was never wired up.
- *
- * That did not make the key harmless. CRA's webpack config hands DefinePlugin
- * the WHOLE `process.env` object, not just the identifiers the code
- * dereferences, so every `REACT_APP_*` present in the build environment is
- * emitted verbatim into `build/static/js/*.js` whether or not a single line
- * reads it. The key was in the Vercel project env and named in `codemagic.yaml`
- * as something to add to the `flock_web` group, so a billable Google Cloud key
- * with a wide API surface was published to every visitor to fund a feature that
- * does not exist. Nothing in the app would have broken if someone had found it
- * and burned the quota; the bill would simply have arrived.
- *
- * The lesson generalises past this one variable: "is it used?" is the wrong
- * question, because an unused key ships exactly as loudly as a used one. The
- * only question that matters is "is it in the build env?". So this file guards
- * the build env, not the import graph.
- *
- * Since 2026-10-07 `npm run build` goes through scripts/build.js, which hands
- * the bundler only the variables the code reads (buildClientEnv.test.js), so
- * an unread key no longer reaches the bundle that way. This file still guards
- * the output: a plain `react-scripts build` of this code publishes every one.
- *
- * WHAT IS ASSERTED, IN ORDER OF USEFULNESS
- *
- * 1. The BUILT bundle carries no `AIza`-shaped Google API key except the short
- *    allowlist below. This is the assertion that actually catches the next one.
- * 2. The repo never re-declares `REACT_APP_GOOGLE_MAPS_API_KEY` — not in
- *    `src/`, not as a declaration line in `.env.example`, and not in
- *    `codemagic.yaml` as something to add to `flock_web`.
- *
- * ON THE BUILD NOT EXISTING (and on your local `.env`)
- *
- * `npm test` does not build, so `build/` may be absent — assertion 1 skips
- * then, and assertion 2 (source + `.env.example` + `codemagic.yaml`, which need
- * no build) carries the file. Run `CI=true npm run build` first for the real
- * check.
- *
- * There is a second, subtler skip. `frontend/.env` is untracked and personal,
- * and CRA merges it into the build env, so a developer with a stale forbidden
- * key still in their own `.env` produces a bundle the REPO cannot be held
- * responsible for. In that case assertion 1 downgrades to a loud console
- * warning naming the variable, because failing would be blaming the repo for a
- * file the repo does not contain. CI has no `.env` — there the scan is always
- * strict, which is where it needs to be, since CI is what builds what ships.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** No unused billable Google API key may ship in the bundle. */
 
 const fs = require('fs');
 const path = require('path');
@@ -71,14 +13,8 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 const FORBIDDEN = 'REACT_APP_GOOGLE_MAPS_API_KEY';
 
 /**
- * Env var names whose value is allowed to be an `AIza`-shaped Google key in the
- * shipped bundle. Keep this list SHORT and add to it only with a one-line
- * reason, because every entry is a key handed to every visitor.
- *
- * - REACT_APP_FIREBASE_API_KEY: the Firebase Web SDK config for FCM web push.
- *   The Web SDK cannot initialise without it and it is designed to be public
- *   (Firebase security rules and the authorised-domains list, not secrecy, are
- *   what protect the project). Read by `services/firebase.js`.
+ * Keep this list SHORT and add to it only with a one-line reason, because every entry is
+ * a key handed to every visitor.
  */
 const ALLOWED_AIZA_VARS = ['REACT_APP_FIREBASE_API_KEY'];
 
@@ -96,9 +32,7 @@ describe('no unused billable Google API key in the source tree', () => {
   test('nothing under src/ mentions the forbidden Google Maps key', () => {
     const offenders = SRC_FILES.filter((f) => read(f).includes(FORBIDDEN))
       .map((f) => path.relative(FRONTEND, f));
-    // A mention is enough to fail. Reading it is what puts it in the import
-    // graph, but as the header explains, CRA ships it either way — so the
-    // moment the name is back in the tree, someone is about to set it.
+    // A mention is enough to fail.
     expect(offenders).toEqual([]);
   });
 

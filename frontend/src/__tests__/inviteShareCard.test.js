@@ -1,21 +1,5 @@
-// THE INVITE LINK CARRIES ITS OWN IMAGE, AND NEVER ITS TOKEN.
-//
-// invite-preview.js pointed og:image at one static banner for every flock, so
-// a group chat full of different invites looked like one repeated ad. The
-// per-flock card (/api/invite-og, rendered from _og-card.js) fixes that, and
-// these pins hold its two safety properties still:
-//
-//   1. The image URL is assembled from the card's three DISPLAY fields, which
-//      og:title and og:description already publish in text. The invite token
-//      never enters an image URL, because crawlers cache image URLs long
-//      after the page is gone (the preview file's own rule 3).
-//   2. A cancelled or completed plan keeps the static banner: a dead plan
-//      does not advertise itself.
-//
-// And the signature the card URL carries once OG_CARD_SECRET is set (the
-// Cloudflare Pages project and the API hold it, Vercel never does): without
-// a secret of 32 characters or more the page is byte for byte what Vercel
-// serves today, and Vercel's own renderer draws the same card either way.
+// invite-preview.js pointed og:image at one static banner for every flock, so a group
+// chat full of different invites looked like one repeated ad.
 
 import fs from 'fs';
 import path from 'path';
@@ -173,9 +157,7 @@ describe('the card URL is signed only with a secret of 32 characters or more', (
   });
 
   test('the signature is the contract every side shares: a pinned vector', () => {
-    // HMAC-SHA256 over n + "\n" + w + "\n" + g, base64url, first 22
-    // characters. The same vector is pinned against the Pages check,
-    // functions/_lib/card-signature.js, in cloudflarePagesFunctions.test.js.
+    // HMAC-SHA256 over n + "\n" + w + "\n" + g, base64url, first 22 characters.
     expect(preview.cardSignature('k'.repeat(43), 'Friday dinner', 'Fri 8:00 PM', '3 going')).toBe('vY2GCt-sA90cCCipNMEOKC');
     setSecret('k'.repeat(43));
     expect(preview.signedCardQuery({ n: 'Friday dinner', w: 'Fri 8:00 PM', g: '3 going' }))

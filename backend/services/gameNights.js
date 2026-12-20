@@ -1,36 +1,13 @@
-// ---------------------------------------------------------------------------
-// GAME-NIGHT FACTS FOR THE CROWD CARD (2026-08-30)
-// ---------------------------------------------------------------------------
-// Facts only, by measured decision. The sports ablation
-// (scripts/ml/train/sports_ablation.py, same date) found no crowd lift the
-// model could stand behind: within-10 flat, MAE slightly WORSE with the
-// game-night features, worse still on game nights themselves. So nothing
-// here ever says "busier". It says a tracked team plays tonight, and where,
-// and stops; the reader draws their own inference. The product call, same
-// day: the fact alone is worth surfacing, and it is the reason the SportsDB
-// subscription stays.
-//
-// Market-gated at the same 60km the training features used: the schedule
-// describes the Philadelphia and Lehigh Valley market, so venues beyond it
-// never carry the line. "Tonight" is the market's own calendar day
-// (America/New_York), not UTC's, for the same reason every date in this
-// pipeline is venue-local: at 11 PM Eastern, UTC is already tomorrow.
-//
-// In-memory caches, single-instance by deployment (the app is pinned to
-// one replica): today's games for 15 minutes, the arena set for 12 hours.
-// Every failure path returns null. The crowd card owes nothing to this
-// garnish, and a database blip must cost the line, never the card.
-// ---------------------------------------------------------------------------
+// Home games near a venue tonight, as facts. Nothing here says a game makes a place
+// busier: the ablation found no lift.
 
 const pool = require('../config/database');
 
 const MARKET_KM = 60;
 const HOME_NEAR_KM = 10;
 const GAMES_CACHE_MS = 15 * 60 * 1000;
-// A game stops being "tonight" once it is plausibly over: start plus four
-// hours covers every league we track, extra innings included. Canceled and
-// postponed games never count at all (code review, 2026-09-01: a date-only
-// query kept a 1 PM final on the card until midnight).
+// A game stops being "tonight" once it is plausibly over: start plus four hours covers
+// every league we track, extra innings included.
 const GAME_OVER_MS = 4 * 60 * 60 * 1000;
 const ARENAS_CACHE_MS = 12 * 60 * 60 * 1000;
 
@@ -88,18 +65,10 @@ async function gamesForToday(now) {
   return rows;
 }
 
-// The one export the card uses: null, or
-//   { teams: ['Sixers', 'Flyers'],
-//     homeGame: { team, venueName, distanceKm } | null }
-// homeGame names the NEAREST home game's arena when one is in the market;
-// the caller decides how close is close enough to mention.
 async function gameNightFor(lat, lon, now = new Date()) {
   try {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     const all = await gamesForToday(now);
-    // Time and status filtering happens HERE, per call, never in the cache:
-    // the cache is keyed by date and lives 15 minutes, and "is this game
-    // over yet" changes inside that window.
     const games = all.filter((g) => {
       if (/cancel|postpon/i.test(String(g.raw_status || ''))) return false;
       if (g.event_utc) {

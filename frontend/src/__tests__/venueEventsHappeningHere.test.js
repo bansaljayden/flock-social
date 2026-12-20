@@ -1,23 +1,6 @@
 /**
- * "HAPPENING HERE": A VENUE'S OWN EVENTS ON ITS CARD (2026-10-20).
- *
- * GET /api/venue-dashboard/public-events/:placeId decides who may see each
- * event and puts them soonest first (backend venuePublicEventsRealDb.test.js).
- * This file pins the client half:
- *
- *   - the section draws what it is given, in that order, with the date read on
- *     the reader's own calendar, and draws nothing when there is nothing;
- *   - each event is over a different one of the venue's own photos, starting
- *     after the one the top of the card shows, and a photo that fails turns
- *     only the cards over it to drawn art, never to a broken image or a
- *     committed photo file;
- *   - every event has a Report control that opens the existing report sheet
- *     as a 'venue_event';
- *   - App.js loads the list with the card, drops a reported or taken-down event
- *     live, and hands the list to the sheet.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueEventsHappeningHere
+ * GET /api/venue-dashboard/public-events/:placeId decides who may see each event and puts
+ * them soonest first (backend venuePublicEventsRealDb.test.js).
  */
 const fs = require('fs');
 const path = require('path');

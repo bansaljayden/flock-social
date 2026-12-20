@@ -1,17 +1,6 @@
 /**
- * THE APP RENDERS ON THE MINUTE WHILE IT IS VISIBLE.
- *
- * A good number of things on screen are read off the clock during render and
- * have no timer of their own: "Today" and "Yesterday", a plan turning into
- * "How was it?" an hour after it, Live Events dropping an event as it starts,
- * "set 3 min ago", the calendar's today. They used to move whenever anything
- * at all re-rendered the app, typing in the last chat opened and every toast
- * going away included. Neither of those renders the whole app any more, so the
- * app keeps its own minute: aligned to the minute, so a boundary that falls on
- * one turns over on time, and off while the app is hidden.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test screenClock --watchAll=false
+ * an hour after it, Live Events dropping an event as it starts, "set 3 min ago", the
+ * calendar's today.
  */
 const fs = require('fs');
 const path = require('path');

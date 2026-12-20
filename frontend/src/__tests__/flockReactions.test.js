@@ -1,24 +1,4 @@
-/**
- * FLOCK MESSAGE REACTIONS, the feature that was a local state edit.
- *
- * Before this, tapping a reaction on a flock message did exactly one thing:
- * it toggled an emoji into React state. It never called the server.
- * `addReaction` in services/api.js had no caller anywhere in the app, nothing
- * was ever written to emoji_reactions, and the reaction was gone on reload and
- * had never been seen by anybody else in the flock. App.js had subscribed to
- * flock_reaction_added and flock_reaction_removed the whole time, so the
- * receive half could not fire either: nothing was ever sent for it to receive.
- *
- * Two shapes were also in play for one field. The server returns one ROW per
- * person ({ emoji, user_id, user_name }) and both socket handlers push rows;
- * the local toggle pushed a bare STRING, and ChatDetail rendered the array
- * element directly. A string renders. A row is an object child, which React
- * refuses outright. Nothing had hit it only because nothing had ever persisted
- * a reaction, so the first real one from anybody would have taken the message
- * list down.
- *
- * These lock the send, the shape, and the grouping.
- */
+/** A row is an object child, which React refuses outright. */
 
 import { groupReactions } from '../screens/ChatDetail';
 
@@ -28,20 +8,12 @@ const path = require('path');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 const API = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'utf8');
 const CHAT = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
-// The reaction pills moved. Both chat screens draw their stream with the shared
-// chat module now, so the markup that used to sit in ChatDetail.js lives in
-// MessageRow.js and is the same code on the DM side. Reading the screen for it
-// would go quietly green on nothing, because indexOf on a missing marker just
-// hands back a slice of a file that does not contain what is being asked about.
 const ROW = fs.readFileSync(path.join(__dirname, '..', 'components', 'chat', 'MessageRow.js'), 'utf8');
 
 const row = (emoji, userId, name) => ({ emoji, user_id: userId, user_name: name });
 
-// The handler is sliced out of a 20,000 line file by the name of the function
-// that follows it. If that name ever moves, indexOf returns -1 and slice(from,
-// -1) hands back the whole rest of the file, at which point every assertion
-// below passes because the string it wants exists SOMEWHERE. This bounds it,
-// so the slice failing is a red test rather than a green one.
+// The handler is sliced out of a 20,000 line file by the name of the function that
+// follows it.
 function handlerSource() {
   const from = APP.indexOf('const addReactionToMessage');
   const to = APP.indexOf('const simulateTyping', from);
@@ -124,14 +96,7 @@ describe('the reaction actually leaves the device', () => {
   });
 
   it('does not address a message the server has never issued', () => {
-    // An optimistic bubble keeps its Date.now() placeholder id until the echo
-    // lands. Reacting to one would POST against a row number nobody has.
-    //
-    // The guard USED to read `typeof messageId !== 'number'`, which a
-    // Date.now() id passes, so the request went out against an id above int4
-    // and the route's param validator answered with express-validator's own
-    // default: a red toast reading "Your reaction didn't save. Invalid value"
-    // to somebody who tapped a heart on a bubble still saying Sending.
+    // An optimistic bubble keeps its Date.now() placeholder id until the echo lands.
     expect(handler).toContain('!isServerId(messageId)');
     expect(handler).not.toContain("typeof messageId !== 'number'");
   });
@@ -154,9 +119,8 @@ describe('one shape for one field', () => {
   });
 
   it('the renderer never hands a raw reaction to React', () => {
-    // groupReactions turns the raw rows into { emoji, count, userIds }, and a
-    // bare emoji string from an older cached payload degrades to a pill with
-    // no owner. `{r}` was the crash: React refuses an object child outright.
+    // groupReactions turns the raw rows into { emoji, count, userIds }, and a bare emoji
+    // string from an older cached payload degrades to a pill with no owner.
     expect(ROW).toContain('const reactions = groupReactions(message && message.reactions);');
     expect(ROW).toContain('{reactions.map((r) => {');
     expect(ROW).not.toMatch(/>\s*\{r\}\s*</);
@@ -170,9 +134,7 @@ describe('one shape for one field', () => {
 
   it('a pill is tappable and announces whether the reaction is yours', () => {
     expect(ROW).toContain('onReactionTap(r.emoji, message)');
-    // Ownership is only claimed when it can be known. An older cached payload
-    // carries no user ids, and a pressed={false} there would tell a viewer the
-    // reaction is not theirs when the row simply cannot say either way.
+    // Ownership is only claimed when it can be known.
     expect(ROW).toContain('aria-pressed={canTellMine ? mine : undefined}');
     expect(ROW).toContain("const owned = mine ? ', including you' : '';");
     // And the flock screen is the thing that turns a tap into the write.

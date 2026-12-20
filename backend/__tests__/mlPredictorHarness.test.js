@@ -1,38 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE ML PATH, CHARACTERIZED THE WAY heuristicFallback.test.js CHARACTERIZED
-// THE RULE ENGINE. mlPredictor.js is the PRIMARY serving path — every venue
-// card score goes through predictBusyness — and its design is a ladder of
-// documented fallbacks onto crowdEngine: model files missing, ship gate
-// failing, trained feature with no inference twin, corrupt artifact, venue
-// without a usable baseline, inference throwing. Each rung is only worth
-// having if it actually reaches the rule engine instead of crashing or
-// shipping garbage, and if the response's predictionMethod/modelVersion pair
-// tells the truth about which engine answered. That is what this file pins.
-//
-// Nothing here asserts a tuned number (no thresholds, no feature weights, no
-// gate criteria). What it asserts is structure: every score/confidence that
-// leaves this module is an integer in 0..100; no caller-supplied garbage and
-// no malformed database row can poison the tensor or the response with NaN;
-// a fallback answer is the rule engine's answer, byte for byte, plus an
-// honest tag; and 'ml' is claimed exactly when the model actually ran.
-//
-// The three bugs this harness was built around (all reproduced before fixing):
-//   1. `features[name] || 0` let truthy non-numeric strings (rating: 'abc' in
-//      a request-body venue — the batch endpoint scores exactly those) reach
-//      the Float32Array, which coerces them to NaN inside the tensor.
-//   2. A non-finite model output (NaN, or an empty output tensor's undefined)
-//      rode through clamp-and-round into score NaN — serialized as null on
-//      the card, labelled 'Very Busy', predictionMethod 'ml'.
-//   3. An unreadable baseTimestamp made predictHourlyForecast print "NaN AM"
-//      over every entry.
-//
-// onnxruntime-node IS available in this environment (the real artifact loads),
-// so the model-side failures are injected at the module boundary with
-// require.cache, the same seam predictorCorrectness.test.js and
-// heuristicFallback.test.js already use for fs and fetch.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Nothing here asserts a tuned number (no thresholds, no feature weights, no gate
+// criteria).
 
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
@@ -42,11 +9,6 @@ const path = require('path');
 // No live upstreams, no gate override: predictions must not reach Ticketmaster,
 // and the fail-closed gates must actually be armed.
 delete process.env.TICKETMASTER_API_KEY;
-// The score quantile map is ARMED BY DEFAULT in production since 2026-08-28.
-// This suite pins the reconstruction stage BENEATH the map, whose contracts
-// are unchanged by the arming; the map itself is pinned end to end by
-// dispersionReconstruction.test.js. The kill switch keeps these fixtures
-// scoring the stage they were written to hold still.
 process.env.CROWD_QMAP_ENABLED = 'false';
 
 delete process.env.ML_SHIP_GATE_OVERRIDE;
@@ -65,12 +27,6 @@ before(async () => {
     'the checked-in artifact must load — every real-model section below rides on it');
 });
 
-// ---------------------------------------------------------------------------
-// Harness plumbing: a fresh mlPredictor instance with failures injected at its
-// module boundaries (onnxruntime-node, config/database, fs), restored in
-// `finally` so no later test — in this file or any other require in this
-// process — ever sees a patched world.
-// ---------------------------------------------------------------------------
 
 async function withFreshPredictor({ ort, db, mutateMeta, hideModelFiles } = {}, fn) {
   const savedMod = require.cache[MOD];
@@ -106,10 +62,7 @@ async function withFreshPredictor({ ort, db, mutateMeta, hideModelFiles } = {}, 
   }
 }
 
-// A stub onnxruntime whose session passes verifyModelShape against the real
-// metadata (right input name, right width, single-value float head) so the
-// load gates all open — and whose run() is whatever the test needs. This is
-// the shape a REAL artifact presents; only the arithmetic is fake.
+// This is the shape a REAL artifact presents; only the arithmetic is fake.
 function stubOrt(runImpl) {
   const inputName = META.onnx_input_name || 'input';
   const session = {
@@ -148,10 +101,6 @@ function baselineVenue(fill = 50, over = {}) {
 const WEATHER = { temp: 70, humidity: 55, windSpeed: 4, isRaining: false, conditionId: 800 };
 const TS = new Date(2026, 7, 14, 20, 0, 0, 0); // Fri 8 PM venue wall clock
 
-// The response contract every outcome must satisfy, including the truthfulness
-// invariant: 'ml' is claimed exactly when modelVersion names the model and
-// dataSourcesUsed carries 'ml_model'; every fallback carries a rule_engine*
-// method, a null modelVersion, and no model in its sources.
 function assertContract(r, what) {
   assert.ok(Number.isInteger(r.score) && r.score >= 0 && r.score <= 100,
     `${what}: score ${r.score} is not an integer in 0..100`);
@@ -164,10 +113,6 @@ function assertContract(r, what) {
       `${what}: an 'ml' answer must name the model that produced it`);
     assert.ok(r.dataSourcesUsed.includes('ml_model'), `${what}: 'ml' without ml_model source`);
   } else {
-    // _baseline_refused and _baseline_error split out of _no_baseline: the same
-    // zero from getBaseline, but a lookup this caller was refused and a lookup
-    // that threw are not the corpus gap _no_baseline names, and the coverage
-    // panel reads that tag as a reason to go collect.
     assert.match(r.predictionMethod,
       /^rule_engine(_no_baseline|_baseline_refused|_baseline_error|_no_weather_norm|_fallback)?$/,
       `${what}: unknown predictionMethod ${r.predictionMethod}`);
@@ -178,9 +123,8 @@ function assertContract(r, what) {
   }
 }
 
-// A fallback answer IS the rule engine's answer — same numbers, same factors,
-// same sources — plus the honest tag. Anything else means the fallback path
-// rescored or mangled the venue on the way through.
+// A fallback answer IS the rule engine's answer — same numbers, same factors, same
+// sources — plus the honest tag.
 function assertIsRuleEngine(r, venue, weather, ts, method, what) {
   const direct = crowdEngine.calculateCrowdScore(venue, weather, ts);
   assert.equal(r.predictionMethod, method, `${what}: predictionMethod`);
@@ -190,16 +134,7 @@ function assertIsRuleEngine(r, venue, weather, ts, method, what) {
   assert.equal(r.confidence, direct.confidence, `${what}: confidence`);
   assert.deepEqual(r.factors, direct.factors, `${what}: factors`);
   assert.deepEqual(r.dataSourcesUsed, direct.dataSourcesUsed, `${what}: dataSourcesUsed`);
-  // The same keys the ML path publishes, so the boundary is invisible to a
-  // route except through the method channel (heuristicFallback.test.js pins
-  // the no-model side of this same shape).
-  //
-  // `eventsObserved` and `eventsUnavailableReason` joined the list when the
-  // event-provenance contract landed, and they are HERE rather than only on the
-  // ML path for the reason the contract exists: a caller reads a missing field
-  // as an observed street, so a rule-engine answer that stayed silent about a
-  // lookup it never made would be asserting the one thing it cannot know. All
-  // four rule-engine exits carry them now, the exception exit included.
+  // All four rule-engine exits carry them now, the exception exit included.
   assert.deepEqual(Object.keys(r).sort(), [
     'confidence', 'dataSourcesUsed', 'eventsObserved', 'eventsUnavailableReason',
     'factors', 'label', 'modelVersion', 'predictionMethod', 'score',
@@ -210,10 +145,8 @@ function assertIsRuleEngine(r, venue, weather, ts, method, what) {
     `${what}: an unobserved lookup has to name its reason`);
 }
 
-// ---------------------------------------------------------------------------
-// 1. The fallback ladder — every documented trigger must actually land on the
-//    rule engine, honestly tagged. One test per rung.
-// ---------------------------------------------------------------------------
+// The fallback ladder — every documented trigger must actually land on the rule engine,
+// honestly tagged.
 
 test('rung 1 — model files missing: init resolves false, the rule engine answers as rule_engine', async () => {
   await withFreshPredictor({ hideModelFiles: true }, async (fresh) => {
@@ -240,15 +173,6 @@ test('rung 2 — ship gate FAIL in metadata: the model is refused and the rule e
 });
 
 test('rung 3 — a trained feature with no inference twin: refused, rule engine answers', async () => {
-  // A feature the training run learned but buildFeatureMap cannot produce
-  // would be silently zero-filled on every prediction — confidently wrong
-  // numbers, strictly worse than the rule engine. Fail closed.
-  //
-  // RENAMED, not appended, and that is the point of the probe: an appended
-  // name also changes the width, which verifyModelShape catches on its own —
-  // a renamed feature keeps every count coherent and is caught by the
-  // feature-coverage gate ALONE. This is also the realistic failure: a
-  // training-side rename whose inference twin never landed.
   await withFreshPredictor({
     mutateMeta: (m) => ({
       ...m,
@@ -263,9 +187,8 @@ test('rung 3 — a trained feature with no inference twin: refused, rule engine 
 });
 
 test('rung 4 — corrupt/truncated ONNX artifact: load fails quietly, rule engine answers', async () => {
-  // A truncated or corrupted .onnx surfaces as InferenceSession.create
-  // rejecting (protobuf parse failure). loadModel's catch must turn that into
-  // "no model", never into a rejection that 500s every prediction.
+  // A truncated or corrupted .onnx surfaces as InferenceSession.create rejecting
+  // (protobuf parse failure).
   await withFreshPredictor({
     ort: {
       InferenceSession: { create: async () => { throw new Error('Protobuf parsing failed'); } },
@@ -300,10 +223,8 @@ test('rung 5 — inference throwing at run(): that prediction is the rule engine
 });
 
 test('rung 6 — no usable baseline (delta model): rule_engine_no_baseline, pinned on the live module', async () => {
-  // The shipped model is a delta model; with baseline 0 it caps at ~30 no
-  // matter how packed the venue is, so the guard must answer with the rule
-  // engine instead. (mlPipeline.test.js pins this too; here it feeds the
-  // truthfulness sweep and anchors the malformed-row tests below.)
+  // (mlPipeline.test.js pins this too; here it feeds the truthfulness sweep and anchors
+  // the malformed-row tests below.)
   assert.equal(META.label_type, 'delta');
   const venue = baselineVenue(50, { place_id: null, popular_times: undefined });
   const r = await mlPredictor.predictBusyness(venue, WEATHER, TS);
@@ -311,11 +232,6 @@ test('rung 6 — no usable baseline (delta model): rule_engine_no_baseline, pinn
 });
 
 test('rung 7 — no weather reading and no climatology: rule_engine_no_weather_norm', async () => {
-  // With no live reading the vector carries the training run's climate norm
-  //. If the metadata carries no temp_norms at all there is no
-  // in-distribution number to hand a model trained on `temperature` —
-  // zero-filling would feed it 0°F — so the rule engine, which handles a null
-  // reading honestly, must answer instead.
   await withFreshPredictor({
     mutateMeta: (m) => { const c = { ...m }; delete c.temp_norms; return c; },
   }, async (fresh) => {
@@ -330,19 +246,12 @@ test('rung 7 — no weather reading and no climatology: rule_engine_no_weather_n
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Malformed baseline rows — the database is an input too. A row whose
-//    `baseline` column does not parse must degrade to "no baseline", and a
-//    junk NEIGHBOR row must not poison a healthy current-hour value.
-// ---------------------------------------------------------------------------
+// Malformed baseline rows — the database is an input too.
 
 function baselineDb(rowsForBaselineQuery) {
   return {
     query: async (sql, params) => {
       const text = String(sql);
-      // Column list left loose on purpose: getBaseline also selects `source,
-      // updated_at` to publish baseline freshness, and this fake exists to
-      // answer the baseline lookup, not to pin its SELECT list.
       if (/day_of_week, hour, baseline.* FROM ml_venue_baselines/.test(text)) {
         return { rows: rowsForBaselineQuery(params) };
       }
@@ -381,29 +290,19 @@ test('a numeric-string baseline row counts (pg numeric arrives as text), and jun
     assert.equal(await fresh.init(), true);
     const venue = baselineVenue(50, { popular_times: undefined });
     const r = await fresh.predictBusyness(venue, WEATHER, TS);
-    // The point is WHICH engine answered: a NaN anywhere in the smoothing
-    // blend would have zeroed the baseline and routed this to the rule
-    // engine. 'ml' proves the malformed neighbor was absorbed, not spread.
+    // The point is WHICH engine answered: a NaN anywhere in the smoothing blend would
+    // have zeroed the baseline and routed this to the rule engine.
     assert.equal(r.predictionMethod, 'ml',
       'a junk neighbor row must not take down a healthy current-hour baseline');
     assertContract(r, 'junk neighbor row');
-    // The SERVE clamp is ±50 — the dispersion lab's pick (2026-08-19),
-    // deliberately wider than META.delta_clamp_range's training-time ±30; see
-    // reconstructScore — and the extremes push can move the result one more
-    // point. Blended baseline is 60-ish (0.6·60 + 0.2·60 + 0.2·40 = 56); the
-    // clamp bounds how far the score can sit from it.
+    // Blended baseline is 60-ish (0.6·60 + 0.2·60 + 0.2·40 = 56); the clamp bounds how
+    // far the score can sit from it.
     assert.ok(r.score >= 56 - 51 && r.score <= 56 + 51,
       `score ${r.score} outside the serve clamp around the blended baseline`);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. A failed load is STICKY for the life of the process — by design, and now
-//    by documentation: one decision per process, no per-request disk reads or
-//    load retries on the hot path. Fixing an artifact means a deploy, and a
-//    deploy is a new process. Pinned so a future "helpful" retry loop is a
-//    deliberate edit, not drift.
-// ---------------------------------------------------------------------------
+// Fixing an artifact means a deploy, and a deploy is a new process.
 
 test('a failed load stays failed in this process even after the file is fixed; a new process loads it', async () => {
   await withFreshPredictor({
@@ -425,11 +324,7 @@ test('a failed load stays failed in this process even after the file is fixed; a
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. Output hygiene — the model's own output is untrusted. A head that emits
-//    NaN, nothing, infinity, or an int64 BigInt must never reach the card;
-//    a finite output is clamped and rounded into the 0..100 integer contract.
-// ---------------------------------------------------------------------------
+// Output hygiene — the model's own output is untrusted.
 
 test('a non-finite model output never ships: NaN, empty tensor, ±Infinity, BigInt all fall back honestly', async () => {
   let output;
@@ -459,9 +354,6 @@ test('a finite model output is clamped by the serve clamp and the 0..100 contrac
   const { ort } = stubOrt(async () => ({ variable: { data: output } }));
   await withFreshPredictor({ ort }, async (fresh) => {
     assert.equal(await fresh.init(), true);
-    // The serve clamp is ±50 (dispersion lab 2026-08-19, reconstructScore) —
-    // deliberately wider than META.delta_clamp_range's training-time ±30 —
-    // and scores landing outside [25, 65] get the one-point extremes push.
 
     // A runaway positive delta: clamped to +50, then the score clamped to 100,
     // and the push cannot cross the rail.
@@ -477,11 +369,6 @@ test('a finite model output is clamped by the serve clamp and the 0..100 contrac
     assert.equal(low.score, 0, 'the negative runaway must hit the floor (5 - 50 clips to 0)');
     assertContract(low, 'delta -1e9 / baseline 5');
 
-    // Mid-baseline runaways: here the DELTA clamp binds and the 0..100 clamp
-    // does not, so these two are the assertions that catch a dropped serve
-    // clamp specifically (at baseline 95/5 both clamps land on the same
-    // number and a dropped delta clamp hides behind the outer one). Both
-    // landings sit outside [25, 65], so the push moves each one more point.
     output = [1e9];
     const midHigh = await fresh.predictBusyness(baselineVenue(40), WEATHER, TS);
     assert.equal(midHigh.score, 91,
@@ -499,17 +386,10 @@ test('a finite model output is clamped by the serve clamp and the 0..100 contrac
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. Input hygiene on the REAL model — no caller-supplied garbage can poison
-//    the tensor, crash the path, or produce anything outside the contract.
-//    The batch endpoint scores venue objects built from request-body fields,
-//    so every one of these shapes is live-reachable.
-// ---------------------------------------------------------------------------
+// Input hygiene on the REAL model — no caller-supplied garbage can poison the tensor,
+// crash the path, or produce anything outside the contract.
 
 test('non-numeric strings in venue fields cannot reach the tensor as NaN', () => {
-  // The reproduced bug: 'abc' is truthy, `features[name] || 0` passed it, and
-  // Float32Array coerced it to NaN — price_level, rating and review_count all
-  // went NaN into the model with nothing anywhere saying so.
   const venue = baselineVenue(50, {
     rating: 'abc',
     price_level: 'x',
@@ -521,9 +401,8 @@ test('non-numeric strings in venue fields cannot reach the tensor as NaN', () =>
     assert.ok(Number.isFinite(vec[i]),
       `feature ${META.feature_names[i]} is ${vec[i]} — a truthy non-number reached the tensor`);
   }
-  // And a NUMERIC string still counts as its number, exactly as the typed
-  // array would have coerced it — the fix must not turn pg's text-typed
-  // numerics into zeros.
+  // And a NUMERIC string still counts as its number, exactly as the typed array would
+  // have coerced it — the fix must not turn pg's text-typed numerics into zeros.
   const textNums = baselineVenue(50, { rating: '4.2', price_level: '2', user_ratings_total: '300' });
   const a = mlPredictor._internals.buildFeatureVector(textNums, WEATHER, TS, null, null, 50, null);
   const b = mlPredictor._internals.buildFeatureVector(baselineVenue(50), WEATHER, TS, null, null, 50, null);
@@ -547,9 +426,7 @@ test('no garbage in any venue field, weather field, or timestamp breaks the resp
     const r = await mlPredictor.predictBusyness(venue, { temp: g, humidity: g, windSpeed: g, isRaining: g, conditionId: g }, TS);
     assertContract(r, `weather fields=${String(g)}`);
   }
-  // Garbage timestamps: Date, ISO string, invalid string, Invalid Date,
-  // nothing. crowdEngine's harness pinned these for the fallback; the ML path
-  // owes the caller the same tolerance.
+  // Garbage timestamps: Date, ISO string, invalid string, Invalid Date, nothing.
   for (const ts of [undefined, null, 'garbage', new Date('nope'), 0, '2026-08-14T20:00:00Z', TS]) {
     const venue = baselineVenue();
     const r = await mlPredictor.predictBusyness(venue, WEATHER, ts);
@@ -557,10 +434,8 @@ test('no garbage in any venue field, weather field, or timestamp breaks the resp
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. Forecast hygiene — the hour label is a real wall-clock label whatever the
-//    caller sends, and midnight wraps read off the scored timestamp.
-// ---------------------------------------------------------------------------
+// Forecast hygiene — the hour label is a real wall-clock label whatever the caller sends,
+// and midnight wraps read off the scored timestamp.
 
 test('an unreadable baseTimestamp is "now", never a "NaN AM" forecast', async () => {
   for (const badBase of ['garbage', new Date('nope')]) {

@@ -1,35 +1,3 @@
-/**
- * THE DISCOVER MAP MOVES WHEN THE PERSON COMMITS, AND THE FOUR ROWS ARE
- * NEAREST FIRST (2026-11-06, S4 of the tester's recording).
- *
- * Typing "tor" from Bethlehem PA listed Tor Chimney & Fireplace (40 km) and
- * High Tor State Park (125 km) above anything near, and every debounced
- * keystroke swapped the map's pins for that keystroke's answer and refit the
- * map to them: it flew over blank tiles to New York while the person was
- * still typing "torre", and was still there when Torre (16 km) reached the
- * list. Now:
- *
- *   - the four rows under the box are ordered by distance from the person
- *     (lib/distance.js nearestFirst), rows with no position last;
- *   - a typed search fills the list and nothing else. The map's pins become a
- *     search's results, and the map moves, only when the person commits: a
- *     row tap (the map goes to that place), Return (the results within 25 km
- *     are framed once they land), or See all (the same frame).
- *
- * After review (2026-11-06):
- *
- *   - while the full results list is open, every answer for what the box
- *     says becomes the pins: the list draws the pins under a search box of
- *     its own, and a search typed there used to leave the old pins and their
- *     count under the new words;
- *   - the count chip follows the box: with words in it the pins do not
- *     answer, it counts and opens the box's answer, and with no answer in
- *     hand it is not drawn;
- *   - Return after a search that failed sends it again (the one retry);
- *   - a row named exactly what was searched leads the four rows.
- *
- * FRONTEND test (jest via react-scripts).
- */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
@@ -246,10 +214,8 @@ describe('what moves the map', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The real doVenueSearch and commitVenueSearch, compiled out of App.js and run
-// against stand-ins for the state they write.
-// ---------------------------------------------------------------------------
+// The real doVenueSearch and commitVenueSearch, compiled out of App.js and run against
+// stand-ins for the state they write.
 const SEARCH_SCOPE = [
   'venueQueryRef', 'venueSearchSeqRef', 'setVenueResults', 'setVenueSearching', 'enhanceQuery', 'userLocation',
   'searchCacheRef', 'requestCrowdScores', 'setShowSearchDropdown', 'searchVenues', 'setVenueLoadError', 'showToast',

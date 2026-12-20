@@ -1,16 +1,4 @@
-// ---------------------------------------------------------------------------
 // PUBLIC crowd demo — powers the "Try the demo" section on flockcorp.com.
-// No auth: visitors get the real Discover experience (map pins + the full
-// venue card, scored by the same ML model the app serves) before they sign up.
-//
-// Cost/abuse controls, since every fresh area search is a Google Places call:
-//  - per-visitor limit: 20 requests/hour across both endpoints (visitorKey:
-//    the relay's signed visitor address, or the source address)
-//  - global cap: 600 scored requests/day (after that: 429, the site says
-//    DEMO_BUSY_MSG, "The demo cannot answer right now. The full thing is in
-//    the app.")
-//  - aggressive caching: area searches 20 min, venue cards 10 min
-// ---------------------------------------------------------------------------
 const crypto = require('crypto');
 const net = require('net');
 const express = require('express');
@@ -41,8 +29,6 @@ const { confidenceMeasurementFor } = require('./crowd');
 const router = express.Router();
 const API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
-// --- limits ---------------------------------------------------------------
-// the memory guard here was `if (ipHits.size > 5000) ipHits.clear()`.
 // A wholesale clear hands every tracked address a fresh allowance, so an
 // attacker cycling 5000 addresses could reset their own counter — and every
 // legitimate visitor's — at will: the defence got weaker the harder it was
@@ -56,9 +42,6 @@ const API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 const IP_LIMIT = 20;          // requests per address per rolling hour
 const IP_WINDOW_MS = 3600_000;
 const IP_MAX_ENTRIES = 5000;  // ceiling on tracked addresses
-// Evict down to 90%, not to the ceiling: stopping exactly at the ceiling makes
-// a map held at the ceiling sort itself on every request (probeBudget's
-// comment owns this reasoning; the CPU DoS is the same here).
 const IP_LOW_WATER = Math.floor(IP_MAX_ENTRIES * 0.9);
 const ipHits = new Map(); // ip -> [timestamps], each list capped at IP_LIMIT
 let dayKey = new Date().toISOString().slice(0, 10);
@@ -82,58 +65,8 @@ function evictIpHits(now) {
   }
 }
 
-// WHOSE 20 REQUESTS THESE ARE, AND WHY IN PRODUCTION THEY ARE NOT ONE
-// VISITOR'S.
-//
-// req.ip is the LAST entry in X-Forwarded-For: server.js sets `trust proxy` to
-// 1, so Express trusts exactly one hop, and the last entry is the one our own
-// proxy appended — the only entry a caller cannot write, which is the same
-// rule socketClientIp and forwardedProtocol in server.js read that header
-// family by. For a request that reaches Railway directly, that entry is the
-// visitor and this gate means what it says.
-//
-// THE MARKETING PAGE DOES NOT REACH RAILWAY DIRECTLY. In production the demo
-// fetches same-origin /relay/public/*, which vercel.json rewrites to this
-// backend server-side (frontend/src/website/LiveDemo.js picks the relay in
-// production only, because school and work filters block *.railway.app). The
-// chain is therefore browser -> Vercel -> Railway proxy -> here, so the entry
-// our proxy appended is VERCEL'S egress address, and every visitor arriving
-// through one Vercel POP shares a single bucket of IP_LIMIT per rolling hour:
-// the 21st uncached area search in that hour answers DEMO_BUSY_MSG to all of
-// them. The cache hides most of it (allowDemo is consulted only on a MISS, and
-// a miss is a ~1km bucket for 20 minutes), which is why the demo does not look
-// broken — but the per-address gate is not metering addresses.
-//
-// WHY THE LEFTMOST ENTRY IS NOT THE FIX, AND WHAT IS. Keying on the FIRST
-// X-Forwarded-For entry would read the visitor for relayed traffic and would
-// read whatever any caller cares to type for everything else: every entry left
-// of our proxy's own is client-written, and relayed and direct requests arrive
-// through the same Railway edge, so that header cannot tell them apart. One
-// request header would then mint a fresh allowance on demand, which is the
-// round-15 mistake above in a new costume: a defence that gets weaker the
-// harder it is pushed. A shared bucket refuses honest visitors; a spoofable key
-// refuses nobody.
-//
-// THE RELAY SIGNS THE ADDRESS. The Vercel side is a function now, not a bare
-// rewrite (frontend/api/demo-relay.js). It reads the visitor's address from
-// the headers Vercel's edge writes itself, and forwards it as x-flock-relay-ip
-// with x-flock-relay-ts (unix seconds) and x-flock-relay-sig, an HMAC-SHA256
-// over `${ip}.${ts}` under RELAY_SIGNING_SECRET, the one value set in both
-// Railway and Vercel. visitorKey below believes that address only when all
-// three headers are present, the timestamp is within two minutes, the address
-// parses as one, and the signature matches in constant time. Anything else,
-// which includes every direct caller, is keyed on req.ip exactly as before. A
-// direct caller can type the three headers but not the signature, so typing
-// them buys nothing; a captured set replays for two minutes at most and only as
-// the address it names, which puts the replayer in somebody else's bucket,
-// never a fresh one. With the secret unset (or under 16 characters) the relay
-// sends no headers and nothing here believes any: the behaviour before this.
-//
-//
-// Hop COUNTS only, never addresses, and once per process: the two facts the fix
-// needs are how many hops the chain carries and whether req.ip is the last of
-// them. Silent when no forwarding header is present, which is also what keeps
-// the abuse tests (they call allowDemo with a bare { ip }) quiet.
+// For a request that reaches Railway directly, that entry is the visitor and this gate
+// means what it says.
 let forwardingShapeLogged = false;
 function reportForwardingShape(req) {
   if (forwardingShapeLogged) return;
@@ -184,9 +117,8 @@ function relayVerdict(req, nowMs = Date.now()) {
   return { status: 'valid', ip: ip.toLowerCase() };
 }
 
-// Once per verdict per process, so a deploy's logs say whether the relay's
-// signatures are arriving and being believed without printing anyone's address.
-// 'off' (no secret, no headers) is today's quiet state and is not reported.
+// Once per verdict per process, so a deploy's logs say whether the relay's signatures are
+// arriving and being believed without printing anyone's address.
 const relayStatusesLogged = {};
 function reportRelayVerdict(status) {
   if (status === 'off' || relayStatusesLogged[status]) return;
@@ -194,9 +126,8 @@ function reportRelayVerdict(status) {
   console.warn(`[PublicDemo] relay signature on the demo gate: ${status}`);
 }
 
-// WHO IS ASKING, for both per-visitor meters in this file: allowDemo's hourly
-// window and the three-venues-a-day cap below. The relay's signed address when
-// it checks out, req.ip otherwise.
+// Who is asking, for both per-visitor meters in this file: allowDemo's hourly window and
+// the three-venues-a-day cap below.
 function visitorKey(req, nowMs) {
   const verdict = relayVerdict(req, nowMs);
   reportRelayVerdict(verdict.status);
@@ -223,14 +154,10 @@ function allowDemo(req) {
   return true;
 }
 
-// "The demo", not "the live demo" (2026-11-26, with the menu's "Try the
-// demo"): next to crowd numbers "live" read as live crowd data, and Flock has
-// read no venue live since 2026-11-25. LiveDemo.js shows this text first on a
-// 429 or 503, and api/demo-relay.js sends the same sentence.
+// LiveDemo.js shows this text first on a 429 or 503, and api/demo-relay.js sends the same
+// sentence.
 const DEMO_BUSY_MSG = 'The demo cannot answer right now. The full thing is in the app.';
 
-// EVERY UPSTREAM THIS FILE REACHES IS SPENT WITH NOBODY BEHIND IT.
-//
 // allowDemo above caps requests per IP and per day, and the Places ledger has
 // carried an unauthenticated share since M5-1 (utils/placesBudget.js
 // UNAUTH_DAILY). The weather and Ticketmaster ledgers did not: this file called
@@ -248,18 +175,8 @@ const DEMO_BUSY_MSG = 'The demo cannot answer right now. The full thing is in th
 // EVENT_UNAUTH_DAILY.
 const ANON = Object.freeze({ anonymous: true });
 
-// --- cache ----------------------------------------------------------------
-// `if (cache.size > 500) cache.clear()` — the same wholesale-clear
-// shape as the old ipHits guard, on a map whose keys are caller-shaped
-// (rounded coordinates + free-text query, or a caller-supplied place id).
-// Every write is already behind allowDemo AND the global Places ledger, so
-// junk keys only trickle in at demo pace — but the one entry past the ceiling
-// wiped all 500 at once, and every wiped entry is a fresh PAID Google call the
-// next legitimate visitor makes, at a moment the attacker chooses. Bounded
-// eviction instead: expired entries first, then soonest-to-expire, down to a
-// low-water mark. A new junk entry always carries the latest expiry in the
-// map, so each budgeted request can only push out the entries closest to
-// lapsing anyway — never the whole cache.
+// Bounded eviction instead: expired entries first, then soonest-to-expire, down to a
+// low-water mark.
 const CACHE_MAX_ENTRIES = 500;
 const CACHE_LOW_WATER = Math.floor(CACHE_MAX_ENTRIES * 0.9);
 const cache = new Map(); // key -> { data, expires }
@@ -327,41 +244,16 @@ function toVenueShape(p, localDay) {
     isOpen: p.currentOpeningHours?.openNow ?? null,
     openHour,
     closeHour,
-    // The venue shape is what predictBusyness scores, and it reads
-    // utcOffsetMinutes to build the Ticketmaster query window (trueEventInstant).
-    // venueClock() reads the offset off the raw place for the scoring clock, but
-    // the event window was left on the wrong (server) instant because the shape
-    // dropped this. Carry it through so both halves use the venue's real time.
+    // The venue shape is what predictBusyness scores, and it reads utcOffsetMinutes to
+    // build the Ticketmaster query window (trueEventInstant).
     utcOffsetMinutes: p.utcOffsetMinutes != null ? p.utcOffsetMinutes : null,
-    // The venue's IANA zone (PLACE_FIELDS asks for it). With it the demo's
-    // clock and every forecast hour use the offset in force at that hour, so
-    // the card stays right across the venue's own clock change; without it,
-    // the offset above, as before.
+    // The venue's IANA zone (PLACE_FIELDS asks for it).
     timeZone,
   };
 }
 
-/* WARM THE PHOTOS THIS ANSWER JUST NAMED, AFTER THE ANSWER HAS GONE.
-   The demo draws one pin per venue, but a browser only fetches the pins it
-   actually paints, so the venues below the fold and the cards nobody taps stay
-   uncached. When one of those is finally asked for and the fetch fails, for a
-   rotated photo name or a moment of upstream trouble, the pin falls back to a
-   letter and the card to the placeholder bird, which is the failure this is
-   here to make rare.
-
-   It costs no extra Google search: the names come from the search this request
-   already paid for, and photos already held are answered from Postgres inside
-   fetchPhotoOnce before any gate, so a warm run on a warm area spends nothing.
-   It is fired AFTER res.json so it can never delay the response, and every
-   failure is swallowed: this is opportunistic, and a visitor must never see a
-   slower or worse answer because a warm did not work.
-
-   Bounded three ways. It never runs while the day's photo budget is nearly
-   spent, so a warm cannot be the thing that exhausts a ceiling a real viewer
-   needs. It asks for ONE width, the same 400 the pin and the card now share.
-   And it walks the venues one at a time rather than in parallel, because the
-   point is to fill a cache quietly, not to open eight sockets to Google the
-   moment somebody loads a marketing page. */
+/* The demo draws one pin per venue, but a browser only fetches the pins it actually
+   paints, so the venues below the fold and the cards nobody taps stay uncached. */
 const WARM_MIN_DAY_REMAINING = 32;
 let warmInFlight = false;
 async function warmDemoPhotos(rows, req) {
@@ -388,44 +280,20 @@ async function warmDemoPhotos(rows, req) {
   }
 }
 
-// places.timeZone (2026-09-25): Pro in both Text Search and Place Details, the
-// tier places.utcOffsetMinutes is already bought at, on a mask billed at
-// Enterprise for rating, review count, price and hours. It adds nothing to
-// either call's price. See utils/venueZone.js for what it is for.
+// See utils/venueZone.js for what it is for.
 const PLACE_FIELDS = 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,places.types,places.currentOpeningHours,places.utcOffsetMinutes,places.timeZone,places.location,places.photos';
 
 // The full venue card: current score + best time + peak + 12h forecast.
-//
-// the 24-hour forecast used to start at 6 AM no matter what time it
-// was, which is how a card at 8:49 PM recommended 4 PM. It now starts at the
-// venue's current hour and runs forward, so:
-//   - every hour in it is still to come,
-//   - entry 0 is scored at the exact timestamp the dial uses, so the chart's
-//     first bar, the headline number and the recommendation cannot disagree,
-//   - the chart is the first 12 entries of that same array instead of a second
-//     set of predictions that could drift from it (and 12 fewer model calls).
 async function buildCard(v, weather, clock, preScored, place) {
-  // the list pin and the card dial are the same venue at the same
-  // instant, so they must be the same prediction, not two calls that could
-  // straddle an event-cache refill and print 78% on the pin and 76% in the
-  // ring. The caller hands its score in when it already has one.
+  // The caller hands its score in when it already has one.
   const first = preScored || await mlPredictor.predictBusyness(v, weather, clock.time, ANON);
   const fullDay = await mlPredictor.predictHourlyForecast(v, weather, clock.localHour, 24, clock.time, ANON);
-  // The dial and the bars agree on whether the venue has a curve. A dial
-  // scored before the strip read the venue's first rows is scored again
-  // (mlPredictor.agreeWithStrip), so a category dial never sits beside the
-  // curve's bars under the "Live from the model" note and its green dot. The
-  // area answer copies the result onto the featured venue's pin, which is the
-  // same prediction. A bar the strip took from the category
-  // table before it read those rows is scored again inside fullDay itself, so
-  // fullDay is read only below this line.
+  // The dial and the bars agree on whether the venue has a curve.
   const scored = await mlPredictor.agreeWithStrip(first, fullDay, v, weather, clock.time, ANON);
   const hourly = fullDay.slice(0, 12);
   const barClock = stripClock(hourly, clock.localHour);
-  // Peak is read off the 12 hours the chart draws, so the rush it names is a
-  // bar you can see. Scanning all 24 made a Wednesday card report Thursday
-  // evening as the peak. Indexes still line up with fullDay for the best-time
-  // exclusion below.
+  // Peak is read off the 12 hours the chart draws, so the rush it names is a bar you can
+  // see.
   const peakResult = findPeakTime(hourly, v, { startDay: clock.localDay });
   const best = recommendBestTime(fullDay, v, peakResult.startIdx, peakResult.endIdx, v.isOpen, {
     currentHour: clock.localHour,
@@ -440,9 +308,6 @@ async function buildCard(v, weather, clock, preScored, place) {
   return {
     place_id: v.place_id,
     name: v.name,
-    // The card had every fact about the venue except what it looks like. The
-    // pin row has carried a photo ref all along; the card was built from the
-    // venue shape, which does not include one, so nothing reached the page.
     // 400 is the size the photo proxy snaps a card request to, and the area
     // search's pin row asks for 400 too. The width is half of photoCacheKey
     // (services/photoStore.js), so holding both to ONE width makes the pin and
@@ -463,33 +328,18 @@ async function buildCard(v, weather, clock, preScored, place) {
     // read by people who have never used the app, so an unhedged word here is
     // the first claim the product makes and the least defensible one.
     label: publishedLabel(scored.score, describePredictionSupport(scored.predictionMethod, 0)),
-    // The label's provenance, machine-readable. The hedge above already
-    // carries it in prose; this is the same answer for a client that reads
-    // fields instead of words (snake_case, this surface's convention).
+    // The hedge above already carries it in prose; this is the same answer for a client
+    // that reads fields instead of words (snake_case, this surface's convention).
     confidence_basis: describePredictionSupport(scored.predictionMethod, 0).basis,
-    // Which arithmetic made the number when a serving switch changed it
-    // (crowdEngine.describeServedArithmetic), so the note under the card names
-    // the venue's pattern and live readings instead of "the model". Absent with
-    // both switches off, so that card is exactly what it was. Through
-    // describePublishedArithmetic like every surface: the demo blends no
-    // reports and applies no owner reading, so nothing here adjusts it.
+    // Through describePublishedArithmetic like every surface: the demo blends no reports
+    // and applies no owner reading, so nothing here adjusts it.
     ...(describePublishedArithmetic(scored) ? { number_source: describePublishedArithmetic(scored) } : {}),
     confidence: scored.confidence,
-    // The confidence above is the free half of this demo and is published to
-    // people who have no account, so it is the FIRST number this product shows
-    // anyone. It cannot go out bare: 72 here means "Google described this venue
-    // richly", 33 means "the model is right within 15 points a third of the
-    // time on the rows it actually serves", and without this block the demo
-    // shows its most ignorant state as its most confident one.
-    //
-    // Boost is 0 by construction: the demo runs no calibration query, so no
-    // verified report has moved this number. Survives gateDemoCard, which
-    // blanks the paid forecast fields and leaves the free half intact.
+    // The confidence above is the free half of this demo and is published to people who
+    // have no account, so it is the FIRST number this product shows anyone.
     confidence_measurement: confidenceMeasurementFor(scored, scored.confidence, 0),
     best_time: best.text,
-    // Which bar the chart should mark. Matched by index, not by label: the
-    // recommendation is chosen over 24 hours and the chart only draws 12, so a
-    // named hour can sit past the last bar and must not ring a bar at all.
+    // Which bar the chart should mark.
     best_hour: best.dayOffset === 0 ? best.hourLabel : null,
     best_index: (best.dayOffset === 0 && best.index >= 0 && best.index < hourly.length && best.hourLabel)
       ? best.index
@@ -501,32 +351,17 @@ async function buildCard(v, weather, clock, preScored, place) {
     // `open` per hour so closed hours can't be drawn as a crowd. A shut venue
     // has no crowd, whatever the model thinks the hour looks like.
     hourly: hourly.map((h, i) => {
-      // This bar's hour and day off its own label (crowdEngine.stripClock):
-      // the forecast runs forward from now, but a strip across a
-      // spring-forward night has no 2 AM bar, so "now plus i" would be an
-      // hour early for every bar after it.
       const at = barClock[i];
       return {
         hour: h.hour,
         label: h.label,
         score: h.score,
-        // Which engine scored this bar (skew fix c, 2026-08-19). The demo
-        // rebuilds entries field by field, so without this line the public
-        // strip silently drops what mlPredictor now says about every hour.
+        // The demo rebuilds entries field by field, so without this line the public strip
+        // silently drops what mlPredictor now says about every hour.
         predictionMethod: h.predictionMethod || null,
-        // And what made this bar, for the same reason: while a serving switch
-        // is on, a bar can be the venue's pattern, a carried live reading or
-        // the model, hour by hour, and the chart's caption is read off the
-        // bars drawn (lib/crowd hourlySourcePhrase), not off the headline.
-        // predictHourlyForecast sends neither key with every switch off
-        // (CROWD_NO_CURVE_FALLBACK is one), so a switched-off bar keeps
-        // exactly the keys it had.
         ...(h.numberSource ? { numberSource: h.numberSource } : {}),
         ...(typeof h.liveReadings === 'boolean' ? { liveReadings: h.liveReadings } : {}),
-        // Google's openNow wins for the "Now" bar. Published hours and reality
-        // disagree often enough (holidays, private events, a late open) that
-        // the bar under a "Closed right now" headline must not be drawn as a
-        // live crowd just because the posted window says it should be.
+        // Google's openNow wins for the "Now" bar.
         open: (i === 0 && v.isOpen != null)
           ? v.isOpen
           : isOpenAt(v, at.hour, clock.localDay + at.dayOffset),
@@ -536,18 +371,13 @@ async function buildCard(v, weather, clock, preScored, place) {
   };
 }
 
-// The freshness line is drawn from this, not from the client's own clock: a
-// phone whose clock is four minutes fast would otherwise read a fresh card as
-// "4m ago". The card object itself is shared cache, so age is stamped per
-// response and never written back into it.
+// The freshness line is drawn from this, not from the client's own clock: a phone whose
+// clock is four minutes fast would otherwise read a fresh card as "4m ago".
 function withAge(card) {
   if (!card || typeof card.as_of !== 'number') return card;
   return { ...card, age_ms: Math.max(0, Date.now() - card.as_of) };
 }
 
-// ---------------------------------------------------------------------------
-// THE DEMO IS THE FREE TIER, NOT THE PAID ONE.
-//
 // This file had NO gate. When PAYWALL_ENABLED goes true, an account that has
 // spent its ten monthly forecasts gets `bestTime: null, hourly: []` from
 // GET /api/crowd/:placeId (see the gate in routes/crowd.js) while THIS
@@ -556,32 +386,6 @@ function withAge(card) {
 // is not a leak around the edge of the paywall, it is a cheaper door than the
 // paid one, and it would have made PAYWALL-DECISION.md an argument about a
 // meter nobody had to touch.
-//
-// WHAT THE HONEST DEMO IS. "Try the demo" exists to show people without accounts
-// what the product does. What it must show is what they will actually get when
-// they sign up, and a signed-out visitor is strictly LESS entitled than a free
-// account: the free account has thirty forecasts a month, the visitor has none.
-// So the demo shows the free half in full — real venues near them, real live
-// busyness scores on every pin, the dial, the label, the confidence, open or
-// closed — and stops where the paid product starts. That is a better demo
-// argument than the old one, because it shows what you are buying instead of
-// giving it away, and it is the only version that is honest about the price.
-//
-// WHAT IS NOT GATED BY THIS BLOCK: `score`, `label`, `confidence`, `is_open`
-// and the per-venue scores in the pin list. Gating them for everyone would
-// leave a demo of nothing. With the paywall on they are shown for three venues
-// a visitor a day and covered after that; THE LIVE LEVEL, THREE VENUES A DAY
-// below says why and how.
-//
-// `forecast_locked` is published so the marketing page can say what is behind
-// the wall instead of just rendering less. NOTE for whoever flips the switch:
-// frontend/src/website/LiveDemo.js degrades correctly today (it renders no
-// chart for an empty `hourly` and no line for an absent `best_time`) but it has
-// NO copy for this state, so the section would silently lose its chart. That is
-// a one-line frontend change and it is not in this file.
-// ---------------------------------------------------------------------------
-// Frozen, array included: this object is spread into every locked response, so
-// the one empty array is shared by all of them.
 const DEMO_LOCKED_FORECAST = Object.freeze({
   best_time: null,
   best_hour: null,
@@ -596,42 +400,18 @@ function gateDemoCard(card) {
   return { ...card, ...DEMO_LOCKED_FORECAST, forecast_locked: true };
 }
 
-// ---------------------------------------------------------------------------
-// THE LIVE LEVEL, THREE VENUES A DAY PER VISITOR, ONCE THE PAYWALL IS ON.
-//
 // The app covers the live level once a free account has spent its thirty
 // venues for the month (routes/crowd.js lockedCard and crowdVisibility). This
 // demo went on printing it for any venue to anyone, so an account at its limit
 // could sign out and read the map here instead: allowDemo above allows 20
 // requests an address an hour, and a cache HIT never consults it at all, which
 // left hundreds of venues a day behind a door with no meter on it.
-//
-// With PAYWALL_ENABLED on, a visitor is shown the crowd level (the dial, the
-// label, the confidence, the number on a pin) for at most DEMO_FREE_VENUES
-// distinct venues per UTC day. Pins and cards draw on the same three, a venue
-// already shown stays shown, and past three a card or pin comes back with venue
-// facts only and `crowd_locked`, the flag LiveDemo.js reads to say what an
-// account gets instead of drawing an empty dial. With the paywall off nothing
-// in this block runs.
-//
-// KEYED ON visitorKey, the key allowDemo uses: the relay's signed visitor
-// address when it checks out, req.ip otherwise ("THE RELAY SIGNS THE ADDRESS"
-// above). Until RELAY_SIGNING_SECRET is set on both sides, relayed visitors
-// share the relay's egress address, which is the strict direction for a meter:
-// it hides too much from honest visitors rather than too little from anyone.
-// Checked on EVERY response, hit or miss, because the cache is shared by every
-// visitor and allowDemo only runs on a miss.
-// ---------------------------------------------------------------------------
 const DEMO_FREE_VENUES = 3;
 const REVEAL_MAX_ENTRIES = 5000;
 const REVEAL_LOW_WATER = Math.floor(REVEAL_MAX_ENTRIES * 0.9);
 const demoReveals = new Map(); // address -> { day: 'YYYY-MM-DD', ids: Set<place id> }, at most three ids
 
 function evictDemoReveals(today) {
-  // Yesterday's entries first: a visitor whose day rolled over has nothing
-  // left to remember. Then least consumed first, for the reason evictIpHits
-  // gives: an address that has already spent its three is the entry somebody
-  // cycling addresses wants forgotten, so it is the last to go. Never clear().
   for (const [k, v] of demoReveals) {
     if (v.day !== today) demoReveals.delete(k);
   }
@@ -704,21 +484,13 @@ function coverDemoPin(v) {
   return { ...keepOnly(v, DEMO_PIN_KEEP), score: null, label: null, confidence_basis: null, crowd_locked: true };
 }
 
-// Everything that leaves this file as a card goes through here: age stamped per
-// response, the crowd level counted against the visitor per response, forecast
-// gated per response. All three are per-response for the same reason: the card
-// object itself is SHARED CACHE, so writing any of them into it would hand the
-// next caller a stale age, somebody else's three venues, or whatever the
-// paywall happened to be at build time, baked into a 20-minute entry.
 function presentCard(card, req) {
   const aged = withAge(card);
   if (aged && !mayShowCrowd(req, aged.place_id)) return coverDemoCard(aged);
   return gateDemoCard(aged);
 }
 
-// The area search, card and pins together. The embedded card is counted first:
-// it is the hero of the section and its venue is one of the pins, so showing it
-// costs the visitor one of their three, not two.
+// The area search, card and pins together.
 function presentArea(result, req) {
   if (!result || !Array.isArray(result.venues)) return result;
   const card = result.card ? presentCard(result.card, req) : null;
@@ -726,24 +498,9 @@ function presentArea(result, req) {
   return card ? { ...result, venues, card } : { ...result, venues };
 }
 
-// ---------------------------------------------------------------------------
-// GET /api/public/demo/venues?lat=..&lng=..&q=..
-// Area search -> up to 8 venues, each scored by the live model.
-// ---------------------------------------------------------------------------
 // Visitors' clocks, not Railway's: the server runs UTC, so scoring "now" with
 // server time shifts every prediction by the visitor's UTC offset. Same
 // localHour/localDay contract as GET /api/crowd.
-// Everything downstream reads day/hour off a Date with getDay()/getHours(), so
-// a "local" clock is expressed as a server-tz Date carrying the right wall
-// values.
-// `localDay - t.getDay()` is a signed weekday difference, not a
-// number of days. On a UTC Sunday a Los Angeles venue is still on Saturday, so
-// it computed 6 - 0 = +6 and built a timestamp SIX DAYS IN THE FUTURE — every
-// Saturday night, for every venue west of the date line. The weekday and hour
-// came out right, which is why it hid, but the DATE feeds the holiday /
-// school-break / special-night features and the Ticketmaster query window, so
-// the card was scored against next week's events. Nearest matching weekday
-// (-3..+3) is the only reading that means "this venue, now".
 function clockFor(localHour, localDay, now) {
   const t = now ? new Date(now) : new Date();
   t.setDate(t.getDate() + weekdayOffset(t.getDay(), localDay));
@@ -758,30 +515,14 @@ function clientNow(req) {
   return clockFor(localHour, localDay);
 }
 
-// the visitor's clock is a decent guess and the server's is a bad
-// one. When Google tells us the venue's UTC offset we use the venue's own
-// clock, so "a time in the future" is true at the door.
+// When Google tells us the venue's UTC offset we use the venue's own clock, so "a time in
+// the future" is true at the door.
 function venueClock(place, fallback) {
-  // The zone first when Google sent one: the area search caches for twenty
-  // minutes, so an offset fetched just before the venue's clock change would
-  // otherwise score the next card an hour off.
   const local = venueLocalNow(place?.utcOffsetMinutes, undefined, placeTimeZone(place));
   return local ? clockFor(local.hour, local.day) : fallback;
 }
 
-// WHERE A COLD BUILD'S TIME GOES. A cache miss on the area search costs the
-// visitor the whole build, and the build was measured from outside only: the
-// Railway logs for 2026-11-07 to 11-10 show every miss between 4.0 and 6.8 s
-// (two visitors left before the answer came), against 5 ms for a hit, and the
-// network logs could not say which step held the rest. One line per slow
-// build, never for a hit and never for a quick one, names the four steps in
-// order. Logged after the answer has gone, so it costs the visitor nothing.
-//
-// Measured again after migration 138's covering index on the neighbour box
-// read: a cold Bethlehem build on 2026-11-15 (8 venues) took 1.7 s end to end
-// from a home connection and logged no line here, so the server's share was
-// under SLOW_BUILD_MS. A line from this function now means a new slow step,
-// not the old one.
+// Logged after the answer has gone, so it costs the visitor nothing.
 const SLOW_BUILD_MS = 1500;
 function logBuildTime(phases, venueCount) {
   const total = phases.card - phases.start;
@@ -796,10 +537,8 @@ function logBuildTime(phases, venueCount) {
 
 router.get('/demo/venues',
   [
-    // Shape first: a repeated key arrives as an array and passes each rule
-    // element by element. A repeated lat or lng became NaN below and went to
-    // the paid search as a null coordinate; a repeated `q` threw on
-    // toLowerCase().
+    // Shape first: a repeated key arrives as an array and passes each rule element by
+    // element.
     scalarOnly(query('lat'), 'lat').isFloat({ min: -90, max: 90 }),
     scalarOnly(query('lng'), 'lng').isFloat({ min: -180, max: 180 }),
     scalarOnly(query('q').optional(), 'q').trim().isLength({ max: 60 }),
@@ -826,21 +565,12 @@ router.get('/demo/venues',
       if (cached) return res.json(presentArea(cached, req));
 
       if (!allowDemo(req)) return res.status(429).json({ error: DEMO_BUSY_MSG });
-      // allowDemo caps REQUESTS per IP and per day; it never touched the shared
-      // Places ledger, so everything this endpoint spends at Google was
-      // invisible to the "global" daily ceiling. One paid Text Search per cache
-      // miss, charged before the fetch (an aborted request still bills).
-      // Ordered after allowDemo so a request the demo refuses never charges for
-      // a call it was never going to make.
       if (!allowGlobalPlacesCall(1)) return res.status(429).json({ error: DEMO_BUSY_MSG });
       // Where a cold build's time goes (logBuildTime, below the route).
       const phases = { start: Date.now() };
 
-      // resp.ok was never checked, so a quota, auth or upstream
-      // outage came back as a 200 with an empty venue list and the marketing
-      // page told visitors their city had no spots. An upstream failure is now
-      // an explicit 503 the page can be honest about; only a real zero-result
-      // search returns 200 with an empty list.
+      // An upstream failure is now an explicit 503 the page can be honest about; only a
+      // real zero-result search returns 200 with an empty list.
       let resp;
       try {
         resp = await fetch('https://places.googleapis.com/v1/places:searchText', {
@@ -878,15 +608,7 @@ router.get('/demo/venues',
       }
       recordPlacesResult(true);
       const places = (data.places || []).filter(p => p.location);
-      // Cached like any other answer. This was the one response shape that
-      // skipped the cache, and it is the cheapest one to ask for repeatedly:
-      // lat/lng are rounded to ~1km buckets, so an empty bucket is trivial to
-      // find (any stretch of water) and every request for it was a fresh paid
-      // Text Search. The header of this file promises area searches are cached
-      // for 20 minutes; "we looked here and found nothing" is an area search
-      // result like any other. It is a real result, not a swallowed failure —
-      // the three checks above already turned every upstream failure into a
-      // 503, and none of those are cached.
+      // Cached like any other answer.
       if (places.length === 0) {
         const empty = { venues: [] };
         setCache(cacheKey, empty, 20 * 60_000);
@@ -921,48 +643,19 @@ router.get('/demo/venues',
             is_open: v.isOpen,
             // The photo proxy takes a Google photo resource ref, not a place id.
             //
-            // 400, NOT THE 160 A 46px PIN NEEDS, BECAUSE THE WIDTH IS HALF THE
-            // CACHE KEY. photoCacheKey is sha256(`${photoRef}|${maxWidth}`)
-            // (services/photoStore.js), so a pin at 160 and a card at 400 were
-            // two keys, two places_photo_cache rows and two billable Google
-            // /media fetches for one photograph — and this demo shows the same
-            // venue at both sizes by construction: the featured card below is
-            // built from a place object that already has a pin here, and tapping
-            // any other pin opens GET /demo/venue/:placeId, whose card asks 400.
-            // Every venue a visitor actually looked at was bought twice.
-            //
-            // Nothing on the page changes: the pin draws as a 46px CSS
-            // background (.lpd-pin-photo, background-size: cover), so a wider
-            // source scales into the same circle. It transfers about 40 KB
-            // instead of about 12 KB, once per viewer per 30 days, since
-            // sendPhoto answers Cache-Control public, max-age=2592000,
-            // immutable — and Google bills the /media fetch, not the pixels.
             // routes/venueSearch.js photoUrl carries this same rule for the app:
             // never mint a second width for a photo already paid for.
             photo_url: p.photos?.[0]?.name ? `/api/venues/photo?ref=${encodeURIComponent(p.photos[0].name)}&maxwidth=400` : null,
             score: scored.score,
             label: publishedLabel(scored.score, describePredictionSupport(scored.predictionMethod, 0)),
             confidence_basis: describePredictionSupport(scored.predictionMethod, 0).basis,
-            // NO `confidence` ON A PIN, and therefore no measurement block. A
-            // pin publishes the score and the hedged word, both of which stand
-            // on their own; the confidence integer is the field that cannot be
-            // read without its provenance, so the rule is one field, not two:
-            // publish the number and this block ships with it, or publish
-            // neither. If a confidence is ever added to this row, add
-            // `confidence_measurement: confidenceMeasurementFor(scored, <that
-            // number>, 0)` in the same edit —
-            // __tests__/confidenceForwarding.test.js fails if it is not.
+            // NO `confidence` ON A PIN, and therefore no measurement block.
           };
         } catch { return null; } // skip venues the model can't score
       }))).filter(Boolean);
 
-      // Embed the busiest venue's full card so the section renders in ONE
-      // round trip instead of venues -> card chaining.
-      //
-      // "busiest" alone put a SHUT venue on the hero card — a 74%
-      // red dial over the word "Closed", which is the worst card the demo can
-      // draw. An open venue always wins the slot; a closed one only gets it
-      // when the whole area is shut.
+      // Embed the busiest venue's full card so the section renders in ONE round trip
+      // instead of venues -> card chaining.
       phases.venues = Date.now();
       let card = null;
       if (venues.length > 0) {
@@ -998,14 +691,8 @@ router.get('/demo/venues',
   }
 );
 
-// ---------------------------------------------------------------------------
-// GET /api/public/demo/venue/:placeId — the full card: dial + forecast + best time
-// ---------------------------------------------------------------------------
 router.get('/demo/venue/:placeId',
   [
-    // Shaped like a place id before anything is spent on it: the id is the
-    // caller's to choose on this unauthenticated door, and Google can only
-    // refuse one that is not, as a paid call.
     param('placeId').trim().isLength({ min: 1, max: 200 }).bail()
       .custom((v) => isPlaceIdShaped(v)).withMessage('placeId is not a valid place id'),
     query('localHour').optional().isInt({ min: 0, max: 23 }),
@@ -1045,11 +732,7 @@ router.get('/demo/venue/:placeId',
         return res.status(503).json({ error: DEMO_BUSY_MSG, unavailable: true });
       }
       if (!resp.ok) {
-        // A 404 is Google ANSWERING, so it is health, not an outage. So is an
-        // id that never decoded (400 INVALID_ARGUMENT naming the place id),
-        // read by the predicate the shared details path uses; three of those
-        // used to arm the outage alarm. A dead key's INVALID_ARGUMENT names no
-        // place id and still counts.
+        // A 404 is Google ANSWERING, so it is health, not an outage.
         let body = null;
         try { body = await resp.json(); } catch { /* no readable body */ }
         if (resp.status === 404 || isPlaceNotFoundAnswer(resp.status, body?.error)) {
@@ -1080,9 +763,8 @@ router.get('/demo/venue/:placeId',
   }
 );
 
-// Test-only: puts the module back to a cold start so one test's spent
-// addresses and day count don't leak into the next. clear() is correct HERE
-// precisely because it is not reachable from a request.
+// Test-only: puts the module back to a cold start so one test's spent addresses and day
+// count don't leak into the next.
 function resetDemoLimitsForTest() {
   ipHits.clear();
   cache.clear();
@@ -1092,11 +774,6 @@ function resetDemoLimitsForTest() {
 }
 
 module.exports = router;
-// Two of the subtlest card bugs live in these two helpers (a weekday
-// difference read as a day count, and a cached card claiming to be fresh), so
-// they are reachable from the tests rather than only from a live Google key.
-// Only the three-a-day memory, for a test that needs a fresh visitor without
-// throwing away the cache it is asserting about.
 function resetDemoRevealsForTest() {
   demoReveals.clear();
 }

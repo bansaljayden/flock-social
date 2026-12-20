@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Push path resilience — the failure modes BETWEEN the ones already pinned.
-//
-// __tests__/pushDelivery.test.js covers deep links, the visibility gate and the
-// stale-token codes; __tests__/pushDeliveryHardening.test.js covers text
-// integrity, deadlines, prune scoping and the crowd-alert copy. This file
-// covers what survived both:
-//
-//   1. DEDUPE UNDER CONCURRENCY. Two instances that both pass the cheap
-//      "already alerted?" pre-check must still produce exactly one push. The
-//      pre-check is a check-then-act window by design; the INSERT ... ON
-//      CONFLICT (flock_id, alert_type) DO NOTHING claim is the actual lock,
-//      and this file drives two overlapping sweeps through the widest possible
-//      window to prove the claim closes it.
-//   2. MIXED-OUTCOME BATCHES. One dead token, one 5xx, one live device in the
-//      same fan-out: the live device is reached, only the corpse is pruned,
-//      and a 404-class-vs-transient misread never deletes a live token.
-//   3. THE PRUNE IS BEST-EFFORT. The stale-token DELETE used to sit inside the
-//      same try as the send accounting, so a transient DB failure during
-//      CLEANUP reported { sent: 0, failed: 0 } for a batch that was already
-//      delivered — and services/crowdAlerts.js releases its once-per-flock
-//      claim on that answer, so the next sweep re-sent the same alert to every
-//      member who already had it on their lock screen.
-//   4. ISOLATION. One member's send rejecting must not cancel the rest of the
-//      flock, and a Firebase init failure must degrade every caller to a
-//      no-op rather than crash a request path or burn a claim.
-//   5. HONESTY. The only numbers in crowd-alert copy are ones the engine
-//      computed, and no em or en dash ever reaches a lock screen.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
@@ -36,10 +8,8 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.WEATHER_API_KEY;
 delete process.env.PAYWALL_ENABLED;
 
-// firebase-admin is stubbed at the module boundary (the require cache), the
-// way the auth suites stub jwks/resend/appleAuth. services/firebaseService.js
-// requires it LAZILY inside init(), so seeding the cache here intercepts the
-// first real init even though firebaseService is loaded below.
+// firebase-admin is stubbed at the module boundary (the require cache), the way the auth
+// suites stub jwks/resend/appleAuth.
 const adminPath = require.resolve('firebase-admin');
 const adminStub = { initCalls: 0, initError: null };
 require.cache[adminPath] = {
@@ -88,10 +58,8 @@ function reset() {
 
 function on(re, fn) { handlers.push([re, fn]); }
 
-// A confirmed flock at a well-reviewed bar 90 minutes out, pinned to a Friday
-// 8pm ET so the rule engine's score clears the alert threshold no matter when
-// the suite actually runs. Latitude/longitude are null so the sweep skips the
-// weather call entirely rather than depending on an unset API key.
+// Latitude/longitude are null so the sweep skips the weather call entirely rather than
+// depending on an unset API key.
 function flockRow() {
   return {
     id: 7, name: 'Fri', venue_id: 'p1', venue_name: 'The Pearl',
@@ -113,9 +81,6 @@ function scriptBusyFlock({ members } = {}) {
   on(/FROM users u/i, () => ({ rows: [{ is_banned: false, actor_banned: false, can_see: true }] }));
 }
 
-// ---------------------------------------------------------------------------
-// 1. Dedupe under concurrency
-// ---------------------------------------------------------------------------
 test('two instances racing through the pre-check window cannot both push the same flock', async () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-15T00:00:00Z') }); // Fri 8pm ET
   reset();
@@ -128,8 +93,7 @@ test('two instances racing through the pre-check window cannot both push the sam
 
   scriptBusyFlock();
   // The pre-check tells BOTH instances "not yet alerted" — the widest possible
-  // check-then-act window. If the pre-check were the only dedupe, this test
-  // would deliver twice.
+  // check-then-act window.
   on(/INSERT INTO crowd_alert_sends/i, (params, sql) => {
     // The claim must BE the lock: atomic conflict handling in the statement,
     // not a read followed by a write.
@@ -158,9 +122,6 @@ test('two instances racing through the pre-check window cannot both push the sam
   assert.deepStrictEqual(sent, [1], 'the member was pushed once, not once per instance');
 });
 
-// ---------------------------------------------------------------------------
-// 2. Mixed-outcome batches
-// ---------------------------------------------------------------------------
 test('one dead token, one flaky backend, one live device: the live device is reached, only the corpse is pruned', async () => {
   reset();
   on(/SELECT id, token FROM device_tokens/i, () => ({
@@ -192,9 +153,8 @@ test('one dead token, one flaky backend, one live device: the live device is rea
 });
 
 test('invalid-argument is only fatal to the token when the token is the invalid part', async () => {
-  // Same provider code, two meanings: a malformed PAYLOAD (our bug, token
-  // fine) and a malformed TOKEN. Deleting on the first would unsubscribe a
-  // healthy device because we sent it a bad body.
+  // Same provider code, two meanings: a malformed PAYLOAD (our bug, token fine) and a
+  // malformed TOKEN.
   reset();
   on(/SELECT id, token FROM device_tokens/i, () => ({ rows: [{ id: 5, token: 't1' }] }));
   firebaseService.__setSenderForTests(() => {
@@ -218,9 +178,6 @@ test('invalid-argument is only fatal to the token when the token is the invalid 
   assert.deepStrictEqual(deletes, [[[5], 9]], 'a token complaint prunes the token');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The prune is best-effort cleanup, not part of the delivery verdict
-// ---------------------------------------------------------------------------
 test('a failed stale-token prune does not convert delivered pushes into a reported failure', async () => {
   reset();
   on(/SELECT id, token FROM device_tokens/i, () => ({ rows: [{ id: 1, token: 't-dead' }, { id: 2, token: 't-live' }] }));
@@ -239,10 +196,6 @@ test('a failed stale-token prune does not convert delivered pushes into a report
 });
 
 test('a database blip during token cleanup cannot re-arm a crowd alert that was delivered', async () => {
-  // End to end through the sweep: the member's live device gets the alert, the
-  // dead token's prune DELETE fails, and the once-per-flock claim must STAY —
-  // releasing it schedules the same lock-screen push again next sweep for
-  // everyone who already received it.
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-15T00:00:00Z') });
   reset();
   let released = 0;
@@ -273,9 +226,6 @@ test('a database blip during token cleanup cannot re-arm a crowd alert that was 
   assert.strictEqual(released, 0, 'a delivered alert keeps its claim even when cleanup failed');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Isolation
-// ---------------------------------------------------------------------------
 test('one member whose send rejects does not cost the rest of the flock their alert', async () => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-15T00:00:00Z') });
   reset();
@@ -305,9 +255,6 @@ test('one member whose send rejects does not cost the rest of the flock their al
   assert.strictEqual(released, 0, 'one delivery is enough to keep the claim');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Copy honesty
-// ---------------------------------------------------------------------------
 test('crowd alert copy contains no number the engine did not compute, and no em dash', () => {
   const { buildAlertMessage } = crowdAlerts.__testables;
   const score = (n, label) => ({ score: n, label });
@@ -329,10 +276,8 @@ test('crowd alert copy contains no number the engine did not compute, and no em 
   assert.ok(!/[—–]/.test(peaked.title + peaked.body));
 });
 
-// ---------------------------------------------------------------------------
-// 6. Init failure degrades to no-op — LAST, because the failure is sticky by
-//    design and every earlier test drives the provider through the test seam.
-// ---------------------------------------------------------------------------
+// Init failure degrades to no-op — LAST, because the failure is sticky by design and
+// every earlier test drives the provider through the test seam.
 test('a service account Firebase rejects degrades every push caller to a no-op', async () => {
   reset(); // senderOverride cleared: the real init path runs
   process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'demo' });

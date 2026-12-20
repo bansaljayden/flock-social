@@ -1,19 +1,5 @@
-// ---------------------------------------------------------------------------
-// ONE WEIGHT PER VENDOR UPDATE, UNDER node --test.
-//
-// 81% of consecutive-hour live readings of a venue are identical: BestTime's
-// live value refreshes more slowly than the hourly sweep reads it, so one
-// vendor estimate is stored for several hours running. prepare_features.py
-// divides each live row's tier weight by the length of its run of identical
-// consecutive-hour readings (FLOCK_RUN_LENGTH_WEIGHTS, default on), solves the
-// weekly anchor weight against the divided total, and train_model.py checks
-// weight x divisor per tier. The arithmetic is pinned by
-// scripts/ml/train/test_run_length_weights.py; this file runs it with the rest
-// of the backend suite. Skipped, not failed, where Python with pandas is absent
-// (the mlTrainingContracts rule).
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// The arithmetic is pinned by scripts/ml/train/test_run_length_weights.py; this file runs
+// it with the rest of the backend suite.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

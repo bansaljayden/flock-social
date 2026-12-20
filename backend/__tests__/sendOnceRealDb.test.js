@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A RETRY OF A MESSAGE THAT WAS ALREADY STORED, ON A REAL DATABASE.
-//
-// The app waits a few seconds for its own message to come back and, hearing
-// nothing, shows "Didn't send. Tap to retry". On a connection that dropped
-// between the insert and the answer the row is there, and the retry used to
-// store it again: everybody else in the chat read the same line twice, and a
-// photo was screened and paid for twice.
-//
-// Migration 141 keeps the id the app gave the send on its row, under a unique
-// index per sender. The four send paths (two sockets, two routes) ask before
-// they store anything, and a send whose id already names a row of the same
-// conversation is answered with that row and nothing else happens.
-//
-// Walked here through the real messages router and the real socket handlers
-// on an embedded Postgres, so the index, the ON CONFLICT clause that names it
-// and both history reads are the real ones.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

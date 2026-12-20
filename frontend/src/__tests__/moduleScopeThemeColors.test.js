@@ -1,37 +1,4 @@
-/**
- * A COMPONENT AT MODULE SCOPE CANNOT SEE THE THEME, AND ON 2026-09-22 TWO DID
- * NOT KNOW IT.
- *
- * App.js has two things called `colors`. At module scope there is
- * `const colors = colorsLight`, the light palette, fixed for the life of the
- * page. Inside FlockAppInner there is a second one, a useMemo on isDark that
- * SHADOWS the first and is the only palette that follows the theme. Code that
- * reads `colors.navy` inside the component gets cream in dark mode. The same
- * expression one scope out gets #1e293b at every hour.
- *
- * NavIcon and Toggle were moved out of FlockAppInner to module scope to stop
- * them remounting on every render, and the comment written with that move said
- * both read only `colors`, "which is module scope". After 8 PM the selected tab
- * icon was 1.26:1 on its highlight and a switch that was on looked exactly like
- * one that was off (#2d5a87 on #2d5a87). Every screenshot in the repo predated
- * the move, so nothing showed it.
- *
- * The fix takes the palette out of both (NavIcon strokes currentColor and
- * BottomNav sets the colour from the live palette; Toggle paints with CSS
- * tokens index.css redefines for dark). This file pins that, and adds the
- * general rule that would have caught it: no function anywhere in App.js may
- * read the MODULE-SCOPE `colors`. A module-scope component that needs the
- * palette takes `colors` as a prop, as RevenueScreenSkeleton, PromoModal and
- * EventModal already do, and then its reads bind to the parameter, not to the
- * light constant.
- *
- * The check resolves each `colors` identifier through Babel's scope tracker
- * rather than by text, so a parameter or a local named `colors` is the correct
- * binding and passes, and a comment that mentions `colors.navy` is not code.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test moduleScopeThemeColors --watchAll=false
- */
+/** App.js has two things called `colors`. */
 
 const fs = require('fs');
 const path = require('path');
@@ -49,10 +16,6 @@ const AST = parser.parse(APP, {
 
 const lineOf = (node) => (node && node.loc ? node.loc.start.line : -1);
 
-/** The top-level statement a path sits in, looked through an `export`, so an
- *  exported `export const PromoModal = ...` names its declaration the way an
- *  unexported one does (PromoModal and EventModal are exported for
- *  venueModalDoubleSubmit.test.js). */
 function topLevelDeclaration(p) {
   const top = p.findParent((q) => q.parentPath && q.parentPath.isProgram());
   if (top && (top.isExportNamedDeclaration() || top.isExportDefaultDeclaration()) && top.node.declaration) {
@@ -130,16 +93,11 @@ describe('no function reads the light-only module palette', () => {
 
   test('every `colors` read inside a function binds to a parameter or the live palette', () => {
     const hits = moduleColorsReadsInsideFunctions();
-    // A failure names the declaration. The fix is to take `colors` as a
-    // prop, or to stop reading a palette (currentColor, or a CSS token that
-    // index.css redefines for dark).
+    // A failure names the declaration.
     expect(hits.map((h) => `${h.owner} (App.js:${h.line})`)).toEqual([]);
   });
 
   test('the components that take `colors` as a prop are still seen as reading it', () => {
-    // Guards the check itself: if the walk stopped resolving parameters, the
-    // test above would pass on nothing. These three read `colors.` and are
-    // handed it, so each must be found with a parameter binding.
     const seen = new Set();
     traverse(AST, {
       Identifier(p) {
@@ -151,19 +109,13 @@ describe('no function reads the light-only module palette', () => {
         }
       },
     });
-    // VenueDashboardSkeleton was the first of these until it moved to
-    // components/ui/Skeleton.js, where a cold start paints it too;
-    // RevenueScreenSkeleton reads `colors.navyBg` off its prop the same way.
     ['RevenueScreenSkeleton', 'PromoModal', 'EventModal'].forEach((name) => expect(seen.has(name)).toBe(true));
   });
 });
 
 describe('the two components that moved out on 09-22', () => {
   test('NavIcon draws the bird set in currentColor and reads no palette', () => {
-    // Since 2026-11-06 the bar draws components/ui/Icons.js at 24 instead of
-    // its own stroked set, and since 2026-11-07 the bird set: the outline
-    // idle and its filled twin selected. The colour still comes in as
-    // currentColor.
+    // The colour still comes in as currentColor.
     const src = topLevelSource('NavIcon');
     expect(src).toMatch(/const color = 'currentColor';/);
     expect(src).toMatch(/return draw \? draw\(color, 24\) : null;/);

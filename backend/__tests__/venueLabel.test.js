@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE ATTRIBUTION LABEL IS CATEGORY-DERIVED, COMPUTED ONCE, AND NEVER
-// HARDCODED.
-//
-// Owner readings used to ship under a hardcoded "the bar says" on every
-// surface, and Flock serves cafes, breakfast spots, restaurants and clubs. The
-// fix is utils/venueLabel.js: category in, "the {venue-type} says" out, with
-// "the venue says" as the only fallback. services/ownerReports.js attaches the
-// computed words to the ownerReport block; clients render the field.
-//
-// Four things pinned here:
-//   1. The mapping — all 13 trained categories, owner-typed prose, and the
-//      fallback.
-//   2. categoryFromTypes agrees with mlPredictor.guessCategory on every type
-//      list it matches (same ordering rules), and returns null instead of
-//      guessCategory's forced 'restaurant' when nothing matched.
-//   3. applyOwnerReport ships the label on the payload, in BOTH outcomes
-//      (owner applied, owner outranked), from venueTypes or an explicit
-//      category.
-//   4. The literal "bar says" no longer appears hardcoded anywhere outside
-//      this helper's tests — a repo grep, so a new surface cannot quietly
-//      reintroduce the string the helper exists to replace.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -33,9 +9,6 @@ const { guessCategory } = require('../services/mlPredictor')._internals;
 const ownerReports = require('../services/ownerReports');
 const tpl = require('../templates/venueDigestEmail');
 
-// ---------------------------------------------------------------------------
-// 1. The mapping
-// ---------------------------------------------------------------------------
 
 test('every trained category maps to its human word; nothing em-dashed, nothing capitalized', () => {
   const expected = {
@@ -97,9 +70,6 @@ test('owner-typed prose from venue_profiles.category resolves to the right word'
   assert.strictEqual(venueLabel.normalizeCategory('Bespoke Axe Throwing'), null);
 });
 
-// ---------------------------------------------------------------------------
-// 2. Agreement with the model's own mapper
-// ---------------------------------------------------------------------------
 
 test('categoryFromTypes matches guessCategory wherever it matches at all', () => {
   const lists = [
@@ -125,18 +95,13 @@ test('categoryFromTypes matches guessCategory wherever it matches at all', () =>
 });
 
 test('categoryFromTypes refuses to guess where guessCategory must', () => {
-  // The model needs a category for every venue, so guessCategory falls back
-  // to 'restaurant'. A LABEL saying "the restaurant says" about a casino is a
-  // wrong public claim, so the label mapper returns null and the caller says
-  // "the venue says".
+  // The model needs a category for every venue, so guessCategory falls back to
+  // 'restaurant'.
   for (const types of [[], null, undefined, ['casino'], ['point_of_interest', 'establishment']]) {
     assert.strictEqual(venueLabel.categoryFromTypes(types), null);
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. The serve payload carries the computed words
-// ---------------------------------------------------------------------------
 
 function freshOwnerRow(percent = 80) {
   return { id: 1, busy_percent: percent, retracted: false, created_at: new Date() };
@@ -167,16 +132,6 @@ test('an outranked owner reading carries the same words beside the number', () =
   assert.strictEqual(out.ownerReport.attribution, 'the club says');
 });
 
-// ---------------------------------------------------------------------------
-// 3b. The chain, so one reading is never captioned two ways
-//
-// The label used to come off exactly one source per surface: the dashboard
-// read venue_profiles.category, the consumer surfaces read Google's types.
-// Either can be missing on a real venue — the category chip is optional and
-// Google types some places thinly — and when the one a surface reads is blank
-// it printed the generic word beside the specific one on the other screen.
-// Both sides now walk the same chain, most specific first.
-// ---------------------------------------------------------------------------
 
 test("the owner's own category rides on the read row and beats Google's types", () => {
   // A venue whose profile says brewery and whose Google types say bar: the
@@ -233,9 +188,6 @@ test('an explicit options.category outranks the types, and no category means "th
   assert.strictEqual(withNothing.ownerReport.attribution, 'the venue says');
 });
 
-// ---------------------------------------------------------------------------
-// 4. The digest speaks to the owner, and the literal is gone everywhere
-// ---------------------------------------------------------------------------
 
 test('the digest attributes owner readings in second person, never with the consumer label', () => {
   const text = tpl.renderDigestText({
@@ -257,13 +209,7 @@ test('the literal "bar says" appears hardcoded nowhere outside the helper tests'
     path.join(__dirname, '..'),                              // backend/
     path.join(__dirname, '..', '..', 'frontend', 'src'),     // frontend/src/
   ];
-  // 'backups' and 'uploads' are the same exclusions sourceHealth.test.js and
-  // entitlementGates.test.js already make, and this sweep needed them for a
-  // reason those two did not hit: it reads .sql as well as .js, and
-  // backend/backups/ holds database dumps. A real dump of this database is 2.7
-  // GB, which is past V8's maximum string length, so readFileSync(..., 'utf8')
-  // on one throws ERR_STRING_TOO_LONG and this test goes red for having a
-  // backup on disk. Nothing in that directory is source anyway.
+  // Nothing in that directory is source anyway.
   const skipDirs = new Set(['node_modules', '__tests__', 'build', 'dist', 'coverage', '.git', 'backups', 'uploads']);
   const offenders = [];
   const walk = (dir) => {

@@ -1,30 +1,6 @@
 /**
- * THE PRIMARY BUTTON IS IN THE SAME PLACE ON EVERY AUTH SCREEN.
- *
- * Every sign-in and sign-up screen draws on AuthShell, whose column is a
- * viewport-tall flex column with a hero that stretches. The filled button had
- * no place of its own, so it sat wherever each screen's content ended: under
- * the consent line, Apple, Google, a divider and two fields on Sign in; under
- * a password checklist on Create account, below the fold on a phone; on the
- * confirm screen the filled button was "Send the link again" while the way
- * forward was an outlined button above it. An error pushed it down, and with
- * the WebView not resizing for the keyboard it stayed under the keys until the
- * person scrolled.
- *
- * AuthShell now takes the screen's one filled button as `actions` and draws it
- * in a bar after the sheet, stuck to the bottom of the scroller and lifted by
- * the keyboard's footprint. What is pinned here, rendered:
- *   - every screen and state has exactly one filled button, and it is in the
- *     bar, the last thing in <main>, alone;
- *   - messages and links stay in the sheet, so they cannot move it;
- *   - a submit button in the bar still submits its form (form="...");
- *   - a provider's held year step puts its Continue in the bar and nothing
- *     else filled stays on screen;
- *   - the confirm screen's filled button is the way forward;
- *   - the keyboard's footprint reaches the bar.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=authActionsBar
+ * Every sign-in and sign-up screen draws on AuthShell, whose column is a viewport-tall
+ * flex column with a hero that stretches.
  */
 
 const fs = require('fs');

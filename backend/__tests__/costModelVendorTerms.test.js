@@ -1,13 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE VENDOR FACTS THE MONEY HUB STATES, AS CHECKED ON 2026-09-30.
-//
-// Every figure and licence claim below was read off the vendor's own page
-// that day (each note names the page). These pin the corrections, so a later
-// edit cannot quietly put back what was wrong: a non-commercial free tier
-// described as fine for a company that sells subscriptions, a public-repo
-// exemption for a deployment source, an overage that could not produce the bill
-// it was blamed for.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -25,9 +16,7 @@ test('the domain renews at cost with ICANN\'s $0.20 fee', () => {
 });
 
 test('the domain keeps the date its price was last read, because its source states no .com price', () => {
-  // cloudflare.com/products/registrar says only that it charges at cost. On
-  // 2026-11-06 it still named no .com figure, so the $11.17 was not re-read
-  // that day and the 2026-10-03 check stands.
+  // cloudflare.com/products/registrar says only that it charges at cost.
   const domain = find(cm.FIXED_ANNUAL, 'domain');
   assert.strictEqual(domain.source, 'https://www.cloudflare.com/products/registrar/');
   assert.strictEqual(domain.checked, '2026-10-03');
@@ -35,12 +24,7 @@ test('the domain keeps the date its price was last read, because its source stat
 });
 
 test('BestTime\'s line records the 2026-11-25 cancellation and states no allowance terms as current', () => {
-  // The subscription was cancelled on 2026-11-25 in Stripe's billing portal
-  // and ended at once; BestTime has refused the key since, so the hourly
-  // collector writes no live rows. The line stays on the fixed list at $0,
-  // verified, the way Vercel's does. The admission-counting reading of the
-  // allowance, which the code used while the plan ran, is history now and
-  // must not read as a current term.
+  // The line stays on the fixed list at $0, verified, the way Vercel's does.
   const line = find(cm.FIXED_MONTHLY, 'besttime-subscription');
   assert.strictEqual(line.checked, '2026-11-25');
   assert.strictEqual(line.usd, 0);
@@ -63,10 +47,6 @@ test('BestTime\'s line records the 2026-11-25 cancellation and states no allowan
   assert.doesNotMatch(line.note, /expected through early 2027/);
   const row = dep('besttime-subscription');
   assert.match(row.what, /cancelled on 2026-11-25/);
-  // No live rows, which is narrower than nothing: a refused live call is a
-  // skipped venue (bestTimeService.js classifyHttpFailure answers null for a
-  // 409), so the run still completes and goes on to its after-sweep work,
-  // the TheSportsDB schedule refresh among it (collectRealtime.js run()).
   assert.match(row.what, /BestTime has refused the key since, so the collector writes no live rows/);
   assert.match(row.usageNote, /Cancelled on 2026-11-25/);
   assert.match(row.usageNote, /the collector writes no live rows/);
@@ -89,10 +69,6 @@ test('Railway volume and point-in-time recovery are priced the way Railway bills
 });
 
 test('MapTiler is on Flex, with the allowances, the overage rates and the spending limit as MapTiler states them', () => {
-  // Bought 2026-10-07 (maptiler.com/cloud/pricing read that day, and again on
-  // 2026-11-06, when Flex's custom styles had gone from 20 to 1,000). The Free
-  // plan was non-commercial and paused the map; Flex is licensed for
-  // commercial use and bills extra use instead.
   const r = cm.RATES.maptiler;
   assert.strictEqual(r.plan, 'Flex');
   assert.strictEqual(r.checked, '2026-11-06');
@@ -155,9 +131,6 @@ test('GitHub Actions is not called free for being public', () => {
 });
 
 test('the Codemagic bill is explained by its invoice, not by six minutes of overage', () => {
-  // The billing page read "506 / 500" on 2026-09-30, which looked like six
-  // minutes over; it counts the free allowance only. The invoice paid on
-  // 2026-10-02 itemized 507 free and 1,370 billed M2 minutes.
   const note = watch('codemagic').note;
   assert.match(note, /507 free and 1,370 billed/);
   assert.match(note, /\$130\.15/);

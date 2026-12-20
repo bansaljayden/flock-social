@@ -1,65 +1,4 @@
-// Run: node --test __tests__/advisorCohort.test.js   (from backend/)
-//
-// ===========================================================================
-// THE COHORT ENGINE PUBLISHES A STREET, NEVER A NEIGHBOUR.
-//
-// services/advisorCohort.js is the one surface in Flock that aggregates other
-// businesses' own numbers and shows the result to a competitor. Everything
-// pinned below is a privacy or a truthfulness invariant, not a preference:
-//
-//   HALF A (typicals, frozen corpus)
-//     1. A venue is placed inside its city and category cohort at its own
-//        strongest slot, as a band, and every fact carries the corpus's frozen
-//        date in its asOf AND in its words.
-//     2. A thin cell refuses rather than stating a position, and the refusal
-//        says why the cell stays thin.
-//     3. A venue with no row on the measured map refuses with a path.
-//
-//   HALF B (same-night actuals, density-gated)
-//     4. At or above the floor of five OTHER reporting OWNERS, the payload is a
-//        rounded middle reading and a CONSTANT floor on the count. Never a
-//        figure that tracks how many reported, no minimum, no maximum, no
-//        spread, no id, no name, no per-venue value of any kind.
-//     5. Below the floor, it refuses, the refusal names the floor and the
-//        density path, and it never states how many venues actually reported.
-//     6. THE DIFFERENCING ATTACK, where the attacker WATCHES a cohort. A venue
-//        joining or leaving the reporting set may not reveal an individual's
-//        reading. Pinned three ways: the statistic is an order statistic and
-//        not a mean, a whole range of joiner values produces one identical
-//        published payload, and a set that drops under the floor refuses
-//        instead of publishing a thinner number.
-//     6b. THE SANDWICH, where the attacker BUILDS the cohort. Four controlled
-//        venues at the extremes and a fifth to ask from used to make the
-//        published median equal the one honest venue's reading, for every
-//        target value from 0 to 100. Pinned by sweeping all 101 of them and by
-//        proving the refusal is identical with and without the target so the
-//        on/off transition carries no bit.
-//     6c. THE THREE FINDINGS OF 2026-08-20, each reproduced as the attack it
-//        was before it is asserted closed:
-//          A. the support gate refused the most anonymous distributions and
-//             published the least anonymous ones, and its publish rate FELL as
-//             a cohort grew.
-//          B. rotating which controlled venue asks was the one-element set
-//             difference the header called impossible. Five controlled venues,
-//             five cards, eleven classes over the honest reading.
-//          C. the shipped "median" was a MEAN whenever the reporter count was
-//             even, so the target fell out as 2*published - known.
-//          D. the bucketed reporter count disclosed one named venue's
-//             participation exactly on a boundary crossing.
-//     6d. THE PROMISE, searched rather than argued: over thousands of
-//        controlled configurations, no observable outcome isolates an honest
-//        reading to finer than half the publishing grid.
-//     6e. HONEST AVAILABILITY, measured and pinned, so a future tightening
-//        cannot quietly strangle the feature, and MONOTONE in cohort size.
-//
-//   BOTH
-//     7. No venue name reaches a payload, and no query the cohort path issues
-//        even selects one.
-//     8. DESIGN-STANDARD holds on every owner-visible string.
-//     9. The route and the chip registry carry both halves, and the density
-//        refusal survives /ask as the answer rather than being dropped as a
-//        partial.
-// ===========================================================================
+// Run: node --test __tests__/advisorCohort.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -165,9 +104,7 @@ function ownCurveRows() {
   return rows;
 }
 
-// percentile_cont(0.5), exactly as Postgres computes it. Kept ONLY so the
-// regression test for finding C can show what the shipped statistic used to do
-// on an even reporter count. Nothing in the module calls this shape any more.
+// percentile_cont(0.5), exactly as Postgres computes it.
 function pctCont(values, p = 0.5) {
   const sorted = [...values].sort((a, z) => a - z);
   if (!sorted.length) return null;
@@ -191,12 +128,8 @@ function pctDisc(values) {
 const ASKING_OWNER = 11;
 
 /**
- * What the reporters query computes, done the same way Postgres does it, so the
- * fixtures and the module agree on owners, middle reading and support.
- *
- * `peers` is either a list of numbers, one per OTHER owner, or a list of
- * { owner, peak } rows, which is how the owner-collapse cases are written.
- * `own` is the asking venue's own reading, which the query no longer excludes.
+ * What the reporters query computes, done the same way Postgres does it, so the fixtures
+ * and the module agree on owners, middle reading and support.
  */
 function aggregateFrom(peers, own = null) {
   const byOwner = new Map();
@@ -229,12 +162,7 @@ const CONTEXT_HANDLERS = () => ([
   [/FROM ml_venues WHERE google_place_id/, () => ({ rows: [ML_VENUE] })],
 ]);
 
-/**
- * @param cell    half A's cohort cell: the OTHER venues' baselines at the slot.
- * @param night   half B: { night, hour, reading } the venue's own, or null.
- * @param peers   half B: the other venues' peak readings for the band.
- * @param typical half B's supplementary frozen typical, or null to leave thin.
- */
+/** @param cell half A's cohort cell: the OTHER venues' baselines at the slot. */
 function scriptCohort({ cell = null, night = null, peers = null, typical = null } = {}) {
   handlers = [
     ...CONTEXT_HANDLERS(),
@@ -260,11 +188,8 @@ function scriptCohort({ cell = null, night = null, peers = null, typical = null 
     [/AS night, EXTRACT\(HOUR/, () => ({
       rows: night ? [{ night: night.night, hour: night.hour, reading: night.reading }] : [],
     })],
-    // Half B's cohort aggregate, aggregated before it leaves SQL: one row per
-    // OWNER, an order statistic over those, and a count of how many of them
-    // posted a reading that rounds to the number that would be published. The
-    // asking venue's own reading is one of the rows (guard 4), so the fake
-    // feeds it in the way the query would find it.
+    // The asking venue's own reading is one of the rows (guard 4), so the fake feeds it
+    // in the way the query would find it.
     [/WITH reporters AS/, () => ({ rows: [aggregateFrom(peers, night ? night.reading : null)] })],
     // Chip availability's EXISTS pair.
     [/SELECT EXISTS/, () => ({ rows: [{ readings: true, served: true }] })],
@@ -287,11 +212,6 @@ test.beforeEach(() => {
   delete process.env.ADVISOR_PHRASING_ENABLED;
 });
 
-// ── Simulation helpers ──────────────────────────────────────────────────────
-//
-// Deterministic on purpose. A privacy bound measured with Math.random is a
-// bound that passes on one run and fails on the next, and an availability floor
-// measured that way flickers in CI until somebody deletes it.
 function lcg(seed) {
   let s = seed >>> 0;
   return () => {
@@ -309,10 +229,8 @@ function gaussian(rand) {
 }
 
 /**
- * One simulated night on one street: a level the whole block moves with, plus
- * per-venue noise. There are no real cohorts yet, so this is a model and it is
- * labelled as one. What it is used for is the SHAPE of the availability curve
- * and a floor under it, not a prediction.
+ * One simulated night on one street: a level the whole block moves with, plus per-venue
+ * noise.
  */
 function street(rand, n, sigma) {
   const level = 15 + rand() * 70;
@@ -321,12 +239,6 @@ function street(rand, n, sigma) {
   ));
 }
 
-/**
- * The support rule that shipped on 2026-08-19 and was replaced on 2026-08-20,
- * ported so the attacks below can be shown landing on it: percentile_cont over
- * a set the asking venue is EXCLUDED from, a five point grid, a fifteen point
- * support window, and either a flank on each side or a globally tight set.
- */
 function legacyDecide(set) {
   if (set.length < 5) return 'refused';
   const published = Math.round(pctCont(set) / 5) * 5;
@@ -431,10 +343,8 @@ const GRID = advisorCohort.MEDIAN_ROUND_TO;
 const K = advisorCohort.MIN_MEDIAN_SUPPORT;
 const FLOOR = advisorCohort.MIN_COHORT_REPORTERS;
 
-// Six other owners which, together with the asking venue's own 20, put three
-// readings inside one grid bucket. Guard 8 is the publishing condition now, so
-// a fixture that is meant to publish has to satisfy it on purpose: 38, 41 and
-// 43 all round to 40.
+// Six other owners which, together with the asking venue's own 20, put three readings
+// inside one grid bucket.
 const PEERS_OK = [38, 41, 43, 55, 60, 65];
 
 /** The decision the module makes, as one expression, over the WHOLE set. */
@@ -465,9 +375,7 @@ test('half B publishes a middle reading and a constant floor once the floor is c
   assert.strictEqual(median.value.medianReading, 40);
   assert.strictEqual(median.value.yourReadingCounted, true);
 
-  // The payload is a closed set of keys. Anything resembling an extreme, a
-  // spread or an identity is a re-identification vector, so the shape is
-  // pinned rather than merely reviewed.
+  // The payload is a closed set of keys.
   assert.deepStrictEqual(
     Object.keys(median.value).sort(),
     ['hourFrom', 'hourTo', 'medianReading', 'night', 'otherVenuesAtLeast', 'weekday', 'yourReadingCounted']
@@ -483,9 +391,7 @@ test('half B publishes a middle reading and a constant floor once the floor is c
   assert.strictEqual(mine.source, 'owner_report');
   assert.strictEqual(mine.attribution, 'owner_asserted');
   assert.strictEqual(mine.value.peakReading, 20);
-  // The night is a database value in `value` and a date in the sentence. Roost
-  // prints "Aug 14" on every other card, so a raw ISO string here would be the
-  // column name leaking into copy.
+  // The night is a database value in `value` and a date in the sentence.
   assert.doesNotMatch(mine.label, /\d{4}-\d{2}-\d{2}/,
     'the cohort sentence must not print the column value');
   assert.match(mine.value.night, /^\d{4}-\d{2}-\d{2}$/, 'the machine field keeps the ISO form');
@@ -527,9 +433,7 @@ test('below the floor half B refuses, names the floor and the path, and never st
   assert.match(refusal.whatWouldUnlock, /posting readings/i);
   assert.match(refusal.whatWouldUnlock, /category/i);
 
-  // And it must not leak how close the venue is. "Three more would unlock
-  // this" tells an owner who can read a map that two named neighbours
-  // reported. The refusal says so, in place of the number.
+  // And it must not leak how close the venue is.
   const text = `${refusal.reason} ${refusal.whatWouldUnlock}`;
   assert.ok(!/\b(4|four)\b/i.test(text), 'the current reporter count never appears');
   assert.match(refusal.whatWouldUnlock, /do not say how many/i);
@@ -538,9 +442,7 @@ test('below the floor half B refuses, names the floor and the path, and never st
 });
 
 test('a DATE column arrives as a Date and still reads as the day it was', async () => {
-  // pg hands back a Date at LOCAL midnight for a DATE column. String()ing it
-  // yields "Thu Aug 14 2026 ..." and toISOString() rolls the day backwards
-  // anywhere east of Greenwich, so both of the obvious readings are wrong.
+  // pg hands back a Date at LOCAL midnight for a DATE column.
   assert.strictEqual(advisorCohort.toDateStr(new Date(2026, 7, 14)), '2026-08-14');
   assert.strictEqual(advisorCohort.toDateStr('2026-08-14'), '2026-08-14');
 
@@ -593,10 +495,7 @@ test('the supplementary frozen typical is dated, hedged, and simply absent when 
 // ═══ THE DIFFERENCING ATTACK ════════════════════════════════════════════════
 
 test('differencing: fifty-one different joiner values produce one identical payload', async () => {
-  // The attacker knows the set before the join and watches the published
-  // number after it. If the statistic were a mean, the joiner's exact value
-  // would be (n+1)*mean(n+1) - n*mean(n), with no error term. It is an order
-  // statistic, rounded, so a whole range of joiner values is indistinguishable.
+  // The attacker knows the set before the join and watches the published number after it.
   const before = [38, 41, 43, 55, 60];
 
   scriptCohort({ night: NIGHT, peers: before });
@@ -641,9 +540,7 @@ test('the cohort key has no knobs, and the cohort itself no longer has one eithe
 
   const agg = queryLog.find((q) => /WITH reporters AS/.test(q.sql));
   assert.ok(agg, 'the aggregate query ran');
-  // FINDING B. The asking venue used to be excluded by place id and its owner
-  // by user id, and that exclusion was the caller-selected one-element set
-  // difference. Membership is now a pure function of the cell.
+  // Membership is now a pure function of the cell.
   assert.ok(!/r\.google_place_id <> /.test(agg.sql),
     'no place-id exclusion: the caller must not be able to choose which venue is missing');
   assert.ok(!/IS DISTINCT FROM/.test(agg.sql),
@@ -662,17 +559,14 @@ test('the cohort key has no knobs, and the cohort itself no longer has one eithe
   assert.strictEqual(agg.params[7], GRID, 'the support test runs on the same grid the card prints');
   assert.ok(!agg.params.includes(PLACE_ID), 'the asking place id is not a parameter of the cohort at all');
 
-  // Only aggregates cross the SQL boundary: the projection is three counts and
-  // one order statistic, so no per-venue reading exists in this process to
-  // leak. FINDING C: percentile_disc, never percentile_cont.
+  // Only aggregates cross the SQL boundary: the projection is three counts and one order
+  // statistic, so no per-venue reading exists in this process to leak.
   assert.match(agg.sql, /percentile_disc\(0\.5\) WITHIN GROUP \(ORDER BY peak\)/);
   assert.ok(!/percentile_cont/.test(agg.sql), 'an interpolating median is a mean on an even count');
   assert.match(agg.sql, /AS at_value/);
   assert.ok(!/AS support\b/.test(agg.sql), 'the windowed support total is gone');
   assert.ok(!/AS tight\b/.test(agg.sql), 'and so is the whole-set spread comparison');
-  // The support count has to be measured around the number the owner actually
-  // sees. round() on a double breaks ties to EVEN while roundToGrid, which is
-  // Math.round, breaks them upward, so the cast is load-bearing.
+  // The support count has to be measured around the number the owner actually sees.
   assert.match(agg.sql, /ROUND\(median_peak::numeric \/ \$8::numeric\)/,
     'the middle reading is cast to numeric before rounding, so the guard and the card agree on the value');
   assert.match(agg.sql, /ROUND\(n\.peak \/ \$8::numeric\) \* \$8::numeric = s\.grid/,
@@ -680,11 +574,8 @@ test('the cohort key has no knobs, and the cohort itself no longer has one eithe
 });
 
 test('a reading counts only for its author, while they are the verified, unbanned owner of the place', async () => {
-  // The join was on the place alone, so after verification moved to another
-  // account the previous one's readings were counted under the new owner, and
-  // a banned owner who was still verified kept moving other venues' median.
-  // The semantics run against a real Postgres in venueCurrentOwner.test.js;
-  // this pins the statement the fakes above are standing in for.
+  // The semantics run against a real Postgres in venueCurrentOwner.test.js; this pins the
+  // statement the fakes above are standing in for.
   scriptCohort({ night: NIGHT, peers: PEERS_OK });
   queryLog = [];
   await advisorFacts.buildCohortSameNight(await ctx(), { now: NOW });
@@ -700,13 +591,6 @@ test('a reading counts only for its author, while they are the verified, unbanne
   assert.strictEqual(own.params[4], ASKING_OWNER);
 });
 
-// ═══ FINDING A: THE SUPPORT GATE WAS INVERTED ═══════════════════════════════
-//
-// The gate that shipped refused the distributions where the published number
-// described the most reporters, and published the ones where it described one.
-// Its concentration branch was `atValue >= 3 AND (MAX - MIN) <= 15` over ALL
-// reporters, so a single quiet venue anywhere in the cell killed it, and
-// everything rested on the flank branch instead.
 
 async function publishesFor(own, peers) {
   scriptCohort({ night: { ...NIGHT, reading: own }, peers });
@@ -716,9 +600,8 @@ async function publishesFor(own, peers) {
 }
 
 test('finding A: the distribution eight of ten owners agree on is published, not refused', async () => {
-  // Ten owners, eight of them sitting exactly on the published value, one dead
-  // venue and one packed one. The old gate REFUSED this, because 95 - 20 is
-  // more than fifteen. It is the most anonymous shape this cohort can have.
+  // Ten owners, eight of them sitting exactly on the published value, one dead venue and
+  // one packed one.
   const published = await publishesFor(70, [20, 70, 70, 70, 70, 70, 70, 70, 95]);
   assert.strictEqual(published, 70, 'eight owners on one number is exactly what k-anonymity looks like');
 
@@ -733,10 +616,8 @@ test('finding A: the distribution eight of ten owners agree on is published, not
 });
 
 test('finding A: the support gate is monotone in cohort size, which the old one was not', () => {
-  // A gate whose publish rate FALLS as the population grows is the defect, and
-  // it is not obvious from reading either rule. It is measured here so that a
-  // future "stronger" condition, majority or supermajority or spread, cannot
-  // reintroduce it quietly.
+  // A gate whose publish rate FALLS as the population grows is the defect, and it is not
+  // obvious from reading either rule.
   const rate = (n) => {
     const rand = lcg(20260820 + n);
     let published = 0;
@@ -754,14 +635,7 @@ test('finding A: the support gate is monotone in cohort size, which the old one 
   assert.ok(rates[rates.length - 1] > 0.98, 'a full cohort answers essentially every night');
 });
 
-// ═══ FINDING B: ROTATING WHICH VENUE ASKS ═══════════════════════════════════
-//
-// Five verified venues under five accounts in one city and category. Each of
-// them asks the same chip about the same night. The old cohort excluded the
-// asking venue, so the five cards were five different set differences of the
-// same reporting set, and the five-tuple of answers identified the one honest
-// reading. The precondition is expensive and it is not out of reach: venue
-// verification is admin-gated, which is a cost, not a wall.
+// Five verified venues under five accounts in one city and category.
 
 /** The five cards a coalition of `jaws` sees, one per controlled venue. */
 async function rotate(jaws, target) {
@@ -778,11 +652,8 @@ async function rotate(jaws, target) {
 }
 
 test('finding B: rotating the asking venue no longer produces five different cohorts', async () => {
-  // The brief's worked example, straight from a real Postgres against the old
-  // build: jaws at 0, 20, 30, 40, 60 and a competitor reading of 25 answered
-  // 30, 30, 25, 25, 25. Two of those five cards printed the competitor's own
-  // number. The second set is one that PUBLISHES, so this is not passing on the
-  // strength of five identical refusals.
+  // The second set is one that PUBLISHES, so this is not passing on the strength of five
+  // identical refusals.
   for (const jaws of [[0, 20, 30, 40, 60], [45, 45, 50, 55, 55]]) {
     for (const target of [25, 35, 50, 70]) {
       const cards = await rotate(jaws, target);
@@ -798,9 +669,7 @@ test('finding B: rotating the asking venue no longer produces five different coh
 });
 
 test('finding B: the five-tuple no longer partitions the honest reading into eleven classes', async () => {
-  // The attack itself first, run against the rule and the exclusion that
-  // shipped, so what follows is a comparison rather than an assertion about
-  // nothing. Five controlled venues, each one asking in turn, five answers.
+  // Five controlled venues, each one asking in turn, five answers.
   const legacyRotation = new Map();
   for (let target = 0; target <= 100; target += 1) {
     const jaws = [0, 20, 30, 40, 60];
@@ -833,17 +702,14 @@ test('finding B: the five-tuple no longer partitions the honest reading into ele
 // ═══ FINDING C: THE "MEDIAN" WAS A MEAN ON AN EVEN COUNT ════════════════════
 
 test('finding C: an even reporter count no longer interpolates between two real readings', async () => {
-  // percentile_cont(0.5) over [0, 0, 62, 70, 72, 100] returns 66, the mean of
-  // the two middle readings, verified against a real Postgres. A mean of two is
-  // exactly invertible, which is the one thing guard 1 says a published
-  // statistic may never be.
+  // percentile_cont(0.5) over [0, 0, 62, 70, 72, 100] returns 66, the mean of the two
+  // middle readings, verified against a real Postgres.
   const six = [0, 0, 62, 70, 72, 100];
   assert.strictEqual(pctCont(six), 66, 'this is what the shipped statistic did');
   assert.strictEqual(pctDisc(six), 62, 'and this is a reading somebody actually posted');
 
-  // Worked inversion: five controlled readings and one target, an even count,
-  // so the target and one jaw are the two middle values. Under the old
-  // statistic the target falls out of the published number by arithmetic.
+  // Worked inversion: five controlled readings and one target, an even count, so the
+  // target and one jaw are the two middle values.
   const jaw = 100;
   const target = 44;
   const set = [36, 38, target, jaw, jaw, jaw];
@@ -865,11 +731,8 @@ test('finding C: an even reporter count no longer interpolates between two real 
 // ═══ FINDING D: THE COUNT BAND DISCLOSED PARTICIPATION ══════════════════════
 
 test('finding D: one named venue joining a coalition-supplied cohort changes nothing on the card', async () => {
-  // Nine controlled owners clustered at 45, 50 and 55, which guarantees support
-  // whatever anybody else reports. With the honest neighbour the count is ten
-  // and the old card said "at least 10"; without them it is nine and the old
-  // card said "at least 5". That difference is that named venue's
-  // participation, stated exactly, and no bucket width fixes it.
+  // Nine controlled owners clustered at 45, 50 and 55, which guarantees support whatever
+  // anybody else reports.
   const controlled = [45, 45, 50, 50, 50, 55, 55, 55];
 
   scriptCohort({ night: { ...NIGHT, reading: 50 }, peers: controlled });
@@ -888,19 +751,12 @@ test('finding D: one named venue joining a coalition-supplied cohort changes not
     'the count sentence is the floor, which is a constant');
 });
 
-// ═══ THE FIVE-VENUE SANDWICH ════════════════════════════════════════════════
-//
-// The differencing tests above all assume the attacker is WATCHING a cohort
-// they do not control. This block assumes they built it. Five verified venues
-// in one city and category is a high precondition and it is not an impossible
-// one, and every guard against inversion is useless against positioning: an
-// order statistic cannot be inverted, but it can be placed.
+// The differencing tests above all assume the attacker is WATCHING a cohort they do not
+// control.
 
 test('the sandwich: readings at the extremes cannot make the published number follow the target', async () => {
-  // Before guard 8 existed, the published median WAS the target's reading for
-  // every target in 0..100: sorted, [0, 0, t, 100, 100] has t in the middle and
-  // the card printed it rounded to the grid. The assertion is not "it refuses",
-  // it is stronger: what the card shows does not depend on the target at all.
+  // The assertion is not "it refuses", it is stronger: what the card shows does not
+  // depend on the target at all.
   const seen = new Set();
   for (let target = 0; target <= 100; target += 1) {
     scriptCohort({ night: { ...NIGHT, reading: 0 }, peers: [0, 0, 100, 100, target] });
@@ -913,10 +769,6 @@ test('the sandwich: readings at the extremes cannot make the published number fo
 });
 
 test('the sandwich: the on/off transition tells the attacker nothing about participation', async () => {
-  // The refusal has to be identical whether or not the honest venue reported.
-  // Otherwise the attacker reads the transition instead of the number: the old
-  // shape answered with the target present and refused without it, which is
-  // participation disclosure of one named neighbour.
   scriptCohort({ night: { ...NIGHT, reading: 0 }, peers: [0, 100, 100, 100, 60] });
   const withTarget = await advisorFacts.buildCohortSameNight(await ctx(), { now: NOW });
   scriptCohort({ night: { ...NIGHT, reading: 0 }, peers: [0, 100, 100, 100] });
@@ -939,13 +791,7 @@ test('the sandwich: the on/off transition tells the attacker nothing about parti
 // ═══ THE PROMISE, SEARCHED RATHER THAN ARGUED ═══════════════════════════════
 
 test('no coalition configuration resolves an honest reading finer than half the grid', async () => {
-  // The one property this module promises. A coalition supplies every reading
-  // in the cell but one, sweeps every value the honest reporter could have
-  // posted, and records what the card shows. Every observable outcome, refusal
-  // included, has to cover a run of index points at least half a grid step
-  // wide. The design this replaced pins a reading to ONE index point, and the
-  // second half of this test shows that by running the old rule over the same
-  // configurations.
+  // The one property this module promises.
   const rand = lcg(4242);
   const pick = () => Math.round(rand() * 20) * 5;
   let worstNew = Infinity;
@@ -957,10 +803,6 @@ test('no coalition configuration resolves an honest reading finer than half the 
     const oldClasses = new Map();
     for (let target = 0; target <= 100; target += 1) {
       const asNew = decide([...jaws, target]);
-      // The shipped-and-broken rule, ported: percentile_cont over a set the
-      // asking venue is excluded from, a fifteen point window, a flank each
-      // side or a globally tight set, and a five point grid. Rotation is what
-      // made it worst, so it is rotated here too.
       const asOld = jaws.map((_, i) => legacyDecide([...jaws.filter((_, j) => j !== i), target])).join(',');
       if (!newClasses.has(asNew)) newClasses.set(asNew, 0);
       if (!oldClasses.has(asOld)) oldClasses.set(asOld, 0);
@@ -977,9 +819,7 @@ test('no coalition configuration resolves an honest reading finer than half the 
 });
 
 test('the search port agrees with the module it is standing in for', async () => {
-  // The search above runs a one-line port for speed. It is only worth anything
-  // if it decides the same way the real builder does, so a sample of the same
-  // configurations is put through the actual query path and compared.
+  // The search above runs a one-line port for speed.
   const rand = lcg(99);
   for (let trial = 0; trial < 40; trial += 1) {
     const size = 5 + Math.floor(rand() * 6);
@@ -998,9 +838,8 @@ test('the search port agrees with the module it is standing in for', async () =>
 // ═══ THE HONEST SPARSE COHORT STILL ANSWERS, AND BY HOW OFTEN ═══════════════
 
 test('a genuine sparse cohort of six unrelated venues still gets its street number', async () => {
-  // The point of the guards is to withhold a number that names somebody, not to
-  // withhold the product. Six separate businesses on an ordinary Friday, with
-  // the readings a real street produces, answer at the floor.
+  // The point of the guards is to withhold a number that names somebody, not to withhold
+  // the product.
   const nights = [
     [38, 41, 43, 55, 60],
     [18, 19, 22, 30, 35],
@@ -1020,16 +859,7 @@ test('a genuine sparse cohort of six unrelated venues still gets its street numb
 });
 
 test('the measured honest-night publish rate, so a future tightening cannot strangle this quietly', () => {
-  // Simulated street: one night level the whole block moves with, plus
-  // per-venue noise. There are no real cohorts yet to measure, so this is a
-  // model and it is written down as one. What it is for is the SHAPE of the
-  // curve and a floor under it: if somebody tightens guard 8 and these numbers
-  // fall, the suite says so instead of the feature silently going quiet.
-  //
-  // Measured for the rule that shipped on 2026-08-20, noise of 12 points:
-  //   6 owners 50%, 8 owners 71%, 10 owners 84%, 15 owners 97%.
-  // The design this replaced published 75%, 89%, 96% and 100% on the same
-  // draws, and pinned an honest reading to one index point while doing it.
+  // Simulated street: one night level the whole block moves with, plus per-venue noise.
   const measure = (n, sigma, seed) => {
     const rand = lcg(seed);
     let published = 0;
@@ -1051,10 +881,8 @@ test('the measured honest-night publish rate, so a future tightening cannot stra
 // ═══ ONE OWNER IS NOT A COHORT ══════════════════════════════════════════════
 
 test('one owner cannot constitute a cohort: their venues collapse to a single value', async () => {
-  // venue_profiles.user_id is UNIQUE today, so this configuration is not
-  // reachable through the product yet. It is pinned because the floor is
-  // written in owners on purpose, and a multi-venue operator is a product
-  // decision away.
+  // venue_profiles.user_id is UNIQUE today, so this configuration is not reachable
+  // through the product yet.
   const oneOwnerFiveVenues = [
     { owner: 900, peak: 0 }, { owner: 900, peak: 0 }, { owner: 900, peak: 100 },
     { owner: 900, peak: 100 }, { owner: 901, peak: 60 },
@@ -1080,9 +908,8 @@ test('the band grid is fixed and shared, so two venues bands are identical or di
     assert.strictEqual(b.to - b.from, advisorCohort.BAND_HOURS - 1);
     assert.ok(h >= b.from && h <= b.to);
   }
-  // Two different peak hours inside one block share the block exactly; two in
-  // different blocks share nothing. A window that could slide by one hour
-  // would isolate whoever reported in that hour.
+  // Two different peak hours inside one block share the block exactly; two in different
+  // blocks share nothing.
   assert.deepStrictEqual(advisorCohort.bandFor(21), advisorCohort.bandFor(23));
   assert.notDeepStrictEqual(advisorCohort.bandFor(20), advisorCohort.bandFor(21));
 });
@@ -1131,7 +958,7 @@ test('the cohort engine reads only: no write path, and no ranking of venues', ()
   assert.ok(!/ORDER BY peak\)?\s*(DESC|ASC)?\s*LIMIT/i.test(code), 'no ranked list of venues');
 });
 
-// ═══ DESIGN-STANDARD ═════════════════════════════════════════════════════════════
+// ═══ house rules ═════════════════════════════════════════════════════════════
 
 test('no owner-visible cohort string carries an em dash or a class word', async () => {
   scriptCohort({

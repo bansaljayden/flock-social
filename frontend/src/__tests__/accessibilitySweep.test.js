@@ -1,56 +1,6 @@
 /**
- * ACCESSIBILITY SWEEP — the first pass over the app for screen reader,
- * keyboard, contrast and focus, on the screens people actually use.
- *
- * What it pins, and the defect behind each:
- *
- *   1. THE VENUE SEARCH ROW ANNOUNCED AS "REPORT". Every result in the
- *      Discover search dropdown is a rich row: photo, name, rating, distance,
- *      address. It carried aria-label="Report", copy-pasted from the DM
- *      moderation button, and an aria-label REPLACES the content it wraps, so
- *      a screen reader read four identical "Report, button" rows and the venue
- *      names were unreachable. The label is gone; the row names itself.
- *
- *   2. THE TOAST WAS NOT A LIVE REGION IN PRACTICE. It carried role="status"
- *      on the node that `toast &&` creates and destroys with the message, so
- *      every announcement was an element INSERTION rather than a change inside
- *      a region the accessibility tree already knew. VoiceOver, the screen
- *      reader this app ships to, routinely says nothing in that case. Worse,
- *      `const Toast = () =>` lives in the component body, so React re-created
- *      the node on every render and no attribute on it could ever be stable.
- *      The region is now a wrapper in App's own returned tree, which keeps one
- *      DOM node for the session; toasts mutate into it.
- *
- *   3. THE KEYBOARD FOCUS RING WAS INVISIBLE IN DARK MODE. It was a hardcoded
- *      steel navy drawn on navy: 2.49:1 on --bg-primary, 2.04:1 on a card and
- *      1.61:1 on --bg-hover, against the 3:1 WCAG 1.4.11 asks of a focus
- *      indicator. A keyboard user in dark mode could not see where they were.
- *      Both themes now resolve --focus-ring.
- *
- *   4. ACCENT HUES USED AS TEXT. #EF4444 measures 3.76:1 on a white card and
- *      #F59E0B measures 2.15:1, and nearly every inline validation message in
- *      the app was 12px `colors.red`. The palettes gained redText/amberText/
- *      foodText for type, and the saturated keys stay for dots, chips, borders
- *      and bars. `ink` vs `color` on the noise labels is that same split.
- *
- *   5. FORM CONTROLS WITH NO ACCESSIBLE NAME. Display Name, Username and Email
- *      on the profile edit screen had a visible <label> with no htmlFor, no id,
- *      no aria-label and no placeholder, so all three announced as bare "edit
- *      text". Fixed with htmlFor/id, not aria-label, because the visible words
- *      are already the right name.
- *
- *   6. PAYWALLSHEET HAD NO WAY OUT. No role, no label, no focus move, no
- *      Escape, and no close control at all: the only dismissal was a click on
- *      a backdrop div. On a keyboard or with VoiceOver the sheet could not be
- *      left.
- *
- * Source-scanning rather than rendering, matching iconAndAlertSweep.test.js
- * and the rest of this directory: every fact under test is a call-site choice
- * inside a 24,000-line monolith, and jsdom would happily render a control with
- * no name at all.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * Accessibility sweep — the first pass over the app for screen reader, keyboard, contrast
+ * and focus, on the screens people actually use.
  */
 
 const fs = require('fs');
@@ -59,86 +9,22 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
-// The flock chat screen left App.js in the same sweep, on the same day
-// (screens/ChatDetail.js), and the message list, the composer, the reaction
-// row and the report entry went with it. The one-to-one DM thread followed on
-// 2026-08-27 (screens/DmDetail.js), carrying the DM composer, the DM vote panel
-// and the DM report entry. Same treatment: nothing asserted below changed, the
-// app source is simply in more files now, and all of them are read in the order
-// they used to be one.
-// Three more pieces left App.js on 2026-08-26, in the remount fix: the Edit
-// Profile form, the New Message sheet and the confirm-your-email sheet. Each
-// was declared inside FlockAppInner's render and mounted as an element, which
-// rebuilt its component type on every render and remounted it. Item 5 above is
-// about the labels on the Edit Profile form, and that form is one of them, so
-// the three files are read here too. Nothing asserted below changed.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, carrying the safety, blocked-accounts, interests,
-// payment and notification rows and their labels. Read here for the same reason.
-// The flock plan detail screen left App.js on 2026-09-01 for
-// screens/FlockDetail.js, carrying the plan header, the roster, the venue
-// votes, the ruled details list and the feedback sheet, so it is read too.
-// The past flocks screen left on 2026-09-13 for screens/PastFlocksScreen.js,
-// carrying the Back button, the alert-role error state and the history rows
-// this file sweeps, so it is read too.
-// The create screen left on the same day for screens/CreateScreen.js,
-// carrying the plan name field, the day and hour chips, the invite search
-// and the Remove-a-friend buttons this file names, so it is read too.
-// The Plans tab left on the same day for screens/CalendarScreen.js, carrying
-// the two month arrows this file names by their onClick, the aria-pressed
-// day cells and the remove-an-event button, so it is read too.
-// The Messages tab left on the same day for screens/ChatListScreen.js,
-// carrying the New message, Search chats, Reorder, Accept and Decline buttons
-// this file names by their onClick and the pin toggle whose aria-pressed it
-// checks, so it is read too.
 const app = read('App.js') + read('screens/ChatDetail.js') + read('screens/DmDetail.js') + read('screens/VenueDashboard.js') + read('screens/AddFriends.js')
   + read('screens/ProfileSettings.js') + read('screens/FlockDetail.js') + read('screens/CreateScreen.js')
   + read('screens/PastFlocksScreen.js') + read('screens/CalendarScreen.js') + read('screens/ChatListScreen.js')
-  // Both pay sheets left on 2026-09-13 for components/PaymentSheets.js,
-  // carrying the wallet rows, the Close buttons and the two DialogBehaviors
-  // this file sweeps, so that file is read too.
   + read('components/PaymentSheets.js')
-  // The full-screen results list left on the same day for
-  // components/SearchResultsOverlay.js, carrying the search field, the Map
-  // button, the sort chips and the modal={false} DialogBehavior this file
-  // asserts on, so that file is read too.
   + read('components/SearchResultsOverlay.js')
-  // The venue detail sheet left on the same day for
-  // components/overlays/VenueDetailSheet.js, carrying the photo carousel
-  // arrows, the Close button, the two Report buttons and the five rating stars
-  // this file sweeps, so that file is read too.
   + read('components/overlays/VenueDetailSheet.js')
-  // Birdie's panel left on the same day for components/birdie/BirdiePanel.js,
-  // carrying the new-chat, expand, close and share-sheet-close buttons, the
-  // aria-label on the ask box and its own DialogBehavior, so that file is read
-  // too. APPENDED, like the three above it, because the scans below slice
-  // windows that start in App.js.
+  // APPENDED, like the three above it, because the scans below slice windows that start
+  // in App.js.
   + read('components/birdie/BirdiePanel.js')
-  // The venue card a map pin opens left on the same day for
-  // components/venue/ConsumerVenueCard.js, carrying the three forecast teaser
-  // buttons and the noise readout this file counts, so that file is read too.
   // APPENDED, like the four above it, for the same reason.
   + read('components/venue/ConsumerVenueCard.js')
-  // The Discover tab left on the same day for screens/ExploreScreen.js,
-  // carrying the Features toggle this file names by its aria-expanded, the
-  // Recenter, Events and Friends buttons behind it, the venue and people
-  // search fields and the Live Events drawer. APPENDED, like the five above
-  // it, for the same reason.
+  // APPENDED, like the five above it, for the same reason.
   + read('screens/ExploreScreen.js')
   + read('components/EditProfileForm.js') + read('components/NewDmModal.js') + read('components/VerifyEmailSheet.js');
-// THE CHAT STREAM AND THE CHAT COMPOSER LEFT BOTH SCREENS AT ONCE, for
-// components/chat/. The message row, the scroller, the status line, the input
-// bar, the "+" sheet and the stream cards are written once there and drawn by
-// the flock thread and the DM thread alike, so several controls this file
-// counts twice now exist once. They are read separately rather than folded
-// into `app`: the scans below that walk `app` for palette literals, for
-// collapsed containers and for copy-pasted labels are about the screens, and a
-// module that names only CSS variables would dilute them. Where an assertion
-// is about a CONTROL, it reads whichever of the two now draws that control.
+// Where an assertion is about a CONTROL, it reads whichever of the two now draws that
+// control.
 const CHAT_MODULE_FILES = [
   'components/chat/MessageList.js', 'components/chat/MessageGroup.js', 'components/chat/MessageRow.js',
   'components/chat/StatusLine.js', 'components/chat/TypingRow.js', 'components/chat/DayDivider.js',
@@ -307,10 +193,7 @@ describe('form controls have a real accessible name', () => {
   });
 
   it('the flock name field is named by its visible label, not over it', () => {
-    // It carried BOTH <label>What's the plan?</label> and aria-label="Flock
-    // name". The aria-label wins, so the spoken name and the printed one
-    // disagreed and voice control could not match the visible words
-    // (WCAG 2.5.3 Label in Name).
+    // It carried BOTH <label>What's the plan?</label> and aria-label="Flock name".
     expect(app).toMatch(/htmlFor="flock-name-input"/);
     expect(app).not.toMatch(/<SearchInputLocal aria-label="Flock name"/);
     // The error wiring it already had must survive.
@@ -348,12 +231,6 @@ describe('icon-only controls on the hot paths are named', () => {
     });
   });
 
-  // "Send photo" was in that list and is not a control any more. Both chat
-  // composers are ChatInputBar, and it carries ONE slot on the right: plus
-  // until there is something to send, send after that, with a queued photo
-  // going out through the same button. So the assertion is that the composer's
-  // send control and its photo doors are named where they now live, rather
-  // than that a second, flock-only photo button still exists.
   it('the chat composer names its send control and both photo doors', () => {
     [
       'aria-label="Send message"',
@@ -364,33 +241,13 @@ describe('icon-only controls on the hot paths are named', () => {
     ].forEach((label) => expect(chatModule).toContain(label));
   });
 
-  // The cases above are a hand-written list, and a hand-written list is
-  // exactly as good as whoever last edited it. It named Birdie's Send button
-  // and not the flock chat one, so `onClick={sendChatMessage}` could lose its
-  // aria-label with all 1,666 assertions still green. This derives the set
-  // instead of naming it.
-  //
-  // The rule is deliberately narrow so it has no false positives: a <button>
-  // whose ENTIRE child is one Icons.* call renders a glyph and nothing else,
-  // so its accessible name can only come from an attribute. Buttons that mix
-  // an icon with text are not in scope here; they name themselves.
-  //
-  // THE CHAT MODULE IS SCANNED TOO, and it has to be. Both chat composers and
-  // both message rows are drawn there now, so a derived set that read only the
-  // screens would lose about a dozen icon-only controls on the surface people
-  // use most, and the "did the scan find anything" floor below is exactly the
-  // guard that catches code moving out from under this file.
+  // The cases above are a hand-written list, and a hand-written list is exactly as good
+  // as whoever last edited it.
   const iconScanSource = `${app}\n${chatModule}`;
   const iconOnlyButtons = (() => {
     const BACKSLASH = String.fromCharCode(92);
-    // Find the '>' that closes an opening <button tag, skipping any '>' that
-    // is inside a JSX expression (`(e) => ...`) or a string, and any comment
-    // inside an expression. The comments were read as code, so an apostrophe
-    // in one ("Google's credit for that same photo", in the venue sheet's Add
-    // to Flock handler) opened a string that ran on through the next button,
-    // and the scan swallowed eleven icon-only controls in Birdie's panel and
-    // the chat composer: the count fell under the floor below on 2026-11-06
-    // with no control removed.
+    // Find the '>' that closes an opening <button tag, skipping any '>' that is inside a
+    // JSX expression (`(e) => ...`) or a string, and any comment inside an expression.
     const openTagEnd = (s, i) => {
       let depth = 0;
       for (let j = i + '<button'.length; j < s.length; j += 1) {
@@ -442,23 +299,8 @@ describe('icon-only controls on the hot paths are named', () => {
   })();
 
   it('the scan finds the icon-only buttons rather than an empty set', () => {
-    // Without this, every assertion below passes on a scan that matched
-    // nothing, which is how a sweep survives the code moving out from under
-    // it. 90 at the time of writing across App.js and the three screens; 77
-    // once the chat stream and both composers moved into components/chat and
-    // the module joined the scan.
-    // 65, down from 70 on 2026-09-05 when both chat headers lost their
-    // "Features" pill and the five-button and two-button rails behind them.
-    // Those seven controls are tiles in the composer's plus sheet now, where
-    // each carries a visible LABEL under its glyph and so is correctly not an
-    // icon-only control any more. The floor moves with the app rather than
-    // being deleted: it exists so the assertion below cannot pass on an empty
-    // scan, and 65 still catches that. 81 on 2026-11-06 once comments inside
-    // a tag stopped being read as code (openTagEnd), on main and on the
-    // integration branch alike, and the floor rose to 78 with it: at 65,
-    // sixteen named controls could leave the scan unseen, which is how the
-    // apostrophe that swallowed eleven went unnoticed. Three of slack, so
-    // one control turned into a labelled tile does not trip it.
+    // Without this, every assertion below passes on a scan that matched nothing, which is
+    // how a sweep survives the code moving out from under it.
     expect(iconOnlyButtons.length).toBeGreaterThanOrEqual(78);
   });
 
@@ -470,15 +312,8 @@ describe('icon-only controls on the hot paths are named', () => {
   });
 
   it('the "Features" toggle that is left keeps a name when it collapses to an X', () => {
-    // It renders the word "Features" when closed and a bare Icons.x when open,
-    // so the name vanished exactly when the control mattered.
-    //
-    // ONE, not three. Both chat headers carried this pill and both lost it on
-    // 2026-09-05: a labelled pill wide enough to push the plan's name into an
-    // ellipsis, hiding a rail of five more controls, on a header that already
-    // held a back arrow, a title, a member count, a presence dot and an
-    // overflow button. Everything behind it is a tile in the composer's plus
-    // sheet now. Discover is a different screen and keeps its own.
+    // It renders the word "Features" when closed and a bare Icons.x when open, so the
+    // name vanished exactly when the control mattered.
     ['discoverNavOpen'].forEach((state) => {
       expect(app).toContain(`aria-label="Events and friends" aria-expanded={${state}}`);
     });
@@ -489,22 +324,13 @@ describe('icon-only controls on the hot paths are named', () => {
 
   it('state toggles say which state they are in', () => {
     expect(app).toMatch(/aria-label=\{isPinned \? 'Unpin' : 'Pin'\} aria-pressed=\{isPinned\}/);
-    // The flock chat's share-location toggle was the second one here. It is
-    // not a toggle any more: Share location is a named row in the composer's
-    // "+" sheet, and the flock screen withholds the handler entirely while a
-    // share is already running, so the row is not drawn as a control it
-    // cannot honour. A pressed state is the wrong announcement for a control
-    // that is not there. What has to stay true is that the sheet's rows are
-    // named and that the screen still tells the composer it is sharing.
+    // A pressed state is the wrong announcement for a control that is not there.
     expect(chatModule).toContain("label: 'Share location'");
     expect(app).toMatch(/sharingLocation=\{sharingLocationForFlock === flock\.id\}/);
     expect(app).toMatch(/onShareLocation=\{sharingLocationForFlock === flock\.id \? undefined :/);
   });
 
   it('the reaction pills in a message row announce their own pressed state', () => {
-    // Both threads draw one MessageRow, and it makes the claim only when it
-    // can: an older cached payload carries bare emoji with no owner ids, and
-    // `aria-pressed` is left off rather than answered false.
     expect(chatModule).toMatch(/aria-pressed=\{canTellMine \? mine : undefined\}/);
   });
 
@@ -515,12 +341,8 @@ describe('icon-only controls on the hot paths are named', () => {
   });
 
   it('labels copy-pasted from other controls are gone', () => {
-    // The cash pool stepper wore the map zoom buttons' labels, and the venue
-    // detail CTA said "Back" while printing "Add to Flock".
-    // The two cash-pool stepper labels that used to be asserted here left
-    // with the DM cash pool itself (2026-08-27): the pool was client-only
-    // theater with no backend, so the whole control came out rather than
-    // keep claiming a feature that did not exist.
+    // The cash pool stepper wore the map zoom buttons' labels, and the venue detail CTA
+    // said "Back" while printing "Add to Flock".
     expect(app).not.toMatch(/aria-label="Zoom out" className="hit44 glass-btn/);
     expect(app).not.toMatch(/aria-label="Back" onClick=\{\(e\) => \{ confirmClick\(e\);/);
   });
@@ -562,9 +384,6 @@ describe('PaywallSheet can be left without a pointer', () => {
 
   it('has a real close control, not just a backdrop and a drag handle', () => {
     expect(paywall).toMatch(/aria-label="Close"/);
-    // The handle answers a pull now (hooks/useSheetDrag.js), but it is still
-    // hidden from assistive tech and cannot take focus, so it must not
-    // pretend to be the exit a keyboard or a screen reader needs.
     expect(paywall).toMatch(/<div aria-hidden="true" className="sheet-grab" \{\.\.\.grabProps\} style=\{\{ padding: '10px 0' \}\}>\s*<div style=\{\{ width: '38px', height: '4px'/);
   });
 });
@@ -583,11 +402,6 @@ describe('states that arrive on their own announce themselves', () => {
 
   it('a chat send that times out is announced, not just drawn', () => {
     // The failure lands eight seconds later with no keypress behind it.
-    //
-    // The two wrappers this counted were the flock chat's and the DM's, one
-    // each. They are one StatusLine now, so the count moved to the wirings:
-    // the region is written once and BOTH threads still route their failed
-    // row through it, which is what the pair of two was ever standing for.
     const wraps = chatModule.match(/role="alert"\s*\n\s*style=\{\{/g) || [];
     expect(wraps.length).toBe(1);
     // Still on the wrapper, never on Retry or Remove: a button that claims
@@ -599,70 +413,12 @@ describe('states that arrive on their own announce themselves', () => {
   });
 
   it('a saved profile says so', () => {
-    // The box gained a resend control inside it, so it is no longer a
-    // one-line element. What matters is unchanged: the sentence that arrives
-    // without a keypress is inside the live region, not beside it. Drawn
-    // through withSupportAddress, so the address in it is a mail link.
+    // Drawn through withSupportAddress, so the address in it is a mail link.
     expect(app).toMatch(/<div role="status"[^>]*>\s*\{withSupportAddress\(editSuccess\)\}/);
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   SECOND PASS, 2026-08-26: THINGS THAT ARE INVISIBLE AND STILL IN THE TREE.
-
-   Everything above this line is about what a control is CALLED. This block is
-   about whether a control is THERE, which turned out to be the larger problem
-   and the one no amount of aria-label work fixes.
-
-   Four defects, all of the same shape: a surface hides itself with a property
-   that stops paint and does nothing to focus.
-
-     A. THREE HEADER NAVS COLLAPSE BY ANIMATING TO ZERO WIDTH. The flock chat,
-        the DM thread and Discover each hide a group of controls behind a
-        "Features" pill by putting `maxWidth: 0` and `overflow: hidden` on
-        their container. That paints nothing, and it leaves every button
-        inside focusable and readable. Tab out of the flock chat's back arrow
-        landed on "Vote on a venue", "Invite friends", "Search messages" and
-        "Group cash pool", four controls zero pixels wide, before it reached
-        anything on screen.
-
-     B. DISCOVER'S LIVE EVENTS PANEL PARKS OFF THE RIGHT EDGE. Closed, it sits
-        at `translateX(100%)` behind `pointerEvents: 'none'` and a negative
-        z-index. Those stop a finger. Tab walked into its back arrow and its
-        "Search events" box anyway, both of them past the right edge of the
-        phone, and focusing them scrolled the whole app sideways.
-
-     C. THE TWO TYPING INDICATORS FADE TO `opacity: 0` AND KEEP THEIR TEXT.
-        A quiet chat still carried "Someone" and a bubble in the accessibility
-        tree at the bottom of the message list.
-
-     D. SEVEN OVERLAYS HAD NO DIALOG BEHAVIOUR AT ALL, the venue detail card
-        among them, which is the busiest overlay in the product. No focus
-        move, no Escape, no trap: the card covered the screen and Tab walked
-        around the map underneath it.
-
-   THE FIX IS `visibility`, AND THE OPEN STATE MUST BE `undefined`.
-   `visibility` is the one property that takes a subtree out of the tab order
-   and out of the accessibility tree while leaving layout alone. It also
-   INHERITS, and an explicit `visible` on a child BEATS a `hidden` ancestor.
-   The first version of this fix wrote `'visible'` for the open state, and
-   because the whole Discover screen is held at `visibility: hidden` while
-   another tab is on screen, that put three Discover buttons into the tab
-   order of every other screen in the app. Hence the test below that allows
-   exactly one explicit open state in the codebase: the screen container that
-   has no hidden ancestor to fight with.
-
-   ON COMMENTS. Every scan below reads a comment-stripped copy of the source,
-   built from @babel/parser's own comment ranges rather than from a regex.
-   This file's prose quotes those style properties several times; a scan that
-   cannot tell code from comment would read this very paragraph as a
-   violation, or worse, as a pass.
-
-   ON EMPTY RESULTS. Each derived scan asserts a floor on how much it found
-   before it asserts anything about the contents. A scan that matches nothing
-   returns an empty array, and an empty array passes every "none of these are
-   broken" assertion ever written.
-   ═══════════════════════════════════════════════════════════════════════════ */
+/* Everything above this line is about what a control is CALLED. */
 
 const parser = require('@babel/parser');
 
@@ -681,47 +437,19 @@ const APP_FILES = [
   'screens/ProfileSettings.js', 'screens/FlockDetail.js', 'screens/CreateScreen.js',
   'screens/PastFlocksScreen.js', 'screens/CalendarScreen.js', 'screens/ChatListScreen.js',
   'components/EditProfileForm.js', 'components/NewDmModal.js', 'components/VerifyEmailSheet.js',
-  // The wrap-up sheet, lazily fetched since 2026-09-13. It is in this list for
-  // the same reason NewDmModal is: the overlay scan below is derived from
-  // source, so a sheet that leaves App.js leaves the sweep unless it is named.
   'components/overlays/AttendanceModal.js',
-  // The event detail screen, lazily fetched since 2026-09-13, for the same
-  // reason: it is the overlay behind the Details button on an event card and
-  // it carries the DialogBehavior and the Back button this file checks, so
-  // unnaming it would drop a full-bleed overlay out of the sweep entirely.
   'components/EventDetailOverlay.js',
-  // And both pay sheets, lazily fetched since the same day. The overlay scan
-  // below finds them by their own fixed-inset divs, so unnaming them would
-  // drop the one surface in the app that moves money out of the sweep.
+  // And both pay sheets, lazily fetched since the same day.
   'components/PaymentSheets.js',
-  // And the full-screen results list, lazily fetched since the same day. It is
-  // the panel behind "See All Results" under the search dropdown, and it
-  // carries the modal={false} DialogBehavior named below, so unnaming it would
-  // drop the whole search surface out of the sweep. APPENDED, not inserted
-  // before App.js: scans below slice windows out of `code` that begin in
-  // App.js, and a file ahead of it would cut them short.
+  // And the full-screen results list, lazily fetched since the same day.
   'components/SearchResultsOverlay.js',
-  // And the venue detail sheet, lazily fetched since the same day. It is the
-  // most tapped overlay in the product and it carries the
-  // onClose={closeVenueDetail} named below, so unnaming it would drop the whole
-  // venue surface out of the sweep. APPENDED for the same reason the results
-  // list is.
+  // And the venue detail sheet, lazily fetched since the same day.
   'components/overlays/VenueDetailSheet.js',
-  // And Birdie's panel, lazily fetched since the same day. It is the whole
-  // assistant surface and it carries four icon-only buttons and the one field
-  // in the app people type questions into, so unnaming it would drop all of
-  // that out of the sweep. APPENDED for the same reason.
+  // And Birdie's panel, lazily fetched since the same day.
   'components/birdie/BirdiePanel.js',
-  // And the card a map pin opens, lazily fetched since the same day. It is the
-  // surface the whole crowd forecast is drawn on, it carries the three paywall
-  // teasers swept above, and unnaming it would drop about 970 lines of JSX out
-  // of every derived scan in this file. APPENDED for the same reason.
+  // And the card a map pin opens, lazily fetched since the same day.
   'components/venue/ConsumerVenueCard.js',
-  // And the Discover screen, lazily fetched since the same day. It carries
-  // the one collapsing container the scan below is derived from, the parked
-  // events panel and its conditional DialogBehavior, so unnaming it would
-  // leave three assertions here looking at an empty set. APPENDED for the
-  // same reason.
+  // And the Discover screen, lazily fetched since the same day.
   'screens/ExploreScreen.js',
 ];
 const code = APP_FILES.map((f) => stripComments(read(f))).join('\n');
@@ -736,18 +464,7 @@ const styleAround = (s, i) => {
 };
 
 describe('a container that hides its contents hides them from the keyboard too', () => {
-  // Every style that clips its children and fades them out: the three header
-  // navs. Derived, not listed, so a fourth one added tomorrow is held to the
-  // same rule on the day it is written.
-  //
-  // THE TWO TYPING INDICATORS WERE IN THIS SET AND ARE NOT ANY MORE. Both
-  // screens kept a fixed slot at the bottom of the stream and faded it out
-  // when nobody was typing, which is the exact shape this block is about.
-  // components/chat/TypingRow.js does not fade: it draws no strip at all
-  // until somebody is present or typing, so there is nothing left in the tree
-  // to hide. That is a better answer to the same defect than a visibility
-  // toggle, and the test below holds it to it rather than letting the pair
-  // simply disappear from the count.
+  // Every style that clips its children and fades them out: the three header navs.
   const collapsers = (() => {
     const found = [];
     const re = /overflow: 'hidden'[^\n]*?opacity: (\w+) \? 1 : 0/g;
@@ -761,11 +478,7 @@ describe('a container that hides its contents hides them from the keyboard too',
   })();
 
   it('the scan finds the collapsing containers rather than an empty set', () => {
-    // One, and it is named: discoverNavOpen. Without this floor every
-    // assertion below passes on nothing the moment the pattern is written
-    // differently. The two chat rails left on 2026-09-05, so the pair that
-    // used to sit here is gone rather than merely unmatched, and the two
-    // assertions in the toggle test above hold them to it.
+    // One, and it is named: discoverNavOpen.
     expect(collapsers.length).toBeGreaterThanOrEqual(1);
     expect(collapsers.map((c) => c.state).sort()).toEqual(['discoverNavOpen']);
   });
@@ -775,9 +488,6 @@ describe('a container that hides its contents hides them from the keyboard too',
     // Nothing to hide: no pill exists until somebody is present or typing.
     expect(typingRow).toMatch(/\{shown\.length > 0 && \(/);
     expect(typingRow).not.toMatch(/opacity: \w+ \? 1 : 0/);
-    // The one thing that IS always mounted is the live region, because a
-    // screen reader only notices text arriving inside a region that was
-    // already in the tree. It holds a string and nothing focusable.
     expect(typingRow).toMatch(/<div className="chat-sr-only" aria-live="polite">\{spoken\}<\/div>/);
     // And neither screen kept its own faded slot behind.
     expect(code).not.toMatch(/opacity: (dmIsTyping|isTyping) \? 1 : 0/);
@@ -801,11 +511,8 @@ describe('a container that hides its contents hides them from the keyboard too',
   });
 
   it('the open state is `undefined` everywhere but the one place it cannot be', () => {
-    // `visibility` inherits and an explicit open state on a child overrides a
-    // hidden ancestor. The ONE legitimate use is the Discover screen's own
-    // container, which is a child of the app shell with nothing above it
-    // holding it hidden. Every other toggle must leave the property unset so
-    // the ancestor wins.
+    // `visibility` inherits and an explicit open state on a child overrides a hidden
+    // ancestor.
     const explicit = code.match(/visibility: \w+ \? 'visible'/g) || [];
     expect(explicit).toEqual(["visibility: isExploreVisible ? 'visible'"]);
   });
@@ -828,10 +535,8 @@ describe('the parked events panel is hidden, not merely un-clickable', () => {
 });
 
 describe('every overlay that covers the app manages focus', () => {
-  // A full-bleed positioned container at a stacking level that puts it over
-  // the product, holding something focusable. Derived rather than listed: the
-  // seven that were missing had all been added after the last hand-written
-  // list was.
+  // A full-bleed positioned container at a stacking level that puts it over the product,
+  // holding something focusable.
   const OFFLINE_GATE = "zIndex: 99999, backgroundColor: '#16283d'";
   const overlays = (() => {
     const re = /style=\{\{ ?position: '(?:fixed|absolute)',[^\n]*?(?:inset: 0|top: 0, left: 0, right: 0, bottom: 0)[^\n]*/g;
@@ -861,16 +566,12 @@ describe('every overlay that covers the app manages focus', () => {
   })();
 
   it('the scan finds the overlays rather than an empty set', () => {
-    // 37 when this was written. The number moves; the floor is here so a
-    // refactor of how overlays are declared shows up as a failure rather than
-    // as a silently empty scan.
+    // The number moves; the floor is here so a refactor of how overlays are declared
+    // shows up as a failure rather than as a silently empty scan.
     expect(overlays.length).toBeGreaterThanOrEqual(30);
   });
 
   it('each one carries a DialogBehavior, or is the offline gate', () => {
-    // OfflineGate is the single exception and it is not an overlay: it
-    // REPLACES the app when the network is gone. There is nothing behind it
-    // to trap focus away from and nothing to return focus to.
     const missing = overlays.filter((o) => !o.hasDialog && !o.isOfflineGate).map((o) => o.head);
     expect(missing).toEqual([]);
   });
@@ -885,14 +586,8 @@ describe('every overlay that covers the app manages focus', () => {
       'onClose={() => setEventDetail(null)}',              // the event detail screen
       "label={editingContact ? 'Edit contact' : 'Add trusted contact'}",
       'label="Crop photo"',
-      /* "Send this photo" was here until 2026-09-05. It labelled the DM's
-         full-screen photo confirm, a black overlay with Cancel and Send, and
-         that overlay is gone: a photo waiting to go sits in ChatInputBar's own
-         pending-image row above the field, the way the flock chat has always
-         done it, which is also the only way a DM photo can carry a caption.
-         A row inside the composer is not an overlay and has nothing to trap
-         focus for, so it is correctly absent from this list rather than
-         renamed into it. Six now, and the title of this test says so. */
+      /* A row inside the composer is not an overlay and has nothing to trap focus for, so
+         it is correctly absent from this list rather than renamed into it. */
       'label="Share this venue"',
       'modal={false} onClose={() => setShowSearchResults(false)}',
     ].forEach((anchor) => expect(code).toContain(anchor));
@@ -911,10 +606,8 @@ describe('DialogBehavior hands focus back to something that can take it', () => 
   });
 
   it('focusability is judged on computed visibility, not on the box', () => {
-    // This is the bug the whole section exists for. An element under a hidden
-    // ancestor keeps its width, its height and its client rects. A box-only
-    // test therefore calls it focusable, `.focus()` on it is a silent no-op,
-    // and focus is left on the document body.
+    // An element under a hidden ancestor keeps its width, its height and its client
+    // rects.
     expect(dialog).toMatch(/const isFocusable = /);
     expect(dialog).toMatch(/cs\.visibility === 'hidden'/);
     expect(dialog).toMatch(/cs\.display === 'none'/);
@@ -931,11 +624,8 @@ describe('DialogBehavior hands focus back to something that can take it', () => 
   });
 
   it('when the opener has hidden itself, focus goes to what replaced it', () => {
-    // "Vote on a venue" collapses the header nav on its way to opening the
-    // sheet, so by the time the sheet closes the opener is inside a hidden
-    // group. The walk finds the nearest ancestor still on screen and focuses
-    // the first control in it, which is the Features pill standing where the
-    // opener was.
+    // "Vote on a venue" collapses the header nav on its way to opening the sheet, so by
+    // the time the sheet closes the opener is inside a hidden group.
     expect(dialog).toMatch(/let hop = restoreTo\.parentElement;/);
     // `takes` is isFocusable, minus a text field on a touch screen (a field
     // there raises the keyboard; sheetCloseNoKeyboard.test.js).
@@ -944,9 +634,6 @@ describe('DialogBehavior hands focus back to something that can take it', () => 
   });
 
   it('the element that last held focus is remembered before the browser drops it', () => {
-    // A control that hides itself is blurred by the browser during the same
-    // commit that opens the sheet, so `document.activeElement` is already the
-    // document body by the time the effect runs.
     expect(code).toMatch(/let lastFocusedElement = null;/);
     expect(code).toMatch(/document\.addEventListener\('focusin'/);
     expect(dialog).toMatch(/lastFocusedElement && !node\.contains\(lastFocusedElement\)/);
@@ -967,27 +654,8 @@ describe('reduce motion reaches the animations CSS cannot see', () => {
   });
 
   it('framer-motion is told to follow the OS setting', () => {
-    // framer-motion writes inline styles frame by frame from JavaScript, so
-    // no CSS animation and no CSS transition exists for the media query above
-    // to shorten. Without this the Discover venue card still slides and
-    // scales in on delays past a second for somebody who asked it not to.
-    // The import is the lean one: `m` plus LazyMotion, not the full `motion`
-    // component, so a regression back to the heavy bundle fails these lines as
-    // well as the wrapper assertion below. domAnimation is no longer named on
-    // the import line because it is no longer imported statically; it is what
-    // the loader pinned below resolves to. App.js stopped
-    // importing `m` itself on 2026-09-13, when the last component in it that
-    // animated went to components/venue/ConsumerVenueCard.js, so the lean
-    // import is pinned where it is now used and the provider half is pinned in
-    // App.js. Both halves are in `code`, and the next test refuses the full
-    // `motion` component in either of them.
-    //
-    // AnimatePresence left the App.js import on the same day, with the
-    // Discover tab: the presence wrapper around the venue card was the last
-    // one in the file, and it is screens/ExploreScreen.js's now. Pinned as
-    // two named imports rather than one, because a single line that merged
-    // them again would be asserting on a file layout rather than on the
-    // property, which is that every framer-motion import here is a lean one.
+    // framer-motion writes inline styles frame by frame from JavaScript, so no CSS
+    // animation and no CSS transition exists for the media query above to shorten.
     expect(code).toMatch(/import \{ MotionConfig, LazyMotion \} from 'framer-motion';/);
     expect(code).toMatch(/import \{ AnimatePresence \} from 'framer-motion';/);
     expect(code).toMatch(/import \{ m \} from 'framer-motion';/);
@@ -995,17 +663,8 @@ describe('reduce motion reaches the animations CSS cannot see', () => {
   });
 
   it('the m component is loaded through LazyMotion with only domAnimation', () => {
-    // The full `motion` component bundles drag, pan, layout and every gesture
-    // into the boot chunk. This app animates opacity and transform on mount
-    // and exit and nothing else, so it ships `m` with the domAnimation feature
-    // set instead. `strict` makes a stray `motion` component throw rather than
-    // silently pulling the full set back in, which is what defends the saving.
-    // `features` is a loader, not the bundle. domAnimation was a static import
-    // of the animation engine, so the whole of it rode the blocking boot chunk
-    // whether or not anything animated; LazyMotion takes a function returning
-    // the bundle and calls it after mount. Both halves are pinned, because a
-    // loader that resolved to the wrong export would leave every `m` component
-    // in the app permanently un-animated with nothing throwing.
+    // The full `motion` component bundles drag, pan, layout and every gesture into the
+    // boot chunk.
     expect(code).toMatch(/<LazyMotion features=\{loadMotionFeatures\} strict>/);
     expect(code).toMatch(/const loadMotionFeatures = \(\) => import\('framer-motion'\)\.then\(\(mod\) => mod\.domAnimation\);/);
     expect(code).not.toMatch(/import \{[^}]*\bmotion\b[^}]*\} from 'framer-motion'/);

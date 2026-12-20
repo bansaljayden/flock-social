@@ -1,21 +1,5 @@
-// THE VOTE PANEL SCORES THE PLAN'S HOUR, NOT THE MAP'S NOW.
-//
-// The audit's sharpest moat finding: the only crowd-batch call site scored
-// every venue at the current moment, so a vote for a Saturday 9 PM plan was
-// argued with Thursday afternoon's crowd, on the one screen where the model's
-// answer changes a decision. The server has accepted a caller clock all along
-// (POST /api/crowd/batch, top-level localHour/localDay); the client just
-// never sent any hour but now's. These pins hold the wiring together:
-//
-//   1. getCrowdBatch accepts an optional clock and only a well-formed one;
-//      absent, the device clock rides along exactly as before.
-//   2. App.js keeps event-hour scores in their own cache, because
-//      crowdPredictions answers "how busy is it right now" for the map and
-//      one key cannot hold two answers, and it OMITS utcOffsetMinutes from
-//      the event payload, because the batch route lets a venue's own offset
-//      override the top-level clock (right for "now", exactly wrong here).
-//   3. The vote panel badge prefers the event score and prints the hour it
-//      answers for, so 74% cannot be read as 74% right now.
+// The server has accepted a caller clock all along (POST /api/crowd/batch, top-level
+// localHour/localDay); the client just never sent any hour but now's.
 
 import fs from 'fs';
 import path from 'path';

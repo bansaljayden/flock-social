@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — THE SOS LOCATION FOLLOW-UP.
-//
-// The client used to hold an emergency alert back for up to fifteen seconds
-// while it waited on a GPS fix. It now sends immediately and chases the fix
-// afterwards, posting it as a second alert. That second alert carries the only
-// thing a trusted contact can actually act on, and it lands three to eight
-// seconds behind the first — inside ALERT_FLOOR_MS, which refused it. The
-// location for an alert that went out without one arrived over a minute late.
-//
-// The exemption below is deliberately narrow: it applies only when this request
-// carries coordinates, only when the previous alert genuinely had none, only
-// inside a short window, and only once. Everything else keeps the floor, and
-// nothing here raises MAX_ATTEMPTS_PER_WINDOW or MAX_ESCALATIONS, so the total
-// volume an account can produce in fifteen minutes is unchanged.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -104,9 +89,6 @@ const lastAlert = (over = {}) => ({
 
 const WITH_LOCATION = { latitude: 40.7128, longitude: -74.006, includeLocation: true };
 
-// ===========================================================================
-// The predicate itself
-// ===========================================================================
 
 test('the exemption needs all three of: a location, a previous alert without one, and promptness', () => {
   const noLocationAlert = { latitude: null, longitude: null };
@@ -157,17 +139,10 @@ test('an alert sent from 0,0 is itself a location follow-up, not a blank one', a
 });
 
 test('the exemption can never outlive the floor it lifts', () => {
-  // Past the floor there is nothing to exempt: isEscalation already treats
-  // "they had no location and now they do" as a reason to let an alert through.
-  // A window wider than the floor would therefore be dead code that reads as a
-  // licence, so this is pinned rather than left to be re-derived.
   assert.ok(S.LOCATION_FOLLOWUP_WINDOW_MS <= S.ALERT_FLOOR_MS);
   assert.strictEqual(S.isEscalation({ lat: 40.7, lng: -74 }, { latitude: null, longitude: null }), true);
 });
 
-// ===========================================================================
-// The route
-// ===========================================================================
 
 test('the location for an alert that went out without one is sent at once, not a minute later', async () => {
   const { calls, restore } = stubPool((sql) => baseFixtures(sql, lastAlert()));
@@ -183,9 +158,8 @@ test('the location for an alert that went out without one is sent at once, not a
 });
 
 test('the follow-up is exempt while the first alert is still fanning out, which is when it actually arrives', async () => {
-  // Three seconds after the SOS the emails are still going, so contacts_alerted
-  // is still 0 and the row reads as in flight. Exempting only the delivered
-  // branch would have left this fix inert for its own timing.
+  // Three seconds after the SOS the emails are still going, so contacts_alerted is still
+  // 0 and the row reads as in flight.
   const { calls, restore } = stubPool((sql) => baseFixtures(sql, lastAlert({ contacts_alerted: 0, age_ms: 3_000, delivered_in_window: 0 })));
   try {
     const res = await call('POST', '/api/alert', WITH_LOCATION);
@@ -216,10 +190,6 @@ test('a re-tap that adds nothing is still refused, whatever the first alert carr
 });
 
 test('only once: the granted follow-up writes its coordinates before any email leaves, and that closes the door', async () => {
-  // The claim row is INSERTed inside the advisory-locked transaction with
-  // coords already on it, so the very next request — concurrent or not — reads
-  // a most-recent alert that HAS a location and meets the ordinary floor.
-  // There is no counter because the claim row IS the counter.
   const { calls, restore } = stubPool((sql) => baseFixtures(sql, lastAlert({
     latitude: 40.7128, longitude: -74.006, contacts_alerted: 0, age_ms: 1_000,
   })));

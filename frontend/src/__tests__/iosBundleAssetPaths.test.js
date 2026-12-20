@@ -1,29 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE iOS BUNDLE'S SCRIPTS MUST LOAD FROM EVERY PATH THE SHELL NAVIGATES TO.
-//
-// codemagic.yaml built the App Store bundle with PUBLIC_URL ".", so CRA wrote
-// relative asset URLs into index.html (./static/js/main.<hash>.js) and gave
-// webpack the same relative public path for every lazy chunk. Capacitor serves
-// the bundle from the root of capacitor://localhost and answers any path with
-// no extension with index.html. Relative URLs are fine at "/" and at a
-// one-segment path like /app. They break at a nested one:
-//
-//   capacitor://localhost/admin/moderation
-//     index.html            served (no extension, so the router falls back)
-//     ./static/js/main.js   -> /admin/static/js/main.js, not in the bundle
-//
-// Nothing ran, #root stayed empty, and a WebView has no URL bar and no back
-// gesture, so the admin was left on a blank screen until a force-quit. That is
-// exactly where a moderation_report push tap and the admin dashboard's
-// "Moderation console" button send the WebView, in place, on purpose
-// (paymentHandoffAndDeepLinks.test.js says why it must be in place).
-//
-// A local build without PUBLIC_URL writes /static/..., which is why nothing on
-// a developer machine ever showed it. So this reads the workflows that build
-// the iOS bundle, works out the public path CRA will use from the same helper
-// react-scripts calls, and resolves the main script against every literal path
-// the app navigates the WebView to.
-// ---------------------------------------------------------------------------
+// Capacitor serves the bundle from the root of capacitor://localhost and answers any path
+// with no extension with index.html.
 const fs = require('fs');
 const path = require('path');
 // The function react-scripts' config/paths.js calls to turn PUBLIC_URL and

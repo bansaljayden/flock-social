@@ -1,6 +1,5 @@
-// The offline gate covers the whole app whenever the browser says it is
-// offline, which hid the SOS button and the sheet's Call 911 from the person
-// in a dead zone. A phone call does not need the network.
+// The offline gate covers the whole app whenever the browser says it is offline, which
+// hid the SOS button and the sheet's Call 911 from the person in a dead zone.
 const fs = require('fs');
 const path = require('path');
 

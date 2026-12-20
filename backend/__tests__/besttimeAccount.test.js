@@ -1,19 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// services/besttimeAccount.js: the one read-only request to BestTime's key
-// endpoint, shared by the admin Overview (services/moneyHub.js) and
-// scripts/ml/besttimeAccountStatus.js.
-//
-// The endpoint takes the key in its URL and echoes both keys in its body, so
-// this pins the service's contract directly: the request never throws, what it
-// returns on a failure is a kind and a number or a code and nothing of the
-// vendor's, and what readKeyStatus passes on carries neither key, however
-// BestTime spells its answer. Zero network: global fetch is replaced for every
-// call, and the keys are fakes assembled at runtime.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/besttimeAccount.test.js
-// ---------------------------------------------------------------------------
+// Zero network: global fetch is replaced for every call, and the keys are fakes assembled
+// at runtime.
 const test = require('node:test');
 const assert = require('node:assert');
 

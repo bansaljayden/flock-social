@@ -1,6 +1,4 @@
-// The bottom tab bar fits a window narrower than a phone. Five tabs with
-// 14 px side padding ran 3 px off a 320 px window; iPadOS 27 makes iPhone-only
-// apps freely resizable, so App Review can open Flock that narrow.
+// The bottom tab bar fits a window narrower than a phone.
 const fs = require('fs');
 const path = require('path');
 

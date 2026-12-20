@@ -1,33 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE EMAIL THAT STANDS IN FOR A NOTIFICATION, ON A REAL DATABASE
-// (services/noDeviceEmail.js, templates/noDeviceEmail.js, and the line in
-// services/pushHelper.js that calls them).
-// ---------------------------------------------------------------------------
-// What is promised, and held here against the migrated schema production runs:
-//
-//   1. Off until NO_DEVICE_EMAIL_ENABLED=true: nothing sent, nothing written.
-//   2. A pending friend request, or an unanswered invite to a plan that is
-//      still on, mails the recipient's confirmed address once. Anything that
-//      is no longer waiting, an address nobody confirmed and a banned account
-//      on either side mail nobody.
-//   2b. Not from a stranger: a request is mailed only when it came through
-//      the recipient's own code, or the two have a friend in common or a plan
-//      both said yes to; an invite only between friends or on the same terms.
-//      The code door writes that on the row and the id door does not.
-//   3. One email a day per person, whoever asks and whichever kind, including
-//      when several land in the same instant. The claim is a row in the push
-//      ledger and is handed back when nothing left the building.
-//   4. A sender cannot use it as a mailer.
-//   5. It is optional mail: the stop link's page writes the do-not-mail row,
-//      and the next one is refused.
-//   6. The push path calls it for "no device at all" and for nothing else.
-//
-// Email is a stand-in that asks the REAL suppression module whether the
-// address may be mailed in the category it was handed.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -139,10 +111,6 @@ test.beforeEach(async () => {
 
 // ---- helpers ---------------------------------------------------------------
 let seq = 0;
-// An account made today with the flag on, the address it proved recorded, and
-// the trace of how: a confirmation link for that address, used up ('link'), a
-// provider ('provider'), or neither ('none', which is what a seed script
-// leaves).
 async function user(name, { verified = true, banned = false, code = null, proof = 'link' } = {}) {
   seq += 1;
   const email = `nde${seq}@flocktest.dev`;
@@ -166,10 +134,7 @@ async function usedLink(userId, email) {
   );
 }
 
-// A friendship row, and the push data its door would send. door 'code' is a
-// request that came through the addressee's own code or link, which is what
-// routes/friends.js add-by-code writes; 'id' is the door that takes an account
-// id, which anybody can reach from a name search.
+// A friendship row, and the push data its door would send.
 async function request(from, to, status = 'pending', { door = 'code' } = {}) {
   await pool.query(
     'INSERT INTO friendships (requester_id, addressee_id, status, via_code) VALUES ($1, $2, $3, $4)',
@@ -185,9 +150,7 @@ async function befriend(a, b) {
   );
 }
 
-// Somebody both of them are friends with. One row is written from each end,
-// so the statement is read with the common friend as requester and as
-// addressee.
+// Somebody both of them are friends with.
 async function commonFriend(a, b, opts) {
   const x = await user('Casey Common', opts);
   await befriend(x, a);
@@ -208,9 +171,7 @@ async function plan(host, { name = 'Friday tacos', status = 'planning', when = n
   return id;
 }
 
-// An invite row, and the push data for it. The two are friends unless told
-// otherwise: link 'common' gives them a friend in common and no friendship of
-// their own, 'none' leaves them strangers.
+// An invite row, and the push data for it.
 async function invite(flockId, from, to, status = 'invited', { link = 'friends' } = {}) {
   await pool.query('INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, $3)', [flockId, to.id, status]);
   if (link === 'friends') await befriend(from, to);
@@ -255,9 +216,6 @@ async function until(check, ms = 3000) {
 
 const quiet = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
-// ---------------------------------------------------------------------------
-// 1. The switch
-// ---------------------------------------------------------------------------
 
 test('with the switch off nothing is sent and nothing is written', async () => {
   delete process.env.NO_DEVICE_EMAIL_ENABLED;
@@ -271,9 +229,6 @@ test('with the switch off nothing is sent and nothing is written', async () => {
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
 
-// ---------------------------------------------------------------------------
-// 2. What is mailed, and to whom
-// ---------------------------------------------------------------------------
 
 test('a pending friend request mails the recipient once, as optional mail, with the stop link', async () => {
   const maya = await user('Maya Patel', { code: 'FLOCK-ABCD2345' });
@@ -343,9 +298,8 @@ test('the verified flag alone is not a proved address', async () => {
     assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(person.id, await request(maya, person)), { skipped: 'not_eligible' });
   };
 
-  // An account from before address confirmation existed was waved through
-  // with whatever address it held. A used link does not rescue it (used_at is
-  // also stamped on a link that a newer one replaced), and nor does a provider.
+  // A used link does not rescue it (used_at is also stamped on a link that a newer one
+  // replaced), and nor does a provider.
   const older = await user('Sam Lee', { proof: 'none' });
   const olderWithLink = await user('Sam Lee', { proof: 'link' });
   const olderProvider = await user('Sam Lee', { proof: 'provider' });
@@ -559,10 +513,8 @@ test('a database that cannot answer sends nothing', async () => {
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
 
-// Runs `change` once, at the moment the service asks the pool for the client
-// it will take the recipient's lock on. That is the gap between its first
-// look and the lock. pool.query checks a client out through pool.connect too,
-// with a callback; those calls pass straight through.
+// Runs `change` once, at the moment the service asks the pool for the client it will take
+// the recipient's lock on.
 function inTheGap(change) {
   const realConnect = pool.connect;
   let armed = true;
@@ -694,9 +646,6 @@ test('ids that are not ids, a request to oneself and other kinds are refused bef
   assert.strictEqual(sent.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 2b. Not from a stranger
-// ---------------------------------------------------------------------------
 
 test('a request from somebody with no link to the recipient waits in the app and is not mailed', async () => {
   const maya = await user('Maya Patel');
@@ -946,9 +895,6 @@ test('a request put back to pending carries the door of the new request, not of 
   assert.strictEqual(sent[0].to, lee.email);
 });
 
-// ---------------------------------------------------------------------------
-// 3. One a day per person
-// ---------------------------------------------------------------------------
 
 test('a second request the same day, from anybody and of either kind, sends nothing more', async () => {
   const maya = await user('Maya Patel');
@@ -1012,9 +958,6 @@ test('a send that never left hands the day back; one whose fate is unknown keeps
   assert.strictEqual(sent.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4. A sender cannot use it as a mailer
-// ---------------------------------------------------------------------------
 
 test('one account can cause ten emails an hour and no more, and the refused ones keep their day', async () => {
   const maya = await user('Maya Patel');
@@ -1035,9 +978,6 @@ test('one account can cause ten emails an hour and no more, and the refused ones
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(last.id, await request(noor, last)), { sent: true });
 });
 
-// ---------------------------------------------------------------------------
-// 5. The stop link
-// ---------------------------------------------------------------------------
 
 test('the stop page reads on GET, writes on POST, and the next email is refused', async () => {
   const maya = await user('Maya Patel');
@@ -1072,9 +1012,6 @@ test('the stop page reads on GET, writes on POST, and the next email is refused'
   assert.strictEqual(bad.status, 400);
 });
 
-// ---------------------------------------------------------------------------
-// 6. The push path
-// ---------------------------------------------------------------------------
 
 const io = { sockets: { adapter: { rooms: new Map() } }, to: () => ({ emit: () => {} }) };
 

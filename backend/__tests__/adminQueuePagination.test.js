@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ROUND 24 — THE LONGEST-WAITING REPORTS WERE THE ONES THAT FELL OFF.
-//
-// GET /api/admin/reports ordered open-first then created_at DESC and cut the
-// list at a bare LIMIT 200. The moment open reports outgrew the window, the
-// rows that silently vanished were the OLDEST open ones — the people who had
-// been waiting longest, which is the exact population Guideline 1.2's "act
-// promptly" is about, on a console that cannot be checked by hand in
-// production without a signed-in admin account (ADMIN_USER_IDS names exactly
-// one, confirmed set on the Railway service 2026-08-18).
-//
-// What this file pins:
-//
-//   1. ORDER. Unhandled work (open + under_review, the same pair the console's
-//      UNHANDLED_STATUS names) sorts OLDEST-first, so the longest wait is row
-//      one and can never fall off any window. Handled work stays newest-first
-//      below it, and r.id breaks created_at ties so paging is deterministic.
-//   2. PAGINATION. limit (default 200, max 1000) and offset, both digits-only
-//      and range-checked BEFORE the query, both interpolated as literals — the
-//      LIMIT-visibility pin in adminEvidence.test.js is the reason they are
-//      not bound parameters, so the validation here is what stands between a
-//      request string and the SQL text.
-//   3. hasMore IS A FACT. One row past the limit is fetched and sliced off;
-//      the flag cannot drift from the data the way a length==limit guess does.
-//   4. THE CONSOLE AGREES. ModerationDashboard.js pages with `limit`, its
-//      window ceiling does not exceed the server's, and its reason input
-//      cannot compose a string PUT /reports/:id would refuse. Same
-//      cross-build drift guard as moderationConsoleContract.test.js, because
-//      the console is a different file in a different build and it has been
-//      the last to hear about every widening so far.
-//
-// Harness: scripted pg fake, same shape as adminEvidence.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -121,9 +89,6 @@ const CONSOLE_SRC = fs.readFileSync(
 );
 const ADMIN_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
 
-// ===========================================================================
-// 1. The order: the longest wait can never fall off again
-// ===========================================================================
 
 test('unhandled work sorts oldest-first, handled work newest-first, ids break ties', async () => {
   handlers = queueHandlers([]);
@@ -158,9 +123,6 @@ test('the status filter still rides as a bound parameter beside the pagination',
   assert.match(q.sql, /LIMIT 51 OFFSET 0/);
 });
 
-// ===========================================================================
-// 2. limit and offset: validated before the query, interpolated after
-// ===========================================================================
 
 test('the default ask is LIMIT default+1 OFFSET 0, and the response names its window', async () => {
   handlers = queueHandlers(nRows(3));
@@ -202,10 +164,8 @@ test('the ceilings hold: the largest legal ask works and one past it is refused'
 });
 
 test('anything that is not a plain integer is a 400 before any query — these strings would otherwise reach the SQL text', async () => {
-  // limit/offset are interpolated (the adminEvidence LIMIT-visibility pin is
-  // why), so this refusal IS the injection boundary. Every shape here must
-  // die at validation: no query, and a named refusal rather than a 500 the
-  // moderator reads as "the console is broken".
+  // limit/offset are interpolated (the adminEvidence LIMIT-visibility pin is why), so
+  // this refusal IS the injection boundary.
   const bad = ['abc', '-1', '1.5', '1e3', '0x10', ' 1', '1%20', 'NaN', '1;DROP TABLE users', '1 OFFSET 0--'];
   for (const raw of bad) {
     for (const param of ['limit', 'offset']) {
@@ -220,17 +180,13 @@ test('anything that is not a plain integer is a 400 before any query — these s
 });
 
 test('the interpolated values can only come from pageParam, and the raw request strings never do', () => {
-  // Structural half of the test above: the template must interpolate the
-  // validated locals, and nothing in the file may put req.query into a
-  // template literal.
+  // Structural half of the test above: the template must interpolate the validated
+  // locals, and nothing in the file may put req.query into a template literal.
   assert.match(ADMIN_SRC, /LIMIT \$\{limit \+ 1\} OFFSET \$\{offset\}/,
     'the pagination interpolation moved; update this probe and re-argue the safety');
   assert.ok(!/\$\{req\.query/.test(ADMIN_SRC), 'a request value is interpolated into SQL somewhere in routes/admin.js');
 });
 
-// ===========================================================================
-// 3. hasMore is a fact
-// ===========================================================================
 
 test('a full window plus one is hasMore:true, and the extra row is sliced off, not served', async () => {
   handlers = queueHandlers(nRows(QUEUE_LIMIT_DEFAULT + 1));
@@ -242,18 +198,12 @@ test('a full window plus one is hasMore:true, and the extra row is sliced off, n
 });
 
 test('an exactly-full window is hasMore:false — the flag cannot be a length guess', async () => {
-  // A length==limit heuristic answers true here and sends the console a Load
-  // more button with nothing behind it: a control that can only disappoint,
-  // on the screen where every control has to be honourable.
   handlers = queueHandlers(nRows(QUEUE_LIMIT_DEFAULT));
   const res = await call('/api/admin/reports');
   assert.strictEqual(res.body.hasMore, false);
   assert.strictEqual(res.body.reports.length, QUEUE_LIMIT_DEFAULT);
 });
 
-// ===========================================================================
-// 4. The console and the server agree — the drift every widening has had
-// ===========================================================================
 
 test('the console pages with limit=, and its window ceiling fits the server\'s', () => {
   assert.match(CONSOLE_SRC, /\/api\/admin\/reports\?limit=\$\{limit\}/,

@@ -1,9 +1,4 @@
-// Disposable / throwaway email domains, blocked at signup. A throwaway signup
-// can't be reached for safety notices, defeats the one-account-per-person
-// assumption behind rate limits, and (per the security review checklist) is
-// the first thing app reviewers try. This is a curated list of the services
-// that actually show up in the wild, not an exhaustive registry — extend as
-// abuse appears. Subdomains of these are blocked too (x.mailinator.com).
+// Disposable / throwaway email domains, blocked at signup.
 const DISPOSABLE_DOMAINS = new Set([
   '10minutemail.com', '10minutemail.net', '10minemail.com',
   'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org',
@@ -26,19 +21,8 @@ const DISPOSABLE_DOMAINS = new Set([
   'dervixo.com',
 ]);
 
-// True when the address's domain (or any parent domain) is a known
-// disposable-email service.
-//
-// Two things this had to be fixed for:
-//   - it measured `String(email)` and then sliced `email` ITSELF, so any
-//     non-string that stringifies with an '@' threw out of a signup handler
-//     instead of returning a boolean. `['a@mailinator.com']` reaches
-//     Array.prototype.slice, and `.toLowerCase` on the array it returns is a
-//     TypeError — a 500 on the OAuth paths, which pass the provider's value
-//     straight in. It is a predicate: it answers true or false for anything.
-//   - a trailing dot walked past the list. 'a@mailinator.com.' is the same
-//     mailbox to a resolver, and the fully-qualified form is exactly what
-//     somebody probing this list tries second.
+// True when the address's domain (or any parent domain) is a known disposable-email
+// service.
 function isDisposableEmail(email) {
   const value = typeof email === 'string' ? email : String(email == null ? '' : email);
   const at = value.lastIndexOf('@');

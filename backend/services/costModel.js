@@ -1,156 +1,17 @@
-// ---------------------------------------------------------------------------
-// WHAT FLOCK COSTS. One rate card, three kinds of number, and a hard wall
-// between them.
-// ---------------------------------------------------------------------------
-//
-// THE THREE KINDS OF NUMBER, AND WHY THE DISTINCTION IS THE WHOLE POINT.
-//
-//   1. BILLED       — money that has actually left an account. Only a human can
-//                     know this, because only a human reads the invoice. It
-//                     lives in RECONCILED below, hand-maintained, dated.
-//   2. OBSERVED     — what this system's own meters counted, priced at the rate
-//                     card. Real usage, real arithmetic, but it is an ESTIMATE
-//                     of a bill and not the bill. Built by buildObserved(),
-//                     which is handed COUNTS and nothing else.
-//   3. WORST CASE   — what the month would cost if every ceiling in the repo
-//                     were hit every day. Built by buildWorstCase(), which is
-//                     handed NO counts at all.
-//
-// A ceiling is not a bill. That confusion has already cost this project a bad
-// afternoon, and the structural defence against repeating it is that the two
-// builders below take disjoint inputs: buildObserved() cannot see a limit
-// because no limit is passed to it, and buildWorstCase() cannot see a meter
-// because no meter is passed to it. Neither can borrow the other's number by
-// accident. __tests__/costModel.test.js pins that property directly.
-//
-// WHY A CONSTANTS BLOCK AND NOT A LOOKUP. Every rate here is a published price
-// that a vendor changes without telling us. There is no API to read them from,
-// so the honest shape is a table a person edits, with the date it was last
-// checked sitting beside every line. A rate with a stale `checked` date is not
-// wrong, it is unverified, and the dashboard says so rather than pretending.
-//
-// RECONCILING WITH THE REPO'S OWN RECORDED RATES. Three files already wrote a
-// price down, and all three were re-checked on 2026-08-20 rather than
-// overridden:
-//   * services/birdieUsage.js says gemini-3.5-flash-lite is $0.30 in and $2.50
-//     out. CONFIRMED, unchanged.
-//   * utils/visionBudget.js says SafeSearch is $1.50 per 1,000. CONFIRMED,
-//     unchanged. VISION_UNIT_PRICE_USD stays the single source for that leg and
-//     is imported here rather than copied.
-//   * frontend/src/App.js's Projections tab carried the fixed-cost array by
-//     hand (Railway $20, Apple $99/yr, BestTime $1,500 once, and the tools
-//     the app is built with). The infrastructure bills are carried over
-//     verbatim into FIXED_MONTHLY / ANNUAL / ONE_TIME and the frontend now
-//     reads them from here instead of holding a second copy. Tooling bills
-//     are not in this file: they are entered on the admin dashboard into
-//     business_expenses (migration 080), because this file is published.
-//     Railway has since left FIXED_MONTHLY for RECONCILED (2026-09-28): the
-//     $20 is only the plan fee, usage past the included credit is billed on
-//     top, and only Railway's own meter knows that part.
-//
-// ONE CORRECTION THIS FILE MAKES, AND IT IS EXPENSIVE. Every venue-shaped
-// Places call in this repo — ten of them, across routes/venueSearch.js,
-// routes/ai.js, routes/crowd.js, routes/badge.js, routes/publicCrowd.js and
-// routes/venueDashboard.js, not the two originally noted — requests `rating`,
-// `userRatingCount`, `priceLevel` and `currentOpeningHours`. Google bills a
-// Places (New) request at the tier of the most expensive field in the mask, and
-// all four of those are ENTERPRISE fields, not Pro. So Text Search bills at $35
-// per 1,000 rather than the Pro $32, Place Details at $20 rather than $17, and
-// the free monthly allowance for each is 1,000 calls rather than 5,000. Place
-// Details asks for two more Enterprise fields besides those four,
-// nationalPhoneNumber and websiteUri (services/placeDetailsCache.js), so it
-// reaches the Pro price only if those go too.
-//
-// WHERE THE MONEY ACTUALLY IS, because the rate delta is the small half. Pro
-// saves $3 per 1,000 on either SKU — 9% of Text Search, 15% of Place Details.
-// The free allowance is the big half and it is a step, not a slope: below 1,000
-// calls a month both tiers cost $0, and above 5,000 both tiers charge for
-// everything past their cap, so the tier only really decides the bill BETWEEN
-// those two numbers. At exactly 5,000 Text Searches a month Enterprise costs
-// $140 and Pro costs nothing. That band is ahead of Flock, not behind it.
-//
-// AND IT IS STILL NOT AVAILABLE, which is the correction to the correction.
-// Three of the four are TRAINED MODEL COLUMNS. services/mlPredictor.js
-// buildFeatureMap emits `rating`, `price_level`, `review_count` and
-// `log_review_count` from exactly these Google fields, and it fills a missing
-// one with the corpus median instead of failing — so striking them from a mask
-// does not break a screen, it silently scores every venue as a 4.0-star,
-// mid-priced, zero-review venue and keeps answering. That is train/serve skew.
-// routes/badge.js and routes/venueDashboard.js each shipped
-// a version of this and each was found as a product bug. `currentOpeningHours`
-// is not a model input but drives the closed-hours zeroing, `isOpen` and the
-// hours list, and dropping it alone moves neither SKU while the other three stay.
-// __tests__/placesFieldMaskModelInputs.test.js now pins all ten masks so this
-// cannot be re-proposed as a billing change; it is a retrain.
-//
-// THE SAVING THAT IS REAL AND IS NOT A TIER CHANGE: TAKEN, in 7348c95
-// (2026-08-20). Opening one venue's detail screen used to make TWO paid
-// Enterprise Place Details calls for the same place id. frontend/src/App.js
-// openVenueDetail fires getVenueDetails and getCrowdPrediction in one
-// Promise.allSettled; the first was routes/venueSearch.js runPlaceDetails and
-// the second routes/crowd.js fetchVenueFromGoogle, whose mask was a strict
-// subset of the first's. They cached separately (5 min on place id; 10 min on
-// place id + hour, so the second missed on every hour boundary) and charged the
-// shared ledger twice.
-//
-// Both now read one raw Places response from services/placeDetailsCache.js and
-// project the fields they need out of it. NO FIELD MASK CHANGED: the shared
-// mask is venueSearch's old DETAILS_FIELD_MASK, the superset, so this carries
-// none of the model risk above, which is exactly why it was available when the
-// tier change was not. The key dropped the hour, because that hour protects the
-// DERIVED PREDICTION (which really does change hour to hour) and never
-// protected the Places payload, whose only request-time field is
-// currentOpeningHours.openNow. The in-flight coalescing is the load-bearing
-// half: the duplicate pair is SIMULTANEOUS, so a cache the leader has not
-// filled yet cannot help the follower.
-//
-// WHAT IT DOES TO THE NUMBERS ON THIS PAGE. One venue-detail open costs ONE
-// Place Details call instead of two, so the Place Details half of the
-// `places-other` line below is halved at the source. Nothing here needed a
-// constant changed, and that is a property worth stating rather than a
-// coincidence: buildObserved reads the live ledger
-// (placesBudgetStatus().globalUsed) and buildWorstCase reads the live ceiling,
-// so both follow the real call volume down on their own. There is no hardcoded
-// "calls per venue open" anywhere in this file, and routes/admin.js passes
-// meter readings rather than assumptions, so the admin Costs panel needed no
-// change either. The band it quotes is the same WIDTH and lower at both bounds.
-// Measured on the real routers: two concurrent requests for one place id, one
-// upstream call, one ledger unit (__tests__/placeDetailsSharedCache.test.js).
-//
-// The two were never alternatives, which is worth saying plainly: 50% of the
-// calls beats 15% of the rate on the same SKU, and it does it without touching
-// a trained column.
-// ---------------------------------------------------------------------------
+// What each paid API call costs, for the money hub's estimates.
 
 const { VISION_UNIT_PRICE_USD } = require('../utils/visionBudget');
 
-// Average days in a month, used everywhere a per-day figure is annualised to a
-// month. 365.25/12. One constant so the monthly numbers on the dashboard all
-// agree with each other.
+// Average days in a month, used everywhere a per-day figure is annualised to a month.
 const DAYS_PER_MONTH = 30.4375;
 // The longest month, for a figure that claims to be a ceiling.
 const CEILING_DAYS_PER_MONTH = 31;
 
-// ---------------------------------------------------------------------------
-// THE RATE CARD
-// ---------------------------------------------------------------------------
-// Every entry carries `checked` (the date a human last read the vendor's own
-// pricing page) and `source` (that page). Update both together or not at all:
-// a rate moved without its date is a rate nobody can audit.
+// The rate card Every entry carries `checked` (the date a human last read the vendor's
+// own pricing page) and `source` (that page).
 
 const RATES = {
-  // Gemini. Priced per MILLION tokens, input and output separately. Thinking
-  // tokens bill at the OUTPUT rate on all of these.
-  //
-  // gemini-3.7-flash is on promotional pricing that DOUBLES on 2027-01-01.
-  // Roost's whole variable cost is this model, so that date is a real event for
-  // this business and both rate cards are carried rather than only today's.
-  //
-  // Google deprecated gemini-3.7-flash on 2026-10-08 and routes every request
-  // for it to gemini-3.8-flash, so those calls bill at 3.8 Flash's price. The
-  // pricing page no longer lists 3.7 Flash; 3.8 Flash is listed at the same
-  // figures and the same 2027-01-01 doubling (read 2026-11-06), so the 3.7
-  // card stands and 3.8 is carried beside it for a model swap.
+  // Priced per MILLION tokens, input and output separately.
   gemini: {
     checked: '2026-11-06',
     source: 'https://aistudio.google.com/docs/pricing',
@@ -185,23 +46,14 @@ const RATES = {
     },
   },
 
-  // Google Places (New). Per 1,000 requests, with a per-SKU monthly free cap.
-  // The tier names are Google's and they are decided by the FIELD MASK, not by
-  // the endpoint. See the correction in the header.
-  // The prices are on Google's price list: the SKU details page this used to
-  // cite stopped quoting them and links to the list (2026-11-06).
+  // Per 1,000 requests, with a per-SKU monthly free cap.
   places: {
     checked: '2026-11-06',
     source: 'https://developers.google.com/maps/billing-and-pricing/pricing',
     skus: {
       textSearchEnterprise: { label: 'Text Search (Enterprise fields)', perThousand: 35.00, freePerMonth: 1000 },
       detailsEnterprise: { label: 'Place Details (Enterprise fields)', perThousand: 20.00, freePerMonth: 1000 },
-      // Nearby Search is its OWN SKU with its own free allowance, not a Text
-      // Search. routes/venueDashboard.js calls places:searchNearby for the
-      // owner's competitor set. It is carried here so the surface is on the
-      // record; it does not widen the band the panel quotes below, because
-      // Nearby and Text Search price identically at $35 and Place Details is
-      // still the cheapest of the three.
+      // Nearby Search is its OWN SKU with its own free allowance, not a Text Search.
       nearbySearchEnterprise: { label: 'Nearby Search (Enterprise fields)', perThousand: 35.00, freePerMonth: 1000 },
       photos: { label: 'Place Details Photos', perThousand: 7.00, freePerMonth: 1000 },
       // Carried for the comparison the correction above describes: what the
@@ -213,9 +65,8 @@ const RATES = {
     },
   },
 
-  // Cloud Vision SafeSearch. The per-unit price is NOT restated here: it is
-  // imported from utils/visionBudget.js, which already owns it and already
-  // prints it in its own log lines. Two copies of a price is how they drift.
+  // The per-unit price is NOT restated here: it is imported from utils/visionBudget.js,
+  // which already owns it and already prints it in its own log lines.
   vision: {
     checked: '2026-11-06',
     source: 'https://cloud.google.com/vision/pricing',
@@ -223,12 +74,8 @@ const RATES = {
     freePerMonth: 1000,
   },
 
-  // OpenWeatherMap. services/weatherService.js calls data/2.5/weather and
-  // data/2.5/forecast, which are free-plan endpoints: 60 calls a minute and
-  // 1,000,000 calls a month at no charge. WX_DAILY is 950, so even a maxed day
-  // every day of the month lands around 29,000 calls, three percent of the free
-  // allowance. This is $0 and stays $0 until the call volume grows by a factor
-  // of thirty.
+  // services/weatherService.js calls data/2.5/weather and data/2.5/forecast, which are
+  // free-plan endpoints: 60 calls a minute and 1,000,000 calls a month at no charge.
   weather: {
     checked: '2026-11-06',
     source: 'https://openweathermap.org/price',
@@ -237,31 +84,8 @@ const RATES = {
     perCallOverFree: null, // Not applicable to the endpoints this repo calls.
   },
 
-  // Ticketmaster Discovery. Free public tier, 5,000 calls a day.
-  //
-  // THERE ARE THREE LEDGERS, NOT TWO. This block said two — routes/events.js at
-  // 2,000/day and services/nightContext.js at 200/day — and concluded "2,200
-  // does". The third is services/mlPredictor.js EVENT_DAILY_BUDGET at
-  // 1,500/day, which is where every crowd prediction's event enrichment is
-  // charged: the card, the vote list, the alternatives list, the public demo,
-  // the owner dashboard and the advisor all converge on it. It was the only one
-  // of the three with no status reader, which is how a file whose whole purpose
-  // is to be a complete inventory came to be short a whole ledger.
-  //
-  // The repo-wide ceiling is therefore 3,700 a day, not 2,200. That is still
-  // inside the free tier, so the CONCLUSION survives and the arithmetic behind
-  // it did not: 2,200 of 5,000 leaves 2,800 of headroom and 3,700 leaves 1,300,
-  // which is the difference between "nowhere near" and "within one more
-  // surface of it". A fourth ledger is now a decision rather than an accident.
-  //
-  // THE FOURTH IS THE ML COLLECTOR (2026-10-29), on the same key in its own
-  // process (scripts/ml/eventService.js). Its widened hourly sweep asked about
-  // 3,200 times a run and spent the whole 5,000 in the first run or two after
-  // each daily reset, so all three ledgers above met 429 all day. It now stops
-  // when Ticketmaster's own Rate-Limit-Available header is down to the three
-  // ledgers' 3,700 (TM_APP_RESERVE), so it spends at most the 1,300 of
-  // headroom. Its calls are in no ledger here, because they happen in another
-  // process: the observed Ticketmaster line counts the app's calls only.
+  // This block said two — routes/events.js at 2,000/day and services/nightContext.js at
+  // 200/day — and concluded "2,200 does".
   ticketmaster: {
     checked: '2026-11-06',
     source: 'https://developer.ticketmaster.com/products-and-docs/apis/getting-started/',
@@ -269,17 +93,7 @@ const RATES = {
     perCallOverFree: null,
   },
 
-  // Resend. The account is on the free plan: 100 emails a day and 3,000 a
-  // month. EVERY email counts against both, not just the Monday venue digest:
-  // each signup verification, password reset and notice is one. At either cap
-  // Resend sends nothing more until that window resets, so the daily 100 is
-  // the one a busy launch day hits first, and at it new accounts cannot
-  // verify until the reset. The money hub reads live usage from Resend's
-  // /usage API (services/resendUsage.js) and warns at 80% of either cap.
-  //
-  // The next plan up, as resend.com/pricing listed it on 2026-10-08 and again
-  // on 2026-11-06: Pro at $20 a month for 50,000 emails with no daily limit,
-  // then $0.90 per 1,000 past that (a 100,000 tier is $35 a month).
+  // The account is on the free plan: 100 emails a day and 3,000 a month.
   resend: {
     checked: '2026-11-06',
     source: 'https://resend.com/pricing',
@@ -299,10 +113,6 @@ const RATES = {
   // search and 3D sessions each have their own. Past an allowance the extra use
   // bills automatically at the end of the billing period, up to the spending
   // limit below, where every key stops until the next period.
-  //
-  // baseUsd is here to describe the plan. The bill itself is the live expense
-  // row ($30.00 plus $1.80 Pennsylvania tax), so no code line carries it: a
-  // second copy would count the same $30 twice next to that row.
   maptiler: {
     checked: '2026-11-06',
     source: 'https://www.maptiler.com/cloud/pricing/',
@@ -322,9 +132,6 @@ const RATES = {
     requestsPerStaticImage: 15,
   },
 
-  // PostHog. Product analytics events. posthog.com/pricing draws its per-event
-  // prices in the browser, so the source is the product's own price table,
-  // which states them in the page (2026-11-06).
   posthog: {
     checked: '2026-11-06',
     source: 'https://posthog.com/docs/product-analytics/pricing',
@@ -351,9 +158,8 @@ const RATES = {
     percentOverFree: 1.0,
   },
 
-  // Stripe. No monthly fee: a share of each successful card payment, plus the
-  // Billing share on a subscription. Stripe Tax adds its own share only where a
-  // tax registration exists. Nothing has been charged, so this costs $0.
+  // No monthly fee: a share of each successful card payment, plus the Billing share on a
+  // subscription.
   stripe: {
     checked: '2026-11-06',
     source: 'https://stripe.com/pricing',
@@ -362,10 +168,8 @@ const RATES = {
     billingPercent: 0.7,
   },
 
-  // Push. Both legs are free and neither publishes a per-message price. FCM is
-  // listed as no-cost on both Firebase plans; APNs is included with the Apple
-  // Developer Program. The APNs line is a conclusion from an ABSENCE of any
-  // published price, which is weaker evidence than a quoted zero.
+  // FCM is listed as no-cost on both Firebase plans; APNs is included with the Apple
+  // Developer Program.
   push: {
     checked: '2026-11-06',
     source: 'https://firebase.google.com/pricing',
@@ -374,10 +178,6 @@ const RATES = {
     apnsNote: 'Free by absence of any published price, not by a quoted figure.',
   },
 
-  // Store commissions. Not a cost today (nothing is purchasable) but the number
-  // that decides what a subscription is actually worth when it is. The source
-  // states the 15%; the 30% first year and 15% after a year of paid service are
-  // on developer.apple.com/app-store/subscriptions (both read 2026-11-06).
   stores: {
     checked: '2026-11-06',
     source: 'https://developer.apple.com/app-store/small-business-program/',
@@ -397,44 +197,7 @@ const RATES = {
 const MAPTILER_SPEND_CAP_USD = 20;
 const MAPTILER_SPEND_CAP_CHECKED = '2026-10-07';
 
-// ---------------------------------------------------------------------------
-// FIXED COSTS — the bills that arrive whether anybody uses the app or not.
-// ---------------------------------------------------------------------------
-// UPDATE THESE WHEN A BILL CHANGES, and move `checked` when you do. `verified`
-// means a human has seen this exact number on an invoice or a dashboard, not
-// merely on the vendor's public pricing page. An unverified line is still
-// counted in the total, and the total says how many of its lines are unverified
-// rather than hiding them.
-//
-// `kind` SPLITS THE BILL INTO THE TWO THINGS PEOPLE ACTUALLY MEAN BY IT.
-//
-//   'infrastructure' — a bill a user causes. Serving the product needs it, and
-//                      it is the number that belongs beside a price when
-//                      anybody asks what a customer costs or how many
-//                      customers cover the running of this thing.
-//   'tooling'        — a bill the DEVELOPER causes. Real recurring money that
-//                      no user has ever caused a dollar of: it would keep
-//                      arriving at zero users and stop the day the building
-//                      stops, which is the opposite of how infrastructure
-//                      behaves.
-//
-// Quoting a combined total as the cost of service overstates it by every
-// tooling bill, so the split is a field and the panel shows both figures
-// rather than one that is wrong for both questions.
-//
-// NO TOOLING LINE LIVES HERE ANY MORE (2026-09-25). This file is published,
-// and which tools a company pays for, and at what price, is its own business.
-// Tooling bills are rows in business_expenses (migration 080) with kind
-// 'tooling', entered from the admin dashboard, and services/moneyHub.js adds
-// them to these lines. Every line below is infrastructure, and
-// __tests__/costModel.test.js fails if a 'tooling' line is added back.
-//
-// RAILWAY IS NOT ON THIS LIST (2026-09-28). It sat here at $20.00, the Pro
-// plan's fee, but that fee only buys $20 of usage credit and everything past
-// the credit is billed on top, so the real bill ran higher than any flat line
-// could say. It is a RECONCILED line now, read off Railway's own estimate and
-// updated from the dashboard like the Google Cloud one. Putting a Railway
-// figure back here as well would count the plan fee twice.
+// Fixed costs — the bills that arrive whether anybody uses the app or not.
 
 const FIXED_MONTHLY = [
   {
@@ -493,9 +256,6 @@ const FIXED_ANNUAL = [
     usd: 11.17,
     verified: false,
     kind: 'infrastructure',
-    // Not moved on 2026-11-06: the registrar page still says only that it
-    // charges at cost and names no .com price, so nothing re-read the $11.17
-    // that day.
     checked: '2026-10-03',
     source: 'https://www.cloudflare.com/products/registrar/',
     note: 'Registered at Cloudflare Registrar (the .com registry record names Cloudflare, Inc.) on 2026-02-28, renewing 2027-02-28. Cloudflare charges the registry fee at cost: Verisign\'s wholesale price plus ICANN\'s $0.20 fee (raised from $0.18 on 2025-07-01, ICANN FY26 registrar fees), about $10.46 when this was registered and $11.17 since 2026-11-01, when the wholesale price rose to $10.97, so the next renewal is $11.17. Checked 2026-10-03; on 2026-11-06 the registrar page named no .com price, so the date stays. Not verified because no Cloudflare invoice is on file; set verified from the renewal receipt.',
@@ -515,21 +275,8 @@ const ONE_TIME = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// READING THE RECONCILED BLOCK, DASHBOARD OVER CODE (2026-09-01)
-// ---------------------------------------------------------------------------
-// RECONCILED above is the seed and the fallback. Migration 059 adds
-// cost_reconciled, one row per line id, written from the admin dashboard, so
-// recording a paid invoice no longer means editing this file and deploying.
-// This merges the rows over the constants: a line with a row reads the row,
-// a line without one reads the constant, and every line says which. Every
-// line carries its own date, because two vendors are read on two different
-// days. The block carries the newest of them as `asOf` and the oldest as
-// `oldestAsOf`, and anything judging freshness (the cost heartbeat, the
-// panel's "only as current as" sentence) reads the lines or the oldest date,
-// so a fresh Railway entry can never make a stale Google figure look current.
-// A database failure returns the constants, marked, so a panel or a heartbeat
-// degrades to the code figure rather than to nothing.
+// This merges the rows over the constants: a line with a row reads the row, a line
+// without one reads the constant, and every line says which.
 async function readReconciled(pool) {
   const byId = new Map();
   let readError = null;
@@ -561,17 +308,12 @@ async function readReconciled(pool) {
         label: l.label,
         usdPerMonth: row.usdPerMonth,
         asOf: row.asOf,
-        // The row's own note or none. The code note is not a fallback for it:
-        // it is written about ONE invoice (the $31.19 paid on 2026-09-01 when
-        // this was found), so borrowing it put "A $31.19 invoice was
-        // paid..." under every later figure recorded here, and a money panel
-        // showed two contradictory amounts for the same line.
+        // The row's own note or none.
         note: row.note || null,
         readFrom: l.readFrom,
         source: 'dashboard',
-        // The figure this saved one replaced (migration 115), never the code's
-        // older receipt: that can be two periods back. A row saved before 115
-        // has none and sits out the comparison until its next save.
+        // The figure this saved one replaced (migration 115), never the code's older
+        // receipt: that can be two periods back.
         previous: row.previous,
       };
     }
@@ -588,13 +330,8 @@ async function readReconciled(pool) {
   };
 }
 
-// RECORDING A RECONCILED FIGURE: the one statement both writers use, the
-// dashboard's form (routes/admin.js POST /costs/reconciled) and a forwarded
-// receipt (services/receiptInbox.js). The figure a save replaces is kept
-// beside it (migration 115), so the hub compares a new bill with the one
-// before it: on the first save the code's figure, after that the row's own.
-// Parameters: line id, dollars, as-of date, note, who saved it (null for a
-// receipt), and the code's figure and date for a first save.
+// The one statement both writers use, the dashboard's form (routes/admin.js POST
+// /costs/reconciled) and a forwarded receipt (services/receiptInbox.js).
 const RECONCILED_SAVE_SQL = `INSERT INTO cost_reconciled (line_id, usd_per_month, as_of, note, updated_at, updated_by, previous_usd_per_month, previous_as_of)
        VALUES ($1, $2, $3, $4, NOW(), $5, $6::numeric, $7::date)
        ON CONFLICT (line_id) DO UPDATE
@@ -606,14 +343,7 @@ const RECONCILED_SAVE_SQL = `INSERT INTO cost_reconciled (line_id, usd_per_month
              updated_at = NOW(),
              updated_by = EXCLUDED.updated_by`;
 
-// ---------------------------------------------------------------------------
 // WATCHLIST — costs that are not on the bill today and could be tomorrow.
-// ---------------------------------------------------------------------------
-// A cost inventory that lists only what is currently charged is the one that
-// gets surprised. These are the live exposures found by a full sweep of the
-// repo on 2026-08-20: none of them appears on an invoice right now, each of
-// them could. `usd` is null wherever no number can be defended, and a null
-// stays null rather than becoming a plausible guess.
 const WATCHLIST = [
   {
     id: 'maptiler-satellite',
@@ -673,22 +403,7 @@ const WATCHLIST = [
   },
 ];
 
-// ---------------------------------------------------------------------------
 // RECONCILED — what a human has actually seen on a bill.
-// ---------------------------------------------------------------------------
-// This is the ONLY billed-money figure in the file. Everything else on the
-// dashboard is either an estimate from a meter or an arithmetic ceiling.
-//
-// EACH LINE CARRIES ITS OWN `asOf` (2026-09-28). There used to be one date for
-// the block, which was fine while the block held one vendor. Two vendors are
-// read on two different days, and one shared date would either age the fresh
-// figure or pass off the stale one as current, and the cost heartbeat judges
-// staleness per line for the same reason. `readFrom` says where the next
-// figure comes from; the heartbeat's email quotes it.
-//
-// These constants are the seed. The dashboard's reconciled-cost form writes a
-// row to cost_reconciled (migration 059) that readReconciled merges over the
-// line, so a new bill is recorded there rather than by editing this file.
 const RECONCILED = {
   lines: [
     {
@@ -719,26 +434,7 @@ const RECONCILED = {
   note: 'Read off the vendor billing pages by hand. Nothing in the app can verify this, so each line is only as current as the date beside it.',
 };
 
-// ---------------------------------------------------------------------------
-// GOOGLE QUOTA CAPS. Vendor-side ceilings, set by hand in the Cloud console.
-// ---------------------------------------------------------------------------
-// Set on 2026-08-20 on the Places API (New) service, alongside a billing budget
-// named "Flock API spend cap" that alerts at 50%, 90% and 100% of $33 a month.
-//
-// These are NOT the same kind of ceiling as the ones in buildWorstCase(). Those
-// are limits this repo enforces on itself and can raise with a deploy. These are
-// enforced by Google, they refuse the call rather than degrading it, and only a
-// human with console access can move them. That makes hitting one a real
-// failure mode with a user-visible shape: a venue card with no picture, a
-// search that finds nothing, an owner dashboard with no competitors.
-//
-// The arithmetic below is why the four numbers look arbitrary. Priced at the
-// rate card, run every day of an average month, then with each SKU's own 1,000
-// free requests a month taken off, the four together land at about $33, which
-// is the budget. So the quotas ARE the budget, expressed per day per SKU.
-// buildGoogleQuotas() recomputes that rather than restating it, so if a quota
-// or a rate is edited the agreement is rechecked instead of going quietly
-// stale.
+// Vendor-side ceilings, set by hand in the Cloud console.
 const GOOGLE_QUOTAS = {
   checked: '2026-08-20',
   project: 'project-87561d09-85ef-4d7d-a04',
@@ -757,41 +453,7 @@ const GOOGLE_QUOTAS = {
   ],
 };
 
-// ---------------------------------------------------------------------------
-// THE INVENTORY. Every outside thing Flock depends on, including the free ones.
-// ---------------------------------------------------------------------------
-// WHY THIS EXISTS SEPARATELY FROM EVERYTHING ABOVE. The blocks above answer
-// "what does this cost". They are organised by how far a number can be
-// trusted, so a vendor that charges nothing appears in whichever of them
-// happens to mention it, and several vendors appeared in none of them at all:
-// PostHog, Sentry, RevenueCat, push, Google Sign-In and Sign in with Apple were
-// all in the rate card and on no screen. This block answers a different
-// question, and it is the one that matters here: what does this actually
-// depend on. A
-// dependency that costs $0 is still a dependency, still an account somebody can
-// lock, still a terms of service, and a zero is a fact worth printing rather
-// than a reason to leave a row out.
-//
-// IT CARRIES NO NUMBERS OF ITS OWN, ON PURPOSE. Every entry is a JOIN KEY, not
-// a copy. `pricing` points at RATES, `observedLineId` at a line buildObserved()
-// produced, `fixedId` at a line in FIXED_MONTHLY / FIXED_ANNUAL / ONE_TIME,
-// `reconciledId` at a RECONCILED line, `watchlistId` at a WATCHLIST entry. The
-// panel resolves them. So there is exactly one copy of every price and every
-// sentence, and this list cannot drift from the arithmetic the way a
-// hand-typed expense array does. That has
-// already happened once here: frontend/src/App.js held its own vendor array and
-// it was five vendors out of date.
-//
-// `configuredEnv` names the environment variables that switch a dependency on.
-// buildDependencies() reports only whether they are PRESENT, never their
-// values, which turns "is this even wired up" from an assumption into a reading
-// taken from the running process.
-//
-// A dependency with no meter carries `usageNote` and reads as "not measured".
-// It must never read as 0. Those are different facts, and this repo has already
-// confused them once: the photo meter lived in memory, read zero after every
-// deploy, and under-reported the largest line on the Google bill for as long as
-// it did that.
+// Every outside thing Flock depends on, including the free ones.
 const DEPENDENCIES = [
   // -- Metered. Somebody charges per unit, or would if the volume grew. ------
   {
@@ -1052,26 +714,8 @@ const DEPENDENCIES = [
     costsNothingBecause: 'The free plan allows 100 emails a day and 3,000 a month, and every email counts, verification and password reset included. At either cap mail stops until that window resets.',
   },
   {
-    // TWO HALVES, ONE OF WHICH THIS PROCESS CANNOT SEE.
-    //
-    // The product analytics half runs in the browser off REACT_APP_POSTHOG_KEY,
-    // a build-time variable. It is live and it is the only half sending
-    // anything. The Birdie token-trace half runs here off POSTHOG_API_KEY, and
-    // that is the name below, so `configured` on this row answers a question
-    // about Birdie observability and says nothing at all about whether the app
-    // is reporting. The row used to describe both halves as running and name
-    // only the server variable, which read as "analytics is off" on a panel
-    // whose whole purpose is to stop a number being asserted without a meter
-    // behind it.
-    //
-    // MEASURED against the PostHog project on 2026-08-25: 4,000-odd events in
-    // the entire history of the project, and not one $ai_generation or
-    // $ai_span among them. routes/ai.js builds no client without
-    // POSTHOG_API_KEY, so the traces this row was written to price have never
-    // existed. The cost consequence is nil either way, well inside the free
-    // tier. The consequence that matters is that Birdie's token count and
-    // latency, the numbers behind the largest variable cost in the product,
-    // are not being recorded anywhere.
+    // The product analytics half runs in the browser off REACT_APP_POSTHOG_KEY, a
+    // build-time variable.
     id: 'posthog',
     label: 'PostHog',
     what: 'Product analytics in the app. The Birdie token traces are written and send nothing.',
@@ -1081,12 +725,8 @@ const DEPENDENCIES = [
     configuredEnv: ['POSTHOG_API_KEY'],
     configuredNote: 'POSTHOG_API_KEY is the Birdie trace leg only. The app events ride REACT_APP_POSTHOG_KEY, which is set at build time (the website\'s Cloudflare Pages build and Codemagic) and is not visible from this process, so this line can never report on them.',
     observedLineId: null,
-    // This sentence carries the whole correction, because the panel only
-    // prints configuredNote when configuredEnv is null (App.js depConfigured).
-    // With a name to read, the line below will say 'Not configured,
-    // POSTHOG_API_KEY is unset on the server', which is true of the trace leg
-    // and false of the app, and the note that explains the difference is where
-    // it will actually be read.
+    // This sentence carries the whole correction, because the panel only prints
+    // configuredNote when configuredEnv is null (App.js depConfigured).
     usageNote: 'Event volume is counted by PostHog and by nothing in this repo. The configured line below reads POSTHOG_API_KEY, which is the Birdie trace leg only: the app events ride REACT_APP_POSTHOG_KEY, a build-time variable this process cannot see. No $ai_generation event has ever reached the project, so no token trace is in that volume.',
     costsNothingBecause: 'Free below 1,000,000 events a month, and Flock has roughly no users.',
     unknownAction: 'The event count is on the PostHog billing page if you want to see how much of that allowance is gone. Setting POSTHOG_API_KEY on the Railway service is what starts the Birdie token traces; routes/ai.js already sends metrics only, with no conversation content.',
@@ -1184,10 +824,8 @@ const DEPENDENCIES = [
     checked: '2026-10-05',
   },
   {
-    // Drawn on the API since the website's move to Cloudflare Pages, whose
-    // free plan cannot afford a render. The note names the outside hosts
-    // because they are new outbound calls from the API; costModel.test.js holds
-    // the list to the hosts routes/ogCard.js actually downloads from.
+    // Drawn on the API since the website's move to Cloudflare Pages, whose free plan
+    // cannot afford a render.
     id: 'invite-share-card',
     label: 'Invite share card',
     what: 'The picture an invite link\'s preview shows in a chat: the plan\'s name, when it is and how many are going.',
@@ -1287,9 +925,6 @@ const DEPENDENCIES = [
 
 const DEPENDENCIES_CHECKED = '2026-09-30';
 
-// ---------------------------------------------------------------------------
-// Pricing helpers
-// ---------------------------------------------------------------------------
 
 function finite(n) {
   return Number.isFinite(n) ? n : 0;
@@ -1300,20 +935,7 @@ function round(n, dp = 2) {
   return Math.round(finite(n) * f) / f;
 }
 
-/**
- * Price a mixed token count.
- *
- * The ledgers in this repo record ONE number per call (usageMetadata's
- * totalTokenCount), so pricing it needs a split between input and output. That
- * split is passed in rather than assumed here, and every caller below derives
- * its share from something structural (a maxOutputTokens the code actually
- * sets, or the range services/birdieUsage.js documents for itself) rather than
- * inventing one.
- *
- * @param {number} tokens      total tokens, mixed
- * @param {number} outputShare fraction of them that are output, 0 to 1
- * @param {{inputPerMTok:number,outputPerMTok:number}} rate
- */
+/** Price a mixed token count. */
 function priceTokens(tokens, outputShare, rate) {
   const total = Math.max(0, finite(tokens));
   const share = Math.min(1, Math.max(0, finite(outputShare)));
@@ -1327,10 +949,7 @@ function priceCalls(calls, perThousand) {
   return (Math.max(0, finite(calls)) * finite(perThousand)) / 1000;
 }
 
-/**
- * Price N calls of a per-1,000 SKU with its monthly free allowance applied.
- * `alreadyUsed` is how much of the free allowance this month is already gone.
- */
+/** Price N calls of a per-1,000 SKU with its monthly free allowance applied. */
 function priceCallsAfterFree(calls, perThousand, freePerMonth, alreadyUsed = 0) {
   const used = Math.max(0, finite(alreadyUsed));
   const freeLeft = Math.max(0, finite(freePerMonth) - used);
@@ -1338,13 +957,7 @@ function priceCallsAfterFree(calls, perThousand, freePerMonth, alreadyUsed = 0) 
   return priceCalls(billable, perThousand);
 }
 
-/**
- * The Gemini rate for a model id, at a given date.
- * Unknown model ids return null rather than a guessed price: BIRDIE_MODEL and
- * ADVISOR_MODEL are raw env vars that can be set to anything from the Railway
- * dashboard, and a model this file has never heard of must read as "we cannot
- * price this", never as free.
- */
+/** The Gemini rate for a model id, at a given date. */
 function geminiRate(modelId, onDate) {
   const m = Object.prototype.hasOwnProperty.call(RATES.gemini.models, modelId)
     ? RATES.gemini.models[modelId]
@@ -1378,18 +991,7 @@ function geminiRate(modelId, onDate) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// OUTPUT SHARES — derived, not guessed.
-// ---------------------------------------------------------------------------
-// Roost's shares come straight out of the code: every advisor call passes a
-// maxOutputTokens, and the system prompt length is fixed and readable, so the
-// worst-case output fraction of one call is maxOutput / (promptTokens +
-// maxOutput). The caller passes those two numbers in.
-//
-// Birdie has no maxOutputTokens anywhere, so no structural share exists.
-// services/birdieUsage.js states the measured range for itself ("output is
-// roughly 5-10% of the total") and this file uses the EXPENSIVE end of that
-// range, because an estimate of a bill should not flatter itself.
+// Output shares — derived, not guessed.
 const BIRDIE_OUTPUT_SHARE = 0.10;
 const BIRDIE_OUTPUT_SHARE_LOW = 0.05;
 
@@ -1400,42 +1002,9 @@ function outputShareOf(promptTokens, maxOutputTokens) {
   return o / (p + o);
 }
 
-// ---------------------------------------------------------------------------
 // OBSERVED — priced from counts, and ONLY from counts.
-// ---------------------------------------------------------------------------
 
-/**
- * Price what the meters actually counted.
- *
- * EVERY ARGUMENT IS A COUNT. Not a status object, not a limits block, not a
- * remaining figure. That is the wall described in the header: this function is
- * structurally incapable of rendering a ceiling as spend, because no ceiling is
- * in scope. Do not "helpfully" widen this signature to take a meter status
- * object; __tests__/costModel.test.js will fail you, and it should.
- *
- * A count this function was not given reads as `null` (unmeasured), never as 0.
- * Zero means the meter ran and counted nothing. Null means nobody counted.
- *
- * @param {object} counts
- * @param {number} counts.birdieTokensToday      birdieUsage geminiSpendStatus().globalUsed
- * @param {string} counts.birdieModel            BIRDIE_MODEL in force
- * @param {number} counts.advisorTokensToday     advisor_spend row for today
- * @param {number} counts.advisorTokensMonth     advisor_spend summed over this month
- * @param {string} counts.advisorModel           ADVISOR_MODEL in force
- * @param {number} counts.advisorPromptTokens    the phrasing system prompt, in tokens
- * @param {number} counts.advisorMaxOutputTokens the phrasing maxOutputTokens
- * @param {number} counts.placesCallsToday       placesBudgetStatus().globalUsed
- * @param {number} counts.placesPhotoCallsToday  places_photo_spend, today
- * @param {number} counts.placesPhotoCallsMonth  places_photo_spend, this month
- * @param {object} counts.placesPhotoBudget      photoSpendStatus().limits, or null
- * @param {number} counts.visionCallsToday       visionBudgetStatus().globalUsed
- * @param {number} counts.weatherCallsToday      weatherBudgetStatus().dailyUsed
- * @param {number} counts.ticketmasterCallsToday routes/events.js day ledger
- * @param {number} counts.nightContextCallsToday nightContext's own day ledger
- * @param {number} counts.crowdEventCallsToday   mlPredictor's event day ledger
- * @param {number} counts.digestEmailsMonth      venue_digest_sends rows this month
- * @param {string} [counts.onDate]               YYYY-MM-DD, for rate selection
- */
+/** Price what the meters actually counted. */
 function buildObserved(counts = {}) {
   const c = counts || {};
   const onDate = typeof c.onDate === 'string' ? c.onDate : new Date().toISOString().slice(0, 10);
@@ -1494,27 +1063,12 @@ function buildObserved(counts = {}) {
     });
   }
 
-  // ── Google Places ─────────────────────────────────────────────────────────
-  // The shared ledger counts CALLS and does not record which SKU each one was,
-  // so the non-photo remainder is priced as a BAND between the two SKUs it
-  // could have been rather than as a single number nobody can defend.
   {
     const total = num(c.placesCallsToday);
     const photos = num(c.placesPhotoCallsToday);
     const photosMonth = num(c.placesPhotoCallsMonth);
     const photoBudget = c.placesPhotoBudget || null;
-    // THE REMAINDER IS TAKEN FROM TWO COUNTS OF THE SAME WINDOW, OR NOT AT ALL.
     // `total` is the shared ledger, in memory since this process started.
-    // `photos` above is durable and covers the whole UTC day. Subtracting the
-    // second from the first was right only on a day with no deploy, and every
-    // push deploys: 250 photos before a 14:00 deploy, 120 other calls and 30
-    // photos after it, and this line read max(0, 150 - 280) = 0 calls and $0,
-    // leaving the 120 real calls out of today's total until the process count
-    // passed the whole day's photos, which on a photo-heavy day it never does.
-    // `photosInLedger` is the photo proxy's share of `total`, counted by the
-    // ledger itself (utils/placesBudget.js photoDayCount), so the difference is
-    // exactly the non-photo calls. Without it there is nothing in the same
-    // window to subtract, and the line is unmeasured rather than guessed.
     const photosInLedger = num(c.placesPhotoCallsThisProcess);
     const other = total === null || photosInLedger === null ? null : Math.max(0, total - photosInLedger);
     const sk = RATES.places.skus;
@@ -1523,9 +1077,8 @@ function buildObserved(counts = {}) {
       label: 'Place Details Photos',
       unit: 'photos bought today',
       count: photos,
-      // The free tier is a MONTHLY allowance, so a day cannot say how much of it
-      // is left. Today's line is priced gross and the month's line below is the
-      // one that applies the free tier, rather than both guessing.
+      // Today's line is priced gross and the month's line below is the one that applies
+      // the free tier, rather than both guessing.
       usd: photos === null ? null : round(priceCalls(photos, sk.photos.perThousand), 4),
       window: 'today',
       durable: true,
@@ -1533,10 +1086,7 @@ function buildObserved(counts = {}) {
         ? `From places_photo_spend, so it survives deploys and is shared across instances. Counts photos BOUGHT from Google; cache hits are free and never counted. Priced gross here: the free tier is monthly and is applied on the month line. Daily brake ${photoBudget.burstPerDay}.`
         : 'From places_photo_spend, so it survives deploys. Counts photos BOUGHT from Google; cache hits are free and never counted.',
     });
-    // The line that is actually denominated in the configured budget. Google
-    // bills Place Photos per calendar month with the first 1,000 free, so the
-    // month is the period the money question is asked in, and the free tier is
-    // subtracted here rather than pretended away.
+    // The line that is actually denominated in the configured budget.
     lines.push({
       id: 'places-photos-month',
       label: 'Place Details Photos, month to date',
@@ -1584,10 +1134,8 @@ function buildObserved(counts = {}) {
     });
   }
 
-  // ── Free-tier upstreams ───────────────────────────────────────────────────
-  // These are counted because a meter reading nothing is worth seeing, and
-  // priced at zero because the volume is inside a published free allowance.
-  // The number that matters on each line is the headroom, not the money.
+  // Free-tier upstreams These are counted because a meter reading nothing is worth
+  // seeing, and priced at zero because the volume is inside a published free allowance.
   {
     const wx = num(c.weatherCallsToday);
     lines.push({
@@ -1604,9 +1152,6 @@ function buildObserved(counts = {}) {
 
     const tmDay = num(c.ticketmasterCallsToday);
     const ncDay = num(c.nightContextCallsToday);
-    // The third ledger. Summed with the other two rather than given its own
-    // line, because they are one vendor on one free tier and the number that
-    // matters is what the whole repo asked Ticketmaster for today.
     const ceDay = num(c.crowdEventCallsToday);
     const tm = tmDay === null && ncDay === null && ceDay === null
       ? null
@@ -1655,36 +1200,9 @@ function buildObserved(counts = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// WORST CASE — from ceilings, and ONLY from ceilings.
-// ---------------------------------------------------------------------------
+// Worst case — from ceilings, and ONLY from ceilings.
 
-/**
- * What a month would cost if every ceiling in the repo were hit every single
- * day. THIS IS NOT A BILL AND MUST NEVER BE PRESENTED AS ONE. It is the answer
- * to "how bad could this get before something stops it", which is the only
- * question a ceiling exists to answer.
- *
- * Every argument is a LIMIT. No meter reading is in scope, by design.
- *
- * @param {object} limits
- * @param {number} limits.birdieGlobalDailyTokens
- * @param {string} limits.birdieModel
- * @param {number} limits.advisorGlobalDailyTokens
- * @param {number} limits.advisorPerVenueDailyTokens
- * @param {string} limits.advisorModel
- * @param {number} limits.advisorPromptTokens
- * @param {number} limits.advisorMaxOutputTokens
- * @param {number} [limits.advisorAdvicePromptTokens]    the advice system prompt
- * @param {number} [limits.advisorAdviceMaxOutputTokens] the advice maxOutputTokens
- * @param {number} limits.placesGlobalDaily
- * @param {number} limits.visionGlobalDaily
- * @param {number} limits.weatherDaily
- * @param {number} limits.ticketmasterGlobalDaily  routes/events.js
- * @param {number} limits.crowdEventGlobalDaily    services/mlPredictor.js
- * @param {number} limits.nightContextGlobalDaily  services/nightContext.js
- * @param {string} [limits.onDate]
- */
+/** Every argument is a LIMIT. */
 function buildWorstCase(limits = {}) {
   const l = limits || {};
   const onDate = typeof l.onDate === 'string' ? l.onDate : new Date().toISOString().slice(0, 10);
@@ -1713,15 +1231,8 @@ function buildWorstCase(limits = {}) {
   {
     const cap = num(l.advisorGlobalDailyTokens);
     const rate = geminiRate(l.advisorModel, onDate);
-    // THE DEAREST CALL SHAPE, not the commonest — the same max()
-    // buildVenueUnitEconomics takes, and for the same reason, because this
-    // global cap can be drained entirely by free-text advice. Advice runs a
-    // system prompt less than half the length of the phrasing one against the
-    // same 4,096-token output ceiling, so its output fraction is roughly 0.50
-    // against the chip's 0.31, and output bills at five times input. Pricing
-    // the whole ceiling at the chip's share understated this line, which is the
-    // one line in the file whose entire job is to say how bad it could get. A
-    // caller that passes no advice pair gets the chip share, unchanged.
+    // Pricing the whole ceiling at the chip's share understated this line, which is the
+    // one line in the file whose entire job is to say how bad it could get.
     const share = Math.max(
       outputShareOf(l.advisorPromptTokens, l.advisorMaxOutputTokens),
       outputShareOf(l.advisorAdvicePromptTokens, l.advisorAdviceMaxOutputTokens)
@@ -1783,12 +1294,8 @@ function buildWorstCase(limits = {}) {
     lines.push({
       id: 'ticketmaster',
       label: 'Ticketmaster daily ceiling',
-      // THE SUM OF ALL THREE, because a worst case that names one of them is
-      // not a worst case. This line read 2,000 while the repo could spend
-      // 3,700, so the one figure on the panel that exists to answer "how bad
-      // could this get" was understating it by the largest of the three
-      // ledgers. A ceiling nobody passes stays null rather than becoming a
-      // smaller number that looks complete.
+      // The sum of all three, because a worst case that names one of them is not a worst
+      // case.
       ceiling: [l.ticketmasterGlobalDaily, l.crowdEventGlobalDaily, l.nightContextGlobalDaily]
         .map(num).reduce((a, b) => (a === null && b === null ? null : (a || 0) + (b || 0)), null),
       ceilingUnit: 'calls per day, all three ledgers',
@@ -1812,40 +1319,21 @@ function buildWorstCase(limits = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// FIXED COSTS
-// ---------------------------------------------------------------------------
 
 function buildFixed() {
   const monthly = FIXED_MONTHLY.reduce((s, e) => s + e.usd, 0);
   const annual = FIXED_ANNUAL.reduce((s, e) => s + e.usd, 0);
   const oneTime = ONE_TIME.reduce((s, e) => s + e.usd, 0);
-  // ONE_TIME is scanned for the verified flag too. Every line on it is
-  // verified today so this changes no number, and it is here because the
-  // promise this block makes to the panel is "an unverified figure says so".
-  // A list left out of the scan breaks that promise silently the first time
-  // somebody adds an unverified one-time purchase to it.
+  // ONE_TIME is scanned for the verified flag too.
   const all = [...FIXED_MONTHLY, ...FIXED_ANNUAL, ...ONE_TIME];
   const unverified = all.filter((e) => !e.verified).map((e) => e.id);
-  // HOW MUCH of the total is unverified, not merely how many lines are. Those
-  // are different sizes of problem and the panel could only say the second
-  // one: two unverified lines worth $0 and $12 read identically to two worth
-  // $0 and $119.
+  // How much of the total is unverified, not merely how many lines are.
   const unverifiedMonthly = FIXED_MONTHLY.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
   const unverifiedAnnual = FIXED_ANNUAL.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
-  // The oldest and newest dates a human last looked at any of these. Staleness
-  // is a property of the whole hand-maintained block rather than of one row,
-  // and computing it here means the panel states it instead of asking a reader
-  // to compare eight dates by eye.
+  // The oldest and newest dates a human last looked at any of these.
   const checked = all.map((e) => e.checked).filter((d) => typeof d === 'string').sort();
 
-  // THE SPLIT. Recurring money a user causes, against recurring money the
-  // developer causes. Each is expressed the one way it can be compared with
-  // the other and with a price: dollars a month, with the annual bills already
-  // spread. A line with no `kind` counts as infrastructure, because the safe
-  // default for an unclassified bill is the number that is quoted as the cost
-  // of service, so forgetting the field overstates that figure rather than
-  // hiding a bill from it.
+  // Recurring money a user causes, against recurring money the developer causes.
   const perMonthOf = (list, months) => list.reduce((s, e) => s + e.usd / months, 0);
   const isTooling = (e) => e.kind === 'tooling';
   const infraMonthly =
@@ -1865,11 +1353,8 @@ function buildFixed() {
     oneTimeUsd: round(oneTime),
     // What leaves the account every month once the annual bills are spread.
     effectiveMonthlyUsd: round(monthly + annual / 12),
-    // THE SPLIT, published. Infrastructure is the figure to quote as the cost
-    // of serving a venue; tooling is a real bill that no user causes. Together
-    // they equal effectiveMonthlyUsd. Tooling here is zero by design now:
-    // those bills live in business_expenses (migration 080), and
-    // services/moneyHub.js costsLedger is where the Costs tab reads them.
+    // Infrastructure is the figure to quote as the cost of serving a venue; tooling is a
+    // real bill that no user causes.
     infrastructureMonthlyUsd: round(infraMonthly),
     toolingMonthlyUsd: round(toolingMonthly),
     // The annual half of that on its own, so a panel showing the spread does
@@ -1883,26 +1368,8 @@ function buildFixed() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// GOOGLE QUOTA CAPS, PRICED
-// ---------------------------------------------------------------------------
 
-/**
- * What the Google-side quota caps permit, priced at the rate card.
- *
- * CEILINGS ONLY, exactly like buildWorstCase(): no meter reading is in scope
- * and none is passed. The panel puts an observed count NEXT to a quota, never
- * inside it, so the two can be compared without either becoming the other.
- *
- * The one argument is ANOTHER CEILING, which is why it is allowed here: the
- * repo has its own daily photo brake in services/photoStore.js, and the two
- * limits now overlap. Whichever is smaller is the one that actually refuses,
- * and reading a limit off the wrong side of that comparison is how a service
- * comes to be capped a third of the way below where its owner thinks it is.
- *
- * @param {object} [limits]
- * @param {number} [limits.photoBurstPerDay] photoStore PHOTO_FETCH_BURST_PER_DAY
- */
+/** What the Google-side quota caps permit, priced at the rate card. */
 function buildGoogleQuotas(limits = {}) {
   const repoPhotoBrake = Number.isFinite(limits.photoBurstPerDay) && limits.photoBurstPerDay > 0
     ? limits.photoBurstPerDay
@@ -1941,17 +1408,11 @@ function buildGoogleQuotas(limits = {}) {
     lines,
     perMonthUsdGross: gross,
     perMonthUsdAfterFree: afterFree,
-    // Do the four quotas still add up to the budget they were derived from? A
-    // rate change or a hand-edited quota breaks that agreement silently
-    // otherwise, and the panel would go on implying a cap it no longer has.
     agreesWithBudget: Math.abs(afterFree - budget) <= budget * 0.05,
     note: 'Every quota spent every day of an average month, priced at the rate card, with each free allowance taken off. A ceiling, not a bill.',
   };
 }
 
-// ---------------------------------------------------------------------------
-// THE INVENTORY, RESOLVED
-// ---------------------------------------------------------------------------
 
 /** The published free allowance of a rate-card group, in words. */
 function freeTierTextFor(groupName) {
@@ -1984,23 +1445,7 @@ function freeTierTextFor(groupName) {
 
 const RATE_GROUP_OF_PRICING_TYPE = { gemini: 'gemini', places: 'places', vision: 'vision' };
 
-/**
- * Resolve the dependency inventory against the rate card and the environment.
- *
- * The only inputs are CONFIGURATION: which Gemini model each caller is set to,
- * and which environment variable names exist. Neither is a meter and neither is
- * a ceiling, so this builder sits outside the observed / worst-case wall rather
- * than straddling it. It returns join keys and prices; the counts come from
- * buildObserved() and are joined by the panel.
- *
- * ENV VARS ARE READ FOR PRESENCE ONLY. A name is returned, a value never is.
- * This whole payload goes over the wire to an admin browser.
- *
- * @param {object} ctx
- * @param {string} [ctx.birdieModel]  BIRDIE_MODEL in force
- * @param {string} [ctx.advisorModel] ADVISOR_MODEL in force
- * @param {string} [ctx.onDate]       YYYY-MM-DD, for rate selection
- */
+/** Resolve the dependency inventory against the rate card and the environment. */
 function buildDependencies(ctx = {}) {
   const onDate = typeof ctx.onDate === 'string' ? ctx.onDate : new Date().toISOString().slice(0, 10);
   const present = (name) => {
@@ -2122,41 +1567,8 @@ function buildDependencies(ctx = {}) {
     note: 'Everything Flock reaches outside itself, including the free things. A dependency that costs nothing is still an account somebody can lock.',
   };
 }
-// ---------------------------------------------------------------------------
-// PER-VENUE UNIT ECONOMICS
-// ---------------------------------------------------------------------------
 
-/**
- * What one paying venue costs to serve, and what that leaves at the sale price.
- *
- * THE CEILING THAT ACTUALLY BINDS. Roost has three per-venue meters, all three
- * charged against the same row, and they do not bind in the order the product
- * copy implies. The daily token cap is smaller than what 50 phrased answers
- * would cost on their own: a phrased answer carries the whole phrasing system
- * prompt, so only about a sixth of the 50 the answer cap permits will fit
- * inside the token cap. The money ceiling for one venue is therefore the TOKEN
- * cap, and the token cap is what is priced here. Pricing the 50-answer cap
- * instead would overstate a venue by roughly three times.
- *
- * The exact per-call sizes are deliberately not written down in this comment.
- * They are the system prompt lengths and the maxOutputTokens values in
- * services/advisorPrompt.js, services/advisorPhrasing.js and
- * services/advisorFreeText.js, all of which move when a prompt is edited, and a
- * number copied here would be stale the first time one of them changed. The
- * caller passes them in and this function recomputes.
- *
- * @param {object} args
- * @param {number} args.priceUsd            what a venue pays per month
- * @param {number} args.perVenueDailyTokens the per-venue daily token cap
- * @param {string} args.advisorModel
- * @param {number} args.advisorPromptTokens        the phrasing system prompt
- * @param {number} args.advisorMaxOutputTokens     the phrasing maxOutputTokens
- * @param {number} [args.advisorAdvicePromptTokens]    the advice system prompt
- * @param {number} [args.advisorAdviceMaxOutputTokens] the advice maxOutputTokens
- * @param {number} [args.observedTokensMonth] real tokens one venue spent this
- *        month, from advisor_venue_spend. Null when nothing has been measured.
- * @param {string} [args.onDate]
- */
+/** What one paying venue costs to serve, and what that leaves at the sale price. */
 function buildVenueUnitEconomics(args = {}) {
   const a = args || {};
   const onDate = typeof a.onDate === 'string' ? a.onDate : new Date().toISOString().slice(0, 10);
@@ -2164,29 +1576,12 @@ function buildVenueUnitEconomics(args = {}) {
   const rate = geminiRate(a.advisorModel, onDate);
   const cap = Number.isFinite(a.perVenueDailyTokens) && a.perVenueDailyTokens > 0 ? a.perVenueDailyTokens : null;
 
-  // The output share is not one number here: a chip answer, a classifier pass
-  // and an advice answer each set a different maxOutputTokens against a
-  // different system prompt, and output bills at five times input. So the band
-  // runs from a pure-input floor to the DEAREST call shape the advisor can
-  // make, and both ends are derived from constants the code actually passes to
-  // the API rather than from a guess about the mix.
-  //
-  // The dearest shape is the one with the highest output fraction. Today that
-  // is the advice answer, not the chip answer: the two now carry the SAME
-  // 4,096-token output ceiling (both were raised on 2026-08-20, because a
-  // thinking model spends the ceiling before it writes a word), and the advice
-  // system prompt is less than half the length of the phrasing one, so advice
-  // runs at roughly a 0.50 output fraction against the chip's 0.31. Pricing the
-  // whole cap at the chip's share would understate a venue that only ever
-  // types. Do not restate either number here as a constant; both move when a
-  // prompt is edited and the caller passes them in for exactly that reason.
+  // The dearest shape is the one with the highest output fraction.
   const shareChip = outputShareOf(a.advisorPromptTokens, a.advisorMaxOutputTokens);
   const shareAdvice = outputShareOf(a.advisorAdvicePromptTokens, a.advisorAdviceMaxOutputTokens);
   const shareHigh = Math.max(shareChip, shareAdvice);
 
-  // A ceiling holds in the longest month, so it is priced over 31 days. The
-  // average month (DAYS_PER_MONTH) put "at most" $0.19 under what the same
-  // daily cap costs in October (review 2026-10-03).
+  // A ceiling holds in the longest month, so it is priced over 31 days.
   const perMonth = (share) => {
     if (cap === null || !rate) return null;
     return round(priceTokens(cap, share, rate) * CEILING_DAYS_PER_MONTH, 2);
@@ -2197,9 +1592,6 @@ function buildVenueUnitEconomics(args = {}) {
   const ceilingMonthlyLow = perMonth(0);
   const ceilingMonthlyHigh = perMonth(shareHigh);
 
-  // Same arithmetic at the post-promotion rate card, because Roost's entire
-  // variable cost doubles on that date and a margin that only holds until
-  // January is not a margin anyone should plan on.
   const later = geminiRate(a.advisorModel, '2099-01-01');
   const laterCeilingMonthlyHigh =
     cap === null || !later ? null : round(priceTokens(cap, shareHigh, later) * CEILING_DAYS_PER_MONTH, 2);
@@ -2239,9 +1631,6 @@ function buildVenueUnitEconomics(args = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// LICENCE EXPOSURES. Plans and services Flock uses outside their terms today.
-// ---------------------------------------------------------------------------
 // Each was prose in the notes above, where nothing could count it. As data,
 // the money hub can say what licensing everything properly would add to the
 // monthly burn, and stop saying it the day the fix is recorded. Flock is a
@@ -2252,12 +1641,8 @@ function buildVenueUnitEconomics(args = {}) {
 // bill whose vendor matches. Exposures fixed in code leave this list with the
 // change that fixes them.
 //
-// Left the list:
 //   dicebear  2026-10-05, avatars drawn on our own server (WATCHLIST dicebear).
-//   vercel    2026-11-05, Hobby with a commercial site on it. The site moved to
-//             Cloudflare Pages on 2026-10-21, and on 2026-11-05 nothing Flock
-//             serves ran on Vercel (the FIXED_MONTHLY vercel note has the
-//             evidence), so Vercel Pro is not needed.
+//
 //   carto     2026-11-05, CARTO basemap tiles without a CARTO key. A release
 //             no longer falls back to them without its MapTiler key; only
 //             development builds do (frontend/src/components/map/

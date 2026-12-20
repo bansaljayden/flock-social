@@ -1,17 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE MONEY HUB IN WORDS: what the admin console's Overview says about the
-// payload GET /api/admin/money returns, worked out without drawing anything.
-// ---------------------------------------------------------------------------
-//
-// The Overview (screens/RevenueScreen.js) draws these, and the admin tool
-// (tools/flock-admin/admin.mjs) prints the same lines in a terminal: the
-// month as four figures and one line per thing that needs the owner. Both
-// read this one file, so the screen and the terminal cannot word the same
-// payload two ways.
-//
-// Plain JavaScript with no imports and no JSX, so the tool can load it in
-// Node without a build step. Nothing here adds or divides a figure: the
-// server's arithmetic arrives finished, and this file turns it into words.
+// What the admin console's Overview says about the payload GET /api/admin/money returns,
+// worked out without drawing anything.
 
 // Cents to dollars, or null when there is no number to print. The minus sign
 // is the typographic one, so a loss lines up with a gain in a column.
@@ -51,9 +39,8 @@ export function hubCapMoney(cap) {
   return cap.cents % 100 === 0 ? `$${(cap.cents / 100).toLocaleString('en-US')}` : hubMoney(cap.cents);
 }
 
-// The cards the attention list at the top can send the owner to, by the id
-// each one carries. `link` is the words on the jump, named after the card's
-// own heading so it reads as where it lands.
+// The cards the attention list at the top can send the owner to, by the id each one
+// carries.
 export const HUB_CARD = {
   steps: { id: 'hub-steps', link: 'Go to the steps' },
   revenue: { id: 'hub-revenue', link: 'Go to Revenue' },
@@ -68,9 +55,7 @@ export const HUB_CARD = {
   people: { id: 'hub-people', link: 'Go to People' },
 };
 
-// WHY A FIGURE IS EMPTY, in the codes backend/services/moneyHub.js buildNet
-// sends. A figure missing a source arrives null rather than smaller, and the
-// screen says which source it is waiting for.
+// Why a figure is empty, in the codes backend/services/moneyHub.js buildNet sends.
 export const HUB_GAP_SOURCE = {
   stripe: 'Stripe',
   stripe_partial: 'a full Stripe read',
@@ -104,9 +89,8 @@ export function hubGapSentence(gaps) {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
-// The sentences behind the month's figures and the break-evens, worked out
-// once from the payload for the tiles and the card under them. Every one says
-// a server figure in words; nothing here adds or divides a figure.
+// The sentences behind the month's figures and the break-evens, worked out once from the
+// payload for the tiles and the card under them.
 export function hubSummaryWords(h) {
   const n = h.net || {};
   const be = n.breakEven || {};
@@ -136,11 +120,8 @@ export function hubSummaryWords(h) {
     revenueNote = `Stripe, after refunds, disputes and fees. ${hubGapSentence([appGap])}`;
     revenueSub = 'Stripe only, after fees';
   } else {
-    // The App Store part is read from the accounts that are Pro now, which is
-    // not every App Store sale this month (backend/services/moneyHub.js,
-    // WHERE THE APP STORE FIGURES COME FROM), so it is never shown as that.
-    // Apple's cut is an assumption: the standard rate, because the hub cannot
-    // see the Small Business Program or how long each subscriber has stayed.
+    // Apple's cut is an assumption: the standard rate, because the hub cannot see the
+    // Small Business Program or how long each subscriber has stayed.
     revenueNote = `Stripe after refunds, disputes and fees, plus App Store charges after Apple's ${n.appleCommissionPct}%, an estimate: Apple takes ${n.appleSmallBusinessPct || 15}% under the Small Business Program and from a subscriber's second year.${n.appStoreFrom === 'current_pro_accounts' ? ' The App Store part counts current Pro accounts only: a subscriber who deleted their account is not in it.' : ''}`;
     revenueSub = 'Stripe and the App Store, after fees';
   }
@@ -189,11 +170,7 @@ export function hubSummaryWords(h) {
   };
 }
 
-// THE MONTH'S FOUR FIGURES: what each of the Overview's tiles says, and what
-// the admin tool prints for the month. The figure, or the words for why there
-// is none, the short line under it, and the tone a profit or a loss takes.
-// The longer "How this is counted" sentences stay with the tiles that draw
-// them.
+// What each of the Overview's tiles says, and what the admin tool prints for the month.
 export function hubMonthTiles(h) {
   const w = hubSummaryWords(h);
   const { n, costsMissing } = w;
@@ -236,21 +213,8 @@ export function hubReceiptAmount(r) {
   return `${(r.amountCents / 100).toFixed(2)} ${r.currency}`;
 }
 
-// NEEDS YOU: every live problem the payload already carries, in one list
-// straight under the month's tiles. Each of these sits inside a long card
-// further down: a stopped collector in Health, which is the last card; an open
-// dispute near the end of Revenue; a price disagreement in Prices; the steps
-// still to do behind a summary line. Nothing here is read a second time. Each
-// row is built from a field another card draws, and jumps to that card.
-//
-// A source that was asked and did not answer is a row too, because "nothing
-// needs you" is a claim about what was checked, and a Stripe that did not
-// answer checked no dispute. A source that is not connected is not a row: with
-// no Stripe key nothing is sold through Stripe, so there is no dispute to
-// miss, and connecting one is a step the steps card already counts.
-//
-// Renewals and bills set to end are never a problem: a bill due Tuesday is
-// something to know, not something that went wrong. They are on Coming up.
+// Every live problem the payload already carries, in one list straight under the month's
+// tiles.
 export const HUB_SEVERITY = { bad: 0, warn: 1 };
 
 export function hubAttention(h) {
@@ -393,19 +357,7 @@ export function hubAttention(h) {
   if (doubles.length > 0) {
     add({ key: 'doubles', tone: 'warn', label: 'Bills possibly counted twice', value: hubCount(doubles.length), note: `${doubles.map((d) => `${d.expenseLabel} on the list and ${d.codeLabel} in the code`).join('; ')}.`, card: HUB_CARD.costs });
   }
-  // A bill charged after the day it was set to end is listed here
-  // (moneyHub.js, THE END OF A BILL), and the hub counts it as running. A
-  // bill paid ahead renewed if it was charged on or after that day, so the
-  // date on its row is wrong. A usage bill's last bill comes after it, so the
-  // server lists one only for a charge after the day that bill was expected
-  // by, and each kind is said on its own: the paid-ahead rule stated alone
-  // would make the last bill of an ended usage row read as a renewal (second
-  // review 2026-10-06). The hub holds only the day a usage charge was paid,
-  // so its words stop at what the dates show and send the owner to the
-  // invoice: an August invoice paid on Oct 2 on a bill set to end Sep 1 is
-  // later than its last bill was expected, with no use after the end date
-  // (review 2026-10-06). Each kind carries its own next step. A payload from
-  // before the cadence was sent lists only bills paid ahead.
+  // Each kind carries its own next step.
   const pastEnd = Array.isArray(costs.chargedPastEnd) ? costs.chargedPastEnd : [];
   if (pastEnd.length > 0) {
     const ahead = pastEnd.filter((x) => x.cadence !== 'usage');
@@ -429,10 +381,7 @@ export function hubAttention(h) {
   if (h.expenses && h.expenses.status === 'error') {
     add({ key: 'expenses', tone: 'warn', label: 'Expenses', value: 'Not read', note: 'The expense list could not be read, so renewals and bills counted twice were not checked.', card: HUB_CARD.expenses });
   }
-  // Receipts from email (backend/services/receiptInbox.js). One the server
-  // could not read is named by its sender and subject, all that was kept of
-  // it; a bill from a vendor the list has never seen counts nowhere until it
-  // is added. A payload from before the receipts has neither.
+  // A payload from before the receipts has neither.
   const er = h.emailReceipts;
   if (er && er.status === 'error') {
     add({ key: 'receipts', tone: 'warn', label: 'Receipts from email', value: 'Not read', note: `${er.reason || 'The receipts from email could not be read.'} New bills and receipts to check were not looked at.`, card: HUB_CARD.fromEmail });
@@ -474,10 +423,7 @@ export function hubAttention(h) {
   if (ps && ps.stale > 0) {
     add({ key: 'price-sheet', tone: 'warn', label: 'Prices to re-check', value: hubCount(ps.stale), note: `Due for a check against a receipt or a pricing page: ${ps.rows.filter((r) => r.stale).map((r) => r.label).join('; ')}.`, card: HUB_CARD.priceSheet });
   }
-  // MapTiler (moneyHub.js, THE MAPTILER READING, JUDGED). A meter that was
-  // asked and did not answer is a row, like Stripe; one with no token is not,
-  // because the steps card already counts the token. Reaching the spending
-  // limit outranks being near an allowance, and only one of the two is shown.
+  // MapTiler (moneyHub.js, THE MAPTILER READING, JUDGED).
   const mtu = costs.maptilerUsage;
   if (mtu && mtu.status === 'failed') {
     add({ key: 'maptiler', tone: 'warn', label: 'MapTiler usage', value: 'Not read', note: `${mtu.reason || 'MapTiler did not answer.'} The Flex allowances and the spending limit were not checked.`, card: HUB_CARD.costs });
@@ -509,11 +455,7 @@ export function hubAttention(h) {
       });
     }
   }
-  // Resend (moneyHub.js, THE RESEND READING, JUDGED). A meter that was asked
-  // and did not answer is a row, like MapTiler's; one with no key is not. Each
-  // cap is its own row: near it at 80%, at it from 100%, when Resend sends
-  // nothing more until the window resets. The server words the reset in New
-  // York time.
+  // Resend (moneyHub.js, THE RESEND READING, JUDGED).
   const rsu = costs.resendUsage;
   if (rsu && rsu.status === 'failed') {
     add({ key: 'resend', tone: 'warn', label: 'Email usage', value: 'Not read', note: `${rsu.reason || 'Resend did not answer.'} The daily and monthly email caps were not checked.`, card: HUB_CARD.costs });

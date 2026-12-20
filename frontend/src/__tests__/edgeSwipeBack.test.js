@@ -1,25 +1,4 @@
-/**
- * A SWIPE FROM THE LEFT EDGE GOES BACK, THE WAY THE ARROW DOES.
- *
- * Navigation is one state value with no history, so WKWebView's own back
- * swipe had nothing to go back to and the only way out of a chat, a DM, a
- * plan, Add Friends, Past flocks or a settings page was a small arrow in the
- * top left corner. hooks/useEdgeSwipeBack.js drags the screen with the finger
- * from a 20px band at the left edge and, past a third of the width or on a
- * flick, runs the same handler as the arrow.
- *
- * Sections:
- *   1. the gesture, driven with synthetic touches;
- *   2. the hook, mounted, using the handler from the latest render;
- *   3. the message row and the pin bar leave the band to the back swipe;
- *   4. every drill-in screen is wired, and the arrow and the swipe share one
- *      function, so the two can never leave differently;
- *   5. every sideways scroller those screens render keeps its own touches,
- *      because the passive listeners cannot stop it scrolling under a drag.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test edgeSwipeBack --watchAll=false
- */
+/** the gesture, driven with synthetic touches; 2. */
 
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react';

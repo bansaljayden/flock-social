@@ -1,53 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — the owner occupancy slider and the divergence strike
-// system (services/ownerReports.js, routes/venueDashboard.js /busy-now)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The stated design: an owner posts an attributable 0-100 reading that expires
-// after 90 minutes; user reports outrank it once three or more verified
-// reporters disagree; three diverged readings in 30 days suppress the venue's
-// override for a month.
-//
-// Attacking the INCENTIVE rather than the arithmetic, three properties fell
-// out, and each of them pointed the same way: the strike could only ever land
-// on a reading that was not doing any harm. All three are closed here, and
-// each test now pins the closure rather than the hole.
-//
-//   M. A READING THAT IS THE PUBLISHED NUMBER COULD NOT BE STRUCK. markDiverged
-//      was called from inside the `reporters >= MIN_CALIBRATION_REPORTERS`
-//      branch, which is the branch that returns `applied: false`. The override
-//      branch stamped nothing. So the strike system was disarmed in exactly
-//      the state it exists to punish: a venue with fewer than three verified
-//      reporters in that venue-hour over 28 days, where the owner's slider IS
-//      the number every user sees. Which branch a reading lands in is a fact
-//      about the venue's report history, not about the owner's honesty, so it
-//      was never allowed to gate the penalty. Judgement now runs above both
-//      branches, on the one test that is made of evidence.
-//
-//   N. REFRESHING THE READING WIPED THE EVIDENCE. contemporaneousReports
-//      windowed from the CURRENT row's created_at, and only the newest row per
-//      place is ever handed to applyOwnerReport. Posting again, allowed once
-//      every 60 seconds and 48 times a day, made every report filed against
-//      the previous reading fall outside the window, permanently and by
-//      construction. The window now starts where the ASSERTION starts
-//      (assertion_since), so re-posting the same number carries the evidence
-//      forward instead of dropping it.
-//
-//   O. RETRACTION WAS A FREE RESET. A retracted row is dropped by
-//      liveOwnerReport before any judgement, which is right: taking the number
-//      down is the remedy, and it has to stay free. What was not right is that
-//      it also erased what the room had said, so retract-and-re-post bought a
-//      clean slate every 60 seconds. The assertion walk counts retracted rows,
-//      so it does not any more. The asymmetry that was already correct is
-//      preserved: the suppression subquery carries no `retracted` predicate,
-//      so a strike already stamped survives retraction.
-//
-// What HELD is asserted too: the 90-minute expiry is enforced twice, one
-// account cannot be three reporters, the 25-point boundary is exclusive, and
-// suppression is keyed on the place id so it cannot be shed by moving the
-// claim to a new account.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -77,10 +28,6 @@ test.beforeEach(() => { stamps = []; otherQueries = []; });
 const settle = () => new Promise((r) => setImmediate(r));
 
 // An owner reading row exactly as LIVE_OWNER_REPORTS_SQL returns it.
-// `assertionAgoMs` is the assertion_since the read computes: the oldest of this
-// venue's recent readings that says materially the same thing. Left undefined
-// it means "this row is the whole assertion", which is what the column
-// resolves to for a first posting.
 function ownerRow({
   id = 1, percent = 95, agoMs = 0, retracted = false, diverged = false, assertionAgoMs,
 } = {}) {
@@ -96,9 +43,7 @@ function ownerRow({
   };
 }
 
-// A crowd payload the way routes/crowd.js assembles one. rawEngineScore plus
-// calibration.predictionDrift is how ownerDivergesFromReports recovers the
-// reporters' 28-day consensus.
+// A crowd payload the way routes/crowd.js assembles one.
 function payload({ reportCount, consensus, engine = 30 }) {
   const feedbackUsed = reportCount >= crowdEngine.MIN_CALIBRATION_REPORTERS;
   return {
@@ -121,30 +66,18 @@ function reports(userIds, level, atMs) {
   return userIds.map((uid) => ({ user_id: uid, crowd_level: level, created_at: new Date(atMs).toISOString() }));
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// M. THE READING THAT MATTERS IS THE READING THAT IS JUDGED
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE M: with the slider driving the published number, contemporaneous reporters stamp a strike', async () => {
   const row = ownerRow({ percent: 95, agoMs: 10 * MIN });
-  // Ten distinct verified accounts, all in the room, all saying "quiet" (20),
-  // all filed while the owner's 95 was the number on the card. That is 75
-  // points of disagreement, three times the threshold.
   const contradiction = reports([11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 1, NOW - 5 * MIN);
 
-  // This venue has fewer than three verified reporters in its 28-day
-  // calibration window for this venue-hour, which is the default state of any
-  // venue without a dense report history. It used to be the state in which no
-  // strike could ever land.
   const result = ownerReports.applyOwnerReport(payload({ reportCount: 2, consensus: 20 }), row, {
     now: NOW,
     feedbackRows: contradiction,
   });
   await settle();
 
-  // The reading still ships on THIS serve. The penalty is accrual, not
-  // censorship of the current request: three stamped rows inside 30 days is
-  // what suppresses the override, and that is enforced in the read.
+  // The reading still ships on THIS serve.
   assert.strictEqual(result.score, 95, 'the owner\'s number is still what ships on this request');
   assert.strictEqual(result.ownerReport.applied, true);
   assert.strictEqual(result.confidenceMeans, 'owner_asserted');
@@ -160,9 +93,6 @@ test('ABUSE M: with the slider driving the published number, contemporaneous rep
 test('ABUSE M2: an outranked reading is struck on the same evidence, so the branch decides nothing', async () => {
   const contradiction = reports([11, 12, 13], 1, NOW - 5 * MIN);
 
-  // Identical reading, identical room. The only difference between these two
-  // calls is how many verified reporters this venue-hour collected over the
-  // last 28 days, which is a fact about the venue's history.
   const published = ownerReports.applyOwnerReport(
     payload({ reportCount: 2, consensus: 20 }), ownerRow({ id: 6, percent: 95, agoMs: 10 * MIN }),
     { now: NOW, feedbackRows: contradiction },
@@ -182,8 +112,6 @@ test('ABUSE M2: an outranked reading is struck on the same evidence, so the bran
 
 test('ABUSE M3: no rows in hand is still no penalty, on either branch', async () => {
   // The cache-hit card path holds a cached payload with no reports behind it.
-  // Under-stamping is the safe direction for the only punitive mechanism here,
-  // and hoisting the judgement must not have changed that.
   ownerReports.applyOwnerReport(payload({ reportCount: 2, consensus: 20 }), ownerRow({ id: 4 }), { now: NOW });
   ownerReports.applyOwnerReport(payload({ reportCount: 5, consensus: 20 }), ownerRow({ id: 5 }), { now: NOW });
   await settle();
@@ -193,9 +121,8 @@ test('ABUSE M3: no rows in hand is still no penalty, on either branch', async ()
 test('ABUSE M4: a reading already stamped is not re-stamped once per serve', async () => {
   const row = ownerRow({ id: 8, percent: 95, agoMs: 10 * MIN, diverged: true });
   const contradiction = reports([11, 12, 13], 1, NOW - 5 * MIN);
-  // The override branch is the hot one: every card view, every row of every
-  // /batch, every alternatives neighbour. The guard is what keeps that from
-  // being one fire-and-forget UPDATE per serve for 90 minutes.
+  // The override branch is the hot one: every card view, every row of every /batch, every
+  // alternatives neighbour.
   for (let i = 0; i < 5; i += 1) {
     ownerReports.applyOwnerReport(payload({ reportCount: 2, consensus: 20 }), row, {
       now: NOW, feedbackRows: contradiction,
@@ -205,9 +132,6 @@ test('ABUSE M4: a reading already stamped is not re-stamped once per serve', asy
   assert.deepStrictEqual(stamps, []);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// N. REFRESHING THE READING NO LONGER WIPES THE EVIDENCE
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE N: re-posting the same false number carries the evidence forward', async () => {
   const first = ownerRow({ id: 1, percent: 95, agoMs: 40 * MIN });
@@ -219,9 +143,7 @@ test('ABUSE N: re-posting the same false number carries the evidence forward', a
     'against the reading they were actually contradicting, all three count',
   );
 
-  // The owner re-posts the same number. One request, allowed once every 60
-  // seconds. assertion_since still points at the first row, because 95 and 95
-  // are the same claim about the room.
+  // The owner re-posts the same number.
   const second = ownerRow({ id: 2, percent: 95, agoMs: 0, assertionAgoMs: 40 * MIN });
   assert.strictEqual(
     ownerReports.contemporaneousReports(contradiction, second, NOW).length, 3,
@@ -240,9 +162,6 @@ test('ABUSE N: re-posting the same false number carries the evidence forward', a
 
 test('ABUSE N2: the 48-a-day re-post cadence no longer bounds how much evidence can accumulate', () => {
   // routes/venueDashboard.js: OWNER_REPORT_DAILY_CAP = 48, one per 60 seconds.
-  // Spread evenly that is a re-post every 30 minutes, which used to be the
-  // longest any contradicting evidence could survive against a sustained false
-  // reading: a third of the nominal 90-minute life of a reading.
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
   assert.match(src, /OWNER_REPORT_DAILY_CAP\s*=\s*48/);
   assert.match(src, /INTERVAL '60 seconds'/);
@@ -296,16 +215,11 @@ test('ABUSE N4: the read computes the assertion span itself, so no caller can fo
   assert.match(sql, /ORDER BY r\.google_place_id, r\.created_at DESC/);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// THE HONEST OWNER
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('an owner who corrects a genuine mistake is not struck, and speed is not what saves them', async () => {
   const room = reports([11, 12, 13], 1, NOW - 35 * MIN); // the room says 20
 
-  // 95 was wrong. The owner corrects it to 30, which is what the room sees.
-  // A correction of more than OWNER_DIVERGENCE_POINTS is a different claim, so
-  // the read starts a fresh assertion and the old evidence does not follow it.
+  // The owner corrects it to 30, which is what the room sees.
   const correctedFast = ownerRow({ id: 21, percent: 30, agoMs: 39 * MIN, assertionAgoMs: 39 * MIN });
   const correctedSlow = ownerRow({ id: 22, percent: 30, agoMs: 5 * MIN, assertionAgoMs: 5 * MIN });
   for (const row of [correctedFast, correctedSlow]) {
@@ -316,9 +230,6 @@ test('an owner who corrects a genuine mistake is not struck, and speed is not wh
   await settle();
   assert.deepStrictEqual(stamps, [], 'one minute later or forty, a correction is a correction');
 
-  // And it is the EVIDENCE doing the work, not the fresh window: hand the
-  // corrected reading the whole run of evidence anyway and it still stands,
-  // because 30 is what the room is describing.
   const carried = ownerRow({ id: 23, percent: 30, agoMs: 5 * MIN, assertionAgoMs: 40 * MIN });
   assert.strictEqual(ownerReports.contemporaneousReports(room, carried, NOW).length, 3);
   assert.strictEqual(ownerReports.strikeableDivergence(room, carried, 30, NOW), false,
@@ -342,9 +253,6 @@ test('a busy night history did not predict is not a strike, because the 28-day b
     'the blend does disagree, and that is precedence talking, not accountability');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// O. RETRACTION IS A REMEDY, NOT A RESET
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('ABUSE O: retracting takes the number down, and takes the evidence with it no longer', async () => {
   const row = ownerRow({ id: 3, percent: 95, agoMs: 20 * MIN, retracted: true });
@@ -361,9 +269,7 @@ test('ABUSE O: retracting takes the number down, and takes the evidence with it 
   assert.strictEqual(result.ownerReport, undefined, 'the payload comes back untouched');
   assert.deepStrictEqual(stamps, [], 'nothing is published, so nothing is charged for on this serve');
 
-  // What has changed is what the retraction BUYS. Put the same number back up
-  // a minute later and the retracted row still anchors the assertion, so the
-  // reports filed against it are the evidence against the new one.
+  // What has changed is what the retraction BUYS.
   const reposted = ownerRow({ id: 4, percent: 95, agoMs: 0, assertionAgoMs: 20 * MIN });
   const back = ownerReports.applyOwnerReport(payload({ reportCount: 2, consensus: 20 }), reposted, {
     now: NOW,
@@ -391,9 +297,6 @@ test('ABUSE O2: retraction does NOT clear a strike already stamped', () => {
     'nothing on the retraction path touches diverged in either direction');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// WHAT HELD
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('HELD: the 90-minute expiry is enforced in SQL and again in JavaScript', () => {
   const sql = ownerReports.LIVE_OWNER_REPORTS_SQL.replace(/\s+/g, ' ');

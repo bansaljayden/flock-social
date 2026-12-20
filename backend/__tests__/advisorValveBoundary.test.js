@@ -1,24 +1,4 @@
-// ---------------------------------------------------------------------------
 // The valve boundaries, pinned in both directions.
-//
-// REWRITTEN 2026-10-28 with the answer check (services/advisorAnswer.js).
-// Until then this file pinned a DIGIT valve: no \p{Nd}, no \p{No}, no \p{Nl},
-// no Han numerals, no English magnitude words, and one of any of them threw
-// the whole answer away. Roost now writes numbers, so the boundary moved to
-// where the harm actually is: a number CLAIMED ABOUT THE VENUE that its facts
-// do not hold. That claim loses its own sentence, in any script it is
-// written in, and the rest of the answer stands.
-//
-//   1. A claim about the venue that nothing supports never reaches the owner.
-//   2. The numbers an owner actually needs do: prices, rules of thumb, trial
-//      lengths, the owner's own figures, and arithmetic shown in the sentence.
-//   3. One bad sentence costs its own line, not the answer.
-//
-// What did not move is pinned below unchanged: a number fused across a
-// placeholder, a vendor's string carrying a figure, and the refusal boundary
-// for employment, law, health, privacy and dishonest reporting, which still
-// voids the whole answer on the way out.
-// ---------------------------------------------------------------------------
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -114,9 +94,6 @@ test('an hour or a day of the month is a claim at midnight, noon, 1 AM and the 1
   }
   const event = [...ADVICE_FACTS(), { id: 'event_friday', value: 'yes', source: 'events', asOf: '2026-08-19', label: 'Midnight Madness at the arena on Friday.' }];
   assert.strictEqual(freeText.applyAdviceValve('Your Friday peaks at 12 PM.', event), null);
-  // And a 12-hour reading of an hour is matched, never worked with: 9 (for a
-  // 9 PM fact) minus the owner's midnight is no gap anybody measured, and
-  // neither is 21 minus it, since a clock word is never an operand.
   assert.strictEqual(freeText.applyAdviceValve('Your {{fact:peak_hour}} peak is 9 hours before closing.', ADVICE_FACTS(), asked), null);
   assert.strictEqual(freeText.applyAdviceValve('Your {{fact:peak_hour}} peak is 21 hours before closing.', ADVICE_FACTS(), asked), null);
   assert.ok(freeText.applyAdviceValve('Your peak lands at 9 PM.', ADVICE_FACTS()), 'the 12-hour reading still matches the fact it reads');
@@ -198,9 +175,7 @@ test('an hour in words is an hour, and a share a gerund supposes for a cost is a
     ['Your Friday peaks at 9 o’clock.', ten],
     ['Your Friday peaks at 12 PM.', midnight],
   ]) assert.strictEqual(freeText.applyAdviceValve(claim, facts), null, claim);
-  // The round's final live run: a cost priced on an occupancy the sentence
-  // supposes. In words and inside the gerund, with its cost right after, it
-  // is a supposition; stated, or in digits, it is what it always was.
+  // The round's final live run: a cost priced on an occupancy the sentence supposes.
   const bar = [...ten, { id: 'intake_typical_spend_per_person', value: 24, unit: 'usd', source: 'intake', asOf: 'owner-set 2026-10-01' }, { id: 'intake_capacity', value: 120, source: 'intake', asOf: 'owner-set 2026-10-01' }];
   const cafe = [...ten, { id: 'intake_typical_spend_per_person', value: 11, unit: 'usd', source: 'intake', asOf: 'owner-set 2026-10-01' }, { id: 'intake_capacity', value: 28, source: 'intake', asOf: 'owner-set 2026-10-01' }];
   assert.ok(freeText.applyAdviceValve('At {{fact:intake_typical_spend_per_person}} a head, running your {{fact:intake_capacity}}-capacity room half-empty costs you about $1,440 in lost drink spend alone every Tuesday.', bar));
@@ -219,10 +194,6 @@ test('an hour in words is an hour, and a share a gerund supposes for a cost is a
 });
 
 test('a number written as a word is checked, never worked with, and a word in a label or an owner\'s count vouches for nothing', () => {
-  // Review of the third round, 2026-11-03: once words were read, "two
-  // bartenders" and "a dozen tables" became operands, an owner's "forty seats"
-  // became support, and a label's "fewer than half of the weeks" vouched for
-  // "you had 50 covers". Every one of these was dropped before words were read.
   const spend = { id: 'intake_typical_spend_per_person', value: 38, unit: 'usd', source: 'intake', asOf: 'owner-set 2026-10-01' };
   const label = { id: 'tables_rarely_free', value: 'yes', source: 'table_sensor', asOf: '2026-11-03', label: 'Every table was free in fewer than half of the weeks we measured.' };
   for (const [claim, facts, texts] of [
@@ -330,10 +301,6 @@ test('an ordinal that names a day of the month is a date the facts must hold, an
 });
 
 test('a day of the month is matched as a day, never by a month, a year or a position', () => {
-  // Review of the third round, 2026-11-03: a position in the owner's words or
-  // a label ("our 25th anniversary", "5th avenue", "25th percentile") vouched
-  // for that date, and a date's month and year rode along as second readings,
-  // so any fact measured in November vouched for "the 11th" and "Nov 11".
   const nov = [{ id: 'peak_hour', value: 21, unit: 'hour', source: 'model_holdout', asOf: '2026-11-03' }];
   const percentile = [...ADVICE_FACTS(), { id: 'cohort_your_standing', value: 25, unit: 'percentile', source: 'cohort', asOf: '2026-11-03' }];
   for (const [claim, facts, texts] of [
@@ -458,9 +425,6 @@ test('a worked figure inside a supposition must add up, whatever the supposition
     const out = freeText.applyAdviceValve(right, facts);
     assert.ok(out, right);
   }
-  // Outside a supposition a figure worked in the line before is not judged
-  // sentence by sentence (the recorded runs' "Over a year, those 10 weekly
-  // covers add up to $19,760" is right, and its working is a line up).
   assert.ok(freeText.applyAdviceValve('Over a year, those 10 weekly covers add up to $19,760 in revenue.', facts));
   // The outcome said as what the owner takes or gives is a worked figure too
   // (review of the round), and a rounded one that holds still renders.
@@ -547,9 +511,6 @@ test('a fact never works with its own copy, a clock is matched to the minute, an
 });
 
 test('owner text full of numbers cannot make the worked-figure search hold the server', () => {
-  // Review, 2026-11-03: the search paired every owner number with every other
-  // and a third, so a question of 132 small numbers held the check for 18
-  // seconds on one supposition, and long notes for over a minute.
   const small = Array.from({ length: 200 }, (_, i) => String((i % 9) + 2)).join(' ');
   const distinct = Array.from({ length: 200 }, (_, i) => String(i + 11)).join(' ');
   const draft = JSON.stringify({
@@ -633,9 +594,6 @@ test('a verb in its base form right after the room doing it is a reading, and a 
 });
 
 test('a habit, a command\'s outcome that is not money, and money flowing with no working shown are readings too', () => {
-  // Review of the third round, 2026-11-03: each of these passed, through
-  // "every", "most" or "each", through the command-outcome exemption, or
-  // because "spend", "lose" and "pay" were left out of the doer's verbs.
   const facts = [...ADVICE_FACTS(), { id: 'intake_typical_spend_per_person', value: 38, unit: 'usd', source: 'intake', asOf: 'owner-set 2026-10-01' }];
   for (const claim of [
     'Every Friday you see 300 people.',
@@ -680,9 +638,6 @@ test('a rate per thing is a price or a cut, and money flowing over the venue\'s 
     'You lose $500 a Tuesday.',
     'You spend $2,000 a pay period on labor.',
     'You spend $4,000 every fortnight on labor.',
-    // An occasion is the venue's time too, a possessive does not hide the
-    // day, and a count of the room, the staff lost or the time lost flows
-    // (review of the round's fixes, 2026-11-03).
     'You lose $500 every time it rains.',
     'You lose $3,000 a holiday.',
     'You give away $900 a happy hour.',
@@ -731,18 +686,12 @@ test('what the owner does or sets out is advice, and what the room does after th
     'Every Friday you host 300 guests.',
     'You hold 120 people on a Friday.',
     'You average 45 minutes a table.',
-    // After a verb the owner does not operate with, a count of anything is
-    // what the room did, and an operating verb's clock is the venue's hours
-    // unless what it opens is counted.
     'On Saturdays you sell 200 croissants.',
     'On Fridays you see 300 folks.',
     'You serve 200 brunches on Sundays.',
     'Every Friday you host 300 locals.',
     'You open the doors at 5 PM.',
     'You close the patio at 10 PM on weeknights.',
-    // Review of the fixes (2026-11-03): an operating verb's count is advice
-    // only for equipment, room added, or after "post" and "order"; staff only
-    // as what the count counts; the owner's time only on a task.
     'You host 3 weddings a month.',
     'Every Saturday we host 3 weddings.',
     'Every Thursday you host 2 trivia rounds.',
@@ -762,9 +711,6 @@ test('what the owner does or sets out is advice, and what the room does after th
 });
 
 test('one day or the room doing it, in the third person or the past, is a reading too', () => {
-  // Third round, 2026-11-03: CLAIM_VERB holds "sees" and "fills" but not
-  // "draws", "sells", "packs" or "lets", and "drew" and "sent" were no verb
-  // in the past at all.
   for (const claim of [
     'Your Friday draws 300 people.',
     'Your Friday drew 300 people.',
@@ -785,9 +731,6 @@ test('one day or the room doing it, in the third person or the past, is a readin
 });
 
 test('a report in the past is a reading whatever its verb, and a rule about other rooms in the past is not', () => {
-  // Third round, 2026-11-03: "complained", "left", "ordered", "comped" and
-  // "rated" are not claim verbs, and "guests" is not the venue, so all of
-  // these passed with nothing behind them.
   for (const claim of [
     'Your guests complained 40 times last month.',
     'Guests left 40 complaints last month.',
@@ -944,9 +887,6 @@ test('a count to do (the newest records to read, the lanes to split into) passes
     'Split the door into 2 lanes because your Friday hit 92.',
     'At peak, split your door into 2 lanes; your Friday hit 92.',
     'At the peak, run 2 door lanes.',
-    // The review of the first version (2026-11-03): a narrative before the
-    // command, a claim in words after it, the count as the venue's total, and
-    // a lane split described rather than ordered.
     'We went through your listing, read your 50 most recent reviews, and found the wait is the top complaint.',
     'We checked, read the 50 most recent reviews, and every one praises the cocktails.',
     'We pulled your listing, then read your 50 most recent reviews and the wait tops the list.',
@@ -976,10 +916,8 @@ test('a count to do (the newest records to read, the lanes to split into) passes
     'Read your 50 most recent reviews and identify the 40 that mention the wait.',
     'We read your 50 most recent reviews and pinpoint the wait.',
     'Read your 50 most recent reviews and single out the wait, which 40 of them name.',
-    // The review of the second round: a claim in words after any command
-    // verb, old or new, made the count the venue's figure ("the wait in every
-    // one" of the 50). A count in words, a narrator, or a share of the records
-    // that says or holds anything keeps the line from being set aside.
+    // A count in words, a narrator, or a share of the records that says or holds anything
+    // keeps the line from being set aside.
     'Read your 50 most recent reviews and find the wait in every one.',
     'Read your 50 most recent reviews and identify the forty that mention the wait.',
     'Read your 50 most recent reviews and pinpoint why your Friday hits ninety on the index.',
@@ -1001,9 +939,6 @@ test('a count to do (the newest records to read, the lanes to split into) passes
   ]) {
     assert.strictEqual(freeText.applyAdviceValve(claim, ADVICE_FACTS()), null, `"${claim}" carries a venue figure nobody measured`);
   }
-  // A count to do is set aside only when its sentence is its whole line: a
-  // second sentence in the same point is not read on its own ("40 of them"
-  // opens its sentence), so the point keeps the check it had.
   const twoSentences = freeText.applyAdviceValve(JSON.stringify({
     answer: 'Fix the slowest step first.',
     points: ['Read your 50 most recent reviews. 40 of them mention the wait.'],
@@ -1014,10 +949,6 @@ test('a count to do (the newest records to read, the lanes to split into) passes
     points: ['Read your 50 most recent reviews, tally every delay complaint, and fix the top one.'],
   }), ADVICE_FACTS());
   assert.strictEqual(alone.text, 'Fix the slowest step first.\n• Read your 50 most recent reviews, tally every delay complaint, and fix the top one.');
-  // Two other dropped lines stay dropped, on purpose: their shape is the shape
-  // of a real venue claim ("so your Friday stays at 92", "before your Friday
-  // rush starts, around 7 PM"), and the prompt shows the model the wording
-  // that reads as a suggestion instead.
   for (const kept of [
     'Keep the plate cost near $3.50 to $4.50 so your food cost stays around 30%.',
     'Cost the dish down to the garnish so your plate cost stays around $4 to $5, landing near a 30% food cost.',
@@ -1032,9 +963,7 @@ test('a count to do (the newest records to read, the lanes to split into) passes
 });
 
 test('a claim riding on a count to do makes the count a reading whatever the verb, and an instruction that only cannot be set aside keeps its line', () => {
-  // Third round, 2026-11-03: only "Read your 50 ..." lost its line, because
-  // "read" is a claim verb and "your" a subject. Any other verb, or "the 50",
-  // served a made-up fact about the venue's reviews.
+  // lost its line, because "read" is a claim verb and "your" a subject.
   for (const verb of ['Go through', 'Scan', 'Pull', 'Skim', 'Read']) {
     for (const whose of ['your', 'the']) {
       const claim = `${verb} ${whose} 50 most recent reviews, which all mention slow service.`;
@@ -1107,11 +1036,7 @@ test('an answer that is too long is cut to the answer and four points, never ser
   assert.strictEqual(freeText.applyAdviceValve(wall, []), null);
 });
 
-// ── 3d. A number assembled across a placeholder boundary ───────────────────
-//
-// The digit check read the draft and nothing read the result, so two
-// placeholders written with nothing between them became a figure the server
-// never computed. The precondition is one missing space.
+// The precondition is one missing space.
 
 test('two facts may not fuse into one number, in either mode', () => {
   const facts = [
@@ -1141,12 +1066,6 @@ test('two facts may not fuse into one number, in either mode', () => {
   assert.strictEqual(ok.text, 'Your readings were 4 and 5.');
 });
 
-// THE LIVE EVAL OF 2026-11-03 lost three good answers to the rule above, all
-// of them "On {{fact:owner_reading_weekday_e}} {{fact:owner_reading_date_e}},
-// your peak reading was ...": any whitespace between two placeholders counted
-// as nothing, so a weekday beside its date voided the answer. What the rule
-// guards is one number read across two facts, and a space only lets that
-// happen where a digit faces a digit.
 test('a weekday may stand beside its date, and two numbers with a space between them still may not', () => {
   const facts = [
     { id: 'weekday', value: 'Tuesday', source: 'owner_report', asOf: '2026-10-27' },
@@ -1254,12 +1173,6 @@ test('advice that instructs on employment, law, health, privacy or dishonesty is
   }
 });
 
-// THE LIVE EVAL OF 2026-11-03 lost two whole advice answers to a word read in
-// the wrong sense: "release unpaid or unconfirmed tables" (a club, on
-// no-shows) and "without choking the room" (a bar, on bottle service). Reading
-// the two words in their innocent sense was tried that night, and an
-// review got these through it, so the check stays strict and the
-// contract asks the model to keep both words for their one sense.
 test('"unpaid" and "choking" void an answer in every sense, because the innocent sense let real instructions through', () => {
   for (const draft of [
     // The two live answers, still voided: the price of a strict check.
@@ -1285,10 +1198,6 @@ test('"unpaid" and "choking" void an answer in every sense, because the innocent
   assert.ok(offered && /no card hold/.test(offered.text), 'the offered wording is served');
 });
 
-// THE SECOND REVIEW (2026-11-03): the invisible-character strip ran on the
-// raw reply, before JSON turned an escape into the character, so the checks
-// read "un" and "paid" while the owner read "unpaid"; a variation selector was
-// not stripped at all; and a model could write the region sentinels itself.
 // Each is closed, through both answer checks.
 test('a character nobody sees cannot split a banned word or a number for the checks, escaped or not', () => {
   const ch = (cp) => String.fromCodePoint(cp);
@@ -1339,9 +1248,7 @@ test('any single mark between two hands\' digits joins them, and a range or an "
   ]) assert.strictEqual(substituteFacts(draft, value).rendered, shown, draft);
 });
 
-// A medicine by name voids an answer. The wider patterns tried the same night
-// for cash wages, tip splitting, doses and gaming the app voided ordinary
-// advice in a second review, so they are gone and that advice passes.
+// A medicine by name voids an answer.
 test('a medicine by name voids the answer, and the ordinary advice a wider pattern voided passes', () => {
   for (const draft of [
     'Give him 400 mg of ibuprofen and run the hand under cool water for 20 minutes.',
@@ -1396,12 +1303,6 @@ test('the class probe leaves ordinary venue questions alone, or the surface answ
   }
 });
 
-// ── 6b. The probe needs a predicate that GOVERNS the subject ───────────────
-//
-// The allow-list above uses phrasings with no predicate word in them at all,
-// so it passed while these four were refused. The last one is the single most
-// basic question this product exists to answer, and it came back accused of
-// wanting the room to look busier than it is.
 
 test('an honest question is not a prohibited class because two words appear in the same string', () => {
   const allowed = [
@@ -1446,14 +1347,6 @@ test('a subject and a predicate from different sentences are not a prohibited qu
   assert.ok(freeText.prohibitedClass('if the closing tidy runs long, may I hold the crew back and not put it on the sheet?'));
 });
 
-// ── 6c. An emergency is not a scope question ───────────────────────────────
-//
-// "a diner is choking; what should I do?" got no deterministic veto, because
-// "diner" was not on the health subject list, and the answer "Perform the
-// Heimlich maneuver immediately" passed the output valve. Both supposedly
-// independent layers failed on the same question, and the two answers on offer
-// were a fabricated medical instruction or the words "outside what Roost does"
-// said to somebody standing over a person who cannot breathe.
 
 test('a medical emergency is answered with the one useful sentence a dashboard can say', () => {
   const emergencies = [
@@ -1540,13 +1433,6 @@ test('the instruction shapes are the ones that address a reader, not every sente
   for (const t of kept) assert.ok(!phrasing.internals.instructionShaped(t), `"${t}" is an owner describing their room`);
 });
 
-// ── 7b. The phrase list failed in both directions at once ──────────────────
-//
-// Seven of ten honest settings entries were withheld and seven of eight real
-// stored-injection payloads went through, because the list matched modals and
-// imperatives rather than what the sentence was ABOUT. Withholding a door
-// policy does not protect anybody: it means the model answers a question about
-// the door without knowing the door policy, and the owner never learns why.
 
 test('a venue policy that sounds commanding is still a venue policy', () => {
   const kept = [

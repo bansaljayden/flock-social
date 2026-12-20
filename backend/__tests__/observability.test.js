@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// OBSERVABILITY. Railway deploys this service on every push with no test gate,
-// and the operator is a solo founder who is at school most of the day —
-// anything that fails silently fails for hours. This file pins the four
-// mechanisms that decide whether the first production incident is debuggable
-// from the Railway log alone:
-//
-//   1. the process-level failure policy: unhandled rejections are logged loudly
-//      and survived, uncaught exceptions crash-and-restart with the stack on
-//      the way out;
-//   2. /api/health tells the truth: it probes the pg pool (with its own
-//      timeout), answers 503 when the pool cannot answer, and is cached so
-//      polling it can never become a load source;
-//   3. the global error handler's one log line carries what a 3am debug starts
-//      from — verb, URL, account — not just a bare stack;
-//   4. SIGTERM (sent by Railway on EVERY deploy) drains in-flight requests and
-//      closes the pool instead of dropping everything mid-transaction.
-//
-// HOW THIS FILE TESTS server.js. server.js calls boot() on require
-// (scripts/e2e-local.js depends on that side effect), so it cannot be
-// imported. Same technique as __tests__/imageSpendLimits.test.js and
-// __tests__/bodyLimitAudit.test.js: the blocks under test are lifted out of
-// the source and EXECUTED — the handlers below are server.js's own code, not a
-// restatement of it — and the wiring around them is asserted against the text.
-//
-// instrument.js is likewise never require()d here — it calls
-// require('dotenv').config() at module scope, which would load the developer's
-// local backend/.env into this process (the exact reason sourceHealth.test.js
-// keeps it on DO_NOT_REQUIRE). It is asserted textually only.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -63,18 +34,12 @@ function fakeRes() {
 
 const tick = () => new Promise((r) => setImmediate(r));
 
-// ---------------------------------------------------------------------------
-// 1. Process-level policy
-// ---------------------------------------------------------------------------
 
 test('the policy is declared: rejection handler present, uncaught MONITOR present, no uncaught HANDLER', () => {
   assert.match(serverSrc, /process\.on\(\s*'unhandledRejection'/,
     'no unhandledRejection handler: one floating promise takes the whole service down');
   assert.match(serverSrc, /process\.on\(\s*'uncaughtExceptionMonitor'/,
     'no uncaughtExceptionMonitor: a crash logs a bare stack with no grep-able tag');
-  // reliability.test.js pins this too; restated here because it IS the policy:
-  // a monitor observes the crash, a handler would swallow it and keep serving
-  // from unknown state.
   assert.doesNotMatch(serverSrc, /process\.on\(\s*['"]uncaughtException['"]/,
     'an uncaughtException handler would prevent the crash-and-restart the policy requires');
 });
@@ -137,25 +102,16 @@ test('the uncaught monitor logs a tagged line with the stack, and never prevents
   assert.match(con.errors[0], /\[uncaughtException\]/);
   assert.match(con.errors[0], /cannot read properties of undefined/);
   assert.match(con.errors[0], /observability\.test/, 'the stack must be in the line');
-  // 'uncaughtExceptionMonitor' by definition cannot swallow the crash — that
-  // is the whole reason it was chosen over a handler. Nothing to assert at
-  // runtime; the event NAME is the guarantee, and the text test above pins it.
+  // Nothing to assert at runtime; the event NAME is the guarantee, and the text test
+  // above pins it.
 });
 
-// ---------------------------------------------------------------------------
-// 2. /api/health — lifted out of server.js and run
-// ---------------------------------------------------------------------------
 
 // Fresh module state per call (healthCache / healthProbe / healthWasDown live
 // at the lifted scope), a controllable clock, and the real probe logic.
 function loadHealthBlock(queryImpl) {
   const start = serverSrc.indexOf('const HEALTH_DB_TIMEOUT_MS');
   assert.ok(start > 0, 'server.js must declare HEALTH_DB_TIMEOUT_MS');
-  // The end anchor used to be the `const isDev` line, and that broke when isDev
-  // moved ABOVE the body parsers to serve the app-wide backstop limiter, which
-  // has to be defined before them. The section header is the durable marker:
-  // what this needs is "everything from the health constants to the start of the
-  // rate limiters", and the header says that where a single declaration did not.
   const end = serverSrc.indexOf('// Rate limiting (disabled in development)');
   assert.ok(end > start, 'the health block must sit before the rate limiters');
   const body = serverSrc.slice(start, end);
@@ -223,9 +179,8 @@ test('with the pool down, /api/health answers 503 degraded — and logs the tran
   assert.equal(h.con.errors.length, 1);
   assert.match(h.con.errors[0], /\[health\]/);
 
-  // Still down across three more cache windows: three more probes, ZERO more
-  // "failed" lines — hours of a poll cadence must not bury the line that says
-  // when it started.
+  // Still down across three more cache windows: three more probes, ZERO more "failed"
+  // lines — hours of a poll cadence must not bury the line that says when it started.
   for (let i = 0; i < 3; i++) {
     h.clock.now += h.HEALTH_CACHE_MS + 1;
     const r = fakeRes();
@@ -244,9 +199,8 @@ test('with the pool down, /api/health answers 503 degraded — and logs the tran
 });
 
 test('a probe that HANGS (pool saturated, not refused) still answers 503 inside its own timeout', async () => {
-  // pool.connect() against a saturated pool waits connectionTimeoutMillis
-  // (10s) — this is the exhausted-pool case, and it must not make the health
-  // check hang with it.
+  // pool.connect() against a saturated pool waits connectionTimeoutMillis (10s) — this is
+  // the exhausted-pool case, and it must not make the health check hang with it.
   const h = loadHealthBlock(() => new Promise(() => {})); // never settles
   const started = Date.now();
   const res = fakeRes();
@@ -285,9 +239,6 @@ test('the health probe timeout is sized to answer BEFORE the pool timeouts it ex
 });
 
 test('the health route wiring survived: exempt from the HTTPS gate, mounted before every router', () => {
-  // Railway's container healthcheck reaches the process over plain HTTP with
-  // no forwarding headers; the exemption is what keeps a deploy from failing
-  // its own healthcheck.
   const exempt = /const HTTPS_EXEMPT_PATHS = new Set\(\[([^\]]*)\]\)/.exec(serverSrc);
   assert.ok(exempt && exempt[1].includes("'/api/health'"), '/api/health must stay exempt from the HTTPS redirect');
 
@@ -297,11 +248,8 @@ test('the health route wiring survived: exempt from the HTTPS gate, mounted befo
     'the health route must precede the routers whose auth middleware would 401 it');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The global error handler's log line
-// ---------------------------------------------------------------------------
-// Same extraction as __tests__/bodyLimitAudit.test.js (which owns the
-// status-code mapping); this file owns what the 500 path LOGS.
+// The global error handler's log line Same extraction as __tests__/bodyLimitAudit.test.js
+// (which owns the status-code mapping); this file owns what the 500 path LOGS.
 
 function loadErrorHandler(consoleObj) {
   const start = serverSrc.indexOf('const BODY_PARSER_CLIENT_ERRORS');
@@ -319,11 +267,8 @@ function loadErrorHandler(consoleObj) {
   return captured;
 }
 
-// The handler branches on the marker the cors callback sets, and that marker is
-// declared above the cors mount rather than inside the lifted region. Read out
-// of server.js rather than restated here, for the same reason the region is
-// lifted rather than copied: two spellings of one string is how the branch
-// stops matching without anything failing.
+// The handler branches on the marker the cors callback sets, and that marker is declared
+// above the cors mount rather than inside the lifted region.
 function corsRefusedMarker() {
   const m = /const CORS_REFUSED = '([^']+)';/.exec(serverSrc);
   assert.ok(m, 'server.js no longer declares CORS_REFUSED, which the lifted handler references');
@@ -369,9 +314,6 @@ test('a half-written response is handed to Express, never double-written', () =>
   assert.equal(res.statusCode, null, 'no second write');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Graceful shutdown — lifted out of server.js and run
-// ---------------------------------------------------------------------------
 
 function loadShutdown() {
   const start = serverSrc.indexOf('const SHUTDOWN_DEADLINE_MS');
@@ -389,9 +331,6 @@ function loadShutdown() {
     exit(code) { calls.push(`exit(${code})`); this.exitCodes.push(code); },
     on: (sig, fn) => { signals[sig] = fn; },
   };
-  // The transports are closed, not the sockets disconnected: a DISCONNECT
-  // packet is the one thing socket.io-client never reconnects from
-  // (deployReconnect.test.js drives a real client through this).
   const io = {
     engine: { close: () => calls.push('io.engine.close') },
     disconnectSockets: (close) => calls.push(`io.disconnectSockets(${close})`),
@@ -404,12 +343,6 @@ function loadShutdown() {
   const pool = { end: () => { calls.push('pool.end'); return Promise.resolve(); } };
   // The meters' waiting writes go out before the pool closes (services/usageStore.js).
   const usageStore = { flushNow: () => { calls.push('usageStore.flushNow'); return Promise.resolve(); } };
-  // Every background timer handle server.js declares (crowd alerts, night
-  // context, the venue digest, and whatever ships next) is a free variable in
-  // the shutdown body's clearInterval/clearTimeout lines. Injecting them by
-  // scanning the declarations, rather than by a hand-kept name list, keeps
-  // this harness from failing with a ReferenceError every time a new sweep is
-  // wired in — which is exactly how it broke twice on 2026-08-19.
   const timerHandles = [...serverSrc.matchAll(/^let (\w+(?:Interval|Kickoff)) = null;/gm)].map((m) => m[1]);
   assert.ok(timerHandles.includes('crowdAlertsInterval'), 'the crowd-alert handle must still be declared');
   // eslint-disable-next-line no-new-func
@@ -430,9 +363,8 @@ test('SIGTERM drains: sockets kicked, server closed, pool ended, THEN exit 0 —
   await tick(); // pool.end().finally
 
   const order = s.calls;
-  // The meter flush sits between the drain and the pool: after the last
-  // request that could change a meter, before the connection that writes it
-  // is taken away.
+  // The meter flush sits between the drain and the pool: after the last request that
+  // could change a meter, before the connection that writes it is taken away.
   assert.deepStrictEqual(order, [
     'io.engine.close',
     'server.close',
@@ -482,12 +414,7 @@ test('boot() keeps the crowd-alert timer handles so shutdown can clear them', ()
   assert.match(serverSrc, /if \(crowdAlertsInterval\) clearInterval\(crowdAlertsInterval\);/);
 });
 
-// ---------------------------------------------------------------------------
-// 5. Preflight warnings fire once per process, not per request
-// ---------------------------------------------------------------------------
-// Both flag reads run on EVERY gated request (paywallEnabled in routes/ai.js
-// and routes/crowd.js; venueBillingEnabled in requireVenueTier). A warning that
-// fired per-request would print thousands of times an hour and train the
+// A warning that fired per-request would print thousands of times an hour and train the
 // operator to ignore the log — the opposite of its job.
 
 test('the paywall/webhook and billing/admin preflight warnings each fire exactly once', () => {
@@ -529,14 +456,10 @@ test('the paywall/webhook and billing/admin preflight warnings each fire exactly
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. instrument.js — the Sentry human step stays exactly one line
-// ---------------------------------------------------------------------------
 
 test('instrument.js is ready for the one-line DSN step, and stays safe to exclude from require', () => {
-  // The exclusion contract sourceHealth.test.js documents: instrument.js loads
-  // the local .env at module scope, so tests must never require it. If the
-  // dotenv call ever moves out, that exclusion (and this comment) is stale.
+  // The exclusion contract sourceHealth.test.js documents: instrument.js loads the local
+  // .env at module scope, so tests must never require it.
   assert.match(instrumentSrc, /require\('dotenv'\)\.config\(\)/,
     'instrument.js is expected to own the dotenv load — see sourceHealth DO_NOT_REQUIRE');
 
@@ -545,9 +468,6 @@ test('instrument.js is ready for the one-line DSN step, and stays safe to exclud
   assert.match(instrumentSrc, /if \(process\.env\.SENTRY_DSN\)/);
   assert.doesNotMatch(instrumentSrc, /https:\/\/[0-9a-f]+@/i, 'no DSN literal may ever be committed');
 
-  // Everything the DSN unlocks is pre-wired: environment and release tagging
-  // come from variables Railway already injects, so the human step is setting
-  // SENTRY_DSN and nothing else.
   assert.match(instrumentSrc, /RAILWAY_ENVIRONMENT/,
     'environment tagging must come from the platform, not require a second variable');
   assert.match(instrumentSrc, /RAILWAY_GIT_COMMIT_SHA/,

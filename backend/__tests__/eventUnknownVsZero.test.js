@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// AN UNCHECKED STREET IS NOT AN EMPTY ONE, AT SERVE TIME.
-//
-// mlPredictor.getNearbyEvents used to answer with one shared "no events"
-// object whether Ticketmaster listed nothing, the per-account budget refused
-// the call, the provider errored, or the request timed out. It now carries
-// `observed` and `unavailableReason` on every return. This file pins what the
-// SERVING path does with that, which is a different question from what
-// services/advisorFacts.js does with it (advisorEventProvenance.test.js) and
-// from what services/ownerReportContext.js does with it
-// (ownerReportContext.test.js).
-//
-// The serving answer has two halves and they pull in opposite directions:
-//
-//   1. THE VECTOR DOES NOT CHANGE, deliberately. prepare_features.py ends
-//      with fillna(0) over the feature columns, so every missing event value
-//      in the corpus was trained as 0, and has_nearby_event is a hard 0/1
-//      that every tree splits at 0.5. There is no in-distribution way to say
-//      "unknown" to this model, and inventing one (-1, NaN, a fractional base
-//      rate) would be the same mistake as the `?? 20` that told it 20F on
-//      every weather outage. What the no-information values produce is the
-//      right fallback anyway: with the event pathway contributing nothing, a
-//      delta model reverts to baseline plus the non-event features, which is
-//      the venue's own expectation for that slot.
-//
-//   2. THE RESPONSE DOES CHANGE. The bug was never the arithmetic. It was
-//      that nothing downstream could tell the difference, so an outage was
-//      published with the confidence of a measurement, listed Ticketmaster as
-//      a source it had not reached, and was written into
-//      venue_owner_report_context as an observation. So the response states
-//      `eventsObserved`, names the reason, and stops claiming the source.
-//      What it does NOT do is deduct a made-up number from `confidence`:
-//      nothing has measured what an unchecked listing costs, and this file
-//      would then be shipping the invented constant confidenceHonesty.test.js
-//      exists to keep out.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -87,9 +50,6 @@ const OBSERVED_QUIET = {
   nearestType: null, nearestDistance: 0, nearestName: null,
 };
 
-// ---------------------------------------------------------------------------
-// 1. THE VECTOR
-// ---------------------------------------------------------------------------
 
 test('an unobserved lookup fills the event slots the way a quiet night does, and that is the decision', async () => {
   await mlPredictor.init();
@@ -106,9 +66,7 @@ test('an unobserved lookup fills the event slots the way a quiet night does, and
 
 test('the placeholders on an unobserved shape never reach the vector as numbers', async () => {
   await mlPredictor.init();
-  // A shape that says observed:false while still carrying figures. The figures
-  // are placeholders by contract and reading them would be the original bug
-  // wearing the opposite sign: a fabricated POSITIVE.
+  // A shape that says observed:false while still carrying figures.
   const map = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, {
     observed: false, unavailableReason: 'provider_error',
     hasEvent: true, nearestAttendance: 30000, totalEvents: 9, totalAttendance: 40000,
@@ -140,9 +98,7 @@ test('an observed event still lands in the vector unchanged', async () => {
 
 test('a shape with no observed flag keeps its numbers: the vector fires on a stated failure, not on a missing field', async () => {
   await mlPredictor.init();
-  // The opposite polarity to ownerReportContext, on purpose. Writing a fact
-  // into a training corpus fails closed. Changing a live prediction's inputs
-  // must not fire on the absence of a flag.
+  // The opposite polarity to ownerReportContext, on purpose.
   const map = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, {
     hasEvent: true, nearestAttendance: 8000, totalEvents: 3, totalAttendance: 12000,
     nearestType: 'music', nearestDistance: 1.4,
@@ -151,9 +107,6 @@ test('a shape with no observed flag keeps its numbers: the vector fires on a sta
   assert.strictEqual(map.total_nearby_events, 3);
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE RESPONSE
-// ---------------------------------------------------------------------------
 
 test('a prediction made without an event lookup says so, names the reason, and pays for it', async () => {
   const ready = await mlPredictor.init();
@@ -171,10 +124,6 @@ test('a prediction made without an event lookup says so, names the reason, and p
 
   if (ready && r.predictionMethod === 'ml') {
     assert.ok(Number.isInteger(r.confidence) && r.confidence >= 0 && r.confidence <= 100);
-    // No made-up deduction. The weather penalty is the ladder's own 15 given
-    // back; there is no measured equivalent for events, and publishing an
-    // invented one as part of a percentage a user reads is the failure
-    // confidenceHonesty.test.js was written to catch.
     assert.ok(!('eventPenalty' in r.confidenceMeasurement),
       'state the missing input, do not price it at a number nobody measured');
   }
@@ -189,22 +138,6 @@ test('every hour of the strip carries the same honesty, not just the first', asy
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. THE STRIP
-//
-// predictBusyness has carried eventsObserved since the contract landed;
-// predictHourlyForecast copied hour, score, label, method and baseline out of
-// each result and dropped the provenance on the floor. Which means the ONE
-// surface that publishes a whole night at once, the owner's hourly strip, was
-// the surface with no field that separates "the provider answered and listed
-// nothing" from "the budget was gone before we asked". Both score through the
-// identical event branch, by design (part 1 above), so the bars are the same
-// bars and only the statement can tell them apart.
-//
-// The field is per entry rather than per strip because the outage is per
-// entry: each hour is its own predictBusyness call against its own event-cache
-// key, and the daily ledger can run out partway down a 24-hour strip.
-// ---------------------------------------------------------------------------
 
 test('the hourly strip states the event provenance on every entry, not just the score', async () => {
   const strip = await mlPredictor.predictHourlyForecast(VENUE, WEATHER, 18, 4, TS);
@@ -224,19 +157,12 @@ test('the hourly strip states the event provenance on every entry, not just the 
 });
 
 test('an observed strip says observed, so the flag distinguishes rather than always warning', async () => {
-  // The other polarity, and the reason it is here: a fix that hardcoded false
-  // would pass the test above. This one only passes if the value is read off
-  // the prediction.
-  //
-  // Its own coordinates, deliberately. getNearbyEvents caches on
-  // lat/lng/UTC-hour, so sharing VENUE's location would leave observed entries
-  // behind for the hours the no-key tests below score.
+  // The other polarity, and the reason it is here: a fix that hardcoded false would pass
+  // the test above.
   const listed = { ...VENUE, place_id: 'observed-strip-venue', location: { latitude: 41.88, longitude: -87.63 } };
   const realFetch = global.fetch;
   process.env.TICKETMASTER_API_KEY = 'observed-strip-test-key';
-  // Ticketmaster ANSWERING, with nothing on the street. The whole point of the
-  // field is that this and the outage above are different facts, and until the
-  // strip carried it they produced byte-identical entries.
+  // Ticketmaster ANSWERING, with nothing on the street.
   global.fetch = async () => ({ ok: true, json: async () => ({ _embedded: { events: [] } }) });
   try {
     const strip = await mlPredictor.predictHourlyForecast(listed, WEATHER, 18, 3, TS);
@@ -254,14 +180,8 @@ test('an observed strip says observed, so the flag distinguishes rather than alw
 });
 
 test('a strip hour whose prediction threw still states that nothing was checked', async () => {
-  // The loop's own catch. predictBusyness swallows everything inside its try,
-  // so reaching this exit needs a throw from the handful of lines ABOVE that
-  // try, of which the options read is the one a caller can drive. A venue with
-  // no coordinates keeps the same read out of the weather branch above the
-  // loop, so the throw lands where the test is aiming. No coordinates means
-  // null: 0 is the equator and the prime meridian, and the strip now fetches
-  // weather for a venue sitting on them (services/mlPredictor.js
-  // venueCoordinate).
+  // A venue with no coordinates keeps the same read out of the weather branch above the
+  // loop, so the throw lands where the test is aiming.
   const noCoords = { ...VENUE, place_id: 'throwing-strip-venue', location: null, latitude: null, longitude: null };
   const hostileOptions = { get userId() { throw new Error('options read failed'); } };
   const strip = await mlPredictor.predictHourlyForecast(noCoords, WEATHER, 18, 2, TS, hostileOptions);
@@ -275,10 +195,6 @@ test('a strip hour whose prediction threw still states that nothing was checked'
 });
 
 test('the exception exit of predictBusyness states the provenance the three rule engine exits already did', async () => {
-  // The fourth exit. It answers from the crowd engine after something already
-  // went wrong, and it used to return that answer with no provenance at all,
-  // which every caller that tests `eventsObserved !== false` reads as a street
-  // that was checked.
   const beforeLookup = { ...VENUE, get location() { throw new Error('coords'); } };
   const r1 = await mlPredictor.predictBusyness(beforeLookup, WEATHER, TS);
   assert.strictEqual(r1.predictionMethod, 'rule_engine_fallback');

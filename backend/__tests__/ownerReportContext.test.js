@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// OWNER-REPORT CONTEXT CAPTURE — the label's moment, recorded when it is
-// cheap and true.
-//
-// The slider (POST /busy-now) writes the only live 0-100 training labels
-// Flock has, and a label without its context is weak: at export time nothing
-// about that moment's weather, nearby events, or what Flock itself was
-// serving is reconstructable. services/ownerReportContext.js records all of
-// it into venue_owner_report_context (migration 036) at insert time. This
-// file pins the four rules that make that safe:
-//
-//   1. CAPTURE — a report insert produces one context row carrying weather,
-//      events, the last SERVED prediction (read from served_predictions,
-//      never recomputed), and the venue's own clock and category.
-//   2. NULL DEGRADATION — a weather outage, a venue outside ml_venues, or a
-//      missing serve record each store NULLs for their columns and nothing
-//      else's; the row still lands.
-//   3. NEVER BLOCKS, NEVER THROWS — the returned promise resolves even when
-//      every database read rejects, and the route calls it un-awaited.
-//   4. IDEMPOTENT — an existing context row short-circuits before any
-//      upstream spend, and the INSERT itself is ON CONFLICT DO NOTHING.
-//   5. THE SERVE IT RECORDS IS ONE THE SERVER CHOSE (migration 038). "What
-//      Flock was publishing" is written into a TRAINING corpus here, and the
-//      newest served_predictions row is not necessarily the server's own
-//      arithmetic: POST /api/crowd/batch scores a client-assembled body and
-//      records the result like any other serve. Only 'detail' serves, at the
-//      matching venue-local hour, may fill these columns.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -66,9 +37,6 @@ const VENUE_ROW = {
   venue_category: 'bar',
 };
 
-// The serve this capture SHOULD find: the detail card, scored on the venue's
-// own clock, for the hour the owner is reporting on (Wednesday 17:00 in
-// America/New_York, which is what NOW resolves to there).
 const SERVED_ROW = {
   id: 77,
   score: 62,
@@ -80,10 +48,7 @@ const SERVED_ROW = {
   local_hour: 17,
 };
 
-// A serve log the fake filters the way Postgres would. The module's WHERE
-// clause is what is under test in section 5, so a handler that returns
-// whatever it is holding regardless of the parameters would pass whether the
-// clause were there or not.
+// A serve log the fake filters the way Postgres would.
 function serveLogHandler(rows) {
   return [/FROM served_predictions/, (params) => {
     const [, day, hour] = params;
@@ -219,10 +184,6 @@ test('a quiet night stores 0 events but no fabricated nearest-event fields', asy
 
 // ── 2. NULL DEGRADATION ─────────────────────────────────────────────────────
 
-// A LOOKUP THAT FAILED IS NOT A QUIET NIGHT (migration 044). Until this was
-// fixed the failure shapes below all wrote has_nearby_event = false and
-// total_nearby_events = 0 into a training corpus, so every Ticketmaster
-// outage recorded "there were no events near this venue" for its duration.
 
 test('a refused or broken event lookup stores NULL event columns and the reason', async () => {
   const shapeFor = (reason) => ({
@@ -274,9 +235,7 @@ test('an unobserved shape carrying numbers still stores NULLs', async () => {
   assert.strictEqual(p[24], 'provider_error');
 });
 
-// Fail closed on a shape that cannot say. The flag is cheap to add, so its
-// absence means the caller predates the contract, and a caller that predates
-// the contract is exactly the one whose zeros cannot be trusted.
+// Fail closed on a shape that cannot say.
 test('an event shape with no observed flag is treated as unobserved', async () => {
   scriptHappyPath();
   await ctxService.captureOwnerReportContext(111, {
@@ -395,13 +354,6 @@ test('a venue outside ml_venues degrades geo columns AND the serve record to NUL
   assert.strictEqual(p[1], null);
   assert.strictEqual(p[19], null, 'no timezone, no local clock');
   assert.strictEqual(p[22], null, 'no category');
-  // CHANGED BY 038, deliberately. This used to keep the serve record, because
-  // the lookup was keyed on the place id alone. It is now keyed on the place
-  // id AND the venue's own hour — and a venue outside ml_venues has no clock
-  // to key on, so there is nothing to check the pairing against. A
-  // served_score nobody can tie to an hour is exactly the unverifiable figure
-  // 032 exists to stop recording, so it degrades with the rest of the geo
-  // columns rather than standing alone.
   assert.strictEqual(p[14], null, 'no clock, no serve id');
   assert.strictEqual(p[15], null, 'and no serve score to go with it');
   assert.ok(!queryLog.some((q) => /FROM served_predictions/.test(q.sql)),
@@ -544,12 +496,7 @@ test('the label exporter joins the context so every column it once shipped NULL 
   assert.strictEqual(bareRow.temperature, null);
   assert.strictEqual(bareRow.weather_condition, null);
   assert.strictEqual(bareRow.total_nearby_events, null);
-  // These two used to be pinned here as `false`, described as "unchanged
-  // pre-context behavior". They were the last place the fabricated negative
-  // survived: the exporter read `ctx_has_nearby_event === true`, which answers
-  // false for a row that has no context at all, so a reading taken before
-  // migration 036 arrived in training asserting that nothing was happening near
-  // the venue. NULL is what is actually known about it.
+  // NULL is what is actually known about it.
   assert.strictEqual(bareRow.is_raining, null, 'no context row means no reading, not "dry"');
   assert.strictEqual(bareRow.has_nearby_event, null,
     'no context row means no lookup, not "no events nearby"');
@@ -600,20 +547,8 @@ test('migration 044 provenance rides from the context table into the training ro
   assert.strictEqual(failed.total_nearby_events, null);
 });
 
-// ── 5. THE SERVE IT RECORDS IS ONE THE SERVER CHOSE (migration 038) ─────────
-//
-// This module writes "what Flock was publishing" onto a row the training
-// exporter reads. Until 038 it took the newest served_predictions row for the
-// venue, and the newest row is not necessarily the server's own arithmetic:
-// POST /api/crowd/batch scores venues out of a client-assembled body — rating,
-// review count, utcOffsetMinutes — and records the result like any other
-// serve. So anyone with an account could decide what this table says Flock was
-// publishing at any venue, without ever touching that venue's account, and the
-// number landed in a training corpus rather than in a sentence read once.
-//
-// routes/feedback.js refuses those rows for provenance
-// (__tests__/feedbackRoute.test.js); this is the same allowlist, one reader
-// over.
+// routes/feedback.js refuses those rows for provenance (__tests__/feedbackRoute.test.js);
+// this is the same allowlist, one reader over.
 
 const CTX_PLACE = 'ChIJtestplace000000000000000';
 
@@ -634,9 +569,8 @@ function captureWith(serveRows, reportId) {
 }
 
 test('THE FORGERY: a batch-sourced serve never becomes this label\'s context', async () => {
-  // The attacker's row. A real bar posted to /api/crowd/batch with rating 1.0
-  // and a 4am offset; the server published the ~5 that produced and recorded
-  // it. It is the newest serve for this venue and it is on the right hour.
+  // A real bar posted to /api/crowd/batch with rating 1.0 and a 4am offset; the server
+  // published the ~5 that produced and recorded it.
   const forged = { ...SERVED_ROW, id: 9001, score: 5, source: 'batch' };
   const out = await captureWith([forged], 501);
   assert.deepStrictEqual(out, { captured: true });
@@ -647,17 +581,13 @@ test('THE FORGERY: a batch-sourced serve never becomes this label\'s context', a
   assert.strictEqual(p[16], null);
   assert.strictEqual(p[17], null);
   assert.strictEqual(p[18], null);
-  // NULLS, NOT A FALLBACK. Every column here is nullable by design (036: NULL
-  // means not observed, never 0), so refusing is a first-class answer — and
-  // the rest of the capture is untouched by the refusal.
   assert.strictEqual(p[1], 71.2, 'the weather still landed');
   assert.strictEqual(p[19], 3, 'and the venue clock still landed');
 });
 
 test('a batch row does not shadow the honest card serve underneath it', async () => {
-  // Otherwise the attack survives in a weaker form: mint one batch row and the
-  // newest-row rule blanks the real serve, deleting this column for any venue
-  // on demand. Newest QUALIFYING, not newest-then-check.
+  // Otherwise the attack survives in a weaker form: mint one batch row and the newest-row
+  // rule blanks the real serve, deleting this column for any venue on demand.
   const out = await captureWith([
     { ...SERVED_ROW, id: 9002, score: 5, source: 'batch' },   // newest
     { ...SERVED_ROW, id: 4712, score: 62, source: 'detail' }, // the real one
@@ -669,18 +599,14 @@ test('a batch row does not shadow the honest card serve underneath it', async ()
 });
 
 test("the detail card's own client-clock fallback is not trusted here either", async () => {
-  // Google returned no utcOffsetMinutes, so that card was scored on the hour
-  // the CALLER named. The venue facts are Google's; the hour is not, and the
-  // hour is the biggest lever on the score.
+  // The venue facts are Google's; the hour is not, and the hour is the biggest lever on
+  // the score.
   const out = await captureWith([{ ...SERVED_ROW, id: 9003, score: 5, source: 'detail_client_clock' }], 503);
   assert.deepStrictEqual(out, { captured: true });
   assert.strictEqual(insertCall().params[15], null);
 });
 
 test('a pre-038 row, with no source recorded at all, is untrusted rather than assumed good', async () => {
-  // No backfill is possible: those rows genuinely do not record which door
-  // they came out of, and inventing the answer is the thing this column exists
-  // to stop doing.
   const out = await captureWith([{ ...SERVED_ROW, id: 9004, score: 5, source: null }], 504);
   assert.deepStrictEqual(out, { captured: true });
   assert.strictEqual(insertCall().params[15], null);
@@ -718,9 +644,7 @@ test('the serve lookup asks on the SAME clock it stores, and asks for it by para
 });
 
 test('the provenance filter is an ALLOWLIST in the shipped SQL, not a blocklist', () => {
-  // Asserted against the source text, not only through the fake. A blocklist
-  // (`source <> 'batch'`) re-opens this the day a fourth write path is added,
-  // and lets every pre-038 NULL-source row through in the meantime.
+  // Asserted against the source text, not only through the fake.
   const sql = ctxService.SERVED_LOOKUP_SQL;
   assert.ok(/source = 'detail'/.test(sql), 'only the detail card may fill these columns');
   assert.ok(!/source\s*(<>|!=)/.test(sql), 'no blocklist');
@@ -730,13 +654,6 @@ test('the provenance filter is an ALLOWLIST in the shipped SQL, not a blocklist'
 });
 
 test('the label exporter does not carry the served columns, so nothing bypasses this filter', () => {
-  // scripts/ml/train/ownerLabelExport.js selects the weather and event context
-  // columns and NOT served_score / served_prediction_id, so the poisoned value
-  // never had a second route into training. That is worth pinning rather than
-  // assuming: it is one line away from being untrue, and the guard that would
-  // make it safe if it changed is the one above — the value stored is already
-  // 'detail'-only, so a future SELECT that does reach for these columns
-  // inherits the filter instead of needing its own.
   const ownerExport = require('../scripts/ml/train/ownerLabelExport');
   const { text } = ownerExport.ownerCandidateQuery('philadelphia', 'SELECT 1 AS baseline');
   assert.ok(/LEFT JOIN venue_owner_report_context c/.test(text), 'the context join is still there');

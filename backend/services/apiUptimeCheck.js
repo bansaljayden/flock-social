@@ -1,38 +1,11 @@
-// ---------------------------------------------------------------------------
-// THE CHECK FROM OUTSIDE THE API PROCESS
-// ---------------------------------------------------------------------------
-// Everything else that watches this app runs inside the API process, so none
-// of it can say anything when that process is down or crash-looping, which is
-// exactly when it matters. Railway calls /api/health only at the start of a
-// deployment (its healthcheck is a deploy gate, not a monitor), so a server
-// that died at 3pm, at school, phone in a bag, is a green dashboard over a
-// dead app until a user says so.
-//
-// The hourly BestTime collector (scripts/ml/collectRealtime.js) is a separate
-// Railway service that already runs every hour, so it opens each run with one
-// GET of the public /api/health, under a ten second deadline. A failed GET is
-// asked once more RETRY_AFTER_MS later, and only a second failure mails
-// MODERATION_ALERT_EMAIL: the aim is a process that is down or crash-looping,
-// and one network blip or one slow answer on an hourly probe is neither. A
-// healthy API still costs exactly one GET. No new vendor, no new service: it
-// needs RESEND_API_KEY and MODERATION_ALERT_EMAIL set on the collector service
-// too, and every run says so in the collector's log while either is missing,
-// because an unset variable here fails silently until the day it matters.
-//
-// Once a day through ops_alert_ledger when the database is reachable from the
-// collector, and FAIL OPEN when it is not: a claim that throws means the
-// database is probably the reason the API is down, which is the one case where
-// sending an extra email is clearly right. It never throws and never stops a
-// collection run.
-// ---------------------------------------------------------------------------
+// A healthy API still costs exactly one GET.
 const emailService = require('./emailService');
 const { alertAddresses } = require('./opsAlert');
 
 const ALERT_KEY = 'api_unreachable';
 const HEALTH_TIMEOUT_MS = 10 * 1000;
-// Long enough for a dropped connection or a GC pause to clear, short enough
-// that the hourly collection run it delays barely moves. Paid only when the
-// first GET failed.
+// Long enough for a dropped connection or a GC pause to clear, short enough that the
+// hourly collection run it delays barely moves.
 const RETRY_AFTER_MS = 25 * 1000;
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -49,9 +22,7 @@ function healthUrl() {
   return `${emailService.baseApiUrl()}/api/health`;
 }
 
-/**
- * One GET, bounded. Resolves { ok, status, detail } and never rejects.
- */
+/** Resolves { ok, status, detail } and never rejects. */
 async function probeApi({ url = healthUrl(), timeoutMs = HEALTH_TIMEOUT_MS, fetchImpl = fetch } = {}) {
   try {
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } });
@@ -94,13 +65,6 @@ function describe(r, url) {
   };
 }
 
-/**
- * @param {object} deps
- * @param {{ query: Function }} deps.db   the collector's own pool, for the ledger
- * @param {Function} [deps.fetchImpl]
- * @param {number} [deps.retryAfterMs]  the wait before the second GET
- * @param {Function} [deps.sleep]       test seam for that wait
- */
 async function runApiUptimeCheck({ db, fetchImpl, retryAfterMs = RETRY_AFTER_MS, sleep = wait } = {}) {
   try {
     const missing = missingAlertConfig();

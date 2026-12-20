@@ -1,10 +1,5 @@
-// ---------------------------------------------------------------------------
-// ML pipeline correctness: the crowd score is the product, and a confidently
-// wrong score is its worst failure. These tests pin the train/inference
-// contract (feature names, order, encodings), the fail-closed model gate, the
-// timezone handling around the fake "venue wall clock" timestamps, and the
-// quota-protecting error contract of the paid BestTime wrapper.
-// ---------------------------------------------------------------------------
+// ML pipeline correctness: the crowd score is the product, and a confidently wrong score
+// is its worst failure.
 
 const { test, before } = require('node:test');
 const assert = require('node:assert');
@@ -61,16 +56,7 @@ test('a missing or malformed ship gate refuses promotion (fail closed)', () => {
 });
 
 test('an artifact gated through another model\'s quantile map is refused', () => {
-  // THE GATE CANNOT CATCH THIS AND SAYS SO. train/quick_eval.py, in the comment
-  // above QMAP_ENABLED: "nothing here compares QMAP_FITTED_ON to the model
-  // under test, and it cannot, because export_model.py stamps model_version
-  // AFTER this script runs. So a v2.7 candidate would be gated through v2.6's
-  // quantile grid and then served unmapped by mlPredictor's version check, and
-  // the two numbers would describe different products."
-  //
-  // Load time is where both facts finally exist together, so this is where it
-  // is caught. A PASS measured through arithmetic the server will not perform
-  // is not a verdict about the artifact being loaded.
+  // Load time is where both facts finally exist together, so this is where it is caught.
   const gate = _internals.evaluateShipGate;
 
   const mismatched = {
@@ -143,10 +129,7 @@ test('the vector is ordered by metadata.feature_names, value by value', () => {
   };
   const approx = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-4, `${msg}: ${a} vs ${b}`);
 
-  // 2.8.0-starling lists neither the calendar columns (its run dropped all
-  // twelve) nor is_realtime (out of the feature set since 2026-09-25), so the
-  // two this test used to read off the vector have no position in it. The map
-  // the vector is ordered from still carries both, for an artifact that lists
+  // The map the vector is ordered from still carries both, for an artifact that lists
   // them, and they are read there.
   const map = _internals.buildFeatureMap(
     venueWithBaseline(), WEATHER_CAMEL, ts, events, feedback, 50, { count: 3, mean: 42 });
@@ -174,14 +157,9 @@ test('the vector is ordered by metadata.feature_names, value by value', () => {
   approx(vector[idx('neighbor_baseline_same_hour')], 42, 'neighbor mean');
   approx(vector[idx('log_neighbor_count')], Math.log1p(3), 'neighbor count');
   assert.equal(vector[idx('has_user_feedback')], 1);
-  // Feedback-error semantics must follow what the model trained on: the
-  // shipped v2.5-starling metadata does NOT declare 'mapped', so it gets the
-  // legacy raw-ordinal error. A model that declares mapped gets mapped.
+  // A model that declares mapped gets mapped.
   const expectedErr = META.feedback_error_semantics === 'mapped' ? 11 : -7;
   approx(vector[idx('avg_prediction_error')], expectedErr, 'feedback error semantics');
-  // The two families 2.8.0-starling added, at their own positions: with no
-  // stored readings and no schedule handed in, no reading (age at its
-  // missing value) and no game (the arena distance at its cap).
   for (const name of _internals.LIVE_FEATURE_NAMES) {
     assert.equal(vector[idx(name)], _internals.LIVE_FEATURE_DEFAULTS[name], name);
   }
@@ -259,13 +237,6 @@ test('category encoding covers the default guess', () => {
 // --- 3. honest scores through the real model ---------------------------------
 
 test('a venue with a baseline is scored by the model, inside the delta clamp', async () => {
-  // The clamp is a property of the RAW reconstruction, so the calibration map
-  // is disarmed for the clamp assertion: the map's whole job is to undo the
-  // compression the clamp band describes, so with the map armed by default
-  // (2026-08-28) the served score may legitimately leave the band. Asserting
-  // the band on the mapped number made this test pass or fail by the hour of
-  // day the suite ran at; five runs went green the same night before the
-  // 4 AM run landed on an hour whose mapped score left the band.
   const prevQmap = process.env.CROWD_QMAP_ENABLED;
   process.env.CROWD_QMAP_ENABLED = 'false';
   let raw;
@@ -284,10 +255,8 @@ test('a venue with a baseline is scored by the model, inside the delta clamp', a
   assert.equal(raw.label, mlPredictor.getLabel(raw.score));
   assert.ok(raw.confidence > 0 && raw.confidence <= 100);
 
-  // With the map armed (the serve default) the score may leave the naive
-  // band, and that is the map doing its job. It must still be a SERVED
-  // score: bounded, labelled from the same number the card shows, with a
-  // real confidence.
+  // With the map armed (the serve default) the score may leave the naive band, and that
+  // is the map doing its job.
   const mapped = await mlPredictor.predictBusyness(venueWithBaseline(), WEATHER_CAMEL, new Date());
   assert.equal(mapped.predictionMethod, 'ml');
   assert.ok(mapped.score >= 0 && mapped.score <= 100, `mapped score ${mapped.score}`);
@@ -408,9 +377,6 @@ test('BestTime failures follow the transient/fatal/no-data contract', async (t) 
       await assert.rejects(() => fetchLiveBusyness('venue-id'),
         (e) => e.transient === true, `live ${status} should throw transient`);
     }
-    // 401/402/403: key or credits — nothing venue-level; the RUN must stop.
-    // (402 is BestTime out-of-credits; before this contract it 404-marked
-    // every remaining venue and poisoned the corpus for the cycle.)
     for (const status of [401, 402, 403]) {
       global.fetch = respond(status);
       await assert.rejects(() => fetchWeeklyForecast('V', 'A', null),

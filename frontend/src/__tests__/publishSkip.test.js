@@ -1,14 +1,8 @@
 /**
  * @jest-environment node
  */
-/*
- * scripts/publish-skip.js decides whether `npm run deploy:cloudflare` has
- * anything to publish. A wrong "nothing to publish" leaves the live site on
- * old code, so every case where it cannot tell has to publish. The decision
- * runs here on stand-ins, the git questions run in a repository made for the
- * test, and the whole run (deploy in scripts/deploy-cloudflare.js) runs with
- * a stand-in for the build and the upload.
- */
+/* scripts/publish-skip.js decides whether `npm run deploy:cloudflare` has anything to
+   publish. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -423,9 +417,6 @@ if (!HAS_GIT) {
 describe('the git questions, in a repository made for the test', () => {
   jest.setTimeout(60000);
 
-  // The identity is passed on each call and never written, a hook's GIT_DIR
-  // does not reach these calls either, and git may not look above the temp
-  // folder for a repository (the home folder is one on some machines).
   const IDENTITY = ['-c', 'user.email=publish-skip-test@example.com', '-c', 'user.name=Publish Skip Test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false'];
   const ownEnv = () => {
     const env = { GIT_CEILING_DIRECTORIES: os.tmpdir() };
@@ -476,10 +467,8 @@ describe('the git questions, in a repository made for the test', () => {
   });
 
   gitTest(g('compares bytes, not the text a converter makes of them'), () => {
-    // Git for Windows diffs a PDF through `astextplain`; here a converter that
-    // prints the same words for any file stands in for it. A paper whose words
-    // stayed and whose references became links read as unchanged that way
-    // (12 November 2026), and the deploy skipped it.
+    // Git for Windows diffs a PDF through `astextplain`; here a converter that prints the
+    // same words for any file stands in for it.
     git(repo, ['config', 'diff.sametext.textconv', 'node -e "process.stdout.write(String(1))"']);
     const first = commit({
       '.gitattributes': '*.pdf diff=sametext\n',

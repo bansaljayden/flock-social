@@ -1,29 +1,5 @@
-// ---------------------------------------------------------------------------
-// ONE VERB FOR A SESSION, AND ONE NAME FOR THE SAFETY LIST.
-//
-// The app says "Sign in" and "Sign out": the sign-in button, every session
-// message App.js shows after one ends, "Sign out everywhere". Seven strings
-// said "Log in" or "Log out" instead, and two of them sat where the mismatch
-// is loudest: "Log out" directly under "Sign out everywhere" on the You tab,
-// which reads as two different actions, and the website's "Log in" buttons,
-// which land on a screen whose button says "Sign in". The server's 409 for an
-// address that already has an account said "Log in the way you originally
-// signed up", on the sign-in screen itself.
-//
-// The Safety screen had the same problem with a noun. Its info card was titled
-// "Emergency Contacts" directly above the section titled "Trusted Contacts",
-// and two toasts sent people to "Safety settings", a screen that does not
-// exist under that name. The screen is Safety, under You.
-//
-// WHY AN AST WALK. Identifiers, routes and event names say login and logout
-// all over the codebase (onLogout, /api/auth/logout) and none of them is copy.
-// copyEmDashSweep.test.js walks the same three roots for the same reason and
-// its reasoning holds here: only string literals, template chunks and JSX text
-// are read, so comments and code are excluded by construction.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test signInVocabulary --watchAll=false
-// ---------------------------------------------------------------------------
+// The app says "Sign in" and "Sign out": the sign-in button, every session message App.js
+// shows after one ends, "Sign out everywhere".
 
 const fs = require('fs');
 const path = require('path');
@@ -74,9 +50,6 @@ function copyIn(file) {
   return out;
 }
 
-// Everything the app, the website and the crawler copy can put in front of a
-// person, plus the two backend routes whose error sentences the sign-in and
-// Safety screens print as they arrive.
 const FILES = [
   ...['src', 'api', 'public'].flatMap((root) => listSourceFiles(path.join(FRONTEND, root))),
   path.join(REPO, 'backend', 'routes', 'auth.js'),
@@ -84,11 +57,7 @@ const FILES = [
 ];
 const COPY = FILES.flatMap((file) => copyIn(file).map((s) => ({ ...s, file: relative(file) })));
 
-// "Log in", "log out", "Logged out", "log-in". Never the bare words "login" or
-// "logout", which are route and event names, not sentences, and not the
-// gerund: the Privacy Policy lists "logging in" among the analytics events it
-// describes, which is prose about an event and not the name of a control, and
-// rewording policy text is its own change with its own effective date.
+// "Log in", "log out", "Logged out", "log-in".
 const LOG_VERB = /\blog(ged)?[ -](in|out)\b/i;
 
 describe('the sweep is reading the app', () => {
@@ -160,10 +129,6 @@ describe('the Safety screen has one name for its list', () => {
     expect(toasts).toHaveLength(2);
   });
 
-  // The row and its screen are SOS and safety since the settings went to
-  // sentence case (2026-11-06), and the toasts, the server's no-reachable-
-  // contact errors and the privacy policy with its crawler copy still sent
-  // people to a Safety label that is no longer on screen.
   test('nothing a person reads sends them to a Safety row or screen that is no longer there', () => {
     const hits = COPY
       .filter((s) => /\bthen Safety\b|\bthe Safety screen\b/.test(s.value))
@@ -177,20 +142,8 @@ describe('the Safety screen has one name for its list', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE REVIEW RECORDING TAPS THE SAME WORDS.
-//
-// The Maestro flows under frontend/.maestro find controls by their visible
-// label, and no other test reads them. When "Log out" became "Sign out",
-// parts/logout.yaml still scrolled to and tapped "Log out", and every flow
-// that signs an account out (apple-2-1.yaml twice, the cleanup flow, and the
-// fallback inside parts/login.yaml) would have timed out on a Simulator while
-// every suite stayed green.
-//
-// Maestro matches `text` as a whole-string, case-insensitive regex
-// (Filters.textMatches calls Kotlin's Regex.matches), so the check below
-// compiles each selector the same way and runs it against the app's copy.
-// ---------------------------------------------------------------------------
+// The Maestro flows under frontend/.maestro find controls by their visible label, and no
+// other test reads them.
 
 const MAESTRO = path.join(FRONTEND, '.maestro');
 

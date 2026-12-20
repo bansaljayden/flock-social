@@ -1,26 +1,8 @@
 /**
  * @jest-environment node
  */
-/*
- * The Cloudflare Pages configuration (cloudflare/ and
- * scripts/build-cloudflare.js), held against vercel.json for as long as both
- * hosts exist, plus the rules the move depends on:
- * - the security headers and user-agent lists are vercel.json's, value for value;
- * - every vercel.json header rule has the same headers in cloudflare/_headers;
- * - the _headers file the build writes stays inside Pages' limits and carries
- *   vercel.json's Content-Security-Policy byte for byte;
- * - _routes.json sends Functions exactly the paths the middleware handles;
- * - the build writes the 404 page and a file at every exact app route, all
- *   the app shell byte for byte, and nothing in public/ claims those names or
- *   leaks the Pages files;
- * - the app-site-association file in the build is the handler's own body;
- * - the build refuses an output Pages would serve wrong, a rewrite over a
- *   file included;
- * - the model of Pages the route tests stand on (build.pagesAnswer) does
- *   what Pages' asset server does.
- * The Functions themselves, and the status of every route, are pinned in
- * cloudflarePagesFunctions.test.js.
- */
+/* The Functions themselves, and the status of every route, are pinned in
+   cloudflarePagesFunctions.test.js. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,10 +11,7 @@ const crypto = require('crypto');
 const build = require('../../scripts/build-cloudflare.js');
 
 const ROOT = path.join(__dirname, '..', '..');
-// Text is read with \r\n folded to \n, the way the build reads
-// cloudflare/_headers: a Windows checkout holds these files with \r\n, and
-// the patterns below are written against \n. `bytesOf` is for the two files
-// the build copies byte for byte.
+// `bytesOf` is for the two files the build copies byte for byte.
 const bytesOf = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const read = (p) => bytesOf(p).replace(/\r\n/g, '\n');
 const vercel = JSON.parse(read('vercel.json'));
@@ -120,13 +99,9 @@ describe('cloudflare/ is vercel.json, value for value', () => {
         for (const h of rule.headers) expect([p, h.key, (byPath.get(p) || {})[h.key]]).toEqual([p, h.key, h.value]);
       }
     }
-    // The user-agent-conditional /i/(.*) no-store (vercel.json:168-178) is
-    // merged into /i/*: a preview bot's answer there is a Function's, which
-    // _headers never touches.
+    // The user-agent-conditional /i/(.*) no-store (vercel.json:168-178) is merged into
+    // /i/*: a preview bot's answer there is a Function's, which _headers never touches.
     expect(byPath.get('/i/*')['Cache-Control']).toBe('private, no-store');
-    // Additions with no vercel.json rule: the pages.dev copies are noindex,
-    // the project host and every deployment's <hash>.<project> host alike,
-    // and the app-site-association file, which has no extension, is typed.
     expect(byPath.get('https://:project.pages.dev/*')).toEqual({ 'X-Robots-Tag': 'noindex' });
     expect(byPath.get('https://:version.:project.pages.dev/*')).toEqual({ 'X-Robots-Tag': 'noindex' });
     expect(blocks.filter((b) => /^https?:\/\//.test(b.path)).map((b) => b.path)).toEqual([
@@ -146,10 +121,8 @@ describe('cloudflare/ is vercel.json, value for value', () => {
       '/research/flock-research-paper.pdf /papers/flock-research-paper.pdf 308',
       '/papers/flock-research-paper-full.pdf /papers/flock-research-paper.pdf 308',
     ]);
-    // The rewrites come last, so the two redirects stay exact rules (matched
-    // by path before any splat), and each answers the shell: "/" is
-    // index.html. Which paths they cover is held to src/index.js in
-    // cloudflarePagesFunctions.test.js.
+    // The rewrites come last, so the two redirects stay exact rules (matched by path
+    // before any splat), and each answers the shell: "/" is index.html.
     expect(lines.slice(moves.length)).toEqual([
       '/app/* / 200', '/checkin/* / 200', '/f/* / 200', '/flock/* / 200', '/dm/* / 200', '/add/* / 200',
     ]);
@@ -204,9 +177,9 @@ describe('cloudflare/ is vercel.json, value for value', () => {
   });
 
   test('a local wrangler run from frontend/ leaves nothing to commit', () => {
-    // `wrangler pages dev` writes its state to .wrangler/ and reads the
-    // Functions' secrets from .dev.vars, both inside frontend/ of a repo
-    // whose contents are published.
+    // `wrangler pages dev` writes its state to .wrangler/ and reads the Functions'
+    // secrets from .dev.vars, both inside frontend/ of a repo whose contents are
+    // published.
     const ignored = read('.gitignore').split(/\r?\n/).map((line) => line.trim());
     expect(ignored).toEqual(expect.arrayContaining(['.wrangler/', '.dev.vars*']));
   });
@@ -328,9 +301,8 @@ describe('finishing an output directory', () => {
   });
 
   test('sends the landing and How it works chunks, and the display face, as preloads on their routes', () => {
-    // routePreloads reads the hashed names out of asset-manifest.json, the
-    // only place they are known after a build. With no manifest there is
-    // nothing to add, which is the case above: _headers is exactly the source.
+    // routePreloads reads the hashed names out of asset-manifest.json, the only place
+    // they are known after a build.
     const files = {
       'main.js': '/static/js/main.1a2b3c4d.js',
       'landing.css': '/static/css/landing.0f0f0f0f.chunk.css',
@@ -343,9 +315,6 @@ describe('finishing an output directory', () => {
     const text = fs.readFileSync(path.join(out, '_headers'), 'utf8');
     const source = build.headersFile();
     const font = '</static/media/Fraunces-var.5a5a5a5a.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin';
-    // A second block for the same path replaces the first on Pages (seen on
-    // the website-flux preview: /how-it-works lost its canonical), so the
-    // hints join each route's own Link and every path stays one block.
     const blocks = headerBlocks(text);
     expect(blocks.length).toBe(new Set(blocks.map((b) => b.path)).size);
     const own = (p) => headerBlocks(source).find((b) => b.path === p).headers.Link;
@@ -384,17 +353,11 @@ describe('finishing an output directory', () => {
     const opts = { scripts: ['/static/js/landing.5e6f.chunk.js', '/static/js/4242.1b1b.chunk.js'], font, css: (h) => sheets[h] || null, loader };
     const out = build.servableSnapshot(snapshot, opts);
 
-    // main.js gives way to the loader, which names it and the page's chunks:
-    // the one webpack left as a tag and the one the load fetched, once each.
-    // Nothing in the head fetches a script at parse time any more.
     expect(out).toContain('<script defer="defer" src="/static/js/paint-first.0a0b0c0d.js" data-main="/static/js/main.1a2b.js" data-chunks="/static/js/landing.5e6f.chunk.js /static/js/4242.1b1b.chunk.js"></script>');
     expect(out).not.toContain('<script defer="defer" src="/static/js/main.1a2b.js">');
     expect(out).not.toMatch(/data-webpack/);
     expect(out).not.toMatch(/rel="preload" as="script"/);
 
-    // Each stylesheet the build has is written in where its link was, under
-    // its own path as data-href (the mark webpack's CSS loader checks before
-    // fetching a chunk's sheet), "$1" and all; one it cannot read keeps its link.
     expect(out).toContain('<style data-href="/static/css/main.3c4d.css">body{margin:0}@font-face{src:url(/static/media/x.woff2)}</style>');
     expect(out).toContain('<style data-href="/static/css/7788.9a0b.chunk.css">.lp{color:$1}</style>');
     expect(out).toContain('<link rel="stylesheet" href="/static/css/9999.dead.chunk.css">');
@@ -431,9 +394,8 @@ describe('finishing an output directory', () => {
   });
 
   test('a prerendered route is sent the display face alone, not its chunks', () => {
-    // Its CSS is in the HTML and its scripts wait for the first paint, so a
-    // chunk hint would be a second download or exactly the early fetch the
-    // snapshot avoids. A route served from index.html keeps all three.
+    // Its CSS is in the HTML and its scripts wait for the first paint, so a chunk hint
+    // would be a second download or exactly the early fetch the snapshot avoids.
     const files = {
       'landing.css': '/static/css/landing.0f0f0f0f.chunk.css',
       'landing.js': '/static/js/landing.12ab34cd.chunk.js',
@@ -451,10 +413,7 @@ describe('finishing an output directory', () => {
   });
 
   test('writes the 404 page and every exact app route as the shell, byte for byte, and keeps a snapshot', () => {
-    // 404.html is what Pages answers a path with that is neither a file nor a
-    // _redirects rule, with a 404: the shell, so a browser still boots the
-    // app and its own not-found page. A stale one (a hand-made page, a
-    // previous run's) is replaced.
+    // A stale one (a hand-made page, a previous run's) is replaced.
     fs.writeFileSync(path.join(out, '404.html'), 'not found');
     const snapshot = '<!doctype html><div id="root" data-prerendered=""><main><h1>About Flock</h1></main></div>';
     fs.writeFileSync(path.join(out, 'about.html'), snapshot);
@@ -463,9 +422,6 @@ describe('finishing an output directory', () => {
     const isShell = (file) => fs.readFileSync(path.join(out, file)).equals(shell);
     expect(isShell('404.html')).toBe(true);
     for (const route of build.APP_ROUTES) expect([route, isShell(route.slice(1) + '.html')]).toEqual([route, true]);
-    // A prerendered route is a file and never a rewrite, so one whose
-    // snapshot failed gets the shell under the snapshot's name; a snapshot
-    // that exists is kept, and no route file is written over one.
     expect(build.APP_ROUTES.filter((route) => build.PRERENDER.some((p) => p.route === route))).toEqual([]);
     for (const { file } of build.PRERENDER) {
       expect([file, isShell(file)]).toEqual([file, file !== 'about.html']);
@@ -516,9 +472,7 @@ describe('finishing an output directory', () => {
 });
 
 // build.pagesAnswer is a transcription of Pages' static asset server
-// (pages-shared/asset-server/handler.ts, as wrangler 4.151.3 carries it). The
-// status tests in cloudflarePagesFunctions.test.js stand on it, so each case
-// here is one that handler decides, written as Pages answers it.
+// (pages-shared/asset-server/handler.ts, as wrangler 4.151.3 carries it).
 describe('the model of how Pages answers a path', () => {
   const files = new Set(['/index.html', '/404.html', '/about.html', '/app.html', '/docs/index.html', '/docs/404.html', '/static/js/main.1a2b.js']);
   const answer = (target, redirects = '', method = 'GET') => build.pagesAnswer(target, { files, redirects, method });

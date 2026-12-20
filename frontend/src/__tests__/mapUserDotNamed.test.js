@@ -1,10 +1,5 @@
-// THE BLUE DOT IS "YOUR LOCATION", NOT A BUTTON.
-//
-// MapLibre's Marker.addTo names an element that arrives unnamed "Map marker"
-// and gives it role=button. The venue pins name themselves in buildMarkerEl;
-// the dot for where you are did not, so VoiceOver announced "Map marker,
-// button" for a dot that does nothing when pressed (the 2026-10-20 button
-// sweep: "Discover :: Map marker -> no visible effect").
+// MapLibre's Marker.addTo names an element that arrives unnamed "Map marker" and gives it
+// role=button.
 
 import fs from 'fs';
 import path from 'path';

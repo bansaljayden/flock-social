@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// ROUND 23 — the five OPEN rows the cache-key inventory sweep could not touch.
-// ---------------------------------------------------------------------------
-// backend/utils/cacheKeyInventory.js is the standing enumeration of every cache
-// key and every spend counter in the backend against one question: WHICH PART
-// OF THIS KEY CAN THE CALLER PICK. Five of its rows were findings it could not
-// close in the change that created it, because the code lived in files that
-// change was not allowed to touch. This file pins each of those five as
-// refused, in the same order the inventory lists them:
-//
-//   1. routes/auth.js underageAttempts   — the last wholesale clear() in the
-//      backend, on the map that enforces the age gate.
-//   2. services/weatherService.js weatherCache — ~6.5e8 caller-chosen keys
-//      against a 100-entry cache.
-//   3. routes/badge.js cache             — no bound, no sweep, and the one paid
-//      Places surface with no place-id shape check.
-//   4. routes/venueSearch.js venueCache  — a 200-entry cap one account's
-//      allowance could walk straight through.
-//   5. utils/placesBudget.js dayCount    — a global money counter with no
-//      caller dimension on the doors that have no caller.
-//
-// EACH TEST PINS THE EXPLOIT, NOT THE IMPLEMENTATION. What is asserted is the
-// property an attacker would have to break (the victim's entry survives the
-// flood; the junk id never reaches Postgres; a day of spending cannot evict an
-// entry), plus the INEQUALITIES the sizing rests on, read from the modules'
-// own exported constants rather than retyped here. A test that retypes a
-// constant stops testing the code the moment somebody edits the code.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -42,22 +14,7 @@ process.env.WEATHER_API_KEY = 'test-weather-key';
 const BACKEND = path.join(__dirname, '..');
 const readSrc = (...p) => fs.readFileSync(path.join(BACKEND, ...p), 'utf8');
 
-// ===========================================================================
-// 1. routes/auth.js — underageAttempts.clear()
-// ===========================================================================
-// THE EXPLOIT. The email half of this key is chosen by an UNAUTHENTICATED
-// caller: POST /signup with any address and an under-13 date of birth writes
-// one entry. The memory guard ended in `underageAttempts.clear()`, so 20,001
-// refused signups with distinct addresses wiped every remembered refusal at
-// once — every other child's mailbox block AND every IP block, which are the
-// server-side version of the cookie the FTC's COPPA FAQ asks for. Flock's
-// floor is 13. The age gate was resettable on demand, by anyone, at a moment
-// they chose.
-//
-// The flood below is aimed the way a real one would be: the attacker's own
-// refusal is recorded FIRST, then they spray. Every sprayed entry therefore
-// expires later than the entry they are trying to delete, which is exactly the
-// property the eviction order turns against them.
+// routes/auth.js — underageAttempts.clear() THE EXPLOIT.
 
 const authRouter = require('../routes/auth');
 const {
@@ -70,10 +27,7 @@ test('the age gate survives the flood that used to clear() it', () => {
   clearUnderageAttempts();
   const t0 = Date.now();
 
-  // The refusal the attacker wants gone: one mailbox, one address. Recorded
-  // as a PROVED refusal so the mailbox half is the wide,
-  // address-keyed 24-hour entry rather than the address-plus-IP one — that is
-  // the entry with the most to lose and therefore the one worth flooding at.
+  // The refusal the attacker wants gone: one mailbox, one address.
   recordUnderageAttempt('kid@example.com', '198.51.100.7', t0, { addressProved: true });
   assert.strictEqual(underageBlocked('kid@example.com', null, t0 + 1), true);
   assert.strictEqual(underageBlocked(null, '198.51.100.7', t0 + 1), true);
@@ -94,15 +48,11 @@ test('the age gate survives the flood that used to clear() it', () => {
     `the flood emptied the lockout map (${underageAttemptCount()} entries left); `
     + 'that is the clear() bug, back');
 
-  // 3. The mailbox block the attacker was aiming at is still there. Every
-  //    write they made expires LATER than it, so longest-remaining-first
-  //    deletes their own entries before it ever reaches the target.
+  // Every write they made expires LATER than it, so longest-remaining-first deletes their
+  // own entries before it ever reaches the target.
   assert.strictEqual(underageBlocked('kid@example.com', null, after), true,
     'a flood of refused signups displaced the under-13 refusal it was aimed at');
 
-  // 4. And so is the IP block — the half that stops the refused child in the
-  //    room from back-buttoning to a passing date. It has the SHORTEST TTL in
-  //    the map, so under a soonest-to-expire order it would have gone first.
   assert.ok(t0 + UNDERAGE_IP_TTL_MS > after, 'the IP entry must still be inside its window');
   assert.strictEqual(underageBlocked(null, '198.51.100.7', after), true,
     'the flood evicted the IP blocks, which are what the age gate rests on');
@@ -140,23 +90,7 @@ test('no wholesale clear() survives on the lockout map outside the test-only exp
     `the surviving clear() is not the test-only export: ${clears[0].trim()}`);
 });
 
-// ===========================================================================
-// 2. services/weatherService.js — weatherCache
-// ===========================================================================
-// THE EXPLOIT. GET /api/weather passes the caller's own lat/lon straight
-// through, so the key is entirely caller-chosen, and at the 2-decimal grid
-// there are ~6.5e8 reachable keys against what was a 100-entry cache. Three
-// requests' worth of fresh coordinates evicted every entry, and each evicted
-// entry is a paid OpenWeatherMap call the next crowd score has to make again.
-// The spend was capped; the FLUSH was not, and a flush is how you make everyone
-// ELSE spend.
-//
-// Bucketing is the first move and it is NOT the whole answer, which is what
-// these tests say out loud: the key was ALREADY on the 2dp grid that
-// routes/publicCrowd.js and the crowd batch route snap to, and 2dp still leaves
-// 6.5e8 buckets. What bucketing buys is that the rounding is single-sourced, so
-// the cache key and the coordinate actually sent upstream cannot drift apart.
-// The control is the CAP, and the cap is pinned to the daily budget.
+// services/weatherService.js — weatherCache THE EXPLOIT.
 
 const weatherService = require('../services/weatherService');
 const wx = weatherService.__test;
@@ -186,11 +120,7 @@ test('the bucketing is single-sourced: the cache key and the outbound URL round 
 
 test('a whole day of paid weather calls cannot evict one unexpired cache entry', () => {
   weatherService.__resetWeatherState();
-  // THE PIN. Every cache write in weatherService follows a charged
-  // allowWeatherFetch unit — nothing writes on a hit and nothing writes on a
-  // refusal — so the most entries this map can be made to take in one UTC day
-  // is exactly WX_DAILY. Keeping the cache larger than that ceiling makes
-  // eviction unreachable inside a day.
+  // Keeping the cache larger than that ceiling makes eviction unreachable inside a day.
   assert.ok(wx.WX_DAILY < wx.MAX_CACHE_ENTRIES,
     `WX_DAILY (${wx.WX_DAILY}) must stay under MAX_CACHE_ENTRIES (${wx.MAX_CACHE_ENTRIES}); `
     + 'raise the cache when you raise the budget, or the budget buys a flush');
@@ -220,15 +150,8 @@ test('the weather cache is still bounded when the day rolls over', () => {
   weatherService.__resetWeatherState();
 });
 
-// ===========================================================================
-// 3. routes/badge.js — the unbounded, unshaped, undimensioned public badge
-// ===========================================================================
-// THE EXPLOIT, in three parts. The badge is UNAUTHENTICATED and its placeId was
-// validated only as a 4-300 character string, so any junk string bought one
-// Postgres lookup on the 20-connection primary pool. The response cache had no
-// maxEntries and no sweep at all. And of the three paid Places doors with no
-// account to charge, this was the only one with no caller dimension of any
-// kind — no per-IP gate, no sub-ceiling under the shared 3000-call day.
+// routes/badge.js — the unbounded, unshaped, undimensioned public badge THE EXPLOIT, in
+// three parts.
 
 const pool = require('../config/database');
 let queries = [];
@@ -351,10 +274,7 @@ test('a badge miss is metered per address, and a cache hit is free', async () =>
   assert.strictEqual(googleCalls.length, 1, 'a cache hit must not reach Google');
 });
 
-// The day's 600 is a ceiling on Google spend, and only a verified venue
-// reaches Google. Spent before the verified check, a few addresses spraying
-// shaped junk ids used it all and every real badge read "Live status paused"
-// until UTC midnight (backend audit 2026-10-03).
+// The day's 600 is a ceiling on Google spend, and only a verified venue reaches Google.
 test("misses on ids no venue has claimed do not spend the day's badge count", async () => {
   badge.resetBadgeBudget();
   const unknown = await getBadgeRoute('/api/badge/PLACE_NOT_CLAIMED_1.svg');
@@ -401,29 +321,13 @@ test('the badge cache is bounded and evicts to a low-water mark', () => {
   badge.resetBadgeBudget();
 });
 
-// ===========================================================================
-// 4. routes/venueSearch.js — venueCache, and the cap as an inequality
-// ===========================================================================
-// THE EXPLOIT. Authenticated, and every miss charges allowPlacesSearch, so the
-// SPEND was capped. The eviction ORDER was already right. The CAP was the weak
-// number: 200 entries against an ~80-character free-text key space meant a few
-// hundred unique searches flushed the SHARED cache, and every flushed entry is
-// a fresh paid Google call the next user makes.
-//
-// The fix is not "a bigger number". It is a number pinned to the only thing
-// that bounds writes — the Places allowance — so the relationship survives
-// someone editing either side of it.
+// routes/venueSearch.js — venueCache, and the cap as an inequality THE EXPLOIT.
 
 const venueSearchRouter = require('../routes/venueSearch');
 const vs = venueSearchRouter.__test;
 
 test('one account\'s entire Places allowance cannot flush the shared venue cache', () => {
-  // THE PIN: PER_USER_HOURLY x 24 < VENUE_CACHE_MAX. Every write here is one
-  // charged unit, so an account's writes ARE its allowance. 30/hour spent
-  // around the clock is 720 entries in a day, and the cache holds more than
-  // that — so one account cannot evict the shared working set even by spending
-  // everything it has, all day. Same shape as
-  // EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) in services/mlPredictor.js.
+  // Every write here is one charged unit, so an account's writes ARE its allowance.
   const oneAccountPerDay = vs.PER_USER_HOURLY * 24;
   assert.ok(oneAccountPerDay < vs.VENUE_CACHE_MAX,
     `one account can write ${oneAccountPerDay} entries a day against a cache of `
@@ -448,23 +352,8 @@ test('the venue cache still evicts, to a low-water mark, once the budget could n
   vs.clearVenueCache();
 });
 
-// ===========================================================================
-// 5. utils/placesBudget.js — a caller dimension on the doors with no caller
-// ===========================================================================
-// THE FINDING, restated. GLOBAL_DAILY is keyed on the UTC date and nothing
-// else. A per-ACCOUNT budget cannot apply to a door with no account, so the
-// honest dimension on the unauthenticated doors is the source address — and
-// the per-IP gate is only half of it. The other half is a DAILY SUB-CEILING
-// strictly below the ceiling it sits under, because a sub-ceiling above its
-// ceiling never binds. routes/venueSearch.js's photo leg was exactly that:
-// PUBLIC_PHOTO_BUDGET was 4000 against a GLOBAL_DAILY of 3000, so ten
-// addresses at 300/hour could spend the whole shared Google day in an hour.
-//
-// THE PHOTO DOOR NO LONGER DECLARES ITS CEILING IN REQUESTS. It declares one
-// annual dollar figure (services/photoStore.js PHOTO_BUDGET_USD_PER_YEAR) and
-// derives a monthly fetch ceiling and a daily brake from it, in Postgres. The
-// question this file asks is unchanged and the answer still has to hold: the
-// most that door can spend in a day must sit under the shared day.
+// utils/placesBudget.js — a caller dimension on the doors with no caller THE FINDING,
+// restated.
 
 test('every unauthenticated Places door has a daily sub-ceiling under the shared day', () => {
   assert.ok(badge.BADGE_DAILY < badge.GLOBAL_DAILY,
@@ -483,16 +372,6 @@ test('every unauthenticated Places door has a daily sub-ceiling under the shared
   assert.ok(DEMO_DAILY < vs.GLOBAL_DAILY);
 
   // And together they cannot take the whole invoice.
-  //
-  // SECURITY-AUDIT-money.md M5-1 corrected what this assertion is allowed to
-  // mean. The sum is 2700 against 3000, which is 90%, so "they cannot starve
-  // the signed-in product" was never what it proved — it left the authenticated
-  // product 300 calls a day, about 40 addresses' worth of work to reach. The
-  // share the product actually keeps comes from UNAUTH_DAILY, which
-  // allowGlobalPlacesCall enforces across all three doors at once; that is
-  // pinned in __tests__/unauthPlacesReserve.test.js. What is checked HERE is
-  // the weaker thing this file can check: the per-door ceilings still sum to
-  // less than the whole day, so no door is decorative.
   const unauthenticatedTotal = badge.BADGE_DAILY + PHOTO_DAILY + DEMO_DAILY;
   assert.ok(unauthenticatedTotal < vs.GLOBAL_DAILY,
     `the three unauthenticated doors can together spend ${unauthenticatedTotal} of a `
@@ -500,13 +379,8 @@ test('every unauthenticated Places door has a daily sub-ceiling under the shared
 });
 
 test('the Vision spend counter has no unauthenticated door for a per-IP budget to cover', () => {
-  // The Places day counter got a per-IP dimension because it has doors with no
-  // account behind them. The Vision day counter was asked the same question and
-  // the answer is no: every path to allowVisionCall carries an authenticated
-  // identity, so a per-IP budget there would refuse nobody the account budget
-  // does not already refuse. Adding one would make the inventory row LOOK
-  // closed while changing nothing, which is the failure the inventory exists to
-  // prevent. This test pins the fact the reasoning rests on.
+  // Adding one would make the inventory row LOOK closed while changing nothing, which is
+  // the failure the inventory exists to prevent.
   const visionCallers = [];
   for (const dir of ['routes', 'utils', 'services', 'sockets']) {
     for (const f of fs.readdirSync(path.join(BACKEND, dir)).filter((n) => n.endsWith('.js'))) {

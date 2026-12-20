@@ -1,44 +1,5 @@
-// ---------------------------------------------------------------------------
 // The address-keyed unsubscribe link. Two verbs, and which one writes is the
 // whole point, exactly as in routes/venueDigest.js.
-//
-//   GET  /api/unsubscribe?token=...   renders. Writes nothing.
-//   POST /api/unsubscribe?token=...   adds the address to email_suppressions.
-//
-// A URL in an email is fetched by things that are not the recipient: Microsoft
-// Defender Safe Links rewrites and follows every href in a message, Proofpoint
-// URL Defense does the same, and Gmail and Outlook prefetch for previews. All
-// of them issue a plain unattended GET. If the GET were the write, every one of
-// those would be somebody silently removed from a list they had asked to be on,
-// with no way for anyone to notice. So the GET reads and draws a page with a
-// button, and the button POSTs.
-//
-// NO LOGIN, and that is the requirement rather than an oversight. A waitlist
-// subscriber has no Flock account at all, so an unsubscribe behind a sign-in
-// would be an unsubscribe nobody on this list could use. The token in the query
-// string is the whole authorisation: it is an HMAC over the address under a key
-// derived from JWT_SECRET (services/emailUnsubscribe.js), so one recipient's
-// link cannot take another recipient off the list, and it opens nothing else.
-//
-// Unsubscribing twice is a success, not an error: the write is an upsert with
-// no predicate on the old value.
-//
-// THREE PAGES, ONE WRITE.
-//
-//   /api/unsubscribe                 the waitlist mail's link.
-//   /api/unsubscribe/location-share  the share-my-location email's link
-//                                    (routes/safety.js).
-//   /api/unsubscribe/activity        the link in the email that stands in for
-//                                    a notification: a friend request or a
-//                                    plan invite (services/noDeviceEmail.js).
-//
-// Same token, same two verbs, same 'unsubscribe' row. Only the words differ:
-// somebody who was added as a trusted contact and never joined a list should
-// read about location emails, not about an announcement list. The row stops
-// every optional email to the address and never a password reset or an SOS
-// (services/emailSuppression.js, OPTIONAL_CATEGORIES), so every page says
-// that, in plain words, with no plea to stay.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const router = express.Router();
 const { query, validationResult } = require('express-validator');
@@ -59,9 +20,6 @@ function page(title, body, action = '') {
 </html>`;
 }
 
-// `formAction` is built from the request's own path, not from the Host header
-// and not from PUBLIC_API_URL, so it is correct behind any mount and any proxy
-// without trusting a header to build it.
 function confirmForm(formAction, label) {
   return `
     <form method="post" action="${escapeHtml(formAction)}" style="margin-top: 24px;">
@@ -83,16 +41,6 @@ const BAD_TOKEN = [
   'This unsubscribe link did not check out. Open the link from the email again, or reply to the email and we will take you off the list by hand.',
 ];
 
-// WHAT EACH PAGE SAYS. `ask` is what the emailed link opens, `done` is what the
-// button answers and what any later visit shows once the address is on the
-// list, `button` is the button, and `detail` is what the row records about
-// where the request came from.
-//
-// The waitlist page used to end "Nothing else changes". Since the same row now
-// stops the share-my-location email too (services/emailSuppression.js,
-// OPTIONAL_CATEGORIES), that sentence would be false for an address that is
-// also somebody's trusted contact, so both pages name what stops and what
-// still arrives.
 const ANNOUNCEMENTS = {
   ask: [
     'Stop Flock emails to this address?',
@@ -119,9 +67,8 @@ const LOCATION_SHARE = {
   detail: 'location share stop link',
 };
 
-// The email a friend request or a plan invite sends when the account has no
-// phone to ring. The request or the invite is still in the app either way, and
-// the page says so, because "stop these emails" must not read as "decline".
+// The email a friend request or a plan invite sends when the account has no phone to
+// ring.
 const ACTIVITY = {
   ask: [
     'Stop these emails to this address?',
@@ -135,9 +82,7 @@ const ACTIVITY = {
   detail: 'activity stop link',
 };
 
-// The page deliberately does NOT print the address. Anyone holding the link
-// already knows it, so showing it buys nothing, and a page that echoes an
-// address is a page that turns a forwarded email into a way to confirm one.
+// The page deliberately does NOT print the address.
 function showPage(copy) {
   return async (req, res) => {
     try {
@@ -175,9 +120,8 @@ function recordOptOut(copy) {
       }
       const ok = await suppress(address, 'unsubscribe', copy.detail);
       if (!ok) {
-        // The write is the whole point of this verb, so a failed one must not
-        // answer with the page that says it worked. The address is masked in the
-        // log for the same reason it is everywhere else in this codebase.
+        // The write is the whole point of this verb, so a failed one must not answer with
+        // the page that says it worked.
         console.error('[unsubscribe] could not record the opt-out for', maskAddress(address));
         return res.status(500).type('html').send(page(
           'We could not save that',

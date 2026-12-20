@@ -1,18 +1,6 @@
-// Run: node --test  (from backend/)
-//
-// Email verification at signup, and the four auth findings fixed
-// alongside it. Every test is a regression test for something that was
-// exploitable, and the comment above each block is the exploit.
-//
-// No database is touched. pool.query is replaced with a dispatcher over
-// in-memory `users` and `email_verifications` tables, the same technique
-// authSurface.test.js uses. Resend is replaced with a recorder so the mail body
-// and the link inside it can be asserted.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
-//   PUBLIC_WEB_URL / PUBLIC_API_URL are deliberately LOCALHOST here: the point
-//   of the link tests is that a localhost value in the environment can never
-//   reach a real inbox.
 process.env.JWT_SECRET = 'test-secret-for-email-verification-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-test.apps.googleusercontent.com';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
@@ -28,9 +16,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -56,9 +42,7 @@ require.cache[resendPath] = {
             sentMail.push(msg);
             if (resendBehaviour === 'throw') throw new Error('resend exploded');
             if (resendBehaviour === 'error') return { data: null, error: { message: 'rejected' } };
-            // The two shapes resend@6 really returns for a transient fault. It
-            // never throws: a 429 comes back with its status, and an abort or
-            // a dead socket comes back with statusCode null.
+            // The two shapes resend@6 really returns for a transient fault.
             if (resendBehaviour === 'rate-limited') {
               return { data: null, error: { statusCode: 429, name: 'rate_limit_exceeded', message: 'Too many requests' } };
             }
@@ -104,9 +88,6 @@ const {
 } = authRouter.__testing;
 const { unverifiedBlocked, normalizeGatePath } = authMod.__testing;
 
-// ---------------------------------------------------------------------------
-// In-memory tables
-// ---------------------------------------------------------------------------
 let users = [];
 let verifications = [];
 let nextUserId = 1;
@@ -122,15 +103,6 @@ const findByEmail = (email) => users.find((u) => String(u.email).toLowerCase() =
   || users.find((u) => canonical(u.email) === canonical(email))
   || null;
 
-// The UPDATE handlers below used to apply their row
-// change unconditionally: they matched a PREFIX of the statement and then
-// re-implemented the effect in JavaScript. A clause deleted from
-// routes/auth.js was therefore still applied HERE, and every assertion about
-// that clause passed against this file rather than against the route.
-//
-// `clause` is the fix. Each column, and each WHERE guard, is honoured only if
-// the statement that arrived actually carries it — so deleting a clause from
-// the source deletes its effect here too.
 const clause = (sql, re) => re.test(sql);
 
 const realQuery = pool.query;
@@ -207,9 +179,8 @@ pool.query = async (text, params = []) => {
     if (clause(sql, /token_version = token_version \+ 1/)) row.token_version += 1;
     return { rows: [row], rowCount: 1 };
   }
-  // The eviction first asks whether the row has friends, plans or messages
-  // (warnBeforeEvictingUsedAccount, 2026-11-24). This fake keeps none of those
-  // tables, so every squat here holds nothing and is evicted on the first tap.
+  // This fake keeps none of those tables, so every squat here holds nothing and is
+  // evicted on the first tap.
   if (sql.startsWith('SELECT EXISTS (SELECT 1 FROM friendships')) return { rows: [{ holds: false }] };
   if (sql.startsWith('UPDATE users SET email = $1, email_verified = FALSE')) {
     // The WHERE guard is the only thing protecting a row that verified itself
@@ -290,12 +261,8 @@ pool.query = async (text, params = []) => {
   if (sql.startsWith('SELECT COUNT(*)') && sql.includes('FROM email_verifications')) {
     const mine = verifications.filter((v) => v.user_id === params[0]);
     const within = (v, ms) => now - Date.parse(v.created_at) < ms;
-    // Which links the sixty-second gap is measured from is the statement's own
-    // rule, so it is read off the statement: with the clause deleted from
-    // routes/auth.js every link counts again, here as there. (No request in
-    // this file overlaps another, so a failure is never "recorded after this
-    // request began"; checkThenActRaces.test.js runs that half on a real
-    // database.)
+    // (No request in this file overlaps another, so a failure is never "recorded after
+    // this request began"; checkThenActRaces.test.js runs that half on a real database.)
     const startsGap = (v) => !clause(sql, /mail_failed_at IS NULL OR mail_failed_at > NOW\(\)/)
       || !v.mail_failed_at || Date.parse(v.mail_failed_at) > now;
     const newest = mine.filter(startsGap)
@@ -357,8 +324,6 @@ pool.query = async (text, params = []) => {
 
 // A resend is CLAIMED in a transaction on a checked-out client (routes/auth.js
 // claimVerificationSend): the budget read and the link it issues run there.
-// Same fake, looked up at call time; the transaction and lock statements are
-// no-ops in this file, which is not about concurrency.
 const realConnect = pool.connect;
 pool.connect = async () => ({
   query: (text, params) => {
@@ -371,11 +336,6 @@ pool.connect = async () => ({
   release() {},
 });
 
-// ---------------------------------------------------------------------------
-// App. The three gated routers are mounted exactly the way the real ones are
-// (`router.use(authenticate)` under the same mount path), because the middleware
-// backstop is matched against req.baseUrl + req.path.
-// ---------------------------------------------------------------------------
 let disconnectedRooms = [];
 const fakeIo = { in: (room) => ({ disconnectSockets: (c) => disconnectedRooms.push(`${room}|${c}`) }) };
 
@@ -437,9 +397,7 @@ function reset() {
   appleConfigured = false;
   appleExchange = async () => ({ refresh_token: 'apple-refresh' });
   emailService.resetClient();
-  // the Google access_token branch is single-use now, and the
-  // OAuth tests below present the same short literal token. Independent tests
-  // must not inherit each other's spent credentials.
+  // Independent tests must not inherit each other's spent credentials.
   require('../routes/auth').__testing.clearOauthIdentityClaims();
 }
 
@@ -479,14 +437,7 @@ async function signupUnverified(overrides = {}) {
   return { res, body, token: body.token, user: users.find((u) => u.id === body.user?.id) };
 }
 
-// ---------------------------------------------------------------------------
-// FINDING 1 (CRITICAL): password signup never proved the person could read the
-// mailbox. An attacker pre-registered a victim's address, set their own payment
-// handles and seeded friendships on it, and waited. The victim's first Google
-// sign-in welded their identity onto that row and cleared its password, so the
-// victim inherited the attacker's Venmo/Cash App/Zelle handles and an already
-// accepted friendship with them, and every bill split paid the attacker.
-// ---------------------------------------------------------------------------
+// Password signup never proved the person could read the mailbox.
 test('a password signup starts UNVERIFIED and is mailed a link', async () => {
   reset();
   const { res, body, user } = await signupUnverified();
@@ -572,12 +523,6 @@ test('clicking the link verifies the account and lifts the gate', async () => {
 });
 
 test('the session that was open when the link was clicked reads confirmed on its next /me', async () => {
-  // The app's "I've confirmed" (App.js checkEmailConfirmed, and the re-read it
-  // makes on coming back to the foreground) asks /me with the token it already
-  // holds and patches its copy from the answer. That only works if the answer
-  // comes off the row, not off anything baked into the token at sign-up, and
-  // if the gated routes read the row too, so no fresh token is needed. Both
-  // halves are pinned here against the same token the signup issued.
   reset();
   const { token } = await signupUnverified();
   const before = await (await call('GET', '/api/auth/me', null, token)).json();
@@ -590,10 +535,6 @@ test('the session that was open when the link was clicked reads confirmed on its
   assert.strictEqual((await post('/api/friends/accept', {}, token)).status, 200);
 });
 
-// ---------------------------------------------------------------------------
-// Link properties: single use, expiring, constant-time compared, bound to the
-// address it was mailed to.
-// ---------------------------------------------------------------------------
 test('a verification link works exactly once', async () => {
   reset();
   await signupUnverified();
@@ -702,11 +643,7 @@ test('asking for a new link retires the old one, so only the newest can work', a
   assert.strictEqual(users[0].email_verified, true);
 });
 
-// ---------------------------------------------------------------------------
-// Links must point at production. A localhost value in the environment is a
-// link that can never work, mailed to a real person, for the one action that
-// unlocks their account.
-// ---------------------------------------------------------------------------
+// Links must point at production.
 test('verification links point at the production confirmation page, never at localhost', async () => {
   reset();
   await signupUnverified();
@@ -714,9 +651,7 @@ test('verification links point at the production confirmation page, never at loc
 
   assert.ok(!/localhost/i.test(html), 'no localhost may reach an inbox');
   assert.ok(!/127\.0\.0\.1/.test(html));
-  // The page, with the token in the FRAGMENT. Not the API's GET: a link a mail
-  // scanner can spend by fetching it is a link that confirms addresses nobody
-  // clicked (see the scanner test below).
+  // The page, with the token in the FRAGMENT.
   assert.ok(html.includes(`${emailService.PROD_WEB_URL}/verify-email#token=`));
   assert.ok(text.includes(`${emailService.PROD_WEB_URL}/verify-email#token=`), 'the plain-text part carries the same link');
   assert.ok(!html.includes('/api/auth/verify-email'), 'the mail must not link at the API route');
@@ -737,17 +672,10 @@ test('only a public https base URL is ever used in a link', () => {
 
 test('a mail scanner fetching the link confirms nothing; only the page\'s POST does', async () => {
   reset();
-  // The attack: sign up with a password on somebody's school address. Their
-  // mail gateway (Defender Safe Links, Proofpoint, Mimecast) fetches every link
-  // in the confirmation mail as it arrives. When that fetch spent the token,
-  // the squat was confirmed with nobody having clicked anything, and the
-  // owner's first Google or Apple sign-in was handed the squatter's row.
+  // The attack: sign up with a password on somebody's school address.
   await signupUnverified();
   const link = tokenFromLastMail();
 
-  // What a scanner does: GET the mailed link (the page, which the API never
-  // sees because the token is in the fragment), and any older link that still
-  // points at the API route, with GET and with HEAD, more than once.
   for (const method of ['GET', 'HEAD', 'GET']) {
     const hit = await call(method, `/api/auth/verify-email?token=${encodeURIComponent(link)}`);
     assert.strictEqual(hit.status, 302, `${method} must forward, not answer`);
@@ -776,11 +704,6 @@ test('the GET forward cannot be aimed anywhere but the production web app', asyn
   assert.strictEqual(none.headers.get('location'), `${emailService.PROD_WEB_URL}/?email_verified=invalid`);
 });
 
-// ---------------------------------------------------------------------------
-// Resend budget. Without one, /resend-verification is a Flock-branded mail
-// cannon aimed at any address an attacker can put on an account, and it burns
-// the same Resend quota the SOS alert path depends on.
-// ---------------------------------------------------------------------------
 test('resending is rate limited per account', async () => {
   reset();
   const { token } = await signupUnverified();
@@ -808,15 +731,6 @@ test('resending is rate limited per account', async () => {
   assert.strictEqual(sentMail.length, 1, 'no mail may leave once the budget is spent');
 });
 
-// ---------------------------------------------------------------------------
-// A link whose mail did not leave does not start the sixty-second gap.
-//
-// The row behind a link is written before its mail is handed to the provider,
-// and the gap was measured from the newest row. So a signup made while the
-// provider was down was told "The link did not go out. Ask for it below", and
-// the button under that sentence was answered 429 "We just sent one. Check your
-// inbox" for the next minute.
-// ---------------------------------------------------------------------------
 test('after a send that did not leave, the next ask is answered at once, and a delivered one starts the gap again', async () => {
   const cap = captureConsole();
   try {
@@ -1023,9 +937,6 @@ test('resending on an already verified account is a no-op, not another email', a
 test('a resend goes to the address on the row NOW, not the one the token was issued for', async () => {
   reset();
   const { token } = await signupUnverified();
-  // The account moves. The new link must be issued FOR, and mailed TO, the
-  // address the account currently holds, or the token would prove the wrong
-  // mailbox and consumeVerification would reject it as stale forever.
   users[0].email = 'moved@example.com';
   verifications[0].created_at = new Date(Date.now() - 10 * 60 * 1000).toISOString();
 
@@ -1048,12 +959,6 @@ test('a Resend outage does not fail the signup that triggered it', async () => {
 });
 
 test('a Resend 429 or timeout is not reported as a blocked address, at signup or on resend', async () => {
-  // mailRefused makes every signup screen say "mail to it bounced or was
-  // reported as spam before" and disable "Send the link again". It was read
-  // off `refused`, which sendEmail set for every provider error, and resend@6
-  // returns a 429 and an aborted request as provider errors. So a burst of
-  // signups, or one slow Resend minute, told healthy new users their address
-  // was blacklisted and took away the one button that would have fixed it.
   const cap = captureConsole();
   try {
     for (const behaviour of ['rate-limited', 'aborted', 'error']) {
@@ -1108,13 +1013,7 @@ test('nothing is mailed to a non-routable placeholder address', () => {
   assert.strictEqual(isMailableAddress('nope'), false);
 });
 
-// ---------------------------------------------------------------------------
-// Migration 011, checked structurally. Every other test here runs against an
-// in-memory table, so nothing else in `node --test` would notice if the
-// migration stopped grandfathering existing rows — and getting that backwards
-// signs every current user out of friends, flocks and payments on deploy.
 // (scripts/e2e-local.js applies this file to a real Postgres.)
-// ---------------------------------------------------------------------------
 test('migration 011 grandfathers existing rows and only then defaults to unverified', () => {
   const sql = require('node:fs')
     .readFileSync(require('node:path').join(__dirname, '..', 'migrations', '011_email_verification.sql'), 'utf8');
@@ -1139,10 +1038,7 @@ test('migration 011 grandfathers existing rows and only then defaults to unverif
   assert.ok(!/CREATE INDEX (?!IF NOT EXISTS)/.test(sql));
 });
 
-// Migration 137, likewise: the column the gap and the "still works" sentence
-// read. The fake above grows the field by itself, so only this would notice the
-// file losing the column, its post-condition or its replay safety.
-// (checkThenActRaces.test.js applies it to a real Postgres.)
+// Migration 137, likewise: the column the gap and the "still works" sentence read.
 test('migration 137 adds mail_failed_at as a nullable column, and nothing else', () => {
   const sql = require('node:fs')
     .readFileSync(require('node:path').join(__dirname, '..', 'migrations', '137_verification_mail_failed_at.sql'), 'utf8');
@@ -1160,11 +1056,7 @@ test('migration 137 adds mail_failed_at as a nullable column, and nothing else',
     ['ALTER TABLE email_verifications ADD COLUMN IF NOT EXISTS mail_failed_at TIMESTAMPTZ']);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 1b: the account claim itself. Now that verification exists, the
-// legitimate "I had a password, now I use Google" upgrade is distinguishable
-// from a squat, and only the former gets the row.
-// ---------------------------------------------------------------------------
+// FINDING 1b: the account claim itself.
 test('claimDecision separates the upgrade, the squat and the address switch', () => {
   const grandfathered = { email_verified: true, verified_email: null };
   const proved = { email_verified: true, verified_email: 'me@gmail.com' };
@@ -1264,9 +1156,6 @@ test('the legitimate password-to-Google upgrade still works exactly as before', 
 
 test('a row that proved a DIFFERENT address is neither handed over nor destroyed', async () => {
   reset();
-  // The bypass this guards: verify your own mailbox, then switch the account's
-  // address to a victim's, and arrive wearing a verified flag you never earned
-  // for THAT address.
   users.push({
     id: 8, email: 'victim@gmail.com', name: 'Attacker', password: 'hash',
     oauth_provider: null, oauth_id: null, is_banned: false, token_version: 0,
@@ -1286,10 +1175,8 @@ test('a row that proved a DIFFERENT address is neither handed over nor destroyed
 
 test('the released address cannot be PARKED in advance to break a future eviction', async () => {
   reset();
-  // users.email is UNIQUE and PUT /api/users/profile accepts any well-formed
-  // address, `released+42@unclaimed.invalid` included. A predictable tombstone
-  // would let anyone reserve the exact string a later eviction of user 42
-  // needs, turning the rightful owner's Google sign-in into a permanent 500.
+  // users.email is UNIQUE and PUT /api/users/profile accepts any well-formed address,
+  // `released+42@unclaimed.invalid` included.
   users.push({
     id: 42, email: 'released+42@unclaimed.invalid', name: 'Parker', password: 'hash',
     oauth_provider: null, oauth_id: null, is_banned: false, token_version: 0,
@@ -1351,9 +1238,7 @@ test('a request that is going to be refused never displaces anybody first', asyn
   assert.strictEqual(users.length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 2: OAuth signups must never be asked to verify again.
-// ---------------------------------------------------------------------------
+// OAuth signups must never be asked to verify again.
 test('a new Google account is created verified and is sent no email', async () => {
   reset();
   const res = await withGoogle(
@@ -1394,10 +1279,6 @@ test('a new Apple account is created verified, placeholder address included', as
   assert.strictEqual(sentMail.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 3: the OAuth paths skipped isDisposableEmail, which password signup
-// applies — so "block throwaway addresses" was one button away from optional.
-// ---------------------------------------------------------------------------
 test('disposable addresses are refused on the OAuth paths, not just at signup', async () => {
   reset();
   const google = await withGoogle(
@@ -1433,12 +1314,8 @@ test('an existing account on a domain added to the list later is not locked out'
   assert.strictEqual(res.status, 200, 'the disposable check applies to CREATION only');
 });
 
-// ---------------------------------------------------------------------------
-// Ban-evasion tombstones (migration 012 + routes/users.js) are consulted from
-// HERE, because routes/auth.js owns every account creation path. Without these
-// three calls the whole control is inert: the tombstones get written on
-// deletion and nothing ever reads them.
-// ---------------------------------------------------------------------------
+// Ban-evasion tombstones (migration 012 + routes/users.js) are consulted from HERE,
+// because routes/auth.js owns every account creation path.
 test('a tombstoned identity is refused on every account creation path', async () => {
   reset();
   identityTombstoned = true;
@@ -1486,11 +1363,6 @@ test('an ordinary identity is unaffected', async () => {
   assert.strictEqual(res.status, 201);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 4: Apple identity tokens were replayable for their full ~10 minute
-// life. Anything that saw one once — a proxy log, a crash report, an analytics
-// SDK that captured the body — could sign in as that user.
-// ---------------------------------------------------------------------------
 test('an Apple identity token cannot be replayed', async () => {
   reset();
   const identityToken = appleIdentityToken({ sub: 'a-5', email: 'once@icloud.com', email_verified: true });
@@ -1625,12 +1497,6 @@ test('the nonce claim comparison is constant time and accepts both spellings', (
   assert.strictEqual(appleNonceClaimMatches('abcdefgi', nonce), false);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 5: the authorizationCode requirement ran AFTER the row was created,
-// so a new Apple user who arrived without one got a permanently unusable
-// account: linked to their Apple sub, holding no refresh token, and rejected
-// for the same missing code on every subsequent sign-in.
-// ---------------------------------------------------------------------------
 test('a new Apple user arriving without an authorizationCode leaves no orphan row', async () => {
   reset();
   appleConfigured = true;
@@ -1684,12 +1550,7 @@ test('an existing Apple user with a stored refresh token still signs in without 
   assert.strictEqual(res.status, 200);
 });
 
-// ---------------------------------------------------------------------------
-// FINDING 6: /login answered "This account uses Google Sign-In" before doing
-// any bcrypt work. That confirmed the address exists AND named its provider,
-// and because it returned without hashing, the same three-way split was
-// readable from the response time no matter how the message was worded.
-// ---------------------------------------------------------------------------
+// /login answered "This account uses Google Sign-In" before doing any bcrypt work.
 test('login never reveals that an address is an OAuth account', async () => {
   reset();
   users.push({
@@ -1730,9 +1591,7 @@ test('login on an OAuth account still costs a bcrypt compare, so the clock says 
   const unknownMs = await time('nobody-here@gmail.com');
   const passwordMs = await time('pw@gmail.com');
 
-  // The old code returned in microseconds for the OAuth row. The bar here is
-  // deliberately loose (CI is noisy) but far above that: all three paths must
-  // be in the same order of magnitude as a real bcrypt compare.
+  // The old code returned in microseconds for the OAuth row.
   assert.ok(oauthMs > passwordMs / 4, `oauth ${oauthMs}ms vs password ${passwordMs}ms`);
   assert.ok(unknownMs > passwordMs / 4, `unknown ${unknownMs}ms vs password ${passwordMs}ms`);
 });
@@ -1744,10 +1603,6 @@ test('an unverified password account can still sign in', async () => {
   assert.strictEqual(res.status, 200);
 });
 
-// ---------------------------------------------------------------------------
-// The gate itself. It must not become the unanchored URL match the ban check
-// used to be, which `DELETE /api/flocks/42?x=/users/me` walked straight past.
-// ---------------------------------------------------------------------------
 test('the gate matches the routed path, not the raw URL, and normalises the way Express does', () => {
   const req = (method, baseUrl, path) => ({ method, baseUrl, path });
 

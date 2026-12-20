@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// EVERY FIELD ON THE AUTH ROUTER HAS A MAXIMUM OF ITS OWN
-// ===========================================================================
-//
-// __tests__/fieldBounds.test.js asked this question of routes/users.js,
-// routes/venueProfile.js and routes/revenuecat.js. It did not ask it of
-// routes/auth.js, which is the UNAUTHENTICATED router: not one field on it
-// carried a width, so the JSON parser in server.js was the only ceiling on all
-// of them, and that is a bound living in another file that moves whenever
-// somebody tunes an unrelated number there.
-//
-// The live one it left open: `body('email').isEmail().normalizeEmail()` writing
-// to users.email VARCHAR(255). "normalizeEmail can only shorten" is false —
-// isEmail allows a UTF-8 local part and caps it at 64 BYTES, and lowercasing
-// U+0130 yields two code points, so a 254-code-point address that passes every
-// check becomes 286 on its way to the column. routes/users.js proved that on its
-// own copy of the field; the reproduction is repeated here against signup.
-//
-// HOW IT ASSERTS
-//
-// Every ceiling is READ OUT OF routes/auth.js, never retyped. Each field is
-// driven over real HTTP at its declared maximum (accepted) and one past it
-// (refused, before any query). So this file does not encode "255"; it encodes
-// "whatever routes/auth.js says MAX_EMAIL is, that is the largest address signup
-// takes". Raise a constant and this file follows it. Delete one, or stop
-// enforcing it, and this file fails.
-//
-// Three nets sit on top of the per-field cases:
-//
-//   * THE FIELD CENSUS. Every body() field routes/auth.js declares is extracted
-//     from its source and must appear in the probe table. A field added without
-//     a bound cannot pass unnoticed.
-//   * THE 8000-CHARACTER PROBE. bodyLimitAudit.test.js fails any route declaring
-//     an isLength max above 8000 (its CEILING, read out of that file rather than
-//     copied), so a field that ACCEPTS a value that long has no maximum at all.
-//   * THE AGREEMENT TEST. routes/users.js writes the same columns from the
-//     authenticated side. Its numbers and this router's must be the same
-//     numbers, and its interests rule and this one must be the same rule.
-//
-// No database: pool.query is a fixture, and every statement is logged, so
-// "refused before any query" is a fact rather than a hope.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'auth-field-bounds-test-secret';
@@ -65,9 +23,6 @@ const bcrypt = require('bcryptjs');
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8');
 
-// ---------------------------------------------------------------------------
-// 0. Module stubs, installed in the require cache BEFORE routes/auth.js loads
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -91,9 +46,6 @@ require.cache[appleAuthPath] = {
   },
 };
 
-// Google's ID token verifier. The payload is whatever the test sets, which is
-// how the provider-supplied display name (a value NO validator chain on this
-// router ever sees) can be driven at a real width.
 let googlePayload = null;
 const googleLibPath = require.resolve('google-auth-library');
 require.cache[googleLibPath] = {
@@ -114,9 +66,6 @@ const appleIdentityToken = (claims) => jwt.sign(
   { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
 );
 
-// ---------------------------------------------------------------------------
-// 1. The ceilings, read out of the route that owns them
-// ---------------------------------------------------------------------------
 const pool = require('../config/database');
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'user', email: 'ava@example.com', email_verified: true };
@@ -145,9 +94,6 @@ test('routes/auth.js still declares every bound this file drives', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. The column widths those ceilings claim to come from
-// ---------------------------------------------------------------------------
 function usersColumnWidth(column) {
   const src = read('migrations/000_bootstrap.sql');
   const table = /CREATE TABLE IF NOT EXISTS users \(([\s\S]*?)\n\);/.exec(src);
@@ -167,14 +113,8 @@ test('the auth ceilings are the column widths they say they are', () => {
   assert.equal(A.MAX_OAUTH_ID, Number(m[1]), 'MAX_OAUTH_ID must be users.oauth_id\'s width');
 });
 
-// ---------------------------------------------------------------------------
-// 3. AGREEMENT WITH routes/users.js
-// ---------------------------------------------------------------------------
-// The two routers write the same columns from opposite sides of the auth
-// boundary. A second set of numbers would be a second answer to one question,
-// and the interests rule in particular was COPIED rather than imported (see the
-// note above it in routes/auth.js), so nothing but this test keeps the copy
-// honest.
+// Agreement with routes/users.js The two routers write the same columns from opposite
+// sides of the auth boundary.
 test('the bounds this router shares with routes/users.js are the same numbers', () => {
   const usersSrc = read('routes/users.js');
   const usersConst = (name) => {
@@ -218,9 +158,6 @@ test('the interests rule is the same rule on both routers, clause for clause', (
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. Fixtures: a pool that answers, and a log of every statement
-// ---------------------------------------------------------------------------
 let handlers = [];
 let log = [];
 
@@ -241,10 +178,7 @@ pool.connect = async () => ({
   release: () => {},
 });
 
-// The upstream calls the Google access_token branch makes. Recorded rather than
-// performed, so "refused before it left the process" is checkable. Only Google's
-// hosts are intercepted — this file's own requests to its test server go through
-// the real fetch, or `call()` below would be talking to the recorder.
+// The upstream calls the Google access_token branch makes.
 let fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
@@ -318,11 +252,6 @@ function scriptSignup() {
 }
 const signupInsert = () => log.find((q) => SIGNUP_INSERT.test(q.sql));
 
-// ---------------------------------------------------------------------------
-// 5. Padding that is inert on every screen these routes run
-// ---------------------------------------------------------------------------
-// NOT 'x': "xxx" is on content-checker's wordlist, so a probe padded with it
-// comes back 400 for PROFANITY and measures the wordlist instead of a length.
 const { moderateText } = require('../utils/moderation');
 const { stripHtml } = require('../utils/sanitize');
 const PAD_CHAR = 'a';
@@ -357,9 +286,6 @@ function emailOfLength(n) {
   return addr;
 }
 
-// ---------------------------------------------------------------------------
-// 6. THE CENSUS: no field on this router escapes this file
-// ---------------------------------------------------------------------------
 const PROBED_FIELDS = new Set([
   'email', 'password', 'name', 'interests', 'date_of_birth',
   'token', 'credential', 'access_token', 'identityToken', 'fullName',
@@ -368,9 +294,8 @@ const PROBED_FIELDS = new Set([
 
 test('every field routes/auth.js declares is one this file bounds', () => {
   const src = read('routes/auth.js');
-  // The negative lookbehind is not decoration: without it `pool.query('DELETE
-  // FROM …')` reads as a field called "DELETE FROM …". express-validator's
-  // body()/query() are bare calls; every pool query is a method call.
+  // The negative lookbehind is not decoration: without it `pool.query('DELETE FROM …')`
+  // reads as a field called "DELETE FROM …".
   const declared = new Set(
     [...src.matchAll(/(?<![.\w])(?:body|query)\('([A-Za-z_][A-Za-z0-9_]*)'\)/g)].map((m) => m[1])
   );
@@ -385,12 +310,7 @@ test('every field routes/auth.js declares is one this file bounds', () => {
   }
 });
 
-// The census says a field is PROBED. These two say the RULE is the same rule
-// everywhere the field appears — which is the part a probe cannot see, because a
-// route whose bound is enforced somewhere downstream (parseVerificationToken
-// refuses a wide token whether or not the chain does) answers identically with
-// the rule and without it. Spelling drift is how one of four copies loses its
-// bound and nothing goes red.
+// The census says a field is PROBED.
 test('every address this router takes is measured on BOTH sides of normalizeEmail', () => {
   const src = read('routes/auth.js');
   // Each `body('email')` chain, from the call to the end of the statement.
@@ -427,9 +347,8 @@ test('every link token this router takes carries the same width', () => {
 
 test('the body fields this router reads by hand are bounded too', () => {
   const src = read('routes/auth.js');
-  // date_of_birth reaches /login, /google and /apple with NO chain at all — it
-  // is read straight off the body by suppliedDob, which is where its width has
-  // to be settled.
+  // date_of_birth reaches /login, /google and /apple with NO chain at all — it is read
+  // straight off the body by suppliedDob, which is where its width has to be settled.
   assert.match(src, /if \(trimmed\.length > MAX_DOB_LENGTH\) return null;/,
     'suppliedDob is the only gate on date_of_birth for /login, /google and /apple; it must measure it');
   // GET /verify-email takes its token from the query string.
@@ -437,9 +356,6 @@ test('the body fields this router reads by hand are bounded too', () => {
     'parseVerificationToken is what bounds the token GET /verify-email reads from the query string');
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE 8000-CHARACTER PROBE
-// ---------------------------------------------------------------------------
 const UNBOUNDED_PROBE = (() => {
   const src = read('__tests__/bodyLimitAudit.test.js');
   const at = src.indexOf('no route has grown a free-text field');
@@ -449,10 +365,6 @@ const UNBOUNDED_PROBE = (() => {
   return Number(m[1]);
 })();
 
-// The two values this file writes to a bounded column WITHOUT a chain in front
-// of them, because they arrive inside a signed provider token: the address and
-// the provider's user id. Not attacker-reachable, and still the difference
-// between a 400 and a 22001 on an unauthenticated route.
 test('a provider identity wider than its column is refused, not inserted', async () => {
   handlers = [
     [/oauth_provider = 'apple' AND oauth_id/, () => ({ rows: [] })],
@@ -475,9 +387,7 @@ test('a provider identity wider than its column is refused, not inserted', async
   });
   assert.equal(okSub.status, 200, `a sub AT the column width must still sign in: ${okSub.text}`);
 
-  // The address half, on the same path. Apple's is stored verbatim when it
-  // gives one and constructed from the sub when it does not, and users.email is
-  // the column that decides who an account IS.
+  // The address half, on the same path.
   log = [];
   const wideEmail = await call('POST', '/api/auth/apple', {
     identityToken: appleIdentityToken({
@@ -534,9 +444,6 @@ test('the probe is larger than every ceiling this route declares', () => {
     assert.ok(A[name] < UNBOUNDED_PROBE,
       `${name} is ${A[name]}, at or past the ${UNBOUNDED_PROBE}-character probe`);
   }
-  // These two are deliberately generous — the password so no existing one is
-  // locked out, the OAuth token so a provider can grow its claim set — so they
-  // get their own boundary cases below rather than the shared probe.
   assert.ok(A.MAX_PASSWORD < UNBOUNDED_PROBE * 2);
   assert.ok(A.MAX_OAUTH_TOKEN < UNBOUNDED_PROBE * 2);
 });
@@ -555,10 +462,6 @@ test('no field on the auth router accepts an 8000-character value', async () => 
     ['POST', '/api/auth/login', { email: 'ava@example.com', password: OVERSIZED }],
     ['POST', '/api/auth/forgot-password', { email: `${OVERSIZED}@example.com` }],
     ['POST', '/api/auth/reset-password', { token: OVERSIZED, password: 'Password1' }],
-    // A WELL-FORMED token, deliberately: with a malformed one the route 400s on
-    // the token whatever the password rule says, and the probe would be passing
-    // for the wrong reason. With a real token the only thing that can stop this
-    // before a query is the password's own width.
     ['POST', '/api/auth/reset-password', { token: A.mintVerificationToken().token, password: `Aa1${OVERSIZED}` }],
     ['POST', '/api/auth/verify-email', { token: OVERSIZED }],
     ['POST', '/api/auth/google', { credential: OVERSIZED }],
@@ -569,9 +472,7 @@ test('no field on the auth router accepts an 8000-character value', async () => 
     ['POST', '/api/auth/apple', { identityToken: pad(60), fullName: { givenName: OVERSIZED } }],
     ['POST', '/api/auth/apple', { identityToken: pad(60), fullName: { familyName: OVERSIZED } }],
     ['POST', '/api/auth/logout', { pushToken: OVERSIZED }],
-    // The refresh credential, on both routes that take one. The renewal is
-    // unauthenticated by design (the access token is expected to have run
-    // out), so its bound is the only thing between a caller and the hash.
+    // The refresh credential, on both routes that take one.
     ['POST', '/api/auth/refresh', { refreshToken: OVERSIZED }],
     ['POST', '/api/auth/logout', { refreshToken: OVERSIZED }],
   ];
@@ -589,9 +490,8 @@ test('no field on the auth router accepts an 8000-character value', async () => 
   }
 });
 
-// /reset-password/check is the one route that answers a bad token with a 200 and
-// a reason rather than a 400 — it reports three states and must not grow a
-// fourth. The bound is still real: nothing runs.
+// /reset-password/check is the one route that answers a bad token with a 200 and a reason
+// rather than a 400 — it reports three states and must not grow a fourth.
 test('an oversized token on the reset check is refused without a query', async () => {
   const res = await call('POST', '/api/auth/reset-password/check', { token: OVERSIZED });
   assert.equal(res.status, 200, res.text);
@@ -600,9 +500,6 @@ test('an oversized token on the reset check is refused without a query', async (
   assert.deepEqual(noQueries(), [], 'an oversized token must not reach a query');
 });
 
-// ---------------------------------------------------------------------------
-// 8. AT the ceiling, and one past it — driven from the route's own numbers
-// ---------------------------------------------------------------------------
 
 test('signup takes a password of exactly MAX_PASSWORD and refuses one more', async () => {
   const at = `Aa1${pad(A.MAX_PASSWORD - 3)}`;
@@ -622,11 +519,8 @@ test('signup takes a password of exactly MAX_PASSWORD and refuses one more', asy
 });
 
 test('the reset path carries the same password ceiling signup does', async () => {
-  // A recovery flow that accepts a password signup would refuse is signup with
-  // the rules switched off — in either direction. The token is well formed, so
-  // "no query ran" can only be the password rule talking: a malformed token
-  // stops the route before consumeReset either way, which is a test that passes
-  // for the wrong reason.
+  // A recovery flow that accepts a password signup would refuse is signup with the rules
+  // switched off — in either direction.
   handlers = [[/FROM password_resets r/, () => ({ rows: [] })]];
   const over = await call('POST', '/api/auth/reset-password',
     { token: A.mintVerificationToken().token, password: `Aa1${pad(A.MAX_PASSWORD)}` });
@@ -646,7 +540,6 @@ test('the reset path carries the same password ceiling signup does', async () =>
 test('signup takes a date of birth of exactly MAX_DOB_LENGTH and refuses one more', async () => {
   // isISO8601 accepts unbounded fractional seconds, so this is a value that is a
   // perfectly good ISO 8601 instant AND wider than anything a DATE column wants.
-  // Without the width rule the long one passes every content check on the chain.
   const frac = (n) => `2000-01-01T00:00:00.${pad(n, '0')}Z`;
   const atLength = A.MAX_DOB_LENGTH - '2000-01-01T00:00:00.Z'.length;
   const at = frac(atLength);
@@ -688,11 +581,8 @@ test('sign-out takes a push token of exactly MAX_PUSH_TOKEN and refuses one more
   assert.deepEqual(noQueries(), [], 'one past the ceiling must be refused before any query');
 });
 
-// The one date_of_birth that has NO chain behind it: /login (and /google and
-// /apple) read it straight off the body through suppliedDob. This spelling is
-// both wider than MAX_DOB_LENGTH and parseable by `new Date()`, so the age gate
-// is satisfied and the raw string is what reaches the DATE column — a 22007 and
-// a 500, not a 400, unless suppliedDob measures it.
+// The one date_of_birth that has NO chain behind it: /login (and /google and /apple) read
+// it straight off the body through suppliedDob.
 const LONG_PARSEABLE_DOB = '2000-01-01 00:00:00 GMT+0000 (Coordinated Universal Time)';
 
 test('a wide but parseable date of birth never reaches the DATE column on login', () => {
@@ -724,9 +614,8 @@ test('login refuses a wide date of birth instead of writing it', async () => {
       `a ${String(p).length}-character date reached pg as a parameter`);
   }
 
-  // The control, and the boundary: a date of birth of EXACTLY MAX_DOB_LENGTH is
-  // still stored. Without it the assertion above is satisfied by a rule that
-  // refuses every timestamp spelling, which would 403 an honest client.
+  // The control, and the boundary: a date of birth of EXACTLY MAX_DOB_LENGTH is still
+  // stored.
   const at = `2000-01-01T00:00:00.${pad(A.MAX_DOB_LENGTH - '2000-01-01T00:00:00.Z'.length, '0')}Z`;
   assert.equal(at.length, A.MAX_DOB_LENGTH);
   log = [];
@@ -740,15 +629,8 @@ test('login refuses a wide date of birth instead of writing it', async () => {
   assert.equal(update.params[0], '2000-01-01');
 });
 
-// ---------------------------------------------------------------------------
-// 9. THE LIVE ONE: normalizeEmail LENGTHENS
-// ---------------------------------------------------------------------------
-// isEmail allows a UTF-8 local part by default and caps it at 64 BYTES.
-// U+0130 (İ, dotted capital I) is two bytes, so 32 of them is a legal local
-// part — 32 code points. Lowercasing İ yields TWO code points (i + U+0307), so
-// the same local part is 64 code points once normalizeEmail has run. Put that in
-// front of a long legal domain and a 254-code-point address that passes every
-// check becomes 286 on its way to users.email VARCHAR(255).
+// NormalizeEmail LENGTHENS isEmail allows a UTF-8 local part by default and caps it at 64
+// BYTES.
 test('an address that GROWS past the column when normalized is refused, not inserted', async () => {
   const local = 'İ'.repeat(32);
   assert.equal(Buffer.byteLength(local, 'utf8'), 64, 'the local part must be exactly isEmail\'s 64-byte cap');
@@ -776,10 +658,8 @@ test('an address that GROWS past the column when normalized is refused, not inse
 });
 
 test('the widest address signup accepts still fits the column', async () => {
-  // Measured, not assumed. isEmail caps the WHOLE address at 254, so the active
-  // gate today is a number in node_modules and MAX_EMAIL is the backstop that
-  // says what THIS route will accept. Either way the value that reaches the
-  // column has to fit it.
+  // isEmail caps the WHOLE address at 254, so the active gate today is a number in
+  // node_modules and MAX_EMAIL is the backstop that says what THIS route will accept.
   scriptSignup();
   const ok = await call('POST', '/api/auth/signup',
     { email: emailOfLength(254), password: 'Password1', name: 'Sam', date_of_birth: '2000-01-01' });
@@ -813,12 +693,8 @@ test('the name at the column width is stored, and one past it is refused', async
 });
 
 test('the name rule and the column agree on what one character is', () => {
-  // Postgres counts VARCHAR in characters, so MAX_NAME is only the column's
-  // width if the rule enforcing it counts the same way. validator.js subtracts
-  // surrogate pairs before measuring; if it ever stopped, a 128-emoji display
-  // name would be refused as 256 characters and a byte-counting rule would
-  // refuse a 64-emoji one. Checked against the library rather than assumed,
-  // because clampName's code-point slice is built on the same premise.
+  // Postgres counts VARCHAR in characters, so MAX_NAME is only the column's width if the
+  // rule enforcing it counts the same way.
   const validator = require('validator');
   const emoji = '🐦'.repeat(A.MAX_NAME);
   assert.equal(emoji.length, A.MAX_NAME * 2, 'the probe must be surrogate pairs, or it measures nothing');
@@ -842,9 +718,6 @@ test('a display name of MAX_NAME emoji is accepted and one more is not', async (
   assert.deepEqual(noQueries(), [], 'a name past the column width must be refused before any query');
 });
 
-// ---------------------------------------------------------------------------
-// 10. interests: the array, its elements, and the screen they never had
-// ---------------------------------------------------------------------------
 const signupWith = (interests) => call('POST', '/api/auth/signup', {
   email: 'new@example.com', password: 'Password1', name: 'Sam',
   date_of_birth: '2000-01-01', interests,
@@ -902,10 +775,6 @@ test('a non-string interest never reaches the TEXT[] column', async () => {
 });
 
 test('an interest is profanity-screened AFTER its markup is stripped, not before', async () => {
-  // The ordering is load-bearing rather than tidy, and only a tag INSIDE a word
-  // can tell the two orderings apart: the wordlist tokenizes on angle brackets,
-  // so "<b>slur</b>" is caught either way, while "sl<b>ur" is three harmless
-  // tokens BEFORE stripHtml and one slur after it.
   const slur = 'shit';
   assert.equal(moderateText(slur).allowed, false, 'the probe word is no longer profanity; pick another');
   const split = `sh<b>it`;
@@ -936,13 +805,6 @@ test('markup around a real interest is stripped and the interest still saves', a
   assert.deepEqual(signupInsert().params[3], ['music', 'live shows']);
 });
 
-// ---------------------------------------------------------------------------
-// 11. The Apple display name: an object with unbounded halves
-// ---------------------------------------------------------------------------
-// `body('fullName').isObject()` says the CONTAINER is an object and says nothing
-// about what is in it, and the handler's `String(fullName.givenName)` is a type
-// defence, not a width one. A 60,000-character givenName was composed into a
-// display name and written to users.name VARCHAR(255).
 function scriptAppleCreate() {
   handlers = [
     [/oauth_provider = 'apple' AND oauth_id/, () => ({ rows: [] })],
@@ -1001,9 +863,6 @@ test('a structured Apple name half is refused rather than stored as "[object Obj
   }
 });
 
-// The provider-supplied name is the half NO chain on this router ever sees:
-// Google's display name comes out of a token this handler verified, so it
-// reaches users.name without passing a validator. That is what clampName is for.
 test('clampName cuts to MAX_NAME by code point, never mid surrogate pair', () => {
   assert.equal(A.clampName(pad(A.MAX_NAME)).length, A.MAX_NAME, 'a name at the ceiling is untouched');
   assert.equal([...A.clampName(pad(A.MAX_NAME + 50))].length, A.MAX_NAME);
@@ -1043,12 +902,6 @@ test('a Google display name wider than the column is clamped, not 22001', async 
     `the provider name reached pg at ${[...insert.params[1]].length} characters`);
 });
 
-// ---------------------------------------------------------------------------
-// 12. bcrypt truncates at 72 bytes, and the bound does not change that
-// ---------------------------------------------------------------------------
-// Pinned because it is the reason MAX_PASSWORD is 1024 rather than 72 and the
-// reason it is not 65536: everything past 72 bytes is inert, so the ceiling is
-// about who decides the width, not about strength.
 test('two passwords sharing a 72-byte prefix are the same password to bcrypt', () => {
   const prefix = pad(72);
   const hash = bcrypt.hashSync(`${prefix}-one`, 4);
@@ -1061,14 +914,8 @@ test('two passwords sharing a 72-byte prefix are the same password to bcrypt', (
     'the ceiling is deliberately far above the part bcrypt reads, so no existing password is locked out');
 });
 
-// ---------------------------------------------------------------------------
-// 13. routes/revenuecat.js — the anonymous subscriber
-// ---------------------------------------------------------------------------
-// RevenueCat gives every install an anonymous subscriber until the client calls
-// Purchases.logIn(userId). A purchase made before that call is delivered under
-// that id, there is no Flock account behind it, and the webhook answered 400 —
-// which RevenueCat retries, on their backoff, for a payload that can never
-// succeed. Harmless while the paywall is dormant; wrong the moment it is not.
+// routes/revenuecat.js — the anonymous subscriber RevenueCat gives every install an
+// anonymous subscriber until the client calls Purchases.logIn(userId).
 const rcAuth = { Authorization: `Bearer ${process.env.REVENUECAT_WEBHOOK_SECRET}` };
 const rcPost = (event) => call('POST', '/api/revenuecat/webhook', { event }, rcAuth);
 

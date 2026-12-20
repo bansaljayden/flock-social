@@ -1,19 +1,4 @@
-/* Directions offers Apple Maps, driven through the screen.
- *
- * App Review rejected 1.0 under Guideline 4 on 2026-10-07: every way from the
- * app to a map went to Google Maps, and Apple asked for "the option to launch
- * the native Apple Maps app". A plan's Directions and the venue card's Get
- * Directions now open one "Open in" sheet (components/ui/MapsChooser.js).
- * This walks both on the suite's WebKit iPhone, where Apple Maps is listed
- * first, and checks the link each choice opens. The map hosts are answered
- * locally, so nothing leaves the machine.
- *
- * SETUP THAT CANNOT COME THROUGH THE SCREEN, the same two pieces venue.spec.js
- * explains: email confirmation (verifyByHand runs the statement the real
- * route runs), and a venue on the plan, because stack.js has no Places key so
- * no search can put one there. The venue details request is answered with the
- * shape GET /api/venues/details returns, for the same reason.
- */
+/* Directions offers Apple Maps, driven through the screen. */
 'use strict';
 
 const path = require('path');
@@ -186,9 +171,7 @@ test('a plan and its venue card each offer Apple Maps, first on an iPhone', asyn
   expect(await nextMapPage(host.context, () => chooser.getByRole('button', { name: 'Google Maps' }).click()))
     .toBe(`https://www.google.com/maps/search/?api=1&query=The%20Wren%20Room&query_place_id=${VENUE.id}`);
 
-  // The venue card's Get Directions, on top of the venue sheet. While the
-  // details load, the sheet holds what the plan saved, coordinates included,
-  // so Apple Maps gets the exact pin straight away.
+  // The venue card's Get Directions, on top of the venue sheet.
   await host.page.getByRole('button', { name: /^details$/i }).click();
   const getDirections = host.page.getByRole('button', { name: /get directions/i });
   await expect(getDirections).toBeVisible({ timeout: 25_000 });

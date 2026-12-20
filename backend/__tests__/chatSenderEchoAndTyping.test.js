@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE SENDER'S OWN COPY, AND THE TYPING DOTS A DEAD CONNECTION LEFT BEHIND.
-//
-// Three things on the socket side of chat, each of which failed quietly:
-//
-//   1. A FLOCK SEND REACHED ONE DEVICE. send_message echoed with socket.emit,
-//      which is the socket that sent, and the member fan-out leaves the sender
-//      out on purpose. So the account's other phone or laptop never got its
-//      own message until it read the history again. send_dm has echoed to the
-//      sender's whole user room since the guest and DM audit; the flock send
-//      does too now.
-//   2. THE ECHO COULD NOT SAY WHICH SEND IT WAS. The app matched an echo to a
-//      bubble on text, type and whether there was a photo, so two sends that
-//      look alike (two photos with no caption) could settle the wrong way
-//      round when the server finished the later one first. The app now sends
-//      its own id for each send and the server hands it back on the sender's
-//      copies only. It is validated and never given to anybody else. Since
-//      migration 141 it is kept on the row, so a retry of a send that was
-//      already stored is answered with that row instead of storing a second
-//      (the last block of tests here).
-//   3. TYPING NEVER ENDED ON A DROPPED CONNECTION. The app sends the stop from
-//      a two second idle timer, which a locked or backgrounded phone never
-//      runs, and the disconnect handler sent nothing, so "Maya is typing" sat
-//      on everybody else's screen until they left the chat.
-//
-// No database and no real Socket.io: pool.query is a scripted dispatcher and
-// the socket and io are recorders, the same harness as
-// __tests__/chatTransportParity.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -131,9 +103,7 @@ function scriptFlockSend({ members = [2], invisible = [], fanoutFails = false, e
   let asked = 0;
   routes = [
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 10 }]],
-    // earlierSend: `earlier` is what the first ask finds. With `conflict`
-    // the first ask finds nothing, the insert writes nothing, and the second
-    // ask finds the row the other copy of the send stored meanwhile.
+    // earlierSend: `earlier` is what the first ask finds.
     [/FROM messages m WHERE m\.sender_id = \$1 AND m\.client_id = \$2/, () => {
       asked += 1;
       if (conflict) return asked === 1 ? [] : [{ id: 640, flock_id: 3, sender_id: 1, message_text: 'ok', message_type: 'text' }];
@@ -153,9 +123,6 @@ function scriptFlockSend({ members = [2], invisible = [], fanoutFails = false, e
   ];
 }
 
-// ---------------------------------------------------------------------------
-// 1 and 2. The flock echo
-// ---------------------------------------------------------------------------
 
 test("a flock send is echoed to the sender's whole account, carrying the client id", async () => {
   const { io, socket } = connect();
@@ -226,9 +193,6 @@ test('when live delivery fails, only the sending socket is answered, with its cl
   assert.strictEqual(own.payload.status, undefined, 'no receipt for a send the server could not account for');
 });
 
-// ---------------------------------------------------------------------------
-// The DM echo carries it too
-// ---------------------------------------------------------------------------
 
 function scriptDmSend({ earlier = [] } = {}) {
   routes = [
@@ -256,13 +220,7 @@ test("a DM's client id rides on the sender's echo and never on the recipient's c
   assert.strictEqual(has(peer.payload, 'client_id'), false);
 });
 
-// ---------------------------------------------------------------------------
-// A retry of a send that was already stored (migration 141)
-// ---------------------------------------------------------------------------
-//
 // The app gives up on a send whose echo does not come back and offers a retry.
-// On a connection that dropped after the insert the row is there, and the
-// retry used to store it again: everybody else read the line twice.
 
 const inserts = () => calls.filter((c) => /^INSERT INTO (messages|direct_messages)/.test(c.sql));
 
@@ -357,9 +315,6 @@ test('a DM id that names a row in another thread sends a new message and stores 
   assert.ok(io.emitted.find((e) => e.event === 'new_dm' && e.room === 'user:1'));
 });
 
-// ---------------------------------------------------------------------------
-// 3. Typing ends with the connection
-// ---------------------------------------------------------------------------
 
 function scriptTyping({ members = [2, 3], invisible = [], blockedPair = false, related = true } = {}) {
   routes = [
@@ -455,9 +410,7 @@ test('a DM stop that already went, or a pair blocked since, gets nothing at disc
     const { io, socket } = connect();
     scriptTyping();
     await fire(socket, 'dm_typing', { receiverId: 7 });
-    // The block lands between the typing and the drop. The cache would keep
-    // answering "not blocked" for its TTL, so it is emptied the way the block
-    // route's invalidation empties it.
+    // The block lands between the typing and the drop.
     blocks.__test.blockCache.clear();
     scriptTyping({ blockedPair: true });
     await fire(socket, 'disconnect');
@@ -468,9 +421,8 @@ test('a DM stop that already went, or a pair blocked since, gets nothing at disc
 });
 
 test('a DM peer banned since the typing began gets no stop either, the relationship gate', async () => {
-  // dm_stop_typing asks two questions while connected: the block, and the
-  // relationship, which is what answers no for a banned peer. The disconnect
-  // asked only the first, so a banned account still got an event from here.
+  // dm_stop_typing asks two questions while connected: the block, and the relationship,
+  // which is what answers no for a banned peer.
   const { io, socket } = connect();
   scriptTyping();
   await fire(socket, 'dm_typing', { receiverId: 7 });

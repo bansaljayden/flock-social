@@ -1,61 +1,5 @@
-// ---------------------------------------------------------------------------
 // Source-level pins for the category-baseline label leak in
 // scripts/ml/train/prepare_features.py.
-//
-// THE LEAK. category_baseline and refined_category_baseline are means of
-// busyness_pct — the LABEL. build_category_baseline_maps fits them on the whole
-// training frame and add_baseline_features applies them to that same frame,
-// while train_model.py splits with GroupKFold(n_splits=n_cities) grouped on
-// city. So a city a fold holds out has already contributed to the category
-// cells its own rows are then scored against, and training_metrics comes out
-// optimistic. The SHIP GATE is not affected: it is measured on the separate
-// holdout cities, whose rows contribute to neither map (main() passes the
-// training maps into the holdout call instead of refitting).
-//
-// CLOSED ON 2026-08-16, for the REPORTED metrics.
-// train_model.FoldCategoryBaselines rebuilds both maps from each fold's own
-// training cities. The shipped artifact is still fitted on the whole-frame
-// matrix on purpose — that map is what mlPredictor.js serves, and inference has
-// no held-out group — so what moved is the number, not the model. These pins now
-// protect the fix as well as the record; the history below is kept because both
-// wrong turns were plausible and one of them shipped for a round.
-//
-// WHY THIS FILE EXISTED BEFORE THE FIX. An earlier change tried the fix, measured it
-// on a synthetic fixture over three independent draws (10 training cities,
-// GroupKFold on city, identical hyperparameters; the delta label's only
-// learnable signal is a per-city deviation, so an honest model cannot beat the
-// predict-zero floor on a city it never saw) and rejected it. Against the
-// per-fold refit as the honest reference — whose final model is the same
-// artifact and scores identically on a pristine 3-city holdout — how far each
-// regime's REPORTED cross-validated number sits below the truth:
-//
-//     whole-frame fit (what ships today)      MAE 0.21..0.42 low, w10 1.4..2.1pp high
-//     leave-one-city-out computed once        MAE 1.52..3.05 low, w10 10.4..20.5pp high
-//     K-fold block encoding, K = 2 / 3 / 5    MAE -0.05..0.80 low, no ordering in K
-//     per-fold refit                          the reference
-//
-// The cheap "compute the leave-one-out map once" formulation understates the
-// error by FIVE TO SEVEN TIMES what the leak it claims to remove does, because
-// the feature then varies by city inside a fold and its deviation from the
-// cell's typical value is an invertible function of the held-out city's own
-// labels. Block encoding is not monotone in K. Only a per-fold refit is honest,
-// and it is honest because inside a fold the map is one value per cell shared
-// by that fold's training and validation rows — a property prepare_features.py
-// cannot have, since it emits one feature matrix and has no folds.
-//
-// So the pins below protect three things:
-//   1. the half that DOES belong here — the per-fold sufficient statistics that
-//      travel in features_train.pkl, and their positional alignment with X;
-//   2. the holdout path, which is already correct and must not be "simplified"
-//      into a refit;
-//   3. the honesty of the record — prepare_features.py and train_model.py must
-//      not disagree about whether the leak is open, and the disproved
-//      formulation must not be reintroduced by someone who only read the
-//      one-line lever in RETRAIN.md.
-//
-// There is no Python test runner in this repo, so these are source-level pins.
-// Do not relax one to make a retrain run.
-// ---------------------------------------------------------------------------
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -98,22 +42,8 @@ test('the per-fold sufficient statistics are built and shipped in the training p
 });
 
 test('the sums are fitted BEFORE the serving filter and the indexes attached AFTER', () => {
-  // This ordering is the whole correctness of the refit and it is
-  // counter-intuitive in both directions, so both halves are pinned.
-  //
-  // The SUMS must be fitted on the pre-filter frame because that is the frame
-  // build_category_baseline_maps fits the shipped map on, and the trainer's job
-  // is to rebuild THAT map minus one city. Fitted after the filter instead —
-  // which is what an earlier change shipped — a fold map moved category_baseline on 99.9%
-  // of the corpus's rows by a mean of 9.27 points, while removing the held-out
-  // city moved it on 74.9% by 0.17. The confound was 54x the effect, and the
-  // "leak-corrected" CV number would have described a model with a category
-  // feature the artifact does not carry.
-  //
-  // The INDEXES must be attached after every row filter because row_cell and
-  // row_group are POSITIONAL indexes into X; computing them earlier is the same
-  // misalignment audit finding 10 found in evaluate_model.py, where a per-hour
-  // diagnostic was drawn on scrambled pairs.
+  // This ordering is the whole correctness of the refit and it is counter-intuitive in
+  // both directions, so both halves are pinned.
   const filterAt = PREPARE_CODE.indexOf('train_df = train_df[serving_population_mask(');
   const aggAt = PREPARE_CODE.indexOf('cell_aggregates = build_category_cell_aggregates(');
   const indexAt = PREPARE_CODE.indexOf('cell_stats = index_category_cells(');

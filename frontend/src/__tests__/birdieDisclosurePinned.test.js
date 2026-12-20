@@ -1,25 +1,4 @@
-/**
- * BIRDIE SAYS WHAT IT IS, LEGIBLY, WHEREVER IT OPENS (2026-11-06).
- *
- * Three things on Birdie's sheet told a person more than was so, or told the
- * one true thing too faintly to read:
- *
- *   1. The line under every turn, "Birdie AI · answers are generated and can
- *      be wrong", was drawn at 0.6 opacity in tertiary ink: 2.48:1 on white,
- *      2.64:1 in dark. The one sentence about trusting the answers was the
- *      faintest text on the sheet. It is now "Answers are generated and can
- *      be wrong." in secondary ink at 13px, 6.2:1 and 8.3:1.
- *   2. A green "online" dot sat on Birdie's avatar, and three bouncing dots
- *      showed while it worked. Both are a person's cues. Birdie is software.
- *   3. The subtitle said Birdie "knows what's good tonight", over answers
- *      about other days.
- *
- * The Gemini sentence on the empty state is NOT reworded: its comment says it
- * matches the Terms word for word and closed an App Review gap.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test birdieDisclosurePinned --watchAll=false
- */
+/** in secondary ink at 13px, 6.2:1 and 8.3:1. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import BirdiePanel from '../components/birdie/BirdiePanel';
@@ -96,9 +75,7 @@ const PANEL = fs.readFileSync(path.join(__dirname, '..', 'components', 'birdie',
 
 const GEMINI = "Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.";
 const UNDER = 'Answers are generated and can be wrong.';
-// The empty state's one line under the greeting. The Gemini sentence was a
-// tertiary micro line of its own under it until the fine-print pass
-// (2026-11-28); it is in this line now, word for word, in secondary ink.
+// The empty state's one line under the greeting.
 const ASK = 'Ask where to go and how busy it gets.';
 const EMPTY_LINE = `${ASK} ${GEMINI}`;
 
@@ -164,9 +141,6 @@ test('the box says what to ask about, and the keyboard offers Send', () => {
 });
 
 test('the empty state line is two things, not a list of three, in the app\'s sentence case', () => {
-  // It was "hey, it's Birdie." over "where's good tonight and how packed it
-  // gets. ask away.": lower case on a page that is not, ending on a chatbot's
-  // sign-off.
   expect(PANEL).toContain(">Hi, I'm Birdie.</p>");
   expect(PANEL).toContain(`>${EMPTY_LINE}</p>`);
   expect(PANEL).not.toContain('what your flock is up to');
@@ -194,9 +168,8 @@ describe('on the Nest\'s page (inline, 2026-11-06)', () => {
   });
 
   test('once the consent question or a thread shows, the section keeps the Gemini sentence and leaves "can be wrong" to them', () => {
-    // The consent card ends on "Answers are generated and can be wrong." and
-    // the line under every answer says it too: with the full standfirst over
-    // them the page said it two and three times in one view.
+    // and the line under every answer says it too: with the full standfirst over them the
+    // page said it two and three times in one view.
     const { BIRDIE_STANDFIRST: FULL, BIRDIE_GEMINI_LINE } = require('../components/nest/NestBirdieSection');
     expect(BIRDIE_GEMINI_LINE).toBe("Birdie is an assistant built on Google's Gemini.");
     expect(FULL.startsWith(BIRDIE_GEMINI_LINE)).toBe(true);
@@ -212,11 +185,6 @@ describe('on the Nest\'s page (inline, 2026-11-06)', () => {
     expect(PANEL).toMatch(/<p data-birdie-disclosure-inline="" style=\{\{ margin: '6px 0 0', fontSize: 'var\(--t-label\)', fontWeight: '500', color: 'var\(--text-secondary\)' \}\}>Answers are generated and can be wrong\.<\/p>/);
   });
 
-  // The question lands at the top of the page's scroll, so the Gemini line
-  // above it is scrolled away while the answer is read, and the answer is set
-  // in the page's own body text. The caveat sat after every venue card, about
-  // 700px under the answer at 390 with two cards. It sits under the answer's
-  // words now, above the cards: next to the claim it qualifies.
   const venues = [
     { place_id: 'p1', name: 'Larkspur Tap', address: '1 Main St, Town' },
     { place_id: 'p2', name: 'Juniper Bowl', address: '2 Main St, Town' },

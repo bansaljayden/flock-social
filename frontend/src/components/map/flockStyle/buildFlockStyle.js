@@ -1,29 +1,5 @@
-// "Flock Paper" and "Flock Night": the Discover basemap, written as Flock's own
-// layer list against the MapTiler Planet v4 vector schema.
-//
-// WHY A LAYER LIST OF OUR OWN. The repo is public. MapTiler's hosted styles are
-// their design, and a recoloured copy of one is still a copy, so nothing here is
-// lifted from their style JSON. What the style USES from MapTiler (tiles,
-// TileJSON, glyphs, the icon sprite) is loaded from api.maptiler.com by the
-// person's own device, which is use of the service the terms allow.
-//
-// WHY AN OBJECT AND NOT A URL. The style ships inside the map chunk, so there is
-// no style round trip and no style URL for the engine to re-poll, and a
-// light/dark swap only repaints: both themes share the same source ids and URLs
-// and the same layer ids, so cached tiles carry over.
-//
-// THE POI POLICY. Zoomed out the map stays clean: roads, water, neighbourhood
-// and city names, and Flock's own pins. From street level the neighbourhood
-// fills in: food and drink, nightlife, shops and entertainment first, then the
-// rest, one importance tier per zoom step, with names one step after the icons.
-// Each tier is a FILTER on zoom, not an opacity, so a POI that is not shown yet
-// takes no collision space from one that is. Collision then thins whatever is
-// left. Flock's venue pins are HTML markers drawn above the canvas, so no POI
-// can cover one; the POIs stay small tinted glyphs so a pin is always the
-// loudest, tappable thing.
-//
-// Planet v4 POIs carry no importance rank, so importance is the class: a bar or
-// a restaurant outranks a vending machine because Flock is about evenings out.
+// "Flock Paper" and "Flock Night": the Discover basemap, written as Flock's own layer
+// list against the MapTiler Planet v4 vector schema.
 
 import { paletteFor, poiColor, CROWD_TINT } from './palette.js';
 
@@ -36,31 +12,24 @@ export const FLOCK_LAYER_IDS = { buildings3d: 'flock-3d-buildings', firstLabel: 
 // keeps the base colour; a building is tinted only where a real score exists.
 export const FLOCK_BUILDINGS = { source: 'maptiler_buildings', sourceLayer: 'building', stateKey: 'crowdBand' };
 
-// MapTiler hosts Noto Sans with real glyphs. Naming a font it does not host
-// (Hanken Grotesk, until it is uploaded) silently renders Noto anyway, so the
-// style names exactly what it gets.
+// MapTiler hosts Noto Sans with real glyphs.
 export const FLOCK_FONTS = {
   regular: ['Noto Sans Regular'],
   medium: ['Noto Sans Medium'],
   bold: ['Noto Sans Bold'],
 };
 
-// Required on every map (MapTiler terms §5 and their attribution guide): the
-// text and both links. Set on the sources explicitly so the compact control
-// keeps showing it whatever the TileJSON says.
+// Required on every map (MapTiler terms §5 and their attribution guide): the text and
+// both links.
 export const FLOCK_ATTRIBUTION =
   '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> ' +
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
 
 const MAPTILER = 'https://api.maptiler.com';
-// The general icon sprite MapTiler's v4 maps use. Every icon in it is an SDF
-// glyph, so each category takes its own colour through icon-color. It needs no
-// key, so the key stays out of one more URL.
+// The general icon sprite MapTiler's v4 maps use.
 const SPRITE_URL = `${MAPTILER}/sprites/general/sprite`;
 
-// Planet v4 hides these in poi_public class `adult` and poi_shopping class
-// `beauty`. The app has users from 13, so they are filtered by SUBCLASS: the
-// same `adult` class also holds nightclubs, which stay.
+// Planet v4 hides these in poi_public class `adult` and poi_shopping class `beauty`.
 export const HIDDEN_POI_SUBCLASSES = ['brothel', 'stripclub', 'adult_gaming_centre', 'gambling', 'erotic'];
 
 // --- expression helpers -----------------------------------------------------
@@ -134,9 +103,8 @@ const ROAD_WIDTH = [
   [18, 18, 16, 13, 10, 5.5],
   [20, 40, 36, 30, 24, 13],
 ];
-// Casing adds this much on top of the fill, per zoom: [motorway, major, mid,
-// minor, service]. Minor and service streets get a casing only from z15, where
-// a block of white streets would otherwise melt into the paper.
+// Casing adds this much on top of the fill, per zoom: [motorway, major, mid, minor,
+// service].
 const CASING_EXTRA = {
   5: [0, 0, 0, 0, 0],
   7: [1, 0, 0, 0, 0],
@@ -442,9 +410,7 @@ const buildingsLayer = (P, dark) => {
 
 const halo = (P) => ({ 'text-halo-color': P.halo, 'text-halo-width': P.haloWidth, 'text-halo-blur': 0 });
 
-// Addition overlays (the heat, the accuracy ring) go in under the first symbol
-// layer. This empty one guarantees that is above every road and below every
-// label, whatever the label layers below it come to be.
+// Addition overlays (the heat, the accuracy ring) go in under the first symbol layer.
 const firstLabelMarker = () => ({
   id: FLOCK_LAYER_IDS.firstLabel,
   type: 'symbol',
@@ -921,10 +887,8 @@ export function buildFlockStyle({ dark = false, key } = {}) {
     },
     glyphs: withKey(`${MAPTILER}/fonts/{fontstack}/{range}.pbf`, key),
     sprite: SPRITE_URL,
-    // The engine's default light (intensity 0.5) brightens a roof well past its
-    // own colour: on the night map that lifted the blocks above the streets
-    // and turned the grid inside out. A softer light keeps a roof close to the
-    // palette value and still shades the walls when the map is tilted.
+    // A softer light keeps a roof close to the palette value and still shades the walls
+    // when the map is tilted.
     light: { anchor: 'viewport', color: '#ffffff', intensity: P.lightIntensity, position: [1.15, 210, 30] },
     layers: [
       ...groundLayers(P),

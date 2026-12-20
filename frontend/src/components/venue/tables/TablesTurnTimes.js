@@ -1,36 +1,4 @@
-/**
- * TURN TIMES: HOW LONG A PARTY KEEPS A TABLE, OVER THE LAST 28 DAYS.
- *
- * The last section of the Tables tab, for planning rather than for tonight.
- * From GET .../tables/stats: the median turn said in plain words, a
- * day-by-hour grid of median turn minutes with the busiest cells (the most
- * seatings) marked, how many seatings waited for a server, how long clearing
- * takes, and the hours the room is usually full. Every part is drawn only
- * when the server sent it; with nothing sent, one line says there are not
- * enough seatings yet. The arithmetic and the words are lib/venueTables.js.
- *
- * THE GRID. Seven rows from Monday, one column per hour the venue has
- * seatings in (the closed hours left off, the trim the hours chart uses), a
- * cell's blue its median against the longest in the grid, and the busiest
- * cells ringed in amber. A key under it says what the two marks mean, since
- * one card up the hours chart's strong colour means busy and here it means
- * long; the key is for the eye only. Each measured cell carries its words
- * ("Fri 8 PM: typical turn 1 h 5 min, most seatings") as its label and its
- * hover title, so a screen reader hears the grid cell by cell and nothing
- * rests on the shading or the ring alone; a cell with no median is hidden
- * from it, since it says nothing. The "Busiest" and "Longest turns" lines
- * are read from the measured cells only (turnGrid): the server sends a
- * seating count for every cell, two seatings included, and neither line is
- * printed from less than the server will put a median on. On a phone the
- * columns shrink with the card down to a floor of 10px, and past that the
- * grid scrolls sideways inside its card rather than squeezing the cells to
- * nothing or pushing the page wider than the screen.
- *
- * The server folds the hours in the venue's zone when the listing has one
- * and in UTC when it does not; a grid of day-by-hour cells cannot be
- * refolded here, so the title says the days it covers and, for UTC, that
- * the hours are UTC. UTC is never called the venue's clock.
- */
+/** The last section of the Tables tab, for planning rather than for tonight. */
 import React from 'react';
 import TablesSection, { SectionLine, SectionSkeleton } from './TablesSection';
 import { TURN_GRID_KEY, clearedText, hourLabel, longestTurnText, medianTurnText, turnCellLabel, turnTimes, waitedShareText } from '../../../lib/venueTables';

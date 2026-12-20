@@ -1,44 +1,4 @@
-/**
- * Accessibility of the four legal / account surfaces:
- *   src/website/PrivacyPolicy.{js,css}
- *   src/website/TermsOfService.js
- *   src/website/CommunityGuidelines.js
- *   src/website/DeleteAccount.js
- *
- * These are long documents rather than marketing pages, and two of them are
- * compliance surfaces: /delete-account is the URL Google Play requires, and
- * /privacy is what an App Review human opens. The people who read them are
- * often here because something has gone wrong.
- *
- * WHY EACH PART IS SHAPED THE WAY IT IS
- *
- *   1. CONTRAST IS COMPUTED, NEVER ASSERTED. jsdom resolves no cascade, so
- *      getComputedStyle cannot tell you what colour anything renders in. The
- *      custom properties are read out of the real stylesheet and pushed
- *      through the WCAG 2.x relative-luminance formula here, which makes the
- *      token values themselves the thing under test.
- *
- *   2. THE COMMENTS ARE UNDER TEST TOO. --pp-ink-3 shipped a 1.4.3 failure for
- *      months behind a comment that claimed "4.6:1 on paper" while the value
- *      measured 3.75:1. A comment that states a ratio is a claim about the
- *      code, and an unchecked claim is how that one survived. Every "N / M"
- *      ratio comment in PrivacyPolicy.css is now re-derived from the hex
- *      beside it, in both themes.
- *
- *   3. THE ENTRANCE ANIMATION IS TESTED AS A CONTENT-VISIBILITY RISK, not as
- *      a style. `animation: ... both` over `from { opacity: 0 }` ships the
- *      page's <h1> and its plain-English summary BLANK anywhere the animation
- *      is held at time zero. Same class DESIGN-STANDARD A10 bans scroll reveals for.
- *
- *   4. jsdom implements no media queries, no :focus-visible and no layout, so
- *      the rules that depend on them are checked as source. Those assertions
- *      say so where they appear.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** The people who read them are often here because something has gone wrong. */
 
 const fs = require('fs');
 const path = require('path');
@@ -53,18 +13,14 @@ const PP_CSS = read('PrivacyPolicy.css');
 // The four pages this file owns. All four import PrivacyPolicy.css.
 const PAGES = ['PrivacyPolicy', 'TermsOfService', 'CommunityGuidelines', 'DeleteAccount'];
 
-// NOTE: nothing here resets the module registry. Doing so hands a component a
-// second copy of React while @testing-library keeps the first, and every hook
-// then reads null off a foreign dispatcher.
+// NOTE: nothing here resets the module registry.
 const load = (name) => {
   // eslint-disable-next-line global-require, import/no-dynamic-require
   return require(`../website/${name}`).default;
 };
 
-// ───────────────────────────────────────────────────────────────────────────
-// WCAG 2.x contrast, written from the spec rather than pulled from a library,
-// so every number in a failure message is reproducible by hand.
-// ───────────────────────────────────────────────────────────────────────────
+// WCAG 2.x contrast, written from the spec rather than pulled from a library, so every
+// number in a failure message is reproducible by hand.
 function parseColor(value) {
   const v = String(value).trim();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
@@ -118,10 +74,6 @@ function expectRatio(fg, bg, min, label) {
   expect(got).toBeGreaterThanOrEqual(min);
 }
 
-// A broken helper would make every real assertion below pass vacuously, so it
-// is checked against pairs whose ratios are fixed by the WCAG formula itself
-// (black/white and grey/white are the values quoted in the spec's own
-// examples; the primaries are arithmetic).
 test('the contrast helper reproduces the WCAG reference values', () => {
   expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   expect(contrast('#ffffff', '#ffffff')).toBeCloseTo(1, 5);
@@ -131,11 +83,8 @@ test('the contrast helper reproduces the WCAG reference values', () => {
   expect(contrast('#0000ff', '#ffffff')).toBeCloseTo(8.592, 2);
   expect(contrast('#ff0000', '#ffffff')).toBeCloseTo(3.998, 2);
   expect(contrast('#008000', '#ffffff')).toBeCloseTo(5.137, 2);
-  // Exercises the LINEAR segment of the sRGB transfer function (channels at or
-  // below 0.03928 divide by 12.92 instead of taking the power). Every pair
-  // above has zero or large channels only, so all of them survive a wrong
-  // divisor here; this one does not. Added after a mutation run showed
-  // `s / 12.92 -> s / 12.0` leaving the whole suite green.
+  // Exercises the LINEAR segment of the sRGB transfer function (channels at or below
+  // 0.03928 divide by 12.92 instead of taking the power).
   expect(contrast('#050505', '#ffffff')).toBeCloseTo(20.381, 3);
   expect(contrast('#0a0a0a', '#ffffff')).toBeCloseTo(19.798, 3);
   // Symmetric, and unaffected by argument order.
@@ -144,13 +93,7 @@ test('the contrast helper reproduces the WCAG reference values', () => {
   expect(contrast('rgba(0,0,0,0.5)', '#ffffff')).toBeCloseTo(3.977, 2);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// Read `--token: value;` declarations out of one rule block. Braces are walked
-// from the scope marker so a nested block cannot truncate the body.
-// ───────────────────────────────────────────────────────────────────────────
-// `marker` may be a string or a RegExp. Regexes are how the multi-line
-// selectors are found: this repo's CSS is checked in with CRLF endings, so a
-// literal "@media (...) {\n  .pp-toc-inner" never matches on disk.
+// Read `--token: value;` declarations out of one rule block.
 function blockAt(css, marker) {
   let end;
   if (marker instanceof RegExp) {
@@ -192,11 +135,8 @@ const DARK = tokens(PP_CSS, '@media (prefers-color-scheme: dark)');
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('contrast, computed from the shipped tokens', () => {
-  // Every ink token on this stylesheet lands on one of exactly two grounds:
-  // the page (--pp-paper) or a recessed panel (--pp-paper-2: .pp-summary,
-  // .pp-contact). Nothing here is large-scale text in the 1.4.3 sense: the
-  // smallest of them is 12px and the largest that uses an ink token below
-  // --pp-ink is 16px, so 4.5:1 is the bar everywhere.
+  // Every ink token on this stylesheet lands on one of exactly two grounds: the page
+  // (--pp-paper) or a recessed panel (--pp-paper-2: .pp-summary, .pp-contact).
   const THEMES = [['light', LIGHT], ['dark', DARK]];
 
   test('every ink token clears 4.5:1 on both grounds, in both themes', () => {
@@ -211,11 +151,8 @@ describe('contrast, computed from the shipped tokens', () => {
   });
 
   test('--pp-ink-3 is fixed, and is not the value that failed', () => {
-    // THE ROUTED FINDING. #6b7a8c measured 3.75:1 on --pp-paper and 3.42:1 on
-    // --pp-paper-2 while its comment claimed 4.6:1. It carries .pp-meta,
-    // .pp-back, .pp-footer a, .pp-summary p, .pp-toc a, .pp-toc-label and
-    // .pp li::marker across SIX pages: Privacy, Terms, Guidelines, Delete
-    // account, About and Support. All of those are 12-16px text.
+    // #6b7a8c measured 3.75:1 on --pp-paper and 3.42:1 on pp-paper-2 while its comment
+    // claimed 4.6:1.
     expect(LIGHT['--pp-ink-3'].toLowerCase()).not.toBe('#6b7a8c');
     expect(contrast('#6b7a8c', LIGHT['--pp-paper'])).toBeLessThan(4.5);
 
@@ -226,9 +163,6 @@ describe('contrast, computed from the shipped tokens', () => {
   });
 
   test('the skip link and its focus ring are legible on their own block', () => {
-    // .pp-skip paints --pp-paper on --pp-ink and draws its ring INSIDE itself
-    // in --pp-paper, because the generic .pp a ring is --pp-accent at +3px on
-    // whatever the page happens to show behind a fixed-position element.
     for (const [name, t] of [['light', LIGHT], ['dark', DARK]]) {
       expectRatio(t['--pp-paper'], t['--pp-ink'], 4.5, `${name}: skip-link label`);
       expectRatio(t['--pp-paper'], t['--pp-ink'], 3, `${name}: skip-link focus ring`);
@@ -246,10 +180,7 @@ describe('contrast, computed from the shipped tokens', () => {
     // Drawn inside. A positive offset would put the ring on the page behind it.
     expect(ring).toMatch(/outline-offset:\s*-\d/);
 
-    // The un-hide must answer :focus as well as :focus-visible. A skip link is
-    // reached only by keyboard, so if an engine ever declines to call that
-    // "visible" focus, the link holds focus while sitting off-screen, which is
-    // an invisible-focus bug rather than a cosmetic one.
+    // The un-hide must answer :focus as well as :focus-visible.
     const unhide = blockAt(PP_CSS, /\.pp a\.pp-skip:focus,\s*\.pp a\.pp-skip:focus-visible\s*\{(?=\s*transform)/);
     expect(unhide).toMatch(/transform:\s*none/);
     const unhideSel = /(\.pp a\.pp-skip:focus,\s*\.pp a\.pp-skip:focus-visible)\s*\{\s*transform/.exec(PP_CSS);
@@ -259,24 +190,15 @@ describe('contrast, computed from the shipped tokens', () => {
   });
 
   test('the skip link outranks the generic .pp a rule that would otherwise recolour it', () => {
-    // Caught by re-audit, in Chromium, after this file's source-scan version of
-    // the assertion above passed on a rule that never applied. `.pp a` is
-    // (0,1,1); a bare `.pp-skip` is (0,1,0) and loses BOTH `color` and
-    // `border: 0` to it, which paints the label in --pp-accent on the --pp-ink
-    // block: 2.08:1 light, 2.59:1 dark, on the one control a keyboard user
-    // meets first. A source scan of the declarations cannot see that, so what
-    // is asserted here is the selector's rank.
-    // The failure this guards against is real in both themes: if `.pp a` wins,
-    // this is what the label measures.
+    // A source scan of the declarations cannot see that, so what is asserted here is the
+    // selector's rank.
     expect(contrast(LIGHT['--pp-accent'], LIGHT['--pp-ink'])).toBeLessThan(3);
     expect(contrast(DARK['--pp-accent'], DARK['--pp-ink'])).toBeLessThan(3);
 
     // Every .pp-skip rule must carry the type selector that lets it win.
     // Comments discuss the broken form by name, so they are stripped first.
     const code = PP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    // The optional trailing brace matters: without it this scan only saw the
-    // selector lines ending in a comma and never the ones ending in ` {`,
-    // which is most of them. A mutation run caught that too.
+    // A mutation run caught that too.
     const rules = [...code.matchAll(/^([^{}\n]*\.pp-skip[^{}\n]*?)\s*\{?\s*$/gm)].map((m) => m[1].trim());
     // Three selector lines: the block, the un-hide, the ring.
     expect(rules.length).toBeGreaterThanOrEqual(3);
@@ -303,11 +225,7 @@ describe('contrast, computed from the shipped tokens', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('the ratio comments in the stylesheet are true', () => {
-  // This is the guard for how the bug survived. `--pp-ink-3: #6b7a8c; /* meta
-  // — 4.6:1 on paper */` was read by four separate passes as a measurement.
   // Every ratio comment is now re-derived from the hex beside it.
-  //
-  // Format: `--token: #hex;   /* label — <on paper> / <on paper-2> */`
   const RATIO = /(--pp-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\s*;[ \t]*\/\*[^*]*?([\d.]+)\s*\/\s*([\d.]+)\s*\*\//g;
 
   const documented = (block) => {
@@ -327,9 +245,8 @@ describe('the ratio comments in the stylesheet are true', () => {
       const rows = documented(block);
       const t = name === 'light' ? LIGHT : DARK;
 
-      // Guard against the whole test going vacuous if the comment format is
-      // reworded and the parser silently stops matching. There are four ink
-      // tokens per theme and every one of them carries a ratio.
+      // Guard against the whole test going vacuous if the comment format is reworded and
+      // the parser silently stops matching.
       expect(rows.map((r) => r.token).sort()).toEqual(
         ['--pp-accent', '--pp-ink', '--pp-ink-2', '--pp-ink-3']
       );
@@ -353,9 +270,8 @@ describe('the ratio comments in the stylesheet are true', () => {
   }
 
   test('no ratio comment anywhere in the file is left in the old prose form', () => {
-    // "4.6:1 on paper" was the shape of the wrong one. The new form carries
-    // both grounds, so the single-ground form must not come back: it is the
-    // form that let a panel failure hide behind a page measurement.
+    // The new form carries both grounds, so the single-ground form must not come back: it
+    // is the form that let a panel failure hide behind a page measurement.
     const offenders = (PP_CSS.match(/[\d.]+:1 on paper/gi) || []);
     expect(offenders).toEqual([]);
   });
@@ -364,14 +280,6 @@ describe('the ratio comments in the stylesheet are true', () => {
 // ───────────────────────────────────────────────────────────────────────────
 describe('the entrance animation cannot ship the page blank', () => {
   test('pp-settle never touches opacity', () => {
-    // THE SECOND ROUTED FINDING. The keyframes were
-    //   from { opacity: 0; transform: translateY(8px); }
-    // driven by `animation: pp-settle 0.5s ... both`. animation-fill-mode:
-    // both holds the `from` frame before the animation runs, so anything that
-    // leaves it at time zero (a "disable animations" extension setting
-    // animation-play-state: paused, an injected animation-delay, a print
-    // stylesheet) paints the <h1> and the plain-English summary of a PRIVACY
-    // POLICY at zero opacity with nothing left to reveal them.
     const frames = [...PP_CSS.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)].map((m) => m[1]);
     expect(frames).toContain('pp-settle');
 
@@ -398,9 +306,7 @@ describe('the entrance animation cannot ship the page blank', () => {
       /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.pp-header,\s*\.pp-summary/
     );
     expect(noPref).toMatch(/animation:\s*pp-settle/);
-    // Source scan: jsdom evaluates no media queries. Nothing outside a
-    // no-preference block may run this animation. Comments quote the old
-    // broken declaration, so they are stripped before counting.
+    // Source scan: jsdom evaluates no media queries.
     const code = PP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     expect([...code.matchAll(/animation:\s*pp-settle/g)].length).toBe(1);
     // And the fill mode may not be one that holds a start frame forward.
@@ -416,10 +322,8 @@ describe('the entrance animation cannot ship the page blank', () => {
     expect((PP_CSS.match(/scroll-behavior:\s*smooth/g) || []).length).toBe(1);
   });
 
-  test('nothing on these pages is a scroll-triggered reveal (DESIGN-STANDARD A10)', () => {
+  test('nothing on these pages is a scroll-triggered reveal (house rules A10)', () => {
     // Comments are allowed to name the pattern they rejected; only code counts.
-    // PrivacyPolicy.js explains at length why its contents rail is scroll-based
-    // rather than an IntersectionObserver, and that sentence is not a reveal.
     const stripComments = (src) => src
       .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -434,10 +338,8 @@ describe('the entrance animation cannot ship the page blank', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 // Accessible name, computed the way an AT computes it: aria-label wins, then
 // aria-labelledby, then the subtree with aria-hidden branches removed.
-// ───────────────────────────────────────────────────────────────────────────
 function visibleText(el) {
   let out = '';
   for (const node of el.childNodes) {
@@ -535,11 +437,7 @@ describe.each(PAGES)('%s: document structure', (name) => {
   });
 
   test('no arrow or ellipsis glyph is left loose in any link or heading name', () => {
-    // ←, →, ⋯ are icons drawn as characters. A speech engine either announces
-    // the character's Unicode name inside the sentence or, at default
-    // punctuation levels, says nothing at all and leaves the sentence without
-    // its subject. Either way the glyph must sit in an aria-hidden branch with
-    // real text beside it.
+    // ←, →, ⋯ are icons drawn as characters.
     const { container, unmount } = mount();
     for (const el of container.querySelectorAll('a, h1, h2, h3, button')) {
       const nameText = accessibleName(el, container);
@@ -587,9 +485,7 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
 
     const target = container.querySelector('#pp-body');
     expect(target).not.toBeNull();
-    // Focusable as a destination, not by Tab. Without this the browser moves
-    // the scroll and leaves focus in the rail, so the next Tab walks straight
-    // back into the list the user just skipped.
+    // Focusable as a destination, not by Tab.
     expect(target.getAttribute('tabindex')).toBe('-1');
     // ...and the target must actually contain the document, not sit beside it.
     expect(target.querySelector('h1')).not.toBeNull();
@@ -603,9 +499,8 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
     const { container, unmount } = mount();
     const nav = container.querySelector('nav.pp-toc');
     expect(nav).not.toBeNull();
-    // Labelled by the on-screen "Contents", not by a separate string that can
-    // drift away from it. It used to say "Sections" while the page said
-    // "Contents".
+    // Labelled by the on-screen "Contents", not by a separate string that can drift away
+    // from it.
     const label = nav.getAttribute('aria-labelledby');
     expect(label).toBeTruthy();
     expect(nav.getAttribute('aria-label')).toBeNull();
@@ -659,9 +554,6 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
   });
 
   test('the stylesheet styles the aria-current value the component actually writes', () => {
-    // These are in two files and drift apart silently: the CSS matched
-    // [aria-current='true'] for as long as the JS wrote 'true', and changing
-    // one alone leaves the reading position with no visual indicator at all.
     const js = read('PrivacyPolicy.js');
     const written = /aria-current=\{[^}]*\?\s*'([a-z]+)'/.exec(js);
     expect(written).not.toBeNull();
@@ -688,13 +580,6 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
 
   test('the contents rail leaves room for the focus ring it clips', () => {
     // Source scan: jsdom has no layout, so the clipping cannot be observed.
-    // overflow-y:auto forces the computed overflow-x from `visible` to `auto`,
-    // which makes the rail a scroll container on both axes and clips the +3px
-    // ring on a focused entry down both edges.
-    // Comments stripped first: this rule's own comment explains the clipping
-    // and contains the literal "overflow-y:auto", which satisfied the scan
-    // below even when the declaration had been changed to `visible`. A mutation
-    // run caught that.
     const rail = blockAt(PP_CSS, /@media \(min-width: 960px\)\s*\{\s*\.pp-toc-inner/)
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(rail).toMatch(/position:\s*sticky/);
@@ -707,14 +592,6 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
 
   test('the back link clears the 24px minimum target size on its own declarations', () => {
     // Computed from the stylesheet, because jsdom reports every box as 0x0.
-    // .pp sets line-height 1.7; .pp-back is an inline-block at 14px, so what
-    // this rule declares is a 23.8px line box, under WCAG 2.5.8's floor.
-    //
-    // Chromium measures the shipped link at 24.8px, not 23.8px, because `.pp a`
-    // contributes a 1px border-bottom that `.pp-back { border: 0 }` is too weak
-    // to remove. That extra pixel is deliberately NOT counted here: it is an
-    // accident of specificity that a later tidy-up would delete, and a target
-    // that passes only because of a border nobody meant to draw is not passing.
     const root = blockAt(PP_CSS, '.pp {');
     const lineHeight = Number(/line-height:\s*([\d.]+)/.exec(root)[1]);
     const back = blockAt(PP_CSS, '.pp-back {');
@@ -736,10 +613,7 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
 // ───────────────────────────────────────────────────────────────────────────
 describe('the flat documents: Terms, Guidelines, Delete account', () => {
   test('the flat pages centre their one column instead of hugging the left edge', () => {
-    // /pro, About, Support and these three have no .pp-shell. Held to the
-    // measure but never centred, they sat against the left edge of a wide
-    // window. Symmetric padding centres the column and keeps the inline-block
-    // back link on the same left edge as the text.
+    // /pro, About, Support and these three have no .pp-shell.
     expect(PP_CSS).toMatch(/\.pp:not\(:has\(\.pp-shell\)\) \{[^}]*padding-left:\s*max\(clamp\(20px, 5vw, 40px\), calc\(\(100% - var\(--pp-measure\)\) \/ 2\)\)/);
     expect(PP_CSS).toMatch(/\.pp:not\(:has\(\.pp-shell\)\) \{[^}]*padding-right:\s*max\(clamp\(20px, 5vw, 40px\), calc\(\(100% - var\(--pp-measure\)\) \/ 2\)\)/);
   });
@@ -747,10 +621,7 @@ describe('the flat documents: Terms, Guidelines, Delete account', () => {
   const FLAT = ['TermsOfService', 'CommunityGuidelines', 'DeleteAccount'];
 
   test('their sections are direct children of .pp, which is what gives them a measure', () => {
-    // These three have no .pp-shell and no .pp-doc. Everything with a class in
-    // this stylesheet carries max-width: var(--pp-measure); their bare
-    // <section>s carried nothing, so the heading and the footer sat at 72ch
-    // while the legal text between them ran the full width of the viewport.
+    // These three have no .pp-shell and no .pp-doc.
     expect(PP_CSS).toMatch(/\.pp > section \{[^}]*max-width:\s*var\(--pp-measure\)/);
     expect(PP_CSS).toMatch(/--pp-measure:\s*\d+ch/);
 
@@ -776,10 +647,6 @@ describe('CommunityGuidelines: the reporting instructions survive being read alo
     expect(text).toContain('⋯');
 
     // ...and it is inside an aria-hidden branch, so it is not also spoken.
-    // `.find()` returns undefined when it finds nothing, and
-    // `expect(undefined).not.toBeNull()` PASSES, so this assertion was vacuous
-    // in its first form and a mutation run caught it: un-hiding the glyph left
-    // the suite green.
     const hidden = Array.from(container.querySelectorAll('[aria-hidden="true"]'))
       .find((el) => el.textContent.includes('⋯'));
     expect(hidden).toBeDefined();
@@ -790,11 +657,6 @@ describe('CommunityGuidelines: the reporting instructions survive being read alo
     expect(visibleText(spokenPara)).not.toMatch(/[⋯…]/);
     expect(visibleText(spokenPara)).toMatch(/The More options menu at the top/);
 
-    // What gets read instead, and it has to match the button's real name in
-    // the app or the instruction sends a screen-reader user hunting for a
-    // control that announces itself differently.
-    // The DM "More options" button moved to screens/DmDetail.js on 2026-08-27,
-    // so its aria-label is read from there alongside App.js.
     const app = fs.readFileSync(
       path.join(__dirname, '..', 'App.js'), 'utf8'
     ) + fs.readFileSync(
@@ -810,9 +672,8 @@ describe('CommunityGuidelines: the reporting instructions survive being read alo
   });
 
   test('.pp-sr-only hides visually without leaving the accessibility tree', () => {
-    // display:none and visibility:hidden both remove the text from the tree as
-    // well, which would make every visually-hidden label on these pages a
-    // no-op. Source scan: jsdom resolves no cascade.
+    // display:none and visibility:hidden both remove the text from the tree as well,
+    // which would make every visually-hidden label on these pages a no-op.
     const rule = blockAt(PP_CSS, '.pp-sr-only {');
     expect(rule).toMatch(/position:\s*absolute/);
     expect(rule).toMatch(/clip:\s*rect\(/);
@@ -869,15 +730,8 @@ describe('DeleteAccount: the destructive page', () => {
   });
 
   test('if this page ever gains a state machine, it must also gain a live region', () => {
-    // Today /delete-account is a static instruction page: no useState, no
-    // fetch, nothing to announce. The real destructive flow with its confirm
-    // and error states lives in App.js, behind Profile -> Delete account.
-    //
-    // This assertion is the guard on that boundary rather than a claim about
-    // today. The moment somebody wires a form into this page, "the result was
-    // shown in red text somewhere on the page" stops being acceptable for a
-    // deletion, and this fails until a role="alert"/role="status" region is
-    // added with it.
+    // Today /delete-account is a static instruction page: no useState, no fetch, nothing
+    // to announce.
     const src = read('DeleteAccount.js');
     const interactive = /useState|useReducer|fetch\(|onSubmit|onClick/.test(src);
     if (interactive) {

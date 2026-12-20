@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GOOGLE'S CREDIT FOR A PLACES PHOTO TRAVELS WITH THE PHOTO.
-//
-// Google's Places policies require the author's name and profile link beside
-// every photo shown, and a way to see the photo on Google Maps. The app was
-// sent the proxied photo URL and nothing else, so it could not draw either.
-// utils/placePhotoCredit.js turns a Places (New) Photo object into
-// { name, uri, maps_uri }, and routes/venueSearch.js sends it: one
-// `photo_attribution` beside each search result's photo_url, and a
-// `photo_attributions` list index-aligned with the details `photos`.
-//
-// The fake Google below honours the field mask, so these tests also prove the
-// credit rides on the `photos` field the masks already ask for: no new field,
-// no new SKU.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -231,10 +217,8 @@ test('details send one credit per photo, aligned with photos, null where Google 
 // --- the public demo's covered card --------------------------------------------
 
 test('a covered demo card keeps the credit for the photo it still shows', () => {
-  // With PAYWALL_ENABLED on, a card past the free reveals is covered: the
-  // reading goes and the facts about the place stay, photo included. The
-  // credit is the photo's, so it stays with it (website/LiveDemo.js draws
-  // the two together).
+  // With PAYWALL_ENABLED on, a card past the free reveals is covered: the reading goes
+  // and the facts about the place stay, photo included.
   const { coverDemoCard } = require('../routes/publicCrowd').__testables;
   const credit = { name: 'Dana Reyes', uri: 'https://maps.google.com/maps/contrib/111', maps_uri: 'https://www.google.com/maps/place//data=A' };
   const photoUrl = '/api/venues/photo?ref=places%2FPLACE_C%2Fphotos%2FREF_A&maxwidth=400';

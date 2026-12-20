@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// AN SOS THAT TOLD NOBODY IN THE ROOM
-// ---------------------------------------------------------------------------
-// routes/safety.js emails TRUSTED CONTACTS, who are external people with no
-// Flock account. That is correct for them, and it was the whole of what an SOS
-// did. This route sent no push and emitted nothing over a socket, so the people
-// standing in the same bar, on the plan you are both confirmed for, learned
-// nothing. A trusted contact is often a parent in another city reading an
-// email; the flock is who can walk across a room.
-//
-// pushHelper has reserved 'sos', 'emergency_alert' and 'safety_alert' in
-// RINGS_THROUGH_THE_NIGHT since it was written, exempting them from quiet
-// hours, for a producer that did not exist. This is that producer.
-//
-// WHAT THESE PIN, and each is a way the feature could be quietly wrong:
-//   * it reaches the right people, and only them
-//   * a block is honoured in both directions
-//   * the sender is never notified about themselves
-//   * location travels only when it was shared
-//   * the leg cannot fail the SOS it rides on
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -55,9 +34,8 @@ const USER = { id: 1, name: 'Ava' };
 
 function reset() { queries = []; memberRows = []; pushes = []; emitted = []; }
 
-// The helper is not exported today, so these drive it the way the route does:
-// through the module's test seam if there is one, else by asserting the route
-// source. Prefer the seam; fall back loudly rather than silently passing.
+// The helper is not exported today, so these drive it the way the route does: through the
+// module's test seam if there is one, else by asserting the route source.
 const alertFlockMembers = __test && __test.alertFlockMembers;
 
 test('the flock alert helper is reachable from a test at all', () => {
@@ -82,9 +60,7 @@ test('every accepted member of a confirmed plan happening now is told', async (t
 
 test('the query excludes the sender, blocks in both directions, and banned accounts', async (t) => {
   if (!alertFlockMembers) return t.skip('no seam');
-  // A stub returns whatever rows it was going to return regardless of the WHERE
-  // clause, so the predicates are asserted against the statement itself. This
-  // is the same doctrine friendDiscoveryBans.test.js writes out.
+  // This is the same doctrine friendDiscoveryBans.test.js writes out.
   reset();
   memberRows = [{ user_id: 2 }];
   await alertFlockMembers(io, USER, null);
@@ -100,9 +76,8 @@ test('the query excludes the sender, blocks in both directions, and banned accou
 
 test('the push carries the actor, which is what makes pushHelper block-check it', async (t) => {
   if (!alertFlockMembers) return t.skip('no seam');
-  // canNotify refuses a push whose actor is blocked and does not check a
-  // payload with no actor at all. That is the exact defect the batched RSVP
-  // notification shipped with.
+  // canNotify refuses a push whose actor is blocked and does not check a payload with no
+  // actor at all.
   reset();
   memberRows = [{ user_id: 2 }];
   await alertFlockMembers(io, USER, null);
@@ -113,10 +88,8 @@ test('the push carries the actor, which is what makes pushHelper block-check it'
 
 test('each push copy names the account it was sent to', async (t) => {
   if (!alertFlockMembers) return t.skip('no seam');
-  // A notification outlives the session that received it, and the app draws
-  // this alarm straight from the payload. The app opens it only for the
-  // account named here, so every copy carries its own recipient, not a shared
-  // one and not the sender.
+  // A notification outlives the session that received it, and the app draws this alarm
+  // straight from the payload.
   reset();
   memberRows = [{ user_id: 2 }, { user_id: 3 }];
   await alertFlockMembers(io, USER, { lat: 40.6, lng: -75.4 });
@@ -167,12 +140,6 @@ test('the route never lets this leg change the answer the sender already got', (
   assert.match(call, /\.catch\(/, 'an unhandled rejection here would take the process down on Node 18+');
 });
 
-// ---------------------------------------------------------------------------
-// THE STAND-DOWN'S FLOCK LEG (added 2026-08-27). The alarm above rings through
-// quiet hours onto every flockmate's phone; until this leg existed, cancelling
-// reached only the email contacts, so a flockmate could still be calling 911
-// for somebody who had already said they are OK.
-// ---------------------------------------------------------------------------
 
 const notifyFlockStandDown = __test && __test.notifyFlockStandDown;
 
@@ -204,9 +171,7 @@ test('a stand-down reaches each member with the OK, over socket and push', async
 });
 
 test('alarm and stand-down cannot drift apart: one audience query serves both', async () => {
-  // The stand-down must reach the SAME people the alarm reached. Both call
-  // sites share one SQL constant; this pins that they really do, byte for
-  // byte, so an edit to one query cannot silently orphan the other.
+  // The stand-down must reach the SAME people the alarm reached.
   reset();
   memberRows = [{ user_id: 2 }];
   await alertFlockMembers(io, USER, null);
@@ -264,12 +229,6 @@ test('an escalation after an alert with no coordinates is "location", never "mov
   assert.strictEqual(escalationKind({ latitude: '40.7', longitude: '-74.0' }), 'moved');
 });
 
-// ---------------------------------------------------------------------------
-// A COARSE FIX IS AN AREA ON THE FLOCK'S SCREEN TOO (2026-09-25). The email
-// has labelled a fix wider than COARSE_FIX_METRES as an area to search since
-// an earlier change. The flock leg was never handed the radius, so the person fifteen
-// feet away got six decimal places and "shared their location".
-// ---------------------------------------------------------------------------
 
 test('a coarse fix reaches the flock as an area, with its radius', async () => {
   reset();

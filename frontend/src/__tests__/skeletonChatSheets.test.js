@@ -1,17 +1,3 @@
-/**
- * THE VOTE SHEET AND THE PHOTO VIEWERS WAIT IN THEIR OWN SHAPES.
- *
- * The flock chat's vote sheet said "Loading the votes..." in a grey box while
- * the tally was on the wire, and its header counted the empty tally as "0
- * votes cast" over votes that existed. Both photo viewers (the flock chat's
- * and the DM thread's) said "Loading the full photo..." on the scrim while the
- * original was fetched, with the row's thumbnail already in hand. Both screens
- * are rendered here with the harnesses guestVoteWeight.test.js and
- * dmVenueEmptyStates.test.js use, each checked complete against its screen.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonChatSheets
- */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -28,9 +14,6 @@ jest.mock('../services/api', () => ({
   createFlockInviteLink: jest.fn(),
   getBillSplit: jest.fn(),
   // Never answers: the viewers stay in their loading state for the test.
-  // Plain functions, not jest.fn: the suite resets mock implementations
-  // before each test (resetMocks), which would leave these answering
-  // undefined.
   getFlockMessageImage: () => new Promise(() => {}),
   getDmMessageImage: () => new Promise(() => {}),
   getPaymentLinks: jest.fn(),
@@ -445,9 +428,8 @@ describe('the vote sheet', () => {
 });
 
 describe('the photo viewers', () => {
-  // The picture standing in is the busy part; the sentence is beside it, not
-  // inside it, and so is the Close button (components/ui/Skeleton.js
-  // SkeletonStatus says why).
+  // The picture standing in is the busy part; the sentence is beside it, not inside it,
+  // and so is the Close button (components/ui/Skeleton.js SkeletonStatus says why).
   const expectLineBesideBusyPicture = (viewer, picture) => {
     const line = within(viewer).getByRole('status');
     expect(line.closest('[aria-busy="true"]')).toBeNull();

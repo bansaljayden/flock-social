@@ -1,38 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — the coerced non-scalar, and its null twin, on the two routers the
-// round-19 sweep named but did not reach: routes/venueDashboard.js and
-// routes/sensors.js.
-//
-// THE CLASS. express-validator coerces a value before it tests it, so a
-// ONE-ELEMENT ARRAY satisfies isLength / isInt / isFloat / isISO8601 while
-// STAYING an array in req.body (sanitizers return non-strings untouched). Two
-// failures in one request:
-//
-//   * it walks past stripHtml AND past rejectIfProfane — utils/moderation.js
-//     `moderateText` answers allowed:true for anything that is not a string —
-//     so a field the route believed it had screened was screened by nothing; and
-//   * node-postgres serialises it as a Postgres array literal against a scalar
-//     column, which is a 500 rather than a 400.
-//
-// WHAT MADE venueDashboard.js THE WORST OF THE TWELVE. Four of its fields are
-// PUBLIC user-generated content displayed to other users — promotion title,
-// event title, the venue owner's public reply, and the body of a user's review
-// of somebody else's business — and NOT ONE of them had a stripHtml on any
-// path. rejectIfProfane was the only screen any of them had, and the array form
-// skipped that too. So the array was not merely an alternate route past a
-// sanitizer here; on these fields it was the only thing between markup and a
-// public venue card.
-//
-// (`title` on venue_reviews does not exist — that table is rating/text/reply.
-// The reviewable strings are `text` and `venue_reply`, and both are covered.)
-//
-// WHAT MADE sensors.js DIFFERENT. It is the ingestion path for hardware sitting
-// in a bar, physically reachable by strangers, and it authenticates BEFORE it
-// validates — deliberately, so an unauthenticated caller cannot probe the
-// payload shape. So "refused before any query" is not the property to assert
-// there; "refused before anything is WRITTEN" is. Both are asserted below,
-// each against the route it fits.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -47,9 +13,8 @@ delete process.env.GOOGLE_PLACES_API_KEY;
 
 const pool = require('../config/database');
 
-// ── Harness ────────────────────────────────────────────────────────────────
-// Scripted pg fake. Every statement is logged so a test can assert both what
-// ran and what reached the columns.
+// Every statement is logged so a test can assert both what ran and what reached the
+// columns.
 let handlers = [];
 let log = [];
 
@@ -120,17 +85,10 @@ function venueExists() {
   })]);
 }
 
-// The shapes. A MULTI-element array gets through the same way whenever the
-// joined string still satisfies the rule ("a,b" is three characters), and an
-// EMPTY array satisfies every length and range rule vacuously — so a `min: 1`
-// field was never actually required.
 const NON_SCALARS = [[], ['x'], ['a', 'b'], [1], [['x']], {}, { a: 1 }, { $ne: null }];
 
-// ── venueDashboard: refused BEFORE any query ───────────────────────────────
-//
-// Asserting on the status alone would pass for a route that stored the array
-// and merely rendered it politely. The property that matters is that the shape
-// is settled before any validator, sanitizer or statement sees the value.
+// Asserting on the status alone would pass for a route that stored the array and merely
+// rendered it politely.
 function sweep(name, { method, path: path_, base: basePayload, fields }) {
   test(`${name}: a non-scalar in any scalar field is a 400 before any query`, async () => {
     for (const field of fields) {
@@ -181,10 +139,8 @@ sweep('submit review', {
   fields: ['googlePlaceId', 'rating', 'text'],
 });
 
-// ── The bypass, asserted as a bypass ───────────────────────────────────────
-//
-// This is the test that would fail first if someone moved a shape guard back
-// behind a sanitizer, or dropped freeText for a bare .trim().
+// This is the test that would fail first if someone moved a shape guard back behind a
+// sanitizer, or dropped freeText for a bare .trim().
 test('an array cannot smuggle markup past a screen on any public venue field', async () => {
   const payload = ['<img src=x onerror=alert(1)>'];
   const cases = [
@@ -221,11 +177,7 @@ test('an array cannot turn a bad request into a 500 from Postgres', async () => 
   }
 });
 
-// ── The markup is actually removed, not merely refused when it is an array ──
-//
-// The guard above only proves a BADLY SHAPED value is refused. The finding was
-// that these four fields had no stripHtml at all, so a well-shaped string full
-// of markup was stored and re-served. That is what this asserts, at the column.
+// The guard above only proves a BADLY SHAPED value is refused.
 test('markup in a well-shaped promotion is stripped before it reaches the column', async () => {
   venueExists();
   let insert = null;
@@ -277,9 +229,7 @@ test('markup in a user review is stripped before it reaches the column', async (
   assert.strictEqual(insert[3], 'Loud and slow');
 });
 
-// A markup-only value sanitizes to blank, and blank is not a title. Measuring
-// the PRE-sanitized string is how a 300-character value made of tags gets
-// through while a real one that would overflow the column does not.
+// A markup-only value sanitizes to blank, and blank is not a title.
 test('a title made only of markup is a 400, not a blank row', async () => {
   for (const [path_, body] of [
     ['/api/venue-dashboard/promotions', { title: '<b> </b>' }],
@@ -302,11 +252,6 @@ test('the profanity screen now reads a string, and reads it after stripping', as
     'moderateText still answers allowed:true for a non-string — the guard is what stops it');
 });
 
-// ── optional() skips undefined, not null ───────────────────────────────────
-//
-// Every handler below already reads a null as "leave this alone" (`title ||
-// null` feeding a COALESCE, `capacity || 50`, `text || null`), so the chain
-// above it must not be the thing that refuses it.
 test('an explicit null is treated as absent wherever the handler already does', async () => {
   const cases = [
     ['POST', '/api/venue-dashboard/promotions', { title: 'Happy hour', description: null, timeSlot: null, days: null }],
@@ -325,10 +270,7 @@ test('an explicit null is treated as absent wherever the handler already does', 
   }
 });
 
-// No capacity given is no capacity (2026-10-03). It used to become 50, which
-// the owner's list then showed as "Capacity 50" for an event that never had
-// one; nothing reads an event's capacity except that list, which leaves a
-// missing one out. A real number still goes through.
+// A real number still goes through.
 test('a null capacity stays empty instead of becoming a 50 nobody typed', async () => {
   venueExists();
   let insert = null;
@@ -350,13 +292,8 @@ test('an edit clears the fields it sends empty and keeps the ones it leaves out'
   assert.strictEqual(update[3], null);
 });
 
-// ── int4, the id-range guard's twin ────────────────────────────────────────
-//
-// Every :id here is a SERIAL. `isInt()` with no ceiling satisfied the chain for
-// a 20-digit id, which Postgres answers 22003 — a 500 for a plain 404.
+// Every :id here is a SERIAL.
 test('an out-of-range id is refused, never handed to Postgres', async () => {
-  // The PUT/POST routes answer a validator error as a 400 and the DELETEs map
-  // theirs to 404 — the shapes each route already had for `/promotions/abc`.
   // The point here is only that neither hands the id to Postgres.
   const huge = '99999999999999999999';
   const cases = [
@@ -413,24 +350,16 @@ test('ordinary punctuation survives the new sanitizer byte for byte', async () =
   assert.strictEqual(insert[2], '2 for 1 < 9pm & after');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// sensors.js — the device is untrusted hardware in somebody else's bar
-// ═══════════════════════════════════════════════════════════════════════════
 
 const REAL_KEY = 'flock-sensor-key-abc123';
 const STORED_DIGEST = 'sha256:' + crypto.createHash('sha256').update(REAL_KEY, 'utf8').digest('hex');
 
-// The ingest is ONE statement now (routes/sensors.js INGEST_SQL: the key lookup,
-// the duplicate check, the flood guard, the touch and the insert), so it is
-// answered by the shared model of that statement rather than by one scripted
-// reply per query. The model enforces the rules; sensorIngestStatement.test.js
-// runs the real statement against a real Postgres.
+// The model enforces the rules; sensorIngestStatement.test.js runs the real statement
+// against a real Postgres.
 const { INGEST_STATEMENT, runIngest } = require('./helpers/sensorStoreModel');
 
-// One device, stored as `stored`, exactly like the real indexed lookup: the row
-// comes back when EITHER bound candidate equals the stored value, which is what
-// `api_key = $1 OR api_key = $2` does. `lastSeenAt` simulates a device that
-// pushed a moment ago; `held` is a reading already in the table.
+// `lastSeenAt` simulates a device that pushed a moment ago; `held` is a reading already
+// in the table.
 let sensorStore = null;
 let ingestParams = null;
 function deviceStoredAs(stored, { row = {}, lastSeenAt = null, held = [] } = {}) {
@@ -448,9 +377,7 @@ function deviceStoredAs(stored, { row = {}, lastSeenAt = null, held = [] } = {})
 const READING = { ir_beam_count: 4, thermal_headcount: 11, noise_db: 82.5 };
 const withKey = (k) => ({ 'x-api-key': k });
 
-// What a request WROTE: every reading stored and every liveness touch. A WHERE
-// clause in the one statement is what refuses now, so "no INSERT statement ran"
-// stopped being the property; "nothing was stored and nothing was touched" is.
+// What a request WROTE: every reading stored and every liveness touch.
 function sensorWrites() {
   if (!sensorStore) return [];
   const held = sensorStore.heldCount ?? 0;
@@ -468,16 +395,8 @@ async function ingest(body, key) {
   return call('POST', '/api/sensors/data', body, withKey(key));
 }
 
-// ── The digest replay ──────────────────────────────────────────────────────
-//
-// THE FINDING. `WHERE api_key = $1 OR api_key = $2` compared the presented key
-// LITERALLY as well as hashed, to keep legacy plaintext rows working. But a
-// stored digest is itself a string, so presenting `sha256:<hex>` — the exact
-// bytes sitting in the column — matched on the literal branch and authenticated
-// as that device. The hashing bought nothing at all against the one adversary
-// it was introduced for: flock-sensor/README.md promises the operator that "a
-// database dump then does not hand its reader the ability to forge readings for
-// every venue we have hardware in", and before this it did precisely that.
+// `WHERE api_key = $1 OR api_key = $2` compared the presented key LITERALLY as well as
+// hashed, to keep legacy plaintext rows working.
 test('the stored digest cannot be replayed as an API key', async () => {
   deviceStoredAs(STORED_DIGEST);
   const res = await ingest(READING, STORED_DIGEST);
@@ -485,11 +404,6 @@ test('the stored digest cannot be replayed as an API key', async () => {
   assert.deepStrictEqual(sensorWrites(), [], 'it wrote a reading anyway');
 });
 
-// An earlier pass: the same replay through a seam in the first fix. An
-// operator who stored an UPPERCASE digest has a row our lowercase digest can
-// never match — so that device is already broken and someone has to fix it —
-// but a narrower `sha256:[0-9a-f]{64}` test would have let the uppercase string
-// fall through to the literal branch and replay straight out of a dump.
 test('no cased or malformed digest can be replayed as an API key either', async () => {
   const upper = 'sha256:' + 'AB'.repeat(32);
   for (const stored of [upper, 'sha256:short', 'SHA256:' + 'ab'.repeat(32)]) {
@@ -546,15 +460,8 @@ test('a forged clock is refused rather than quietly rewritten to server time', a
   }
 });
 
-// ── The shape sweep, on the readings the crowd model trains on ─────────────
-//
-// Authentication runs BEFORE validation here on purpose, so the device lookup
-// is expected. What must not happen is a WRITE — and before this guard,
-// `ir_beam_count: [10]` satisfied isInt by coercion, stayed an array, and
-// reached an INTEGER column as `{10}`: a 22P02 on the one endpoint whose job is
-// to keep answering while a Pi in a bar retries. A refused value must not even
-// reach the statement's parameters now: it is bound whether or not a row uses
-// it, and a typed parameter is parsed at bind time.
+// Authentication runs BEFORE validation here on purpose, so the device lookup is
+// expected.
 test('a non-scalar reading is a 400 and is never written', async () => {
   for (const field of ['ir_beam_count', 'thermal_headcount', 'noise_db', 'recorded_at', 'device_id', 'dry_run',
     'occupancy', 'occupancy_low', 'occupancy_high', 'dwell_minutes']) {
@@ -565,9 +472,7 @@ test('a non-scalar reading is a 400 and is never written', async () => {
       const label = `${field}=${JSON.stringify(v)}`;
       assert.strictEqual(res.status, 400, `${label} -> ${res.status} ${res.text}`);
       assert.deepStrictEqual(sensorWrites(), [], `${label}: wrote something`);
-      // The last four nulls are the table counts (migration 130). `tables` is
-      // not in the field list above on purpose: a bad tables value is ignored
-      // and the reading stored, never refused (sensorTables.test.js).
+      // The last four nulls are the table counts (migration 130).
       assert.deepStrictEqual(ingestParams.slice(2), [false, null, false, null, false, '2 seconds', null, null, null, null, null, null, null,
         null, null, null, null],
         `${label}: a refused body reached the statement's parameters`);
@@ -575,10 +480,6 @@ test('a non-scalar reading is a 400 and is never written', async () => {
   }
 });
 
-// dry_run is compared with `=== true`, so a coerced array read as FALSE — and
-// an installer's credential check would have written a fabricated "0 people"
-// row into the venue's live occupancy and into the model's training data, which
-// is the one thing dry_run exists to prevent.
 test('a coerced dry_run cannot be read as a live reading', async () => {
   deviceStoredAs(STORED_DIGEST);
   const res = await ingest({ ir_beam_count: 0, thermal_headcount: 0, noise_db: 0, dry_run: ['true'] }, REAL_KEY);
@@ -593,13 +494,6 @@ test('a real dry run still answers without writing anything', async () => {
   assert.deepStrictEqual(sensorWrites(), []);
 });
 
-// ── A device with no usable clock must never be refused ────────────────────
-//
-// resolveRecordedAt has always documented `''` as "stamp it on arrival" — a Pi
-// has no RTC, so a freshly booted one without NTP is somewhere in the 1970s —
-// but `optional({ nullable: true })` skips only undefined and null, so the
-// empty string fell through to isISO8601 and the documented branch was
-// unreachable. checkFalsy closes it.
 test('a device with no clock is stamped on arrival, not refused', async () => {
   for (const raw of [undefined, null, '']) {
     handlers = [];
@@ -614,10 +508,8 @@ test('a device with no clock is stamped on arrival, not refused', async () => {
   }
 });
 
-// The time-forgery guard settles its own input rather than trusting the chain
-// in front of it. Date.parse STRINGIFIES its argument, so `recorded_at: 0`
-// became Date.parse("0") — the year 2000, a real instant nobody sent — and the
-// array form stringified the same way.
+// The time-forgery guard settles its own input rather than trusting the chain in front of
+// it.
 test('only a string can be a timestamp', async () => {
   for (const raw of [0, 123456789, true, false]) {
     handlers = [];
@@ -659,16 +551,7 @@ test('out-of-range readings are still refused', async () => {
 
 // ── An earlier pass: what the shape guard did not cover ──────────────
 
-// THE LIVE FIGURE WAS WRITABLE THROUGH THE BACKFILL DOOR.
-//
-// The flood guard was applied to `!isBackfill`, i.e. only to rows stamped
-// within the last 60 SECONDS — but GET /:placeId/current serves the newest row
-// within FIFTEEN MINUTES. Everything in between was classified as backfill (no
-// rate limit at all) while still being exactly what the app shows as the
-// venue's live occupancy. A device pulled off a wall could stamp every forged
-// reading 61 seconds old, vary the millisecond so the (device, recorded_at)
-// dedupe never matched, and write the public number as fast as the network
-// allowed. The route's own comment claimed the opposite.
+// The route's own comment claimed the opposite.
 test('a reading inside the live window is throttled however it is stamped', async () => {
   for (const ageMs of [0, 61 * 1000, 5 * 60 * 1000, 14 * 60 * 1000]) {
     handlers = [];
@@ -679,18 +562,12 @@ test('a reading inside the live window is throttled however it is stamped', asyn
     const res = await ingest(body, REAL_KEY);
     assert.strictEqual(res.status, 429,
       `a reading ${ageMs / 1000}s old bypassed the flood guard: ${res.status} ${res.text}`);
-    // The dedupe check still runs before the guard on purpose (an honest retry
-    // must not be charged against the rate limit). What must not happen is a
-    // WRITE.
+    // The dedupe check still runs before the guard on purpose (an honest retry must not
+    // be charged against the rate limit).
     assert.deepStrictEqual(sensorWrites(), [], `a reading ${ageMs / 1000}s old was written anyway`);
   }
 });
 
-// The ordering the guard above depends on: a row we ALREADY HOLD is not new
-// data — nothing is written for it, so it cannot move the live figure, the
-// hourly SUM or the training set. Charging it against the rate limit would
-// answer an honest retry 429, and a device reads 429 as "try later", so the one
-// case the dedupe exists to serve would have become a back-off loop.
 test('a retried push inside the live window is recognised, not throttled', async () => {
   handlers = [];
   const takenAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -702,9 +579,8 @@ test('a retried push inside the live window is recognised, not throttled', async
   assert.strictEqual(sensorStore.readings.length, 1, 'the doorway was counted twice');
 });
 
-// The other half of the same rule: a genuine buffer drain must NOT be told 429,
-// because the device reads that as "try later", backs off, and never catches
-// up. Only the newest ~15 minutes of a two-hour buffer is throttled.
+// The other half of the same rule: a genuine buffer drain must NOT be told 429, because
+// the device reads that as "try later", backs off, and never catches up.
 test('a genuine buffer drain is never throttled', async () => {
   for (const ageMinutes of [16, 60, 47 * 60]) {
     handlers = [];
@@ -717,9 +593,6 @@ test('a genuine buffer drain is never throttled', async () => {
   }
 });
 
-// Old backfill still must not be broadcast as "what is happening now" — the
-// throttle question and the broadcast question are separate, and widening one
-// must not widen the other.
 test('the two timestamp questions stayed separate: old rows are still not broadcast', async () => {
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
@@ -740,21 +613,7 @@ test('the two timestamp questions stayed separate: old rows are still not broadc
   }
 });
 
-// THE ORPHANED REPLY, AND THE REVIEW THAT RE-DATED ITSELF. submit-review is an
-// upsert. Its DO UPDATE list used to leave venue_reply alone, so "write a fair
-// review, wait for the owner to reply, rewrite the review as an abusive one"
-// left the owner's reply, carrying their verified badge, attached underneath
-// words they never saw. An earlier change answered that by DELETING the reply on a real
-// edit, which handed the reviewer the opposite weapon: one character of edit,
-// repeatable forever, and the business loses its answer with nothing said to
-// anyone. The rule now is RETIREMENT. venue_replied_at is cleared and the text
-// is kept, so the reply stops being published (the public read requires the
-// timestamp) and the owner still has their words, flagged on their own tab.
-//
-// The same list also used to carry `created_at = NOW()`, and the public list is
-// ordered by created_at, so resubmitting an existing review re-dated it and
-// five puppet accounts could push a complaint off the visible page with no new
-// rows at all. created_at now means when this person reviewed this venue.
+// The rule now is RETIREMENT.
 test("editing a review retires the owner's reply and does not re-date the review", async () => {
   handlers.push([/AS visited/, () => ({ rows: [{ visited: true, owns_venue: false }] })]);
   let sql = null;
@@ -779,10 +638,8 @@ test("editing a review retires the owner's reply and does not re-date the review
   assert.ok(!/is_hidden/.test(sql), 'the upsert now resets a moderator takedown');
 });
 
-// THE OWNER RATING THEIR OWN VENUE. Nothing on this write path compared the
-// caller with the claim on the place id being rated, so an owner could post
-// themselves five stars. The guard rides the presence statement, on the same
-// two inputs, and the refusal is its own code rather than a borrowed one.
+// Nothing on this write path compared the caller with the claim on the place id being
+// rated, so an owner could post themselves five stars.
 test('the write path asks whether the caller claims the place it is rating', async () => {
   handlers.push([/AS visited/, (_p, s) => {
     assert.match(String(s).replace(/\s+/g, ' '),
@@ -799,16 +656,10 @@ test('the write path asks whether the caller claims the place it is rating', asy
   assert.ok(!res.body.error.includes('\u2014'), 'em dash in user-visible copy');
 });
 
-// THE UNSCREENED HALF OF A PROMOTION. /public-promotions serves time_slot and
-// days to every user who opens the venue card, exactly as it serves title and
-// description — and only the latter two were passed to rejectIfProfane.
 test('every publicly-served promotion field is profanity-screened, not just two', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
-  // The public SELECT names the fields that need screening; the screen has to
-  // cover all of them. Read from the statements themselves so the two cannot
-  // drift. They live in utils/venueDeals.js since 2026-11-03, one for the
-  // venue page and one for many venues at once (a vote, a Birdie search), and
-  // both serve the same four words.
+  // The public SELECT names the fields that need screening; the screen has to cover all
+  // of them.
   const { ONE_VENUE_DEALS_SQL, MANY_VENUE_DEALS_SQL } = require('../utils/venueDeals');
   const flat = (sql) => sql.replace(/\s+/g, ' ');
   const publicSelect = /^SELECT p\.id, p\.title, p\.description, p\.time_slot, p\.days FROM venue_promotions/.test(flat(ONE_VENUE_DEALS_SQL))
@@ -834,10 +685,7 @@ test('a promotion field that is served publicly cannot skip the screen', async (
   }
 });
 
-// The last two unvalidated inputs on the router. A path segment longer than the
-// column can never match a row, so bounding it costs nothing and the chain has
-// to be READ — a declared-but-unread validator is the decorative-validator bug
-// this file has already been fixed for twice.
+// The last two unvalidated inputs on the router.
 test('an oversized placeId is refused before any query, and a real one is not', async () => {
   for (const path_ of ['/api/venue-dashboard/public-reviews/', '/api/venue-dashboard/public-promotions/']) {
     const res = await call('GET', path_ + 'x'.repeat(300));

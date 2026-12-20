@@ -1,18 +1,5 @@
-// ---------------------------------------------------------------------------
-// The Roost notice: the one email a venue account from before Roost had a
-// price gets, 30 days before anything can change for it (Terms 9.6,
-// services/roostNotice.js). Rendering only.
-//
-// Every date in it is the one argument it is handed, `chargeNotBefore`, which
-// is the same value services/roostNotice.js stores in
-// venue_roost_notices.charge_not_before and the checkout enforces as the
-// earliest first charge. So the date an owner reads is the date the product
-// keeps. The prices are the ones Terms 9.6 publishes;
-// __tests__/roostNotice.test.js pins that the two agree.
-//
-// DESIGN-STANDARD rules that bind here: no em dashes, no class words, no urgency,
-// nothing claimed that the product does not do.
-// ---------------------------------------------------------------------------
+// The prices are the ones Terms 9.6 publishes; __tests__/roostNotice.test.js pins that
+// the two agree.
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 
 // Terms 9.6. Changing a price here without changing the Terms, and the 30

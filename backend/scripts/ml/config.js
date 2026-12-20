@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// ML Data Collection Pipeline — Configuration
-// ---------------------------------------------------------------------------
-
 const CITIES = {
   nyc:     { name: 'New York City', lat: 40.7128, lon: -74.0060, tz: 'America/New_York' },
   la:      { name: 'Los Angeles',   lat: 34.0522, lon: -118.2437, tz: 'America/Los_Angeles' },
@@ -39,9 +35,6 @@ const CITIES = {
   toronto:     { name: 'Toronto',       lat: 43.6532,  lon: -79.3832, tz: 'America/Toronto' },
 };
 
-// Max venues per city — more queries = more diversity
-// Google Places returns max 20 per search, so we use many specific queries
-// Duplicates are handled by the UNIQUE constraint on google_place_id
 const VENUE_TARGETS = [
   // Restaurants — diverse cuisines
   { query: 'popular restaurants',        count: 20, category: 'restaurant' },
@@ -176,26 +169,12 @@ function bestTimeDayToJsDay(btDay) {
 }
 
 // Get local time components for a venue's timezone.
-// `at` (optional) pins the instant — collection callers omit it; tests pass it
-// so assertions cannot straddle a midnight boundary.
 function getLocalTime(timezone, at) {
   const now = at ? new Date(at) : new Date();
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
     year: 'numeric', month: '2-digit', day: '2-digit',
-    // hourCycle h23 rather than hour12 false, and the difference is not
-    // cosmetic. Under Node 20's ICU, `hour12: false` renders local MIDNIGHT as
-    // the string "24"; Node 25 renders "00". Hour 24 fails the
-    // ml_training_data_hour_check constraint, so collectRealtime wrote ZERO
-    // rows for every venue whose local hour was midnight and then aborted the
-    // run. It survived months of green local runs because the laptop is on a
-    // newer Node, and it only surfaced when CI ran the suite at 00:22 Austin
-    // time on Node 20. `engines` allows >=18, so production can hit this
-    // nightly. h23 is 00 to 23 on every version by definition.
-    //
-    // The rest of this file's siblings already guard the same class with % 24
-    // (routes/feedback.js, ownerReportContext.js, venueDigest.js,
-    // advisorFacts.js). This was the one unguarded caller.
+    // hourCycle h23 rather than hour12 false, and the difference is not cosmetic.
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     weekday: 'short',
   }).formatToParts(now);
@@ -227,47 +206,14 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// ---------------------------------------------------------------------------
 // THE CORPUS WRITE LOCK. One transaction-level advisory lock under one name,
 // taken by every process that writes ml_venues or ml_training_data on a
 // venue's behalf: collectWeekly.js, collectRealtime.js,
 // repairBestTimeDiscoveredVenues.js, and buildBaselines.js's refresh.
-//
-// Why it exists. ml_training_data.venue_id cascades on delete, and the repair
-// deletes ml_venues rows. The hourly cron reads its venue list once and then
-// sweeps for up to fifty minutes, so a venue the repair retires is still in
-// some collector's memory. Without a lock the collector could insert an
-// observation for that venue between the repair moving its rows and deleting
-// it, and the cascade would take the fresh row with it; or the insert could
-// land after the delete and fail its foreign key, after the BestTime credit had
-// been spent. Neither side can see the other coming, so they take turns.
-//
-// Transaction-level, and per write rather than per run. A collector's write is
-// a few milliseconds with no network call inside it, and a repair group is a
-// few hundred rows, so nobody waits long and the hourly sweep is never skipped
-// wholesale because a repair happens to be running. A session-level lock at
-// collector start was the other option and was rejected: it needs one pinned
-// connection for the whole sweep, and it costs an hour of live readings
-// whenever the two overlap, which is the scarce half of the corpus. The
-// transaction lock is released by COMMIT or ROLLBACK, so a killed process
-// cannot leave it held.
-//
-// hashtext() folds the name to an int4, the one-argument form the rest of the
-// codebase uses for its advisory locks (routes/feedback.js explains the two key
-// spaces).
-// ---------------------------------------------------------------------------
 const ML_CORPUS_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('ml_corpus_writer'))";
 
-// Runs fn(client) inside BEGIN, the lock, COMMIT, on one checked-out
-// connection, rolling back and rethrowing on any error. The lock comes right
-// after BEGIN (and the optional SET LOCAL timeouts below), before any row is
-// read or touched, so a waiter holds nothing while it waits and the order
-// cannot deadlock against row locks.
-//
-// `timeoutMs` (2026-11-19): a caller with a deadline, buildBaselines'
-// targeted rebuild before an hourly run's sweep, bounds the wait for the lock
-// and its statements, so a harvest commit holding the lock cannot eat the
-// sweep's minutes. A timeout rolls back like any other error.
+// Runs fn(client) inside BEGIN, the lock, COMMIT, on one checked-out connection, rolling
+// back and rethrowing on any error.
 async function withCorpusWriteLock(pool, fn, { timeoutMs = null } = {}) {
   const client = await pool.connect();
   let broken = false;

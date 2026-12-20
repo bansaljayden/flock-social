@@ -1,12 +1,3 @@
-// ---------------------------------------------------------------------------
-// ML Data Collection — Orchestrator / Cron Entry Point
-// Usage:
-//   node scripts/ml/runCollection.js weekly    — weekly pattern collection
-//   node scripts/ml/runCollection.js realtime  — real-time snapshot
-//   node scripts/ml/runCollection.js both      — run both sequentially
-//   node scripts/ml/runCollection.js export    — export to CSV
-// ---------------------------------------------------------------------------
-
 // backend/.env, as the command run: collectWeekly.js loads it only as its
 // own command, so `weekly` would otherwise start without it.
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });

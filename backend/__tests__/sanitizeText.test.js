@@ -1,14 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// utils/sanitize.js is the one control between UGC and every text column in
-// the database, so this file has to prove BOTH halves of its contract at once:
-//
-//   1. Ordinary text comes back byte-for-byte. The old implementation
-//      entity-encoded `>` and ate everything after a bare `<`, and the damage
-//      was stored, not cosmetic — a flock really was named "5 &gt; 3".
-//   2. Nothing that comes back can be markup, however the input was written.
-//
-// A change that satisfies only one half is a regression whichever half it is.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const { stripHtml, sanitizeArray } = require('../utils/sanitize');
@@ -17,13 +7,8 @@ const NUL = String.fromCharCode(0);
 const DEL = String.fromCharCode(127);
 
 // A tag can only ever start with `<` followed by a letter, `/`, `!` or `?`.
-// If no such sequence survives, the value cannot become an element, a comment
-// or a doctype in ANY html context, no matter what it is concatenated with.
 const TAG_OPEN = /<[a-zA-Z!/?]/;
 
-// ===========================================================================
-// 1. The bug: ordinary text must survive exactly as typed
-// ===========================================================================
 
 const ORDINARY = [
   '5 > 3',
@@ -68,9 +53,6 @@ test('ordinary text is returned unchanged, character for character', () => {
 });
 
 test('the two reported corruptions specifically', () => {
-  // These are the exact strings from the bug report. They are pinned
-  // separately so a future "hardening" that reintroduces either one fails
-  // with an obvious name.
   assert.strictEqual(stripHtml('5 > 3'), '5 > 3', 'no entity encoding of >');
   assert.strictEqual(stripHtml('a < b'), 'a < b', 'a bare < must not eat the rest of the string');
   assert.ok(!stripHtml('5 > 3').includes('&gt;'));
@@ -84,13 +66,9 @@ test('the output is not trimmed and whitespace is not collapsed', () => {
   assert.strictEqual(stripHtml('a  b'), 'a  b');
 });
 
-// ===========================================================================
-// 2. Markup is still neutralised
-// ===========================================================================
 
-// [input, what must be left]. `undefined` means "only the no-markup
-// invariants below are asserted", for inputs where the exact residue is not
-// interesting.
+// `undefined` means "only the no-markup invariants below are asserted", for inputs where
+// the exact residue is not interesting.
 const ATTACKS = [
   ['<script>alert(1)</script>', ''],
   ['<script>alert(1)</script>hello', 'hello'],
@@ -121,9 +99,8 @@ const ATTACKS = [
   ['<?php echo 1 ?>Rooftop', 'Rooftop'],
   ['</>Rooftop', 'Rooftop'],
   ['</b>Rooftop', 'Rooftop'],
-  // Nested / malformed: stripping once splices `<` next to `/script>` and
-  // makes a NEW end tag, which is why the implementation runs to a fixed
-  // point rather than once.
+  // Nested / malformed: stripping once splices `<` next to `/script>` and makes a NEW end
+  // tag, which is why the implementation runs to a fixed point rather than once.
   ['<<script>script>alert(1)<</script>/script>', ''],
   ['<scr<script>ipt>alert(1)</scr</script>ipt>', undefined],
   ['<<>>Rooftop', undefined],
@@ -159,9 +136,7 @@ test('markup is removed and the result can never open a tag', () => {
 });
 
 test('sanitizing is idempotent — a stored value re-sanitized is unchanged', () => {
-  // Routes sanitize on create AND on update, and moderation tooling re-reads
-  // stored text. A second pass that changes anything means stored text drifts
-  // every time it is touched (which is how "&amp;gt;" happens).
+  // Routes sanitize on create AND on update, and moderation tooling re-reads stored text.
   for (const s of [...ORDINARY, ...ATTACKS.map(([i]) => i)]) {
     const once = stripHtml(s);
     assert.strictEqual(stripHtml(once), once, `not idempotent: ${JSON.stringify(s)}`);
@@ -177,10 +152,7 @@ test('a name made only of markup sanitizes to blank, so the route can 400 it', (
 });
 
 test('an unterminated tag open takes the rest of the string, like a parser does', () => {
-  // Documented consequence of the tokenizer rule, pinned so it is a decision
-  // and not an accident: `<` + letter is a tag open even with no `>`, because
-  // leaving `<img src=x onerror=alert(1)` in a stored value is one stray `>`
-  // away from being live markup. `<` before a space or a digit is text.
+  // `<` before a space or a digit is text.
   assert.strictEqual(stripHtml('3<x'), '3');
   assert.strictEqual(stripHtml('a<b'), 'a');
   assert.strictEqual(stripHtml('3 < x'), '3 < x');
@@ -218,14 +190,10 @@ test('fuzz: no random mix of markup characters ever yields something tag-shaped'
   }
 });
 
-// ===========================================================================
-// 3. Contract with the callers
-// ===========================================================================
 
 test('non-strings pass through untouched', () => {
-  // Every route uses this as an express-validator customSanitizer, where a
-  // missing field arrives as undefined. Returning a string here would turn a
-  // "field absent" into "field present and empty".
+  // Every route uses this as an express-validator customSanitizer, where a missing field
+  // arrives as undefined.
   for (const v of [undefined, null, 42, true, { a: 1 }]) {
     assert.strictEqual(stripHtml(v), v);
   }
@@ -239,10 +207,8 @@ test('stripHtml ignores the extra arguments express-validator passes', () => {
 
 test('sanitizeArray sanitizes strings and drops shapes that cannot be sanitized', () => {
   assert.deepStrictEqual(sanitizeArray(['music', '<b>art</b>', '5 > 3']), ['music', 'art', '5 > 3']);
-  // interests is validated with isArray() alone, so element shape is checked
-  // nowhere else. A nested array used to pass through stripHtml untouched
-  // (non-strings are returned as-is) and reach a text[] column with its
-  // markup intact.
+  // interests is validated with isArray() alone, so element shape is checked nowhere
+  // else.
   assert.deepStrictEqual(sanitizeArray([['<script>alert(1)</script>']]), []);
   assert.deepStrictEqual(sanitizeArray([{ x: '<script>alert(1)</script>' }]), []);
   assert.deepStrictEqual(sanitizeArray([null, undefined]), []);

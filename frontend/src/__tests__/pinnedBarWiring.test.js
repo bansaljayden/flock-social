@@ -1,16 +1,4 @@
-/**
- * PINNED MESSAGES, the client half (migration 068).
- *
- * PinnedMessageBar was built, tested and exported and nothing imported it,
- * because the table it reads did not exist. Its own header said "migration 066
- * adds the pinned_messages table"; 066 became the flock reply and nothing
- * tracked that the table had never been written, so the plan drifted from the
- * code and the drift was invisible.
- *
- * Shared pins: anyone in the thread can pin, up to three, and everyone sees
- * them. The interesting client-side questions all come from "shared" - the
- * list can change under you while you are looking at it.
- */
+/** Pinned messages, the client half (migration 068). */
 
 const React = require('react');
 const { render, screen } = require('@testing-library/react');
@@ -28,10 +16,6 @@ const PinnedMessageBar = require('../components/chat/sheets/PinnedMessageBar').d
 
 describe('the list is the server\'s answer, never assembled here', () => {
   test('both actions return the WHOLE list and it replaces what was held', () => {
-    /* The server is the only thing that knows what this reader is allowed to
-       see: a pin whose message was posted by somebody they blocked is filtered
-       out of their copy. A client splicing one row into a list it already had
-       would be deciding that for itself. */
     expect(apiSrc).toMatch(/export async function pinFlockMessage/);
     expect(apiSrc).toMatch(/export async function unpinFlockMessage/);
     expect(appSrc).toMatch(/const applyPins = useCallback\(\(flockId, pins\) =>/);
@@ -64,16 +48,10 @@ describe('the list is the server\'s answer, never assembled here', () => {
 
 describe('the list can change under you', () => {
   test('the active index is CLAMPED, not trusted', () => {
-    /* Somebody else unpinning the one you were looking at is the ordinary case
-       on a shared surface, and an index left pointing past the end would draw
-       nothing while the bar still held its 32px. */
     expect(chatDetailSrc).toMatch(/activeIndex=\{Math\.min\(pinIndex, pinnedForBar\.length - 1\)\}/);
   });
 
   test('the index lives in the screen, not in the bar', () => {
-    // A pin can be removed by somebody else while the bar is open and only the
-    // shell sees that socket event; and this screen remounts on every trip out
-    // to a venue and back, so state inside the bar would reset to the first pin.
     expect(chatDetailSrc).toMatch(/const \[pinIndex, setPinIndex\] = React\.useState\(0\);/);
     expect(chatDetailSrc).toMatch(/onActiveIndexChange=\{setPinIndex\}/);
   });
@@ -91,9 +69,8 @@ describe('the preview and the jump', () => {
   });
 
   test('a pin pointing past the loaded page says so instead of doing nothing', () => {
-    /* Three pins live for the whole night and the stream pages, so the row is
-       often simply not mounted. A tap that does nothing, on a control whose
-       only job is "take me there", reads as broken. */
+    /* Three pins live for the whole night and the stream pages, so the row is often
+       simply not mounted. */
     const jump = chatDetailSrc.slice(
       chatDetailSrc.indexOf('const jumpToMessage = (messageId) => {'),
       chatDetailSrc.indexOf('const nudgeKey =')
@@ -139,9 +116,9 @@ describe('the bar itself', () => {
   });
 
   test('the position is spoken, not only drawn as dots', () => {
-    /* Three 5px dots four pixels apart cannot each carry a 44pt target without
-       the targets overlapping, and a screen reader gains nothing from three
-       unlabelled positions. The main button's own label carries "2 of 3". */
+    /* Three 5px dots four pixels apart cannot each carry a 44pt target without the
+       targets overlapping, and a screen reader gains nothing from three unlabelled
+       positions. */
     render(React.createElement(PinnedMessageBar, {
       pins, activeIndex: 1, onActiveIndexChange: () => {}, onJump: () => {}, onUnpin: () => {},
     }));

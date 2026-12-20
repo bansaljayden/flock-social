@@ -1,44 +1,4 @@
-// ---------------------------------------------------------------------------
-// Monday venue digest (ADVISOR-PRODUCT-SHAPE.md section 1: the same four
-// advisor cards the dashboard serves, rendered as one email so the Pro card
-// line "Your week in numbers, every Monday" is true with the same code).
-//
-// What this service owns: WHO gets mailed and WHEN. What it does not own:
-// any number. Facts come from services/advisorFacts.js (the fact engine the
-// cards route uses) and wording comes from templates/venueDigestEmail.js.
-// This file never composes a figure.
-//
-// The gates, in the order they are checked, every one of which must pass
-// before a single row is read for rendering:
-//
-//   1. DIGEST_ENABLED=true. Unset or anything else, the sweep returns without
-//      touching the database. Nothing sends until it is flipped on.
-//   2. It is Monday morning (07:00 to 11:59) on the VENUE'S wall clock:
-//      ml_venues.timezone when the venue is in the corpus, America/New_York
-//      otherwise (both live markets are in it).
-//   3. venue_profiles.notification_prefs.weekly is true. The column default
-//      is false, so the digest is opt-in via the dashboard's "Monday email"
-//      switch, which this send finally makes real (see the pinned-open note
-//      in __tests__/alertPreferences.test.js).
-//   4. The owner has a verified, mailable address and is not banned.
-//   5. Plan: the digest is Roost. A Roost venue gets all of it; a free or
-//      unclaimed venue gets nothing, not a cut-down email (VENUE-PRICING.md
-//      section 4). While VENUE_BILLING_ENABLED is unset every claimed venue
-//      acts Roost, the same pilot posture as the dashboard gates.
-//   6. A venue_digest_sends marker row is claimed (INSERT ... ON CONFLICT DO
-//      NOTHING) BEFORE the send, so overlapping containers on a Monday deploy
-//      cannot double-mail. A failed send releases its marker for the next
-//      hourly sweep to retry; a skipped send (no RESEND_API_KEY) does too.
-//
-// The opt-out link in every email is a signed token (JWT_SECRET, single
-// purpose claim) that flips notification_prefs.weekly back to false with no
-// login, because CAN-SPAM does not care that the dashboard also has a switch.
-// The link itself only opens a confirmation page: the write happens on POST,
-// from that page's button or from a mail client's RFC 8058 one-click, so a
-// scanner that fetches every href in a message cannot unsubscribe anyone. Both
-// halves live below (readOptOutState, applyOptOut); the two headers that make
-// one-click work are set at the send.
-// ---------------------------------------------------------------------------
+// The Monday email a venue owner gets: the dashboard's advisor cards, on the venue's clock.
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pool = require('../config/database');
@@ -59,10 +19,8 @@ function digestEnabled() {
   return boolFlag('DIGEST_ENABLED');
 }
 
-// ---------------------------------------------------------------------------
-// Venue-local clock. Intl handles the IANA zone math; a junk zone string from
-// the corpus falls back rather than throwing a whole sweep away.
-// ---------------------------------------------------------------------------
+// Intl handles the IANA zone math; a junk zone string from the corpus falls back rather
+// than throwing a whole sweep away.
 function localParts(now, timeZone) {
   let zone = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : FALLBACK_TIMEZONE;
   let dtf;
@@ -99,9 +57,8 @@ function isoDate(y, m, d) {
   return `${y}-${p(m)}-${p(d)}`;
 }
 
-// "Aug 11 to Aug 17": the week being recapped, i.e. last Monday through last
-// Sunday in the venue's calendar. Dates, not statistics; every figure in the
-// body still comes from a fact object.
+// "Aug 11 to Aug 17": the week being recapped, i.e. last Monday through last Sunday in
+// the venue's calendar.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function lastWeekLabel(parts) {
   const monday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
@@ -110,41 +67,10 @@ function lastWeekLabel(parts) {
   return `${MONTHS[from.getUTCMonth()]} ${from.getUTCDate()} to ${MONTHS[to.getUTCMonth()]} ${to.getUTCDate()}`;
 }
 
-// ---------------------------------------------------------------------------
-// Opt-out: signed, single-purpose, no login.
-//
-// This token used to be signed with JWT_SECRET itself, and
-// the purpose claim was the only thing keeping the two families apart. That
-// held in ONE direction and by accident in the other:
-//
-//   * digest token -> session verifier: middleware/auth.js verifies the
-//     SIGNATURE against the same secret, so it passed, and was then rejected
-//     only because `decoded.userId` is undefined and the user lookup finds
-//     nobody. Nothing checks a purpose on the session side. Any future token
-//     minted against JWT_SECRET that happens to carry BOTH a userId and its
-//     own purpose would be accepted as a full 24-hour session.
-//   * this token is also immune to token_version: a password change, a
-//     /logout-all, an OAuth squat eviction — every one of them kills every
-//     session JWT and none of them touch an outstanding opt-out link, which
-//     lives 180 days in a URL query string.
-//
-// So the key is DERIVED rather than shared. An HMAC of JWT_SECRET under a
-// purpose label is a different key: a session token cannot verify here and a
-// token minted here cannot verify anywhere else, whatever claims either
-// carries and whoever forgets a check later. The purpose claim stays as the
-// in-band statement of intent, but it is no longer the only thing standing
-// between the two families.
-//
 // `algorithms` is pinned for the reason routes/users.js:428 already writes
 // down: an undefined `algorithms` makes jsonwebtoken infer the accepted set
 // from the key instead of pinning it. This was the one jwt.verify in the
 // backend without it.
-//
-// The v1 label is part of the derivation, so rotating the opt-out family
-// (without logging every user out) is a one-character change. Nothing is
-// invalidated by this edit: DIGEST_ENABLED is off, so no link has ever been
-// mailed.
-// ---------------------------------------------------------------------------
 const OPT_OUT_ALGORITHMS = ['HS256'];
 const OPT_OUT_KEY_LABEL = `flock:${OPT_OUT_PURPOSE}:v1`;
 
@@ -179,20 +105,8 @@ function verifyOptOutToken(token) {
   return payload;
 }
 
-// ---------------------------------------------------------------------------
-// The READ half, added when the unsubscribe link stopped mutating on GET.
-//
-// A link in an email is fetched by things that are not the recipient: Microsoft
-// Defender Safe Links, Proofpoint URL Defense and Gmail's own scanner all
-// follow every href in a message before a person has seen it. A GET that
-// unsubscribed on arrival would therefore unsubscribe venues who never clicked,
-// and the owner's only evidence would be a switch that turned itself off. So
-// the emailed GET now RENDERS, and this is all it needs from the database: is
-// the weekly switch still on, so the page can either offer the button or say
-// the account is already unsubscribed. One SELECT, no write.
-//
-// Returns { ok: true, alreadyOff } or { ok: false, error }. Never throws.
-// ---------------------------------------------------------------------------
+// A GET that unsubscribed on arrival would therefore unsubscribe venues who never
+// clicked, and the owner's only evidence would be a switch that turned itself off.
 async function readOptOutState(token) {
   const payload = verifyOptOutToken(token);
   if (!payload) return { ok: false, error: 'invalid or expired link' };
@@ -212,15 +126,8 @@ async function readOptOutState(token) {
   }
 }
 
-// The WRITE half. Reached only from POST (the page's button, or a mail client
-// doing RFC 8058 one-click), never from the emailed GET.
-//
-// Idempotent by construction: the UPDATE has no predicate on the current value,
-// so unsubscribing an already-unsubscribed venue writes the same false again
-// and reports rowCount 1. Only a venue_profiles row that is GONE reports 0, and
-// that is a stale link, not a repeat click.
-//
-// Returns { ok: true } or { ok: false, error }. Never throws.
+// Reached only from POST (the page's button, or a mail client doing RFC 8058 one-click),
+// never from the emailed GET.
 async function applyOptOut(token) {
   const payload = verifyOptOutToken(token);
   if (!payload) return { ok: false, error: 'invalid or expired link' };
@@ -245,60 +152,27 @@ async function applyOptOut(token) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Plan for the digest. Mirrors requireVenueTier's pilot posture: billing off
-// means every claimed venue acts Roost; billing on means the grant decides.
-// Two answers only, 'pro' (Roost) or 'free'. A stored 'premium' is Roost
-// (services/venueEntitlements.js planOf), so it is read as Roost here too
-// rather than trusted to arrive already resolved.
-// ---------------------------------------------------------------------------
+// Mirrors requireVenueTier's pilot posture: billing off means every claimed venue acts
+// Roost; billing on means the grant decides.
 function effectiveTier(rowTier) {
   if (!venueBillingEnabled()) return 'pro';
   return rowTier === 'pro' || rowTier === 'premium' ? 'pro' : 'free';
 }
 
-// ---------------------------------------------------------------------------
-// The sweep. Called hourly from server.js, next to checkCrowdAlerts. Returns
-// a small tally so a log line (and the tests) can say what happened.
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // Card composition. The fact engine (services/advisorFacts.js) is the ONLY
 // place a fact is computed; this assembles its four builders into the same
 // {id, title, facts, status} cards GET /api/venue/advisor/cards serves
 // (routes/advisor.js, pinned by __tests__/advisorCards.test.js), except that
 // the digest builds only the cards the plan receives: no 'locked' upsell
 // rows exist in an email, so below-plan cards are simply never computed.
-// Every card is Roost, so a Roost venue gets every card and a free venue gets
-// none (the sweep skips free venues before it ever gets here, and this
-// answers an empty stack if one is passed anyway).
-//
-// Returns null when the venue has no linked listing or is unverified, which
-// the sweep reads as "skip this venue", the same soft answer the cards route
-// gives those states.
-// ---------------------------------------------------------------------------
-//
-// THE VERDICT LEADS. The email used to open on the week ahead, which is a
-// forecast, and forecasting is the least asked thing operators ask a tool that
-// holds their data (one percent of prompts across 125,000+ locations,
-// ROOST-OWNER-INPUT.md). The most asked is "how did we just do". So the first
-// card in the stack, and the first block in the email, is the verdict on the
-// most recent complete day, built by the SAME builder the dashboard card and
-// the chip use, with the same threshold, so the email cannot say something the
-// dashboard would not. The sweep runs Monday morning on the venue's clock, so
-// "the most recent complete day" is the Sunday that closes the week being
-// recapped.
 const DIGEST_CARDS = [
   { id: 'last_night_verdict', title: 'Yesterday, against your own numbers', tier: 'pro' },
   { id: 'week_ahead', title: 'Week ahead', tier: 'pro' },
   { id: 'around_you', title: 'Around you this week', tier: 'pro' },
   { id: 'listing_read_back', title: 'Your listing, read back', tier: 'pro' },
   { id: 'readings_vs_estimates', title: 'What you said vs what we estimated', tier: 'pro' },
-  // Only for a venue whose table unit recorded seatings in the week: last
-  // night at the tables, then the week's full hours, typical turn, share of
-  // seatings that waited for a server and typical time to clear. Venue wide
-  // figures only, never a table number and never a person
-  // (services/tableInsights.js buildDigestTableFacts). Absent, not refused,
-  // for every other venue.
+  // Venue wide figures only, never a table number and never a person
+  // (services/tableInsights.js buildDigestTableFacts).
   { id: 'your_tables', title: 'Your tables', tier: 'pro' },
 ];
 
@@ -346,10 +220,6 @@ function buildMoneyMoveCard(advisorFacts, weekFacts, ctx) {
   }
 }
 
-// THE WEEK THE EMAIL SHOWS, FOR A VENUE WITH NO CROWD HISTORY OF ITS OWN
-// (2026-11-04: the money move; 2026-11-05: the Week ahead section). Its week
-// ahead refuses on the corpus gate, so the email had no money move and no
-// week, while Roost answers that venue from its dashboard's Week Ahead card:
 // the money-move chip (routes/advisor.js weekFor) and Roost's own Week ahead
 // card (GET /api/venue/advisor/cards). Where the corpus gate is the reason,
 // the email reads the same card the same way: advisorFacts.buildWeekProjection,
@@ -359,11 +229,6 @@ function buildMoneyMoveCard(advisorFacts, weekFacts, ctx) {
 // exactly as the dashboard's is, and it is read once per venue per sweep,
 // here, for both sections. The listing lines keep the venue's own week, as
 // Roost's listing card does.
-//
-// No card (the lookup failed, the Places budget said no, the week holds a
-// model number, or it was not read on hours the venue keeps) answers the
-// week the email already had, so neither section shows and the email is what
-// it was. A venue with its own history never asks for the card.
 async function shownWeekFor(advisorFacts, ctx, weekFacts, { userId }) {
   if (typeof advisorFacts.corpusGate !== 'function' || typeof advisorFacts.buildWeekProjection !== 'function') return weekFacts;
   try {
@@ -399,17 +264,9 @@ async function buildDigestCards(advisorFacts, { userId, tier, now }) {
   // Then card 1, before card 3, because card 3's arithmetic reads its peak
   // facts, the same ordering the route uses.
   const weekFacts = await advisorFacts.buildWeekAhead(ctx, opts);
-  // The week the money move and the Week ahead section show: the venue's own,
-  // or for a venue with no crowd history the same days Roost's own Week ahead
-  // card shows, off one read of the dashboard's card (shownWeekFor above).
   const shownWeek = await shownWeekFor(advisorFacts, ctx, weekFacts, opts);
-  // THE MONEY MOVE, second only to the verdict (2026-10-28). Roost's job is
-  // to help the venue make more money, so the email says where this week's
-  // money is: the quietest day, the move to fill it and what 10 covers there
-  // are worth at the owner's own spend per head. The same sentences the
-  // chat's first chip answers with (services/advisorMoneyMove.js), from the
-  // same week the chip reads. A failure here drops the section and keeps the
-  // email.
+  // The same sentences the chat's first chip answers with (services/advisorMoneyMove.js),
+  // from the same week the chip reads.
   const moneyCard = buildMoneyMoveCard(advisorFacts, shownWeek, ctx);
   if (moneyCard) cards.push(moneyCard);
   cards.push(finished(weekDef, shownWeek));
@@ -432,11 +289,8 @@ async function buildDigestCards(advisorFacts, { userId, tier, now }) {
   return cards;
 }
 
-// Test seam: __tests__/venueDigest.test.js swaps the card loader so the sweep
-// tests exercise gating and delivery without the fact engine's own queries.
-// Production always goes through require('./advisorFacts') — lazily, so a
-// build where the fact engine is absent degrades to a warning, not a crash at
-// require time of everything that imports this service.
+// Test seam: __tests__/venueDigest.test.js swaps the card loader so the sweep tests
+// exercise gating and delivery without the fact engine's own queries.
 let cardLoaderOverride = null;
 function _setCardLoaderForTests(fn) { cardLoaderOverride = fn; }
 
@@ -450,16 +304,6 @@ function resolveCardLoader() {
 }
 
 async function runVenueDigestSweep(now = new Date()) {
-  // `due` and `alreadySent` are the heartbeat, and they exist because of the
-  // recurring shape of failure in this codebase: a scheduled job that stops
-  // doing its job produces exactly the same output as one with nothing to do.
-  // Until this, the only evidence a Monday sweep left behind was a log line
-  // printed when something was sent or failed, so "the digest ran and mailed
-  // nobody because every venue was already mailed" and "the digest ran and
-  // mailed nobody because it is broken" were both total silence, and so was
-  // "the timer was never registered". `due` counts the venues that cleared
-  // every gate including the venue-local Monday morning window, so a sweep with
-  // work in front of it now says so whatever the outcome was.
   const tally = { considered: 0, due: 0, alreadySent: 0, sent: 0, skipped: 0, failed: 0 };
   if (!digestEnabled()) return tally;
 
@@ -516,14 +360,7 @@ async function runVenueDigestSweep(now = new Date()) {
       tally.skipped += 1; continue;
     }
 
-    // The GRANT decides, not the cached column. This sweep is the one paid
-    // surface that does not go through requireVenueTier, so an expired comp
-    // would have kept receiving Monday digests until an admin noticed
-    // (migration 040). resolveGrantedTier is the same function the gate uses,
-    // so there is one expiry rule in the product and not two.
-    // A venue account from before Roost had a price keeps its digest until
-    // the date its notice named (Terms 9.6; services/venueEntitlements.js
-    // noticeWindowOpen is the same rule the gates apply).
+    // The GRANT decides, not the cached column.
     const tier = venueBillingEnabled() && noticeWindowOpen(row, now.getTime())
       ? 'pro'
       : effectiveTier(resolveGrantedTier(row, now.getTime()));
@@ -535,29 +372,7 @@ async function runVenueDigestSweep(now = new Date()) {
     tally.due += 1;
 
     try {
-      // ALREADY MAILED THIS MONDAY? ASK BEFORE BUILDING, NOT AFTER.
-      //
-      // The send window is 07:00 to 11:59 on the venue's clock and the sweep
-      // runs hourly, so a venue that is mailed at 07:00 is walked again at
-      // 08:00, 09:00, 10:00 and 11:00. Every one of those passes reached the
-      // card build below, did the whole of it, and only then lost the claim it
-      // could never win.
-      //
-      // A card build is not cheap and it is not local. buildAroundYou probes
-      // Ticketmaster once per day of the week through mlPredictor's shared
-      // event cache and daily budget, buildWeekAhead runs a seven-day model
-      // forecast, the verdict and readings cards each aggregate the venue's
-      // own history, and for a venue with no crowd history the email reads
-      // the dashboard's Week Ahead card, a paid Places lookup when its
-      // hourly entry is cold (shownWeekFor). Doing that five times per venue
-      // and throwing four of them away turns Monday breakfast into the
-      // heaviest hour of the product's week, on work that by construction
-      // cannot produce an email.
-      //
-      // One indexed read answers it, the same shape of pre-check
-      // services/crowdAlerts.js does before its own claim. The claim below is
-      // still the authority, so losing the race between this read and that
-      // INSERT costs one wasted build and never a second email.
+      // A card build is not cheap and it is not local.
       const already = await pool.query(
         'SELECT 1 FROM venue_digest_sends WHERE venue_profile_id = $1 AND week_start = $2',
         [row.id, weekStart]
@@ -588,27 +403,14 @@ async function runVenueDigestSweep(now = new Date()) {
 
       const result = await sendEmail({
         to: row.email,
-        // The digest is a recurring commercial mailing, not a transactional
-        // message, so a recipient who unsubscribed anywhere is off it. The
-        // per-venue weekly switch above is the specific opt-out; this is what
-        // makes the general one bind too, and it is checked inside sendEmail
-        // rather than here so no future sender can skip it.
+        // The digest is a recurring commercial mailing, not a transactional message, so a
+        // recipient who unsubscribed anywhere is off it.
         category: 'marketing',
         subject: digestSubject(row.business_name, renderInput.weekLabel),
         html: renderDigestHtml(renderInput),
-        // The plain-text alternative part. It was written months ago and never
-        // sent: this call passed `html` only, and the comment below claimed
-        // Resend "derives a text part from html today", which it does not.
-        // An HTML-only message scores worse with every major spam filter, and
-        // the venue owners this goes to read it on whatever the bar office
-        // computer has.
+        // An HTML-only message scores worse with every major spam filter, and the venue
+        // owners this goes to read it on whatever the bar office computer has.
         text: renderDigestText(renderInput),
-        // RFC 8058. List-Unsubscribe alone gets the client's own unsubscribe
-        // affordance shown next to the sender; the -Post header is what tells
-        // it the URI takes a POST, so Gmail and Apple Mail unsubscribe the
-        // owner in one tap without opening a browser. It is also the pairing
-        // that makes the GET-renders/POST-writes split safe to ship: the two
-        // paths that mutate are the page's button and this header, both POST.
         headers: {
           'List-Unsubscribe': `<${renderInput.optOutUrl}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -617,26 +419,7 @@ async function runVenueDigestSweep(now = new Date()) {
       if (result.sent) {
         tally.sent += 1;
       } else if (result.skipped || result.refused) {
-        // RELEASE THE MARKER ONLY WHEN NOTHING LEFT THE BUILDING.
-        //
-        // This used to release on every non-sent result, which is a duplicate
-        // send waiting for one slow Monday. sendEmail carries an 8s abort
-        // deadline (utils/upstream.js); a Resend call that is accepted at 8.1
-        // seconds comes back to this loop as `{ sent: false, error: 'aborted' }`
-        // having ALREADY QUEUED the message. The old code deleted the marker on
-        // that, the next hourly sweep inside the 07:00-11:59 window claimed it
-        // again, and the owner got the same digest up to five times, each one
-        // billed. The same is true of any network error after the request left.
-        //
-        // So the two outcomes that are KNOWN not to have sent release:
-        //   * `skipped`  — no RESEND_API_KEY, the provider was never consulted;
-        //   * `refused`  — the provider answered and declined, or sendEmail
-        //                  itself refused (suppressed address, per-recipient
-        //                  cap, unmailable recipient, a mail client that
-        //                  could not be built so no request was made).
-        // An ambiguous failure keeps its marker and this venue simply misses
-        // one Monday. A missed weekly email is a smaller harm than five copies
-        // of it, and the log line below says which happened.
+        // An ambiguous failure keeps its marker and this venue simply misses one Monday.
         await pool.query(
           'DELETE FROM venue_digest_sends WHERE venue_profile_id = $1 AND week_start = $2',
           [row.id, weekStart]
@@ -665,9 +448,6 @@ async function runVenueDigestSweep(now = new Date()) {
     console.warn('[venueDigest] marker prune failed:', err.message);
   }
 
-  // `tally.due` is in the condition, not just the message: an hour in which
-  // venues were due and none of them was mailed is the exact state that used to
-  // print nothing at all.
   if (tally.sent || tally.failed || tally.due) {
     console.log(
       `[venueDigest] sweep: ${tally.due} due, ${tally.alreadySent} already mailed, `

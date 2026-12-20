@@ -1,23 +1,6 @@
 /**
- * ONE READER FOR A FRIEND'S CODE, IN EVERY SHAPE IT ARRIVES IN (2026-11-23).
- *
- * A code only worked typed exactly as FLOCK-XXXXXXXX inside Flock: a pasted
- * invite left "ADD ME ON FLOCK" in the box, a missing prefix, a space or a
- * full stop was "Invalid friend code format", and the QR held JSON that the
- * iPhone's own camera offered to search the web for. lib/friendCode.js reads
- * them all, and the scanner, the code box, the deep link and the website page
- * all use it. What is pinned here:
- *
- *   1. friendCodeFrom: the link (ours only), the old JSON, a pasted invite,
- *      a bare code in any case with any spacing.
- *   2. The link is built on the site, the QR carries what the server says
- *      (the JSON every build reads until then), and a code waiting through a
- *      sign-in is kept for a day and no longer.
- *   3. Neither a code nor its preview read rides out in an analytics or crash
- *      payload (lib/scrubUrlTokens.js).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false friendCodeReader
+ * lib/friendCode.js reads them all, and the scanner, the code box, the deep link and the
+ * website page all use it.
  */
 import {
   FRIEND_CODE_ALPHABET,
@@ -87,10 +70,6 @@ describe('friendCodeFrom', () => {
     expect(friendCodeFrom('see https://example.com/add/FLOCK-NJQXUGUM', { origin: '' })).toBeNull();
     // Our host with some other path is not a friend's link either.
     expect(friendCodeFrom('https://www.flockcorp.com/i/FLOCK-NJQXUGUM', { origin: '' })).toBeNull();
-    // A link in any other scheme is set aside, not read as words with a code
-    // inside, on our host too. The server's reader refuses the same ones, and
-    // the scanner sends the code it read rather than the text, so the two have
-    // to agree here (backend __tests__/friendCodeReading.test.js).
     expect(friendCodeFrom('ftp://www.flockcorp.com/add/FLOCK-NJQXUGUM', { origin: '' })).toBeNull();
     expect(friendCodeFrom('ftp://example.com/add/FLOCK-NJQXUGUM', { origin: '' })).toBeNull();
     expect(friendCodeFrom('open otherapp://add/FLOCK-NJQXUGUM now', { origin: '' })).toBeNull();

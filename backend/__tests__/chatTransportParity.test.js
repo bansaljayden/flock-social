@@ -1,38 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// CHAT TRANSPORT PARITY — a chat photo has to mean the same thing on both
-// transports.
-//
-// A flock/DM message can go out over Socket.IO (primary) or over REST (the
-// fallback the client uses while the socket is down). Those two paths were
-// written months apart and drifted in four separate ways, every one of which
-// this file pins:
-//
-//   1. PAYLOAD CEILING. Socket.IO was deliberately raised to an 8MB frame to
-//      carry photos; express.json() was never moved off the 1mb it shipped
-//      with. base64 inflates by ~4/3, so the fallback died at roughly a 750KB
-//      photo — on the weak signal that put the send on the fallback in the
-//      first place. Neither number had been chosen with the other in mind and
-//      neither capped the IMAGE, only the envelope around it. There is now one
-//      number, CHAT_IMAGE_MAX_BYTES, enforced by the socket handler and used
-//      to size the REST body limit.
-//   2. DROPPED FIELD. services/socket.js sendMessage() had no image_url field
-//      at all, so a captioned photo could not be sent over the socket: callers
-//      had to fall back to sendImageMessage(), which hardcoded an empty
-//      caption. The same photo therefore arrived with different content
-//      depending on which transport was up.
-//   3. WRONG REFUSAL STRING. Both socket send paths reached past
-//      imageRejectionMessage() for the IMAGE_REJECTED_MESSAGE constant, so an
-//      image refused for being ANIMATED was reported as having failed a SAFETY
-//      check. The REST twin has always called the function.
-//   4. SILENT DROPS. The socket refused an empty or over-long DM with a bare
-//      `return`, while REST answers 400 with a sentence.
-//
-// The assertions below are about behaviour a user can feel, not about the
-// shape of the code, with one deliberate exception: server.js boots on require
-// (scripts/e2e-local.js depends on that), so its body-limit wiring is verified
-// by extracting the real values out of the source and exercising them, rather
-// than by importing a module that would run migrations and open a port.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -50,10 +16,8 @@ pushMod.pushIfOfflineDebounced = async () => ({ skipped: true });
 pushMod.pushIfOffline = async () => ({ skipped: true });
 
 const moderationMod = require('../utils/moderation');
-// imageRejectionMessage stays REAL — the point of several tests below is which
-// sentence the real function picks for a given verdict. Only the provider call
-// is stubbed, and it counts itself so a test can prove a refusal happened
-// BEFORE any (billed) Cloud Vision request.
+// imageRejectionMessage stays REAL — the point of several tests below is which sentence
+// the real function picks for a given verdict.
 const realImageRejectionMessage = moderationMod.imageRejectionMessage;
 let imageVerdict = { allowed: true, reason: null };
 let moderateImageCalls = 0;
@@ -195,25 +159,16 @@ function scriptDmSend() {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// 1. The shared ceiling
-// ---------------------------------------------------------------------------
 
 test('the chat image ceiling is a real number, above what the client can produce', () => {
-  // App.js resizes every chat photo down to CHAT_IMAGE_MAX_CHARS = 700 * 1024
-  // characters of data: URL before it sends, on BOTH transports. The server's
-  // ceiling has to sit above that, or the client's own output is refused; it
-  // also has to be finite, which for the socket it previously was not (its only
-  // bound was Socket.IO's 8MB frame).
+  // App.js resizes every chat photo down to CHAT_IMAGE_MAX_CHARS = 700 * 1024 characters
+  // of data: URL before it sends, on BOTH transports.
   const CLIENT_CAP = 700 * 1024;
   assert.ok(Number.isInteger(CHAT_IMAGE_MAX_BYTES), 'the ceiling must be a concrete byte count');
   assert.ok(
     CHAT_IMAGE_MAX_BYTES > CLIENT_CAP,
     `server ceiling ${CHAT_IMAGE_MAX_BYTES} must exceed the client's ${CLIENT_CAP}`
   );
-  // And it must stay well under the Socket.IO frame ceiling, so an oversized
-  // send is refused by the handler WITH a sentence rather than dropped by the
-  // transport with nothing said at all.
   assert.ok(CHAT_IMAGE_MAX_BYTES < 8 * 1024 * 1024);
 });
 
@@ -240,10 +195,6 @@ test('checkInboundImage: a remote URL is still refused, and so is a non-image da
 });
 
 test('checkInboundImage: a value that only STRINGIFIES to a data URL is refused', () => {
-  // The old check was a bare regex .test(), which coerces. `['data:image/...']`
-  // passed it as a string, then reached Buffer.byteLength (a TypeError, which
-  // the catch turned into "message vanished") and reached pg as an array
-  // literal. Same shape class routes/messages.js closes with scalarOnly().
   assert.deepStrictEqual(checkInboundImage([SMALL_IMAGE]), { ok: false, message: IMAGE_FORMAT_MESSAGE });
   assert.deepStrictEqual(
     checkInboundImage({ toString: () => SMALL_IMAGE }),
@@ -252,9 +203,6 @@ test('checkInboundImage: a value that only STRINGIFIES to a data URL is refused'
   assert.deepStrictEqual(checkInboundImage(12345), { ok: false, message: IMAGE_FORMAT_MESSAGE });
 });
 
-// ---------------------------------------------------------------------------
-// 2. send_message — a photo with a caption
-// ---------------------------------------------------------------------------
 
 test('send_message stores a CAPTIONED photo: text and image together, not one or the other', async () => {
   const { socket } = connect();
@@ -278,9 +226,6 @@ test('send_message accepts a photo whose message_type the caller forgot to set',
   const { socket } = connect();
   scriptFlockSend();
 
-  // The old rule tested the TYPE LABEL (`!message_text && message_type !==
-  // 'image'`), so an image-only send with no message_type was refused as an
-  // empty message even though it plainly carried something.
   await fire(socket, 'send_message', { flockId: 3, image_url: SMALL_IMAGE });
 
   assert.strictEqual(wrote('messages').length, 1, `refused: ${errors(socket).join(' | ')}`);
@@ -291,9 +236,6 @@ test('send_message refuses a message_type of image that carries NOTHING', async 
   const { socket } = connect();
   scriptFlockSend();
 
-  // The mirror image of the test above, and the reason the rule had to change
-  // rather than merely loosen: this used to satisfy the old check and store an
-  // empty row, which renders as a blank bubble in the thread forever.
   await fire(socket, 'send_message', { flockId: 3, message_type: 'image' });
 
   assert.strictEqual(wrote('messages').length, 0, 'an empty row must never be stored');
@@ -301,9 +243,6 @@ test('send_message refuses a message_type of image that carries NOTHING', async 
   assert.strictEqual(calls.length, 0, 'it must bail before touching the database');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Refusal strings the user actually reads
-// ---------------------------------------------------------------------------
 
 test('an ANIMATED image is refused as animated, not as unsafe', async () => {
   const { socket } = connect();
@@ -312,10 +251,6 @@ test('an ANIMATED image is refused as animated, not as unsafe', async () => {
 
   await fire(socket, 'send_message', { flockId: 3, message_type: 'image', image_url: SMALL_IMAGE });
 
-  // Asserted against the real function's own answer rather than against a
-  // copied string, so rewording utils/moderation.js cannot silently un-fix
-  // this: what matters is that the handler asks the function, and that the two
-  // verdicts do not produce the same sentence.
   const animated = realImageRejectionMessage({ reason: 'animated_image' });
   const unsafe = realImageRejectionMessage({ reason: 'unsafe_adult' });
   assert.notStrictEqual(animated, unsafe, 'the two refusals must not read the same');
@@ -344,9 +279,6 @@ test('send_dm reports an animated image the same way send_message does', async (
   assert.strictEqual(wrote('direct_messages').length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Oversized payloads are refused before anything is spent on them
-// ---------------------------------------------------------------------------
 
 test('an oversized photo is refused without spending a Cloud Vision call', async () => {
   const { socket } = connect();
@@ -393,17 +325,12 @@ test('a photo at exactly the ceiling still sends', async () => {
   assert.strictEqual(wrote('messages').length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 5. The DM path stopped dropping messages in silence
-// ---------------------------------------------------------------------------
 
 test('send_dm says why it refused an empty message instead of vanishing', async () => {
   const { socket } = connect();
   scriptDmSend();
 
-  // A bare `return` here left the client on a pending bubble that declared
-  // itself failed eight seconds later with nothing to explain it. POST
-  // /api/dm/:userId answers 400 "Message is required" for the same input.
+  // POST /api/dm/:userId answers 400 "Message is required" for the same input.
   await fire(socket, 'send_dm', { receiverId: 7, message_text: '   ' });
 
   assert.deepStrictEqual(errors(socket), [EMPTY_MESSAGE]);
@@ -460,14 +387,8 @@ test('a non-string image_url is refused rather than reaching Postgres or throwin
   assert.strictEqual(moderateImageCalls, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 6. server.js — the REST body limit is derived from the same number
-// ---------------------------------------------------------------------------
-//
-// server.js calls boot() on require (scripts/e2e-local.js depends on that), so
-// it cannot be imported here without running migrations and opening a port.
-// The values that matter are pulled out of the source and then EXERCISED — the
-// route patterns below are the real ones, run against real request paths.
+// server.js calls boot() on require (scripts/e2e-local.js depends on that), so it cannot
+// be imported here without running migrations and opening a port.
 
 const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
@@ -503,14 +424,8 @@ test('the larger body limit is applied to exactly the routes that carry an image
 });
 
 test('the default body limit was NOT raised globally', () => {
-  // This used to pin the literal string `limit: '1mb'`. That made it
-  // unsatisfiable the moment the default was audited downward and moved behind
-  // a named constant, which is a change it should never have had a vote on.
-  // The property it was actually protecting is a RELATIONSHIP, so assert that:
-  // whatever the default is, it must be smaller than the image ceiling, and it
-  // must not be spelled as a literal at the parser. The exact value is pinned
-  // by __tests__/bodyLimitAudit.test.js, which owns that number and derives it
-  // from every route's real maximum.
+  // The exact value is pinned by __tests__/bodyLimitAudit.test.js, which owns that number
+  // and derives it from every route's real maximum.
   assert.ok(
     /const defaultJsonParser = express\.json\(\{ limit: DEFAULT_JSON_BODY_BYTES \}\)/.test(serverSrc),
     'the default must come from the audited constant, not an inline literal'
@@ -524,11 +439,8 @@ test('the default body limit was NOT raised globally', () => {
     'raising it to image size is the global raise this test exists to prevent'
   );
 
-  // The body is buffered before any rate limiter runs, so there must be exactly
-  // one place where the IMAGE limit is handed out. Other scoped parsers may
-  // exist (Birdie and the payment webhook both have one, both far below the
-  // image ceiling); what must never happen is a second route being handed the
-  // image-sized buffer.
+  // The body is buffered before any rate limiter runs, so there must be exactly one place
+  // where the IMAGE limit is handed out.
   const bigParsers = serverSrc.match(/express\.json\(\{ limit: [^}]*CHAT_IMAGE_MAX_BYTES/g) || [];
   assert.strictEqual(bigParsers.length, 1);
 });
@@ -538,9 +450,6 @@ test('the image body limit fits the largest message a client can legally send', 
   assert.ok(envelope, 'the envelope must be declared, not inlined');
   const limit = CHAT_IMAGE_MAX_BYTES + Number(envelope[1]) * 1024;
 
-  // Worst legal body: an image at the ceiling, 5000 characters of message text
-  // where every one costs 6 bytes as a JSON \uXXXX escape, a sanitized venue
-  // card (its photo URL alone is clamped to 1024 characters), and the keys.
   const worstCase = CHAT_IMAGE_MAX_BYTES + 5000 * 6 + 4096 + 256;
   assert.ok(
     limit > worstCase,
@@ -549,10 +458,7 @@ test('the image body limit fits the largest message a client can legally send', 
 });
 
 test('a body-parser refusal is reported as a client error, not as a server fault', () => {
-  // body-parser raises `entity.too.large` with status 413. The global handler
-  // ignored both fields and answered 500 "Internal server error" to everything,
-  // so an oversized photo told the user the server had broken — on a screen
-  // that now shows these strings as a toast.
+  // body-parser raises `entity.too.large` with status 413.
   assert.ok(/err\.type === 'entity\.too\.large'/.test(serverSrc));
   assert.ok(/res\.status\(413\)/.test(serverSrc));
   assert.ok(/BODY_PARSER_CLIENT_ERRORS/.test(serverSrc), 'the other parse failures are 4xx too');
@@ -560,15 +466,7 @@ test('a body-parser refusal is reported as a client error, not as a server fault
     'writing a second response is a crash on a request that may have succeeded');
 });
 
-// ---------------------------------------------------------------------------
-// 7. frontend/src/services/socket.js — the emitted payload
-// ---------------------------------------------------------------------------
-//
-// The client module is ESM. Rather than assert on its text, it is loaded here
-// with its imports stubbed (helpers/clientSocketImports.js lists what stands in
-// for each, and refuses to run if socket.js imports a name it does not cover)
-// and the emitted frames captured, so the assertions are about what actually
-// goes on the wire.
+// The client module is ESM.
 
 function loadClientSocketModule() {
   const file = path.join(__dirname, '..', '..', 'frontend', 'src', 'services', 'socket.js');
@@ -594,9 +492,7 @@ function loadClientSocketModule() {
   return { api: exportsObj, emitted, instance };
 }
 
-// The exact key set api.js's sendMessage() puts in the REST body. If the two
-// transports stop agreeing on the fields a message carries, one of them is
-// dropping something the other keeps — which is finding 2 in its general form.
+// The exact key set api.js's sendMessage() puts in the REST body.
 const MESSAGE_FIELDS = ['message_text', 'message_type', 'venue_data', 'image_url', 'thumb_url'];
 
 test('client sendMessage carries image_url — a captioned photo survives the socket', () => {
@@ -631,12 +527,7 @@ test('client sendImageMessage is now a spelling of sendMessage, and keeps a capt
       // The chat-photo thumbnail (2026-08-27) rides both transports; null
       // here because this caller derived none.
       thumb_url: null,
-      // Migration 066 added the flock reply, so the emit carries a reply
-      // target too. null here because this caller is quoting nothing, and
-      // these are deepStrictEqual pins on the WHOLE payload on purpose: the
-      // socket and REST bodies drifted four separate ways before this suite
-      // existed, and a pin that ignored unknown keys would not have caught
-      // any of them.
+      // Migration 066 added the flock reply, so the emit carries a reply target too.
       reply_to_id: null,
     }
   );
@@ -674,8 +565,6 @@ test('a send made while the socket is down reports that it did not happen', () =
 
 test('the server error channel is subscribable through the registry', () => {
   // Every refusal in sockets/handlers.js arrives on the generic 'error' event.
-  // Bound directly to a socket instance it is lost the moment that instance is
-  // replaced; through the registry it survives a rebuild.
   const { api } = loadClientSocketModule();
   const seen = [];
   const off = api.onSocketError((d) => seen.push(d));
@@ -683,15 +572,7 @@ test('the server error channel is subscribable through the registry', () => {
   off();
 });
 
-// ---------------------------------------------------------------------------
-// 8. A photo goes out live as its thumbnail, the way history ships it
-// ---------------------------------------------------------------------------
-//
-// The send paths used to fan out the INSERT ... RETURNING * row as it stood,
-// so every member's socket carried the full photo (up to ~700 KB of base64)
-// and the sender got it back in the echo, while the history read of the same
-// thread carried only thumbnails. The REST twins are pinned in
-// chatRestLiveDelivery.test.js.
+// The REST twins are pinned in chatRestLiveDelivery.test.js.
 
 const THUMB = dataUrl(1024);
 

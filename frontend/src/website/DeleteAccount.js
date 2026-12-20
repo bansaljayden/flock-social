@@ -3,24 +3,16 @@ import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
 
 // This page had no date for as long as it existed, while Privacy, Terms and
-// the Guidelines all printed one. DESIGN-STANDARD Q4 asks for a last-updated date on
+// the Guidelines all printed one. house rules Q4 asks for a last-updated date on
 // every legal and policy page, and this is the page Google Play sends people to
 // when they have already uninstalled the app: it makes retention commitments of
 // its own (the 90-day backup rule, the 12-month ban tombstone, Apple token
 // revocation) and an undated commitment is one nobody can tell has changed.
-// It moves on its own, not with the other three, because its words move on
-// their own. Bump it in the same edit that changes what this page promises.
 const EFFECTIVE_DATE = 'September 29, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
 // Public account-deletion page (Google Play requires a public URL where users
 // who uninstalled can still request deletion). Routed at /delete-account.
-// PER-ROUTE <meta name="description">. CRA has no server rendering, so
-// public/index.html is the response for every route and its one static
-// description was the description this page shipped with. There is no head
-// manager in this app and adding one is a dependency, so the mechanism is the
-// one LandingPage.js already uses: rewrite the tag index.html ships, from this
-// route's own effect. Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'How to delete your Flock account from inside the app or by email, and exactly what data is removed when you do.';
 
 export default function DeleteAccount() {
@@ -40,9 +32,8 @@ export default function DeleteAccount() {
 
   return (
     <main className="pp">
-      {/* First focusable element on the page (DESIGN-STANDARD Q1), off-screen
-          until focused. The header carries tabIndex -1 so activating this
-          moves focus with the scroll instead of leaving it behind here. */}
+      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
+          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the main content</a>
 
       {/* The arrow is decoration and must stay out of the link's accessible
@@ -57,9 +48,6 @@ export default function DeleteAccount() {
       </header>
 
       <section>
-        {/* Most deletion emails in November 2026 named accounts Flock never
-            had: people with an account at another app or company called Flock
-            land here from a search and send this page's template. */}
         <p>
           This page is only for Flock, the app made by Flock Social LLC at flockcorp.com.
           Other apps and companies named Flock keep their own accounts, so a request about
@@ -79,27 +67,12 @@ export default function DeleteAccount() {
           you. If you sign in with Apple or Google, you may be asked to sign in again first.
           Your account and data are then deleted immediately.
         </p>
-        {/* The in-app confirmation says this too (screens/ProfileSettings.js),
-            and Apple expects the deletion flow to: we cannot cancel a
-            subscription Apple bills, so it runs on after the account is gone
-            unless the person stops it first. */}
         <p>
           Deleting your account does not cancel a subscription paid through the App Store, so
           cancel it first: on your iPhone open <strong>Settings</strong>, tap your name, then{' '}
           <strong>Subscriptions</strong>.
         </p>
-        {/*
-          APPLE REVOCATION IS LIVE (promise restored 2026-08-18). All five
-          APPLE_* variables (APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY,
-          APPLE_CLIENT_ID, APPLE_BUNDLE_ID) were confirmed set on the Railway
-          production service on 2026-08-16, so `services/appleAuth.js`
-          `isConfigured()` is true, routes/auth.js stores the refresh token at
-          sign-in, and routes/users.js revokes it on deletion. If those
-          variables are ever removed, revocation silently stops: withdraw this
-          promise again, update the matching note in PrivacyPolicy.js, and flip
-          the pinning test in legalPagesMatchCode.test.js back. Apple 5.1.1(v)
-          is checked by a human.
-        */}
+        {/* Apple 5.1.1(v) is checked by a human. */}
         <p>
           <strong>If you signed in with Apple:</strong> when you delete your account, we
           also revoke Flock's Sign in with Apple access, so Flock stops appearing as a
@@ -117,11 +90,8 @@ export default function DeleteAccount() {
           Email me from the address on your account and I'll delete it for you:
         </p>
         <p>
-          {/* This is the whole deletion path for someone who has already
-              uninstalled, so its name has to survive being read aloud. The
-              arrow is decoration; the parenthetical says out loud that the
-              link hands off to a mail app with a draft already written, which
-              is otherwise a surprise you only discover by activating it. */}
+          {/* This is the whole deletion path for someone who has already uninstalled, so
+              its name has to survive being read aloud. */}
           <a href={mailto}>
             Request deletion by email
             <span className="pp-sr-only"> (opens a new message in your email app)</span>
@@ -129,11 +99,8 @@ export default function DeleteAccount() {
           </a>{' '}
           (or write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>)
         </p>
-        {/* "We action verified requests promptly" claimed both a team and a
-            response time, and Flock is one person. The retention paragraphs
-            below keep the first-person plural on purpose: those are statements
-            about what the company does with data, not about who reads the
-            mail. */}
+        {/* "We action verified requests promptly" claimed both a team and a response
+            time, and Flock is one person. */}
         <p>
           Include the email on the account so I can verify the request. Once it checks out,
           I delete the account.

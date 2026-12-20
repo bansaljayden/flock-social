@@ -1,25 +1,6 @@
 /**
- * A MESSAGE SHOWN BEFORE A SYSTEM PERMISSION PROMPT GOES ON TO IT.
- *
- * App Store Guideline 5.1.1(iv): a custom message an app shows right before a
- * system permission alert must lead to that alert. Its button reads "Continue"
- * or "Next", never "Allow", "Enable" or "Turn on", and the message carries no
- * exit ("Not now", "Cancel", a close X): the person always reaches the system
- * prompt, which is where they say yes or no.
- *
- * Each place in the app that asks for a system permission, and how it is held:
- *   - the chat's notification row ("Know when they answer"): a message whose
- *     only purpose is the prompt, so Continue and no X;
- *   - Discover's location banner and Events' location gate: Continue;
- *   - the contacts disclosure before the address-book prompt: Continue, one
- *     button, leaving is the screen's ordinary back navigation;
- *   - the Push Notifications row in Settings: a feature control rather than a
- *     message, so it keeps a plain label, but not a permission word.
- * Controls that ask as a side effect of a feature the person reached for (the
- * map's recenter button, the camera, the photo picker, SOS) keep their labels.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=permissionPrePrompts
+ * App Store Guideline 5.1.1(iv): a custom message an app shows right before a system
+ * permission alert must lead to that alert.
  */
 
 const fs = require('fs');

@@ -1,119 +1,26 @@
-// ---------------------------------------------------------------------------
-// THE LAST DAY VERDICT — "how did we just do", answered.
-//
-// WHY THIS FILE EXISTS.
-//
-// Roost was, until this landed, eleven twelfths a forecasting product, and
-// forecasting is the least asked thing operators ask a tool that already holds
-// their data. Toast published prompt level usage from 125,000+ locations for
-// Q1 2026: the daily briefing was the most frequently USED prompt, the third
-// most used named its comparison basis outright ("variances from yesterday and
-// the same day last week"), and explicit forecasting came in at ONE PERCENT,
-// the smallest category they measured, across a population that had a native
-// forecasting surface sitting right there. ROOST-OWNER-INPUT.md carries the
-// full citation and the ranking it produced. The compressed finding:
-//
-//   operators do not want a forecast, they want a verdict on whether last
-//   night was normal.
-//
-// This module is that verdict. It is deliberately the ONE Roost surface that
-// is not corpus gated, because it is built from things the venue itself
-// produced: its own slider readings (migration 031), the serve log of what
-// Flock actually published (032, narrowed to trusted rows by 038), the
-// recorded conditions of that day (034), and the venue's own recent history
-// for the same weekday. A venue that our corpus has never heard of gets a real
-// answer here the first week it uses the slider, and that is the point.
-//
-// WHAT IT IS NOT.
-//
-//   * NOT a cause. ADVISOR-WHY-LAYER.md section 0, rule 2, binds every
-//     sentence in this file: state covariation or fact, never causation. The
-//     banned verbs are enforced at construction by assertNoCausation below, so
-//     a causal sentence throws in the suite instead of shipping. "It rained
-//     from 8 to 11 and there were no listed events within a mile" is a legal
-//     sentence. "That is why you were slow" is not, and cannot be built here.
-//   * NOT a model output. The model is never a why driver (its features
-//     correlate 0.9638 with the raw Google baseline and its top signal is a
-//     collection epoch artifact, MODEL-EPOCH-FINDING.md). What Flock PUBLISHED
-//     is a fact about Flock, and appears as exactly that.
-//   * NOT arithmetic on somebody else's numbers. Every figure below is the
-//     venue's own reading, our own serve log, or a recorded condition. No
-//     cohort sentence exists here: that needs five reporting venues in one
-//     city and category, and it fires never today (why layer, D5).
-//
-// THE REFUSAL IS HALF THE PRODUCT. A venue with no reading for the day gets
-// told exactly that, plus what one slider move would have bought them. That
-// refusal is the honest argument for the slider, and it is the whole reason
-// the chip is offered to venues with no history rather than hidden from them.
-// ---------------------------------------------------------------------------
+// ROOST-OWNER-INPUT.md carries the full citation and the ranking it produced.
 
 const pool = require('../config/database');
 const advisorFacts = require('./advisorFacts');
 const { spokenClock } = require('./clockWords');
 
-// shortDate: every date this file prints is a calendar day out of the
-// database, and an owner reading their own verdict sees 'Aug 17' everywhere
-// else on the screen. Borrowed from advisorFacts rather than re-implemented so
-// the two card families cannot format the same day two ways.
+// shortDate: every date this file prints is a calendar day out of the database, and an
+// owner reading their own verdict sees 'Aug 17' everywhere else on the screen.
 const { makeFact, makeRefusal, externalText, tzOffsetMinutes, shortDate, EVENT_RADIUS_KM } = advisorFacts;
 
-// ─── The threshold, and why it is not smaller ────────────────────────────────
-//
-// A verdict needs a line, and the line has to survive being said out loud,
-// because the failure mode is a product telling an owner they had a bad night
-// when what actually happened is that they eyeballed the room three points
-// differently than they did last week.
-//
-// TWO TERMS. A day has to clear BOTH before it is called anything.
-//
-// 1. A FIXED FLOOR OF 15 POINTS. Not chosen here: it is the D1 firing gate
-//    ADVISOR-WHY-LAYER.md section 3 already publishes ("the night is > 15
-//    points off their median"), copied rather than re derived so the document
-//    and the code cannot drift apart. What makes 15 the right size is what the
-//    instrument is: a person estimating how full a room looks, on a 0 to 100
-//    scale, typed once or twice in a day, with nothing calibrating it. Flock
-//    has never measured how precisely an owner can do that, so the honest
-//    posture is a wide floor. For scale on the other side of the ledger,
-//    MODEL-EPOCH-FINDING measured rain moving our prediction 0.46 points and a
-//    40,000 person event moving it 0.54. A surface that calls a 5 point move a
-//    bad day is claiming a resolution nothing in this system has demonstrated.
-//
-// 2. THE VENUE'S OWN SPREAD. A venue whose Fridays already swing 30 points
-//    around their middle has not had an unusual Friday when one lands 20
-//    points off it. So the second term is the median absolute deviation of the
-//    comparison days themselves: the typical distance between one of those
-//    days and their middle. Median rather than mean, because at three to eight
-//    days one buyout or one fire alarm sets a standard deviation alight and
-//    moves a median barely at all.
-//
-// threshold = max(15, MAD of the comparison days), and a day is called only
-// when it sits STRICTLY further from the baseline than that. A steady venue is
-// never graded tighter than 15; a swingy one is graded on its own swing.
-// Everything inside the line is ORDINARY, which is a real answer and the one
-// most days have coming.
+// A day has to clear BOTH before it is called anything.
 const VERDICT_FLOOR_POINTS = 15;
 
-// How many prior same weekday readings before that comparison is allowed to be
-// the baseline. Three is the why layer's own D1 gate. Under three, "your
-// Fridays" is one Friday and an opinion.
+// How many prior same weekday readings before that comparison is allowed to be the
+// baseline.
 const MIN_WEEKDAY_DAYS = 3;
 
-// The fallback baseline pools every weekday together, which is a weaker
-// question (a Tuesday and a Saturday are not the same room), so it needs more
-// days behind it before it may carry a verdict.
 const MIN_TRAILING_DAYS = 5;
 
-// How far back the two baselines look. Nine weeks so that eight prior same
-// weekday slots are reachable; 28 days for the pooled trailing typical, which
-// is the window the why layer uses for a venue's own recent normal.
+// How far back the two baselines look.
 const HISTORY_WEEKS = 9;
 const TRAILING_DAYS = 28;
 
-// The events snapshot job fetches an 8 day forward window per city per day
-// (services/nightContext.js), so a night is covered if a successful run landed
-// within the 8 days before it. Anything earlier is "we were not watching",
-// never "nothing was on": Ticketmaster's Discovery API drops past events, so a
-// night nobody snapshotted is a night whose listings are gone from the world.
 const EVENT_SNAPSHOT_LOOKBACK_DAYS = 8;
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -123,15 +30,8 @@ function hour12(h) {
   return spokenClock(h);
 }
 
-// ─── The causation fence ─────────────────────────────────────────────────────
-//
-// ADVISOR-WHY-LAYER section 0 names the banned verbs; this is the half a
-// machine can enforce. It runs over the words WE wrote and never over a
-// vendor's (an event titled "Because The Internet" must not be able to blank a
-// venue's card, the same availability reasoning advisorFacts.externalText
-// carries). The `say` tagged template below is what keeps those apart: the
-// literal chunks are ours and are checked, the interpolated slots are numbers
-// and sanitised vendor strings and are not.
+// ADVISOR-WHY-LAYER section 0 names the banned verbs; this is the half a machine can
+// enforce.
 const CAUSAL_PHRASES = [
   'because', 'due to', 'caused', 'causes', 'causing', 'explains', 'explained by',
   'thanks to', 'that is why', 'which is why', 'the reason', 'led to', 'leads to',
@@ -148,11 +48,7 @@ function assertNoCausation(text, where) {
   }
 }
 
-/**
- * Tagged template for every owner-visible sentence this module emits. The
- * literal parts are our copy and get both fences (causation and DESIGN-STANDARD);
- * the slots are numbers and already-sanitised vendor text and get neither.
- */
+/** Tagged template for every owner-visible sentence this module emits. */
 function say(strings, ...slots) {
   const ourWords = strings.join(' ');
   assertNoCausation(ourWords, 'verdict copy');
@@ -181,14 +77,7 @@ function medianAbsoluteDeviation(values, mid) {
   return median(values.map((v) => Math.abs(v - centre)));
 }
 
-/**
- * The verdict itself, pure and exported so the suite can grade it directly.
- *
- * @param {number} reading   the day's highest owner reading
- * @param {number[]} baselineDays  the comparison days' highest readings
- * @returns {{verdict:'above'|'below'|'ordinary', baseline:number, delta:number,
- *            threshold:number, spread:number, n:number}|null}
- */
+/** The verdict itself, pure and exported so the suite can grade it directly. */
 function callTheDay(reading, baselineDays) {
   const days = (Array.isArray(baselineDays) ? baselineDays : []).filter((v) => Number.isFinite(v));
   if (!Number.isFinite(reading) || !days.length) return null;
@@ -204,17 +93,7 @@ function callTheDay(reading, baselineDays) {
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
-/**
- * The venue's own reading history, one entry per venue-local day. Day level,
- * not hour level, on purpose: the slider is capped at 48 posts a day and the
- * realistic count is one or two, so an hourly baseline would be a single
- * reading wearing a distribution. MAX is the day's HIGHEST reading, and every
- * sentence below says so.
- *
- * "The venue's own" is the asking ACCOUNT's readings, while it is the place's
- * verified, unbanned owner. Keyed on the place alone, a new owner's verdict
- * was the previous account's history.
- */
+/** The venue's own reading history, one entry per venue-local day. */
 async function readingHistory(placeId, ownerId, tz) {
   const { rows } = await pool.query(
     `SELECT (r.created_at AT TIME ZONE $2)::date AS day,
@@ -243,21 +122,8 @@ async function readingHistory(placeId, ownerId, tz) {
 }
 
 /**
- * What Flock PUBLISHED that day, TRUSTED ROWS ONLY.
- *
- * `source = 'detail'` is an allowlist, the same one routes/feedback.js spells
- * out and migration 038 wrote the column for. POST /api/crowd/batch scores
- * venues out of a client assembled body (rating, review count and
- * utcOffsetMinutes included), so a caller can post a real bar at a 4am offset,
- * have the server publish ~5 and record it, and then read that number back
- * here as "what Flock told people". 'detail_client_clock' is the detail card
- * scored on the CALLER's clock when Google gave us no offset, which is the same
- * problem one step smaller. NULL is every row written before 038 and is refused
- * by construction, because NULL = 'detail' is NULL and never true.
- *
- * The cost of the allowlist is coverage, and it is worth paying: a verdict is a
- * comparison, and a comparison against a number an attacker chose is worse than
- * no comparison at all.
+ * `source = 'detail'` is an allowlist, the same one routes/feedback.js spells out and
+ * migration 038 wrote the column for.
  */
 async function servedHistory(placeId, tz) {
   const { rows } = await pool.query(
@@ -343,19 +209,7 @@ async function recordedEvents(placeId, date, lat, lng) {
   return { watched: true, events };
 }
 
-// ─── The refusal, which is the argument for the slider ───────────────────────
-//
-// Written at length on purpose. This is the screen most venues see first, it
-// is the only place in Roost where the missing data is something the owner can
-// supply in one tap, and ROOST-OWNER-INPUT section 3 is blunt about the fill
-// rates to expect: standing configuration gets filled once, per occurrence
-// context mostly does not (Yext, 2.4 million locations: 80% keep standing
-// hours, 8.6% set a holiday). So this makes the case once, states exactly what
-// one reading buys, and does not nag. No streak, no badge, no completion
-// meter, and it never appears beside weather and events dressed as an answer:
-// when there is no reading, this refusal is the WHOLE output, because a
-// conditions report about a day nobody measured is the shape the why layer
-// bans outright.
+// Written at length on purpose.
 function noReadingRefusal({ weekday, date, everPosted }) {
   return makeRefusal({
     id: `refuse_no_reading_${date}`,
@@ -368,15 +222,6 @@ function noReadingRefusal({ weekday, date, everPosted }) {
 
 // ─── The builder ─────────────────────────────────────────────────────────────
 
-/**
- * Card 0 / intent `last_night_verdict`: how the venue's most recent complete
- * day went, against its own numbers.
- *
- * Order of output is the why layer's composition rule, strongest first: the
- * measurement of the day, the baseline it is being judged against, the verdict,
- * what Flock published, then conditions LAST and clearly labelled as
- * conditions. Not corpus gated, deliberately.
- */
 async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
   const p = ctx.profile;
   // The venue's own zone, never UTC (advisorFacts.venueTimeZone): a venue
@@ -385,9 +230,8 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
   const lat = ctx.mlVenue && ctx.mlVenue.latitude != null ? Number(ctx.mlVenue.latitude) : NaN;
   const lng = ctx.mlVenue && ctx.mlVenue.longitude != null ? Number(ctx.mlVenue.longitude) : NaN;
 
-  // The venue's own yesterday. The most recent COMPLETE day on its wall clock,
-  // so a 1am read of the dashboard still grades the day that just ended rather
-  // than the one that has barely started.
+  // The most recent COMPLETE day on its wall clock, so a 1am read of the dashboard still
+  // grades the day that just ended rather than the one that has barely started.
   const offset = tzOffsetMinutes(tz, now);
   const shifted = new Date(now.getTime() + (offset === null ? 0 : offset) * 60000);
   const lastDay = new Date(Date.UTC(
@@ -428,9 +272,6 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
       : undefined,
   }));
 
-  // 2. The baseline. Same weekday first (a Friday against Fridays), the pooled
-  //    trailing typical only as a fallback, and each one names its own n and
-  //    window so the sentence can be checked.
   const priors = history.filter((h) => h.date !== date);
   const sameWeekday = priors.filter((h) => new Date(`${h.date}T12:00:00Z`).getUTCDay() === dow);
   const cutoff = new Date(lastDay.getTime() - TRAILING_DAYS * 86400000).toISOString().slice(0, 10);
@@ -475,16 +316,9 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
   }
 
   // The second yardstick, when the weekday one is already carrying the verdict.
-  // The owner gets both: how the day sat against the same weekday, and how it
-  // sat against their recent run of days generally. It is stated, never scored:
-  // one day cannot have two verdicts, and the same-weekday comparison is the
-  // better question, so this line is context under it rather than a rival.
   if (baselineKind === 'same_weekday' && trailing.length >= MIN_TRAILING_DAYS) {
     const pooled = trailing.map((h) => h.peak);
     const mid = Math.round(median(pooled));
-    // Signed in the value, as the verdict's delta is: the phrasing layer names a
-    // gap's part by its sign (pointsBelow, pointsAbove, pointsApart), so an
-    // unsigned gap reached the model as pointsAbove on a day under the middle.
     // The label says over or under in words and prints the size.
     const signedGap = Math.round(today.peak - mid);
     const gap = Math.abs(signedGap);
@@ -575,9 +409,6 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
     }));
   }
 
-  // 5. Conditions, last and labelled. Stated, never blamed: this whole block is
-  //    differencing, and it appears only because step 1 established that the day
-  //    was actually measured (why layer section 2, composition rule).
   let weather = [];
   try {
     weather = await recordedWeather(p.google_place_id, date);

@@ -1,20 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// A model of the statements services/tableHistory.js sends, for the suites
-// that drive the owner's table routes and the public summary without a
-// database: sensorTables.test.js (which needs the floor read to keep
-// answering once it joined the seatings) and sensorTableHistory.test.js.
-//
-// Like helpers/sensorStoreModel.js it models what each statement DOES against
-// the suite's own arrays, so the twenty-seating floor, the weekday-and-hour
-// cells and the public "no data or hidden" rule are enforced by the model
-// rather than scripted per test. The real statements run against Postgres in
-// sensorTableHistoryStatement.test.js, and a rule changed in one place has to
-// be changed in the other in the same commit.
-//
-// The venue's clock is folded with utils/venueZone.js (ICU), where Postgres
-// folds with AT TIME ZONE; the two carry the same IANA database.
-// ---------------------------------------------------------------------------
+// The real statements run against Postgres in sensorTableHistoryStatement.test.js, and a
+// rule changed in one place has to be changed in the other in the same commit.
 const { clockInZone, civilTime } = require('../../utils/venueZone');
 
 const DAY = 24 * 3600 * 1000;
@@ -43,9 +29,7 @@ function median(values) {
   return lo === hi ? v[lo] : (v[lo] + v[hi]) / 2;
 }
 
-// Postgres answers the zone's weekday, hour and date for an instant; so does
-// ICU. A zone neither knows is the error the service repeats in UTC,
-// modelled as a thrown 22023.
+// Postgres answers the zone's weekday, hour and date for an instant; so does ICU.
 function fold(at, zone) {
   const clock = clockInZone(ms(at), zone);
   const civil = civilTime(ms(at), zone);
@@ -57,15 +41,7 @@ function fold(at, zone) {
   return { dow: clock.day, hour: clock.hour, date: `${civil.year}-${civil.month}-${civil.day}` };
 }
 
-/**
- * TABLE_FLOOR_SQL over store.tableStates and store.seatings: every unit's rows
- * at the places asked about, by place, number, newest first within a number
- * and then by unit, each flagged stale past the window and carrying the
- * largest party seen at the table inside the seats window (null for none or
- * for parties of nobody), from the seatings of that unit and table AT THAT
- * VENUE only. Parameters: $1 place ids, $2 the stale window in minutes, $3
- * the seats window in days.
- */
+/** Parameters: $1 place ids, $2 the stale window in minutes, $3 the seats window in days. */
 function floorModel(store, params) {
   const [ids, minutes, days] = params;
   const seatings = Array.isArray(store.seatings) ? store.seatings : [];
@@ -93,12 +69,8 @@ function floorModel(store, params) {
 }
 
 /**
- * TURN_MEDIANS_SQL over store.seatings: the closed seatings of each place in
- * the window no longer than the bound, folded by its zone, as the cells and
- * the overall row GROUPING SETS gives (dow and hour null on the overall row).
- * Parameters: $1 place ids, $2 their zones, $3 days, $4 the longest seating
- * that counts, in hours. numeric comes back as a string, as pg hands
- * AVG(numeric) back; percentile_cont as a number.
+ * Parameters: $1 place ids, $2 their zones, $3 days, $4 the longest seating that counts,
+ * in hours.
  */
 function mediansModel(store, params) {
   const [ids, zones, days, maxHours] = params;
@@ -134,11 +106,6 @@ function mediansModel(store, params) {
   return rows;
 }
 
-/**
- * FULL_HOURS_SQL over store.readings: readings with tables in the window,
- * per place, folded by its zone, with how many had every table in use and
- * how many distinct dates (on that clock) the cell's readings fall on.
- */
 function fullHoursModel(store, params) {
   const [ids, zones, days] = params;
   const since = Date.now() - days * DAY;
@@ -157,13 +124,6 @@ function fullHoursModel(store, params) {
   return [...cells.values()].map(({ dates, ...c }) => ({ ...c, days: dates.size }));
 }
 
-// The incoming feed over store.flocks, the way incomingFlocksWindow.test.js
-// models it: plans whose own venue_id is the place, inside the window,
-// soonest first, twenty at most. member_count is a bigint, so a string, and
-// event_time comes back the way node-postgres reads a TIMESTAMP WITHOUT TIME
-// ZONE: a Date whose LOCAL fields are the stored UTC wall clock, which is the
-// instant itself only on a UTC server (services/tableHistory.js
-// naiveUtcInstant rebuilds it; the fixture holds the true instant).
 function asDriverReadsNaive(instant) {
   const d = new Date(instant);
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
@@ -180,12 +140,7 @@ function incomingModel(store, params) {
     .map((f) => ({ id: f.id, event_time: asDriverReadsNaive(f.event_time), status: f.status, member_count: String(f.member_count), guest_count: f.guest_count || 0 }));
 }
 
-/**
- * Answer one of this module's statements against `store` ({ tableStates,
- * seatings, readings, venueProfiles, mlVenues, flocks }), or return null when
- * `flat` (the whitespace-collapsed SQL) is not one of them. Throws the 22023
- * Postgres raises for a zone it does not know.
- */
+/** Throws the 22023 Postgres raises for a zone it does not know. */
 function dispatchTableHistory(store, flat, params) {
   if (FLOOR_READ.test(flat)) {
     const rows = floorModel(store, params);

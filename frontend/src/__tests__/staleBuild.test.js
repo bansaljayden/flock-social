@@ -1,36 +1,6 @@
 /**
- * A TAB LEFT OPEN ACROSS A DEPLOY, AND THE ONE RELOAD THAT GETS IT PAST A CHUNK
- * THE SITE NO LONGER HAS.
- *
- * Every build names its scripts by their contents, and Cloudflare Pages serves
- * one deployment at a time. A tab still running an earlier build can ask for a
- * lazy chunk the site no longer has, and "Try again" on the crash card asks for
- * that same missing file for as long as the tab lives. The deploy keeps earlier
- * builds' files for 30 days (assetHistory.test.js); lib/staleBuild.js is for
- * the tabs that outlive that. Pinned here:
- *
- *   1. the two names that are compared: the main bundle this page runs, read
- *      off its script tags, and the one the site serves now, read off
- *      /asset-manifest.json;
- *   2. the site is asked about the file that failed FIRST, so a download that
- *      died on a weak connection is never reloaded: only a file the site says
- *      it does not have goes on to the manifest;
- *   3. one reload for each build a tab has run, with the note written and read
- *      back before the reload is asked for, and no reload at all in a browser
- *      that will not keep the note;
- *   4. the apps, a dev server and an error that names no file ask the network
- *      nothing;
- *   5. the crash net (components/ErrorBoundary.js) runs it for a chunk error
- *      and nothing else, does not reload somebody who has left the broken
- *      screen, and tells its cards when the reload is theirs to offer;
- *   6. App.js's two screen cards make Reload the button then.
- *
- * The crash-net tests run the real helper against jsdom's own document and
- * sessionStorage and a stand-in for the site, so what is tested is the two
- * files together.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern staleBuild
+ * Every build names its scripts by their contents, and Cloudflare Pages serves one
+ * deployment at a time.
  */
 
 import React from 'react';
@@ -80,9 +50,6 @@ const RUNNING_DOC = docWith({ src: `http://localhost/static/js/${RUNNING}` });
 
 const manifestFor = (main) => ({ files: { 'main.js': `/static/js/${main}`, 'index.html': '/index.html' } });
 
-// A stand-in for the site. `file` is its answer about the chunk, `manifest`
-// the body of /asset-manifest.json (null: not there, an Error: no answer), and
-// `until` holds the first answer back until the test lets it go.
 function site({ file = GONE, manifest = manifestFor(LIVE), until = null } = {}) {
   const calls = [];
   const fetchImpl = jest.fn(async (url, init = {}) => {
@@ -327,8 +294,7 @@ describe('the one reload', () => {
 
   test('the note goes with everything else this device holds at sign-out: its key starts with flock', () => {
     // services/api.js clearLocalSession sweeps both stores by that prefix
-    // (signOutClearsDevice.test.js). Swept, the worst that follows is one more
-    // reload.
+    // (signOutClearsDevice.test.js).
     expect(RELOADED_FROM_KEY).toBe('flock_reloaded_from_build');
   });
 

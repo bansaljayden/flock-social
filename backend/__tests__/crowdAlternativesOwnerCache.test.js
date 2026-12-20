@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GET /api/crowd/:placeId/alternatives — a list shaped by an owner's reading
-// is never remembered, whether or not that reading made it onto the list.
-//
-// The payload is cached for ten minutes unless a row in it carries an owner's
-// live reading, because the reading is perishable and retractable. The gate
-// looked only at the rows that were published: a neighbour whose owner said
-// "packed" was scored above the target and left OFF the list, so the list
-// carried no reading, was cached, and kept that neighbour off it for up to ten
-// minutes after the owner retracted the reading.
-//
-// Harness modelled on crowdBatchClock.test.js: pg, Google, weather and the
-// predictor are faked and nothing leaves the process.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

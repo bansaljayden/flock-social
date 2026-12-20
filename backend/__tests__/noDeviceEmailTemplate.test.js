@@ -1,10 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// THE WORDS OF THE EMAIL THAT STANDS IN FOR A NOTIFICATION
-// (templates/noDeviceEmail.js). Two names in it were typed by somebody else,
-// the asker's and the plan's, and the message goes out under Flock's own
-// name, so what this holds is what those two strings can and cannot do.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 

@@ -1,48 +1,11 @@
-/**
- * Accessibility of the four public marketing surfaces:
- *   src/website/LandingPage.{js,css}
- *   src/website/GuestInvite.{js,css}
- *   src/website/AboutPage.js
- *   src/website/SupportPage.js
- *
- * These are the only thing a person sees before deciding to install Flock, and
- * /i/:token is the growth path: someone who was invited lands there with no
- * account, on a phone, in a hurry.
- *
- * WHAT THIS COVERS, AND WHY EACH PART IS SHAPED THE WAY IT IS
- *
- *   1. CONTRAST IS COMPUTED, NOT ASSERTED. jsdom has no layout and no cascade
- *      resolution, so `getComputedStyle` cannot tell you what colour a string
- *      actually renders in. Instead the custom properties are read out of the
- *      real stylesheets and run through the WCAG 2.x relative-luminance
- *      formula here. That makes the token values themselves the thing under
- *      test: nudge --cream-3 or --gi-ink-3 and this file goes red with the
- *      measured ratio in the failure message.
- *
- *   2. KEYBOARD BEHAVIOUR IS EXERCISED, NOT INSPECTED. The menu is opened,
- *      Escape is pressed, Tab is pressed, and focus is asserted after each,
- *      against a real render.
- *
- *   3. A FEW THINGS ARE SOURCE SCANS, DELIBERATELY. jsdom does not implement
- *      `inert`, media queries, ::placeholder or :focus-visible, so the rules
- *      that depend on them are checked as text. Those assertions say so.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent, act, waitFor } = require('@testing-library/react');
 const { FLOCK_DESCRIPTION } = require('../website/flockDescription');
 
-// LiveDemo pulls maplibre-gl (a 1 MB WebGL bundle) and BirdieBird runs a rAF
-// loop over four photographs. Neither is what is under test, and jsdom reports
-// no IntersectionObserver, which makes LandingPage's WhenNear render its
-// children immediately. Stub both so the page mounts.
+// LiveDemo pulls maplibre-gl (a 1 MB WebGL bundle) and BirdieBird runs a rAF loop over
+// four photographs.
 jest.mock('../website/LiveDemo', () => ({
   __esModule: true,
   default: () => null,
@@ -58,10 +21,8 @@ const WEBSITE = path.join(__dirname, '..', 'website');
 const readCss = (f) => fs.readFileSync(path.join(WEBSITE, f), 'utf8');
 const readJs = (f) => fs.readFileSync(path.join(WEBSITE, f), 'utf8');
 
-// ───────────────────────────────────────────────────────────────────────────
-// WCAG 2.x contrast, from the spec rather than from a library, so the numbers
-// in the failure messages are reproducible by hand.
-// ───────────────────────────────────────────────────────────────────────────
+// WCAG 2.x contrast, from the spec rather than from a library, so the numbers in the
+// failure messages are reproducible by hand.
 function parseColor(value) {
   const v = String(value).trim();
   const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
@@ -114,11 +75,7 @@ test('the contrast helper agrees with the WCAG reference values', () => {
   expect(contrast('#ffffff', '#ffffff')).toBeCloseTo(1, 5);
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// Pull `--token: value;` declarations out of a stylesheet. `scope` narrows to
-// one rule block, which is how the dark-mode overrides are read separately
-// from the light ones they shadow.
-// ───────────────────────────────────────────────────────────────────────────
+// Pull `--token: value;` declarations out of a stylesheet.
 function tokens(css, scope) {
   let body = css;
   if (scope) {
@@ -195,10 +152,8 @@ describe('contrast, computed from the shipped tokens', () => {
   // the form left the page (Flock went on the App Store the day before).
 
   test('text fields clear the 3:1 non-text boundary (WCAG 1.4.11)', () => {
-    // An input carries no label text of its own, so its border is the whole
-    // "there is a control here" signal. Buttons are exempt: their own labels
-    // identify them. On the home page the one text field left is the live
-    // demo's search on its navy band (the waitlist field went 2026-11-05).
+    // An input carries no label text of its own, so its border is the whole "there is a
+    // control here" signal.
     const fieldOverNavy = flatten('rgba(244, 239, 227, 0.07)', lp['--navy']).map(Math.round);
     expectRatio(lp['--field-edge'], `rgb(${fieldOverNavy.join(', ')})`, 3,
       '.lp-sec-navy .lpd-input border vs its own fill');
@@ -242,17 +197,13 @@ describe('contrast, computed from the shipped tokens', () => {
     expectRatio(lp['--steel'], lp['--paper'], 3, 'ring on cream');
     expectRatio(lp['--steel-lift'], lp['--navy'], 3, 'ring on navy');
     expectRatio(lp['--steel-lift'], lp['--navy-deep'], 3, 'ring in the footer');
-    // The menu button sits in the bar's row now, unfilled, so its ring is the
-    // bar's --steel-lift ring on navy (checked above) and drawn OUTSIDE. It
-    // used to be a --steel block pinned to the viewport corner, where an
-    // outside ring fell off two edges of the screen and had to be drawn inside
-    // in cream; nothing may bring that inside offset back on an unfilled button.
+    // The menu button sits in the bar's row now, unfilled, so its ring is the bar's
+    // --steel-lift ring on navy (checked above) and drawn OUTSIDE.
     expect(lpCss).toMatch(/\.lp-nav \.lp-menu-btn:focus-visible\s*\{\s*outline-offset:\s*1px;\s*\}/);
     expect(lpCss).not.toMatch(/\.lp-menu-btn \{[^}]*background:\s*var\(--steel\)/);
 
-    // The skip link is the first thing a keyboard user ever focuses here, and
-    // it floats over navy. The generic --steel ring measures 2.49:1 there, so
-    // it gets its own, drawn inside its cream block in --navy.
+    // The skip link is the first thing a keyboard user ever focuses here, and it floats
+    // over navy.
     expectRatio(lp['--navy'], lp['--cream'], 3, 'ring inside the skip link');
     const skipRing = /\.lp a\.lp-skip:focus-visible[^{]*\{([^}]*)\}/.exec(lpCss);
     expect(skipRing).not.toBeNull();
@@ -300,8 +251,6 @@ describe('LandingPage structure and keyboard operation', () => {
 
   test('the anchored sections are named regions, not anonymous divs', () => {
     const { container } = render(React.createElement(LandingPage));
-    // #birdie and #money name two of the Friday plan's beats, each a band of
-    // its own since 2026-10-21, so old links to them still land on a region.
     // Every section an in-page link offers, and those two.
     for (const id of ['how', 'birdie', 'money', 'crowds', 'safety', 'venues', 'pricing', 'get']) {
       const section = container.querySelector(`section#${id}`);
@@ -320,11 +269,8 @@ describe('LandingPage structure and keyboard operation', () => {
     const imgs = Array.from(container.querySelectorAll('img'));
     expect(imgs.length).toBeGreaterThan(0);
     for (const img of imgs) {
-      // alt must be PRESENT. Empty is a decision ("this is decoration");
-      // missing is an omission, and a screen reader falls back to reading the
-      // file name, so "mark-money-400.png" gets announced inside a paragraph
-      // about splitting a bill. alt="" alone is the correct decorative marker;
-      // aria-hidden on top of it is belt-and-braces, not a requirement.
+      // alt="" alone is the correct decorative marker; aria-hidden on top of it is
+      // belt-and-braces, not a requirement.
       expect(img.hasAttribute('alt')).toBe(true);
       const alt = img.getAttribute('alt');
       if (alt !== '') {
@@ -368,9 +314,7 @@ describe('LandingPage structure and keyboard operation', () => {
       expect(container.querySelector(`#${CSS.escape(label.htmlFor)}`)).not.toBeNull();
     }
 
-    // Every in-page anchor the chrome offers has to land somewhere. A menu
-    // entry pointing at a section that was renamed is a dead link that looks
-    // alive.
+    // Every in-page anchor the chrome offers has to land somewhere.
     for (const a of container.querySelectorAll('a[href^="#"]')) {
       const id = a.getAttribute('href').slice(1);
       expect(container.querySelector(`#${CSS.escape(id)}`)).not.toBeNull();
@@ -379,15 +323,9 @@ describe('LandingPage structure and keyboard operation', () => {
 
   test('every accessible name contains its own visible label (WCAG 2.5.3)', () => {
     const { container } = render(React.createElement(LandingPage));
-    // Compared on letters and digits only. Speech engines ignore punctuation
-    // and whitespace, and the DOM's whitespace between two grid rows is not
-    // what the reader sees anyway.
+    // Compared on letters and digits only.
     const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    // 2.5.3 governs CONTROLS whose name comes from their content: links,
-    // buttons, fields. A landmark like <nav aria-label="Site menu"> is named
-    // for the rotor and is not addressable by speech in the first place, so it
-    // is correctly out of scope and deliberately not selected here.
     const controls = container.querySelectorAll(
       'a[aria-label], button[aria-label], input[aria-label], '
       + '[role="button"][aria-label], [role="link"][aria-label]'
@@ -405,17 +343,12 @@ describe('LandingPage structure and keyboard operation', () => {
         );
       }
     }
-    // This was written for the homemade App Store badge, which left the page
-    // on 2026-10-21. The one aria-labelled control today is the menu button,
-    // which is icon-only and exempt.
+    // The one aria-labelled control today is the menu button, which is icon-only and
+    // exempt.
     expect(controls.length).toBeGreaterThan(0);
     for (const el of controls) {
       if (!norm(el.textContent)) expect(el.querySelector('[aria-hidden="true"]')).not.toBeNull();
     }
-    // Apple's badge came back on 2026-11-04 as an image link. Its words are in
-    // the artwork, so its name is the image's alt, with no aria-label to
-    // drift from it, and the alt is the badge's words exactly: a speech user
-    // says "Download on the App Store" because that is what they see.
     const badges = container.querySelectorAll('a.lp-appstore');
     expect(badges).toHaveLength(2);
     for (const a of badges) {
@@ -426,10 +359,8 @@ describe('LandingPage structure and keyboard operation', () => {
   });
 
   test('browser-driven scrolls clear the sticky bar, not just anchor jumps', () => {
-    // WCAG 2.4.11. Tab, find-in-page and screen-reader jumps all scroll to the
-    // viewport's top edge, where a 64px opaque sticky header sits. The
-    // clearance is scroll-margin on everything inside the page body and the
-    // footer, so every Tab stop and heading lands below the bar.
+    // Tab, find-in-page and screen-reader jumps all scroll to the viewport's top edge,
+    // where a 64px opaque sticky header sits.
     const css = readCss('LandingPage.css');
     const rule = /\.lp main \*,\s*\.lp footer \*\s*\{[^}]*scroll-margin-top:\s*(\d+)px/.exec(css);
     expect(rule).not.toBeNull();
@@ -437,10 +368,6 @@ describe('LandingPage structure and keyboard operation', () => {
   });
 
   test('the clearance is not scroll-padding on the root, which made every focus in the sticky bar scroll the page', () => {
-    // Chrome measures a focused control in the sticky bar at the top of the
-    // viewport, sees it inside the padded edge, and centres it: 501px of
-    // scroll on every click of the corner block, every Tab onto the wordmark,
-    // and the focus handed back when the menu closes.
     const css = readCss('LandingPage.css');
     expect(css).not.toMatch(/html:has\(\.lp\)[^{]*\{[^}]*scroll-padding-top/);
   });
@@ -473,11 +400,6 @@ describe('LandingPage structure and keyboard operation', () => {
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(btn);
 
-    // Escape closes and returns focus where it came from. Focus is parked on a
-    // LINK first, deliberately: the wrap assertions above leave it on the
-    // corner block, so asserting from there would pass even with the
-    // focus-restore deleted. (Caught by mutation: replacing
-    // `menuBtnRef.current.focus()` with a no-op left the suite green.)
     firstLink.focus();
     expect(document.activeElement).toBe(firstLink);
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -486,11 +408,6 @@ describe('LandingPage structure and keyboard operation', () => {
   });
 
   test('the open menu locks scroll on the root element, never on body, so the sticky bar and its X stay on screen', () => {
-    // The root carries overflow-x: clip, so a body overflow is not handed to
-    // the viewport: a lock on <body> turned <body> into the scroll container,
-    // the sticky bar stuck to the top of the document instead of the screen,
-    // and opening the menu after scrolling left a full-screen panel whose
-    // only close control was thousands of pixels above the viewport.
     const { container } = render(React.createElement(LandingPage));
     const root = document.documentElement;
     expect(root.style.overflow).toBe('');
@@ -525,10 +442,8 @@ describe('LandingPage structure and keyboard operation', () => {
     expect(footer.hasAttribute('inert')).toBe(false);
   });
 
-  // The waitlist field, its two live regions and its submit button were tested
-  // here until 2026-11-05, when the form left the page: Flock went on the App
-  // Store the day before. #get is Apple's badge, one line and the picture of
-  // the listing now, in the order a keyboard meets them.
+  // #get is Apple's badge, one line and the picture of the listing now, in the order a
+  // keyboard meets them.
   test('the get-the-app band leads with Apple\'s badge, then the web sign-up, then the listing, and holds no form', () => {
     const { container } = render(React.createElement(LandingPage));
     const band = container.querySelector('#get');
@@ -566,7 +481,7 @@ describe('LandingPage motion', () => {
   });
 
   test('no scroll-triggered reveal system has come back', () => {
-    // DESIGN-STANDARD A10, and an accessibility bug in its own right: content that
+    // house rules A10, and an accessibility bug in its own right: content that
     // only appears once a scroll handler fires ships blank when it does not.
     expect(css).not.toMatch(/\.lp-reveal/);
     expect(readJs('LandingPage.js')).not.toMatch(/lp-reveal|is-revealed/);
@@ -594,10 +509,8 @@ describe('LandingPage motion', () => {
     });
 
     test('entrances move content, never hide it: no opacity in any keyframe that carries text or the hero plate', () => {
-      // Held at time zero (a paused-animation extension, a print, a tab painted
-      // before its timeline moves), `both` fill shows the `from` frame. An
-      // opacity there would leave the headline, the hero buttons or the menu's
-      // links invisible; PrivacyPolicy.css documents the same rule.
+      // Held at time zero (a paused-animation extension, a print, a tab painted before
+      // its timeline moves), `both` fill shows the `from` frame.
       for (const name of ['lp-rise', 'lp-plate', 'lp-row']) {
         const frames = keyframe(name);
         expect(frames.length).toBeGreaterThan(0);
@@ -617,10 +530,8 @@ describe('LandingPage motion', () => {
     test('the App Store badge is never animated, per Apple\'s badge guidelines', () => {
       expect(css).not.toMatch(/\.lp-appstore:hover \{ transform: translateY/);
       expect(css).not.toMatch(/\.lp-appstore \{[^}]*transition:[^;]*transform/);
-      // Apple's own badge since 2026-11-04 (AppStoreBadge.js): no rule that
-      // names it, on the home page's sheet or /tap's, moves it or draws on it.
-      // Comments are stripped first, because the notes above those rules say
-      // in words what the rules may not do.
+      // Comments are stripped first, because the notes above those rules say in words
+      // what the rules may not do.
       for (const sheet of [css, readCss('TapPage.css')]) {
         const bare = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
         const rules = bare.match(/[^{}]*\.(lp|tap)-appstore[^{}]*\{[^}]*\}/g) || [];
@@ -647,9 +558,6 @@ describe('LandingPage motion', () => {
     });
 
     test('the demo note has no live dot to blink at all', () => {
-      // It pulsed forever, then twice per reading (WCAG 2.2.2), and went on
-      // 2026-11-06 with every other LIVE label and status dot: the note says
-      // what made the number and how old it is in words.
       expect(css).not.toMatch(/lpd-live/);
       expect(readJs('LiveDemo.js')).not.toMatch(/lpd-live-dot/);
     });
@@ -776,10 +684,6 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
   });
 
   test('a dead guest token sends focus to the field that fixes it', async () => {
-    // The server can 403 a VOTE because the RSVP behind the stored token was
-    // removed. The page drops the identity and puts the name field back, which
-    // is a control that did not exist a moment ago and sits above the fold
-    // while focus is on a venue button near the bottom of the page.
     window.localStorage.setItem(
       'flock_guest_abcdefgh12',
       JSON.stringify({ guestToken: 'g-dead', name: 'Sam', status: 'in' })
@@ -870,34 +774,17 @@ describe('About and Support', () => {
   });
 
   test('the meta lines and footer links step off the failing --pp-ink-3 token', () => {
-    // This used to assert --pp-ink-3 was BROKEN: it was #6b7a8c at 3.75:1 on the
-    // cream paper, behind a comment claiming 4.6:1, and this pass could not edit
-    // that file. It has since been fixed to #586473 (5.14:1 on paper, 4.70:1 on
-    // the panels), so an assertion that it is still under 4.5 now fails for the
-    // right reason. Flipped to assert the property rather than the defect: a
-    // test that pins a known bug has to be flipped the day the bug is fixed, and
-    // if that is forgotten it reads as a regression.
     const pp = tokens(readCss('PrivacyPolicy.css'), '.pp {');
     expectRatio(pp['--pp-ink-3'], pp['--pp-paper'], 4.5, 'the meta token on paper');
     expectRatio(pp['--pp-ink-2'], pp['--pp-paper'], 4.5, 'the token they moved to');
 
-    // The override itself is a SOURCE scan, not a render assertion, and this is
-    // a jsdom limitation rather than a preference: cssstyle validates the
-    // `color` longhand and silently discards any var() reference, so
-    // `el.style.color` reads "" and the style attribute is never even written.
-    // Verified directly: setting `style.color = 'var(--pp-ink-2)'` on a jsdom
-    // element leaves getAttribute('style') === null. Real browsers accept
-    // var() in every property. What IS asserted against the render below is the
-    // part jsdom can see: which elements carry the override at all.
-    // /about moved to the landing page's system on 2026-10-21 and no longer
-    // draws on --pp-ink-3 at all; Support still does.
+    // Verified directly: setting `style.color = 'var(--pp-ink-2)'` on a jsdom element
+    // leaves getAttribute('style') === null.
     expect(readJs('AboutPage.js')).not.toMatch(/pp-ink-3|className="pp-/);
     for (const name of ['SupportPage']) {
       const src = readJs(`${name}.js`);
       expect(src).toMatch(/const READABLE = \{ color: 'var\(--pp-ink-2\)' \};/);
-      // The places --pp-ink-3 reaches on the page. (The meta line under its
-      // heading went with the site's fine print on 2026-11-28; if one comes
-      // back it carries the override too.)
+      // The places --pp-ink-3 reaches on the page.
       expect(src).toMatch(/className="pp-back" style=\{READABLE\}/);
       if (/className="pp-meta"/.test(src)) expect(src).toMatch(/className="pp-meta" style=\{READABLE\}/);
       const footer = src.slice(src.indexOf('pp-footer'));
@@ -918,7 +805,7 @@ describe('About and Support', () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────
-describe('copy rules (DESIGN-STANDARD)', () => {
+describe('copy rules (house rules)', () => {
   const FILES = ['LandingPage.js', 'GuestInvite.js', 'AboutPage.js', 'SupportPage.js'];
 
   // Comments carry the reasoning for these files and are allowed to use any
@@ -945,31 +832,9 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     }
   });
 
-  // AUDIT 2026-08-26. landingPageClaims.test.js has deleted the venue
-  // monetisation pitch from LandingPage.js five separate times, and every one
-  // of its patterns reads exactly one file. /about, llms.txt and the crawler
-  // document were never in that loop, so the identical claims went on being
-  // published from all three. Confirmed live before this test was written:
-  //
-  //   curl -A GPTBot https://www.flockcorp.com/about
-  //     "...let it put a deal in front of nearby groups, which matters most on
-  //      the slow nights when a couple of extra tables changes the week."
-  //   https://www.flockcorp.com/llms.txt
-  //     "Venues pay to appear in front of groups that are choosing a place."
-  //     "Venues pay for placement in front of nearby groups that are picking a
-  //      place."
-  //
-  // Both name promoted placement in vote lists and the slow-night push offer.
-  // README.md lists both under "Not built yet"; vote rows come from Google
-  // Places in distance order and nothing in the repo reorders them, and no
-  // code pushes anything to a group because a venue is quiet. The present
-  // tense is the other half: there is no `stripe` dependency,
-  // VENUE_BILLING_ENABLED is unset, and the only writer of
-  // venue_profiles.tier is an admin comp route, so no venue has ever paid.
-  //
-  // marketing-page.js's own header says claim truth here is "enforced
-  // transitively" through the claim-audited source pages. It was not, because
-  // the audit covered one page. This is the loop that covers the surface.
+  // landingPageClaims.test.js has deleted the venue monetisation pitch from
+  // LandingPage.js five separate times, and every one of its patterns reads exactly one
+  // file.
   test('no page or crawler file sells promoted placement, a slow-night offer, or venues that pay', () => {
     const surfaces = [
       ...FILES.map((f) => [`website/${f}`, stripComments(readJs(f))]),
@@ -992,16 +857,10 @@ describe('copy rules (DESIGN-STANDARD)', () => {
       // when a user opens that venue. Nothing sends one anywhere.
       [/to nearby groups/i, "pushing a venue's post to groups"],
       [/(notify|alert|push) (nearby|local) (groups|users|flocks)/i, "pushing a venue's post to groups"],
-      // Present tense. A heading that frames the business model is fine
-      // ("Why venues pay (and users never do)"); asserting that venues pay FOR
-      // or TO something is a statement about money that has never changed hands.
       [/venues (pay|are paying) (for|to)\b/i, 'venues paying, which none does'],
     ];
 
-    // The standard description says venues "post deals to fill their slow
-    // nights". Posting a deal ships; the push offer these words used to sell
-    // does not. So that one paragraph is taken out, word for word, and the
-    // phrase stays banned everywhere else.
+    // The standard description says venues "post deals to fill their slow nights".
     const standard = new RegExp(FLOCK_DESCRIPTION
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/\u2019/g, "['\u2019]")
@@ -1019,9 +878,8 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(hits).toEqual([]);
   });
 
-  // The September study's record of what the served forecast measured on real
-  // live readings. /research charts it and /about quotes one line of it, so
-  // both are held to this file.
+  // The September study's record of what the served forecast measured on real live
+  // readings.
   const SERVED = path.join(__dirname, '..', '..', '..', 'backend', 'services', 'servedAccuracy.json');
   const served = () => JSON.parse(fs.readFileSync(SERVED, 'utf8'));
   // The research chart's own rows, so /about's "against 31%" for the chart is
@@ -1032,13 +890,6 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     return { us: Number(m[1]), them: Number(m[2]) };
   };
 
-  // /about quoted the crowd model's corpus and served-accuracy figures until
-  // 2026-10-21, then none at all, then (2026-11-26) the November retrain's
-  // test, which rested on readings the provider generated from its own weekly
-  // forecast and was withdrawn on 2026-11-27. Since then its one line on
-  // Starling quotes the September study, measured on real live readings, and
-  // only that: two percentages, each held to its source here, and the count
-  // of readings they were measured on.
   test('/about quotes only the September study, each figure held to its source', () => {
     // What renders, not the source, so a style value like '50%' is not copy.
     // eslint-disable-next-line global-require
@@ -1062,19 +913,8 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(copy).not.toMatch(/every threshold|eight tests|November 12 to 25|took over after|newest version/i);
   });
 
-  // The Research page charts the September study's served forecast as
-  // "Flock", on the real live readings the paper reports, and its scope line names
-  // the readings, the venues, the cities, the dates and the horizon they were
-  // scored at (one hour ahead), so the headline is never read as holding hours
-  // before a visit. The lead quotes the same study: the exact level against
-  // the chart, on every reading, and within 10 points where a reading from the
-  // hour before existed. Every one of those figures is held to
-  // servedAccuracy.json here.
-  //
-  // The November retrain's chart (2.8.0-starling on the readings of 12 to 25
-  // November) stood under it until 2026-11-27. Every reading the provider
-  // sent as live from 23 October was generated from its own weekly forecast,
-  // so the historical score is labelled as a provider-data benchmark.
+  // The lead quotes the same study: the exact level against the chart, on every reading,
+  // and within 10 points where a reading from the hour before existed.
   test('/research distinguishes September results and the November provider benchmark', () => {
     const page = readJs('ResearchPage.js').replace(/\s+/g, ' ');
     // eslint-disable-next-line global-require
@@ -1102,16 +942,6 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     // The hero's lead paragraph came off on 2026-11-28; the September figures are in the
     // charts below, which this test pins further down.
     expect(text).not.toContain('With live readings coming in, Flock named the right crowd level');
-    // The readings of 9 to 25 September came before the charted forecast
-    // went live, so they were replayed, not served. Its weights were fitted
-    // on 1 to 5 September, so "fixed before the first one" is true of
-    // that forecast. The nowcast weights served from mid-October were chosen
-    // on these same readings (backend/scripts/ml/MODEL-METRICS.md), so the
-    // bare "None of them was used to set the forecast" stays banned.
-    // Since 2026-11-28 that scope is the chart's own line in body type under
-    // its title (a small caption under the bars before), and it still names
-    // the forecast, the replay, the horizon, the readings, the venues, the
-    // cities and the dates, and stands in the rendered page.
     const scope = `The forecast Flock served from 26 September to mid-October, replayed one hour ahead on ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one.`;
     expect(page).toContain(`scope="${scope}"`);
     expect(text).toContain(scope);
@@ -1133,10 +963,6 @@ describe('copy rules (DESIGN-STANDARD)', () => {
   });
 
   // November figures must identify their provider benchmark or withdrawal.
-  // Reporting label agreement does not establish independently measured crowd accuracy.
-  // Nothing may imply that Flock reads venues live today.
-  // 88.6% is September's (within one level, with a reading from the hour
-  // before), so the November replay's 88.2% is named exactly.
   const NOVEMBER = /\b(?:96(?:\.[02])?|94\.3|92\.6|90\.0|88\.2|87\.1|84\.5)\s?%|\beight (?:registered )?tests\b|\bpassed all eight\b|\bevery threshold\b/i;
   const WITHDRAWN = /\bwithdr(?:aw|ew|awn)\b|\bthrew (?:that|the) result out\b|\bon hold\b/i;
   const providerBenchmark = (t) => /\bprovider(?:'s|-data)?\b/i.test(t)

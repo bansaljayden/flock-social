@@ -1,75 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// BAND EVALUATION: WHAT THE CARD SHOWS, SCORED AGAINST THE LIVE READINGS.
-//
-// The number the product is judged on is the one on the admin Overview "Model"
-// card (services/moneyHub.js readServedBandAccuracy): the share of served
-// forecasts that land within one crowd band (Quiet / Not Busy / Steady / Busy /
-// Packed, crowdEngine.getLabel) of the live reading the collector took for the
-// same venue and hour. Every offline number before this file scored something
-// else: a float reconstruction without the quantile map or the per-venue
-// offset, on point metrics, on a population of rows collected before anybody
-// could tell a live reading from a vendor forecast.
-//
-// This file REPLAYS THE SERVE PATH over exported live readings, through the
-// production functions themselves, not a Python restatement of them:
-//
-//   baseline    mlPredictor.blendBaselineRows over the venue's weekly curve
-//               (the ml_venue_baselines rows buildBaselines.js writes, read off
-//               the export's baseline_busyness column, which is that statement
-//               verbatim; __tests__/mlExportContracts.test.js pins it)
-//   neighbours  getNeighborActivity's box arithmetic over the same curves
-//   vector      mlPredictor._internals.buildFeatureVector, with the loaded
-//               artifact's own metadata, exactly as predictBusyness builds it
-//   score       reconstructScore, then the score quantile map under the same
-//               flag and version check, then half the venue's trailing live
-//               offset (buildRecentDeviation.js, past-only), then the band
-//   fallback    crowdEngine.calculateCrowdScore wherever production would
-//               answer from the rule engine (no usable baseline; with
-//               CROWD_ZERO_CURVE_MODEL on, an hour whose own row blends to
-//               zero is the model's at baseline 0 here as it is there)
-//
-// and scores, on the SAME rows, the model as served against things it has to
-// beat to mean anything: the rule engine, the venue's weekly curve at that
-// local hour (the naive baseline) and the curve plus the trailing offset. Two
-// references ride along, never served: the venue's last live reading carried
-// forward, and the best constant band (what hedging alone scores).
-//
-// WHICH ROWS. Only `label_source = 'live'` realtime rows: the one provenance
-// that proves it is an observation of a room rather than BestTime's own
-// forecast replayed back (migration 025). Never weekly anchors, whose label
-// equals the baseline by construction. The window is a TIME-BASED holdout:
-// rows observed on or after `--from`, which a candidate's metadata declares in
-// time_holdout.from_date (prepare_features.py cuts those rows out of training).
-//
-// WHAT IT CANNOT REPLAY, stated so nobody mistakes the replay for the card:
-//   * the venue record. Production scores the Google Places payload of the
-//     moment (types, rating, review count, price) and leaves the category to
-//     guessCategory(types); the replay uses the corpus's copy of those fields
-//     and, by default, the same guessCategory path.
-//   * the weather and event lookups of the moment. The replay uses what the
-//     collector recorded at the reading: the same OpenWeatherMap and
-//     Ticketmaster sources asked about the same hour, though the collector
-//     reads the city centre's weather where the card reads the venue's.
-//   * which venues users open. The card's figure counts only venue-hours
-//     somebody was served; this counts every live reading.
-//
-// IT NEVER OPENS A DATABASE CONNECTION. It reads CSV exports. Before any
-// service module loads, DATABASE_URL is pointed at an address nothing listens
-// on and every PG* variable is removed, so a stray query fails locally instead
-// of reaching a real server. See isolateFromDatabases.
-//
-// Run (from backend/):
-//   node scripts/ml/train/bandEval.js --train=scripts/ml/train/training_data.csv \
-//        --holdout=scripts/ml/train/holdout_data.csv --model=scripts/ml/models
-//   ... --gate    after export_model.py: writes ship_gate.band_gate into the
-//                 candidate's model_metadata.json and sets overall_pass
-//   ... --candidate-serve=<config>   the configuration the candidate is
-//                 scored and gated in (default 'model'; the November run
-//                 uses model+nowcast with --qmap=false, RETRAIN.md 2026-11-13,
-//                 which superseded the 2026-11-05 mix); the
-//                 verdict records it as band_gate.candidate_serving
-// ---------------------------------------------------------------------------
 
 const fs = require('fs');
 const path = require('path');
@@ -85,9 +14,8 @@ const CROWD_ENGINE_PATH = path.join(BACKEND_DIR, 'services', 'crowdEngine.js');
 const OFFLINE_DATABASE_URL = 'postgresql://bandeval-offline@127.0.0.1:1/bandeval_offline';
 const PG_ENV_KEYS = ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGSSLMODE', 'PGSERVICE'];
 
-// buildRecentDeviation.js's window and depth. Restated here rather than
-// required because requiring that module opens config/database at load; the
-// test pins these two numbers against its source.
+// Restated here rather than required because requiring that module opens config/database
+// at load; the test pins these two numbers against its source.
 const OFFSET_WINDOW_HOURS = 28 * 24;
 const OFFSET_MAX_READINGS = 20;
 
@@ -95,9 +23,7 @@ const OFFSET_MAX_READINGS = 20;
 // used only to pick the legacy reference slice.
 const LEGACY_REFERENCE_CITIES = ['miami', 'tokyo', 'barcelona'];
 
-// A candidate must clear every one of these on the time holdout. They are the
-// band gate; RETRAIN.md, "The ship gate" under the mid-October plan, sets them
-// out with the measurements behind them.
+// A candidate must clear every one of these on the time holdout.
 const BAND_GATE = Object.freeze({
   minRows: 1000,            // model-served live rows in the window
   minDates: 5,              // distinct observation dates (the bootstrap blocks)
@@ -109,17 +35,7 @@ const BAND_GATE = Object.freeze({
   bootstrapResamples: 2000,
 });
 
-// THE GATE'S CITIES (2026-10-30, before the November export; RETRAIN.md,
-// "The gate's cities"). The gate scores the model-served live readings of the
-// time holdout, the newest 14 days. From 2026-10-30 the hourly sweep also reads
-// 24 fill cities in the time the six hourly cities leave, so every fill-city
-// reading taken before an early-November export lands in that window: scored
-// as registered, the population would be mostly cities the sweep had never
-// read live when the gate was set, and `no city regresses`, a raw delta per
-// city with 300 or more readings, would bind about 30 cities instead of six.
-// So the verdict is taken on these six, and every other city's readings are
-// scored beside it and recorded (bandGateOnCities), never ANDed in. The fill
-// cities still train the final refit, which this does not touch.
+// The gate scores the model-served live readings of the time holdout, the newest 14 days.
 const BAND_GATE_CITIES = Object.freeze(['philly', 'lehigh', 'la', 'seattle', 'chicago', 'denver']);
 
 // Columns the replay reads. The export writes 45; a CSV missing any of these is
@@ -138,9 +54,6 @@ const REQUIRED_COLUMNS = [
 // before 2026-09-04, read through the fixed function.
 const LEGACY_EVENT_TYPE_ALIASES = { concert: 'music', film: 'other' };
 
-// ---------------------------------------------------------------------------
-// Isolation
-// ---------------------------------------------------------------------------
 
 function isolateFromDatabases(env = process.env) {
   for (const k of PG_ENV_KEYS) delete env[k];
@@ -148,10 +61,8 @@ function isolateFromDatabases(env = process.env) {
   env.PGSSLMODE = 'disable';
 }
 
-// buildFeatureMap reads the venue's wall clock off the Date's LOCAL getters,
-// the way the server (which runs in UTC) does. Pinning this process to UTC
-// makes a replayed 02:30 on a daylight-saving night read as 02:30 rather than
-// whatever the host zone would turn it into.
+// buildFeatureMap reads the venue's wall clock off the Date's LOCAL getters, the way the
+// server (which runs in UTC) does.
 function pinUtcClock() {
   process.env.TZ = 'UTC';
   const probe = new Date(2026, 2, 8, 2, 30);
@@ -160,9 +71,6 @@ function pinUtcClock() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// CSV
-// ---------------------------------------------------------------------------
 
 // RFC 4180 fields on one line, the shape export_training_data.js escapeCsv
 // writes (quotes only around a field holding a comma, quote or newline).
@@ -235,9 +143,6 @@ function realtimeRow(f, ix) {
       conditionId: numOrNull(f[ix.weather_condition_code]),
       isRaining: flag(f[ix.is_raining]) === true,
     },
-    // getNearbyEvents' shape. A row whose lookup was not a measurement is
-    // replayed as an unobserved answer, which buildFeatureMap zeroes exactly as
-    // it does for a live outage.
     events: eventsObserved ? {
       observed: true,
       hasEvent: flag(f[ix.has_nearby_event]) === true,
@@ -250,16 +155,7 @@ function realtimeRow(f, ix) {
   };
 }
 
-// Streams one or more exports. Weekly rows are reduced to the venue curves
-// (168 slots, -1 = no ml_venue_baselines row); realtime rows are kept whole
-// when they are live, or when they are unknown-provenance rows in a legacy
-// reference city and the caller asked for them.
-//
-// THE LABEL QUARANTINE (services/labelQuarantine.js, 2026-11-27). A 'live' row
-// dated inside a quarantined window is not a live reading (the provider made it
-// from its forecast), so it is neither scored nor read as a reading; the census
-// counts it under `quarantined`. `quarantine: false` is for the tests whose
-// fixtures happen to be dated inside the window, never for a report.
+// Streams one or more exports.
 async function readCorpus(files, { legacyCities = [], quarantine = true } = {}) {
   const venues = new Map();
   const curves = new Map();
@@ -345,9 +241,6 @@ function readSportsCsv(file) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// The serve-path inputs that do not depend on the model
-// ---------------------------------------------------------------------------
 
 // The rows getBaseline's query would return for one slot: the slot itself and
 // its clock neighbours, each only when ml_venue_baselines holds it.
@@ -365,9 +258,6 @@ function baselineRowsFor(curve, dow, hour, neighborSlots) {
   return rows;
 }
 
-// getNeighborActivity over the export's curves: the bounding box on the
-// venue's coordinates rounded to 3 places, +/- NEIGHBOR_BOX_DEG, every venue
-// with a baseline row for the slot, the venue itself taken back out.
 function makeNeighborIndex(venues, curves, boxDeg) {
   const CELL = 0.01;
   const grid = new Map();
@@ -429,12 +319,8 @@ function median(values) {
   return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
 }
 
-// buildRecentDeviation.js, replayed past-only: for a reading at hour t, the
-// median of (live - that slot's curve) over the venue's most recent live
-// readings strictly before t, inside the 28-day window, at most 20 of them,
-// counted only where the curve holds a positive baseline for the reading's own
-// slot (the builder's JOIN ... AND b.baseline > 0). The serving path refuses
-// fewer than DEVIATION_MIN_READINGS and clamps to +/-DEVIATION_CLAMP.
+// The serving path refuses fewer than DEVIATION_MIN_READINGS and clamps to
+// +/-DEVIATION_CLAMP.
 function makeOffsetLookup(liveRows, curves, { minReadings, clamp }) {
   const byVenue = new Map();
   for (const r of liveRows) {
@@ -464,10 +350,8 @@ function makeOffsetLookup(liveRows, curves, { minReadings, clamp }) {
     const raw = median(window);
     return { offset: Math.max(-clamp, Math.min(clamp, raw)), readings: window.length, prior };
   };
-  // THE NOWCAST REFERENCE: the venue's most recent live reading strictly before
-  // t, if it is at most NOWCAST_MAX_AGE_HOURS old, as a deviation from its own
-  // slot's curve. Not served anywhere today; reported so every run shows what
-  // carrying the last reading forward would buy (RETRAIN.md, the October plan).
+  // The venue's most recent live reading strictly before t, if it is at most
+  // NOWCAST_MAX_AGE_HOURS old, as a deviation from its own slot's curve.
   offsetAt.lastReading = function lastReading(venueId, t) {
     const list = byVenue.get(venueId);
     if (!list) return null;
@@ -479,13 +363,8 @@ function makeOffsetLookup(liveRows, curves, { minReadings, clamp }) {
     const age = t - last.t;
     return age <= NOWCAST_MAX_AGE_HOURS ? { dev: last.dev, ageHours: age } : null;
   };
-  // WHAT buildRecentDeviation.js WOULD HAVE STORED for the served nowcast
-  // (CROWD_NOWCAST_ENABLED): the venue's newest `keep` readings at or before
-  // hour t, newest first, in the column's own JSON shape. AT OR BEFORE, so the
-  // hour's own reading is in the list whenever the venue was read then: this
-  // is the table right after that hour's sweep, the state in which the serving
-  // path must skip it. prepareRows hands the list to mlPredictor's own parser
-  // and picker, so the replay and the card choose the reading the same way.
+  // prepareRows hands the list to mlPredictor's own parser and picker, so the replay and
+  // the card choose the reading the same way.
   offsetAt.storedReadings = function storedReadings(venueId, t, keep) {
     const list = byVenue.get(venueId);
     if (!list) return [];
@@ -499,14 +378,8 @@ function makeOffsetLookup(liveRows, curves, { minReadings, clamp }) {
     }
     return out;
   };
-  // WHAT buildRecentDeviation.js WOULD HAVE STORED as the offset's readings
-  // (migration 093) right after hour t's sweep: the venue's newest `keep`
-  // readings at or before t inside the offset's window, newest first, each as
-  // its deviation from its own slot's curve, in the column's JSON shape. AT OR
-  // BEFORE, like storedReadings: hour t's own reading is in the list, and the
-  // switched serve path must leave it out. prepareRows hands the list to
-  // mlPredictor's own parser and trailingOffsetBefore, so the replay and the
-  // card compute a switched number's offset with the same cutoff.
+  // At or before, like storedReadings: hour t's own reading is in the list, and the
+  // switched serve path must leave it out.
   offsetAt.storedOffsetReadings = function storedOffsetReadings(venueId, t, keep) {
     const list = byVenue.get(venueId);
     if (!list) return [];
@@ -524,28 +397,11 @@ function makeOffsetLookup(liveRows, curves, { minReadings, clamp }) {
   return offsetAt;
 }
 
-// How the nowcast reference weighs a reading by its age, measured on the
-// 2026-09-01..08 live rows (deviation autocorrelation 0.815 at one hour, 0.487
-// at two, 0.203 at three): full weight at one hour, three quarters at two,
-// nothing older.
 const NOWCAST_MAX_AGE_HOURS = 2;
 const NOWCAST_WEIGHT_BY_AGE = { 1: 1.0, 2: 0.75 };
 
-// ---------------------------------------------------------------------------
-// Artifacts
-// ---------------------------------------------------------------------------
 
-// A fresh mlPredictor for one artifact directory. mlPredictor reads its two
-// files from a fixed path, so for the length of init() the fs and onnxruntime
-// calls that name those two paths are pointed at `dir`, and put back after.
-// The graph may be crowd_model.onnx or, for a model over GitHub's file limit,
-// only crowd_model.onnx.gz: both served names are pointed at `dir`, so the
-// serving code's own rule picks (the plain file when it exists, else the .gz
-// decompressed in memory) and the served directory's files are never read.
-// The metadata it is shown has overall_pass forced true, because the thing
-// being decided here is whether the artifact should pass; every other load
-// check (the quantile-map version refusal, the feature-coverage check, the
-// graph/metadata shape check) runs as production runs it and still refuses.
+// A fresh mlPredictor for one artifact directory.
 async function loadArtifact(dir) {
   isolateFromDatabases();
   const absDir = path.resolve(dir);
@@ -648,9 +504,6 @@ async function runGraph(art, vectors) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// The replay
-// ---------------------------------------------------------------------------
 
 // Everything about a row that no model changes: the served baseline, the
 // neighbours, the trailing offset, the curve, the rule engine's answer.
@@ -669,9 +522,6 @@ function prepareRows(rows, corpus, helpers, { category = 'guess' } = {}) {
     const day = dayNumber(r.date);
     if (day === null || !(r.hour >= 0 && r.hour <= 23) || !Number.isFinite(r.y)) { out.skipped++; continue; }
     const ts = wallClock(r.date, r.hour);
-    // A date and a weekday that disagree cannot both be the reading's clock
-    // (the pre-September collector stamped the weekday once per city block and
-    // the exporter dates the row from collected_at). Counted, not scored.
     if (ts.getDay() !== r.dow) { out.skipped++; continue; }
     const curve = corpus.curves.get(r.venueId);
     const rows3 = baselineRowsFor(curve, r.dow, r.hour, I.baselineNeighborSlots);
@@ -697,18 +547,9 @@ function prepareRows(rows, corpus, helpers, { category = 'guess' } = {}) {
       I.parseRecentReadings(offsetAt.storedReadings(r.venueId, day * 24 + r.hour, I.NOWCAST_READINGS_KEPT)),
       I.venueSlotOf(ts)
     );
-    // The offset a SWITCHED number reads (either switch on), computed by the
-    // serving code from what the builder would have stored after this hour's
-    // sweep, with this hour's own reading left out. On the replay's data it
-    // equals `off.offset` wherever a slot holds one reading; it is kept apart
-    // so the switched arithmetic below is the served arithmetic by
-    // construction rather than by coincidence.
     const storedRecent = I.parseRecentReadings(offsetAt.storedReadings(r.venueId, day * 24 + r.hour, I.NOWCAST_READINGS_KEPT));
     const storedOffset = I.parseOffsetReadings(offsetAt.storedOffsetReadings(r.venueId, day * 24 + r.hour, I.OFFSET_READINGS_KEPT));
     const switched = I.trailingOffsetBefore(storedOffset, I.venueSlotOf(ts));
-    // The live features an artifact that lists them is served (mlPredictor
-    // liveFeatureValues), from the same stored lists and the served curve an
-    // hour earlier, which getBaseline would blend from the same rows.
     const prevSlot = I.baselineNeighborSlots(r.dow, r.hour);
     const curvePrev = I.blendBaselineRows(
       baselineRowsFor(curve, prevSlot.prevDay, prevSlot.prevHour, I.baselineNeighborSlots),
@@ -750,15 +591,8 @@ function sportsScheduleReaders(art, inc) {
   return readers;
 }
 
-// One artifact over prepared rows: the served score and its parts, under one
-// serving configuration. Every option defaults to what the process
-// environment says, exactly as predictBusyness reads it: `qmap`
-// (CROWD_QMAP_ENABLED), `serveMode` (CROWD_SERVE_MODE: 'model',
-// 'curve_offset' or 'model_when_fresh'), `nowcast` (CROWD_NOWCAST_ENABLED),
-// `monthSupport` (CROWD_MONTH_SUPPORT) and `zeroCurve`
-// (CROWD_ZERO_CURVE_MODEL). The switches' own arithmetic, the confidence rule,
-// the version qualifier and model_when_fresh's choice of side
-// (isFreshReading) are mlPredictor's functions, called here, not restated.
+// One artifact over prepared rows: the served score and its parts, under one serving
+// configuration.
 async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSupport, zeroCurve } = {}) {
   const { I } = art;
   const qmapOn = qmap === undefined ? I.qmapEnabled() : Boolean(qmap);
@@ -769,9 +603,6 @@ async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSup
   if (!I.SERVE_MODES.includes(mode)) throw new Error(`unknown serve mode ${mode}; one of ${I.SERVE_MODES.join(', ')}`);
   const mapsThisModel = (art.meta.model_version || '') === I.QMAP_FITTED_ON;
   const qmapApplies = qmapOn && mapsThisModel;
-  // Whether a zero-curve hour is the model's under this configuration, the
-  // question predictBusyness asks (zeroCurveServes); each hour then needs its
-  // own row (rawCurve), which is what storedZeroSlot reads in production.
   const zeroServes = zeroOn && I.zeroCurveServes(art.meta, { serveMode: mode, nowcast: nowcastOn, qmapApplies });
   const mlIdx = [];
   const vectors = [];
@@ -790,10 +621,6 @@ async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSup
     vectors.push(I.buildFeatureVector(r.venue, r.weather, r.ts, r.events, null, zero ? 0 : r.smoothed, r.neighbors,
       { live: r.live, sports: prepared.sports }));
   });
-  // CROWD_MONTH_SUPPORT: a vector outside the trained months is scored once
-  // per trained month and its output is their mean, through mlPredictor's own
-  // functions, in the configuration predictBusyness allows it in
-  // (monthSupportServes).
   const monthServes = monthOn && I.monthSupportServes(art.meta, { serveMode: mode, nowcast: nowcastOn, qmapApplies });
   const supports = vectors.map((v) => (monthServes ? I.monthSupportFor(art.meta, v) : null));
   const width = (art.meta.feature_names || []).length;
@@ -813,20 +640,11 @@ async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSup
     raw[k] = s ? I.averageMonthOutputs(outputs.subarray(at, at + n), n) : outputs[at];
     at += n;
   });
-  // The artifact's own figure; servedConfidence replaces it, by the version
-  // passed below, with the figure measured on real readings where
-  // mlPredictor's REAL_READINGS_MEASURED has one, exactly as predictBusyness
-  // does.
   const accuracy = I.readServedAccuracy(art.meta);
   const version = art.meta.model_version || '2.1.0';
   // A rule-engine answer carries crowdEngine's own confidence and no version.
   const res = prepared.map((r) => ({ ml: false, served: r.rule, confidence: r.ruleConfidence, modelVersion: null }));
-  // With either switch on, predictBusyness reads the offset recomputed
-  // strictly before the scored hour (mlPredictor.trailingOffsetBefore); with
-  // both off, the stored median. The replay's stored median is already
-  // strictly past, which production's is not after the hour's own sweep: that
-  // difference is today's switched-off behaviour and is left as it is. Any
-  // serve mode but 'model' is a switch (mlPredictor.switchedArithmeticOn).
+  // Any serve mode but 'model' is a switch (mlPredictor.switchedArithmeticOn).
   const switchedArithmetic = mode !== 'model' || nowcastOn;
   mlIdx.forEach((i, k) => {
     const r = prepared[i];
@@ -834,19 +652,12 @@ async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSup
     // A zero-curve hour the model answers (CROWD_ZERO_CURVE_MODEL): its
     // baseline is 0, and it takes no nowcast.
     const zero = zeroRow[k];
-    // curve_offset serves every venue-hour the model path reaches, and never
-    // runs the model, so a model output cannot divert it. model_when_fresh
-    // serves it wherever the reading the serving code picked (nowcastPick) is
-    // not fresh, and the model path wherever it is.
+    // curve_offset serves every venue-hour the model path reaches, and never runs the
+    // model, so a model output cannot divert it.
     const curveOffset = (mode === 'curve_offset' || (mode === 'model_when_fresh' && !I.isFreshReading(r.nowcastPick)))
       && r.smoothed > 0;
-    // The offset the arithmetic adds: the strict one with a switch on, else
-    // the stored median. The model path's parts take it unless the artifact
-    // takes the offset as an input, which is not handed it again after the
-    // model (predictBusyness, artifactLearnsOffset); the curve takes it
-    // always. The parts are the model path's on every row, so under
-    // model_when_fresh they describe the model on the rows the curve answers
-    // too.
+    // The offset the arithmetic adds: the strict one with a switch on, else the stored
+    // median.
     const offset = switchedArithmetic ? r.switchedOffset : r.offset;
     const modelOffset = I.artifactLearnsOffset(art.meta) ? null : offset;
     if (!curveOffset && !Number.isFinite(rawDelta)) return; // the catch in predictBusyness answers from the rule engine
@@ -920,9 +731,6 @@ async function scoreArtifact(art, prepared, { qmap, serveMode, nowcast, monthSup
   };
 }
 
-// ---------------------------------------------------------------------------
-// Metrics
-// ---------------------------------------------------------------------------
 
 // The ladder, read off crowdEngine.getLabel exactly as moneyHub.crowdBandLadder
 // reads it: a cut is the last score of a band.
@@ -975,10 +783,6 @@ function summarize(actual, pred, cuts) {
     n,
     within_one_band: pct(within1),
     band_exact: pct(exact),
-    // Mean distance in bands. The hedge-resistant companion to
-    // within_one_band: a constant "Not Busy" is within one band of Quiet, Not
-    // Busy and Steady alike, so it scores high on within_one_band, but it is
-    // three bands off every Packed room and pays for each of them here.
     band_mae: n ? Math.round((bandAbs / n) * 1000) / 1000 : null,
     mae: r2(absErr),
     bias: r2(signed),
@@ -991,12 +795,8 @@ function summarize(actual, pred, cuts) {
   };
 }
 
-// WHAT A CONSTANT ANSWER SCORES. On a bimodal target within_one_band rewards
-// hedging: the band next to the commonest one covers three of the five bands.
-// On the 2026-09-01..08 live rows a constant "Not Busy" is within one band
-// 75.8% of the time, above every configuration the product has served. So
-// every report carries the best constant, chosen IN-SAMPLE (which flatters it),
-// and nobody reads a within_one_band figure without it.
+// On a bimodal target within_one_band rewards hedging: the band next to the commonest one
+// covers three of the five bands.
 function bestConstantBand(actual, cuts, labels) {
   const mids = [];
   const edges = [-1, ...cuts, 100];
@@ -1022,10 +822,6 @@ function mulberry32(seed) {
   };
 }
 
-// Within-one-band difference (A - B, in points) with a 95% interval from a
-// DATE-BLOCK bootstrap: whole observation dates are resampled, because one
-// night's weather or event moves every reading taken that night, and a
-// row-level bootstrap would pretend those readings were independent.
 function pairedDateBootstrap(rows, hitA, hitB, { resamples = BAND_GATE.bootstrapResamples, seed = 20260925 } = {}) {
   const byDate = new Map();
   rows.forEach((r, i) => {
@@ -1111,9 +907,6 @@ function report(rows, predictors, cuts, labels, { slices = Object.keys(SLICES) }
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// The gate
-// ---------------------------------------------------------------------------
 
 // Which live rows a model has never seen: the candidate declares the first
 // held-out date; the incumbent must have stopped learning before it.
@@ -1169,9 +962,6 @@ function bandGate({ rows, cuts, labels, candidate, incumbent, naive, rule, fromD
   const rul = summarize(actual, rule, cuts);
   const dates = new Set(rows.map((r) => r.date)).size;
   const vsInc = pairedDateBootstrap(rows, hits(candidate), hits(incumbent));
-  // Within 10 is the owner's primary metric (since 2026-08-28). A candidate
-  // may not buy within one band with it: the 2026-09-26 rehearsal won within
-  // one band by +0.9 against production and lost within-10 by 12.
   const w10hits = (pred) => rows.map((r, i) => Math.abs(pred[i] - r.y) <= 10);
   const vsIncW10 = pairedDateBootstrap(rows, w10hits(candidate), w10hits(incumbent));
   const vsNaive = pairedDateBootstrap(rows, hits(candidate), hits(naive));
@@ -1202,9 +992,6 @@ function bandGate({ rows, cuts, labels, candidate, incumbent, naive, rule, fromD
       ...vsIncW10,
       need: `within-10 against the incumbent: CI95 low > ${limits.incumbentCiLowerMin}pp`,
     },
-    // Beating the curve is the "something real" bar, and it is argued in
-    // bands AND in band distance: a model that wins within_one_band by hedging
-    // toward Not Busy loses band_mae to the curve and fails here.
     beats_naive_curve: {
       pass: vsNaive.delta > 0 && !!vsNaive.ci95 && vsNaive.ci95[0] > limits.naiveCiLowerMin && cand.band_mae <= nai.band_mae,
       ...vsNaive,
@@ -1239,14 +1026,8 @@ function labelsFromCuts(cuts) {
   return cuts.map((_, i) => `band_${i}`).concat([`band_${cuts.length}`]);
 }
 
-// ---------------------------------------------------------------------------
-// The two switches: their configurations, and their weights fitted in time
-// ---------------------------------------------------------------------------
 
-// CROWD_SERVE_MODE x CROWD_NOWCAST_ENABLED. 'model' without the nowcast is the
-// app as it serves with both switches off. The two model_when_fresh rows
-// (2026-11-05) are the model where the venue has a fresh reading and
-// curve_offset elsewhere, with the nowcast off and on.
+// 'model' without the nowcast is the app as it serves with both switches off.
 const SERVE_CONFIGS = Object.freeze([
   { name: 'model', serveMode: 'model', nowcast: false },
   { name: 'curve_offset', serveMode: 'curve_offset', nowcast: false },
@@ -1257,20 +1038,13 @@ const SERVE_CONFIGS = Object.freeze([
 ]);
 const configKey = (name) => `served[${name}]`;
 
-// The weights a fit tries: 0 to 1 in steps of 0.05. Not above one: a weight
-// above one extrapolates a median (the offset) or a reading (the nowcast)
-// beyond what it says, and the only thing that buys is within-10 on the rails,
-// the trade the quantile map made.
+// The weights a fit tries: 0 to 1 in steps of 0.05.
 const FIT_GRID = Object.freeze(Array.from({ length: 21 }, (_, i) => i / 20));
 
 const roundClamp = (x) => Math.max(0, Math.min(100, Math.round(x)));
 
-// The switches' arithmetic with the weight as an argument, so a fit can try
-// weights the serving constants do not hold. Checked against the real serve
-// path at the shipped weights, row for row, before any fit is trusted
-// (checkFitArithmetic).
-// curve_offset is a switched number, so its offset is the one recomputed
-// strictly before the scored hour (r.switchedOffset), as predictBusyness reads it.
+// The switches' arithmetic with the weight as an argument, so a fit can try weights the
+// serving constants do not hold.
 function curveOffsetAt(r, w) {
   const level = roundClamp(r.smoothed);
   return r.switchedOffset === null ? level : roundClamp(level + w * r.switchedOffset);
@@ -1279,11 +1053,8 @@ function nowcastAt(base, pick, a) {
   return pick && a > 0 ? roundClamp(base + a * (pick.value - base)) : base;
 }
 
-// The grid weight with the least mean absolute error over `idx`; the smaller
-// weight on a tie. MAE because it is the loss neither headline metric can
-// game: within-10 alone rewards pushing numbers onto the rails (the quantile
-// map), within-one-band alone rewards hedging toward "Not Busy" (the
-// constant), and both are reported beside every fit.
+// The grid weight with the least mean absolute error over `idx`; the smaller weight on a
+// tie.
 function fitWeight(rows, idx, predictAt) {
   let best = null;
   if (idx.length === 0) return { weight: 0, mae: null, n: 0 };
@@ -1296,12 +1067,6 @@ function fitWeight(rows, idx, predictAt) {
   return best;
 }
 
-// Every weight the switches carry, fitted on the rows at `idx`: first the
-// curve_offset weight, then per nowcast base and lag bucket the reading's
-// weight on top of that base. `modelBase` holds the model path's number per
-// row with the quantile map on and off (`model_qmap`, `model`), and under
-// `switched` the same two with the switched offset, which is the base the
-// nowcast blends into.
 function fitServeWeights(rows, modelBase, idx) {
   const co = fitWeight(rows, idx, (i, w) => curveOffsetAt(rows[i], w));
   const bases = {
@@ -1324,11 +1089,8 @@ function fitServeWeights(rows, modelBase, idx) {
   return { curveOffsetWeight: co.weight, nowcast, rowsByBucket: counts.curve_offset, rows: idx.length };
 }
 
-// The number each configuration serves at a given set of weights, by the
-// restated arithmetic above. model_when_fresh takes the model where the
-// curve_offset table at these weights would carry the row's reading
-// (mlPredictor.isFreshReading at the shipped weights) and curve_offset
-// elsewhere.
+// The number each configuration serves at a given set of weights, by the restated
+// arithmetic above.
 function servedAt(rows, modelBase, weights, cfg, qmapOn) {
   return rows.map((r, i) => {
     const mix = cfg.serveMode === 'model_when_fresh';
@@ -1344,9 +1106,6 @@ function servedAt(rows, modelBase, weights, cfg, qmapOn) {
   });
 }
 
-// The restated arithmetic must be the served arithmetic: at the shipped
-// weights it has to reproduce every configuration the serve path scored, row
-// for row, or no weight it fits means anything.
 function checkFitArithmetic(rows, modelBase, shipped, scoredByConfig, qmapOn, modelVersion, fittedOn) {
   const problems = [];
   for (const cfg of SERVE_CONFIGS) {
@@ -1363,9 +1122,6 @@ function checkFitArithmetic(rows, modelBase, shipped, scoredByConfig, qmapOn, mo
   if (problems.length) throw new Error(`the fit's arithmetic is not the served arithmetic (${problems.join('; ')}); fix bandEval before trusting a fitted weight.`);
 }
 
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
 
 function parseArgs(argv) {
   const args = { legacy: false, gate: false, slices: false, category: 'guess' };
@@ -1392,12 +1148,7 @@ function parseIncumbentServe(value, I) {
   return { serveMode: cfg.serveMode, nowcast: cfg.nowcast };
 }
 
-// --candidate-serve: the configuration the candidate is scored and gated in.
-// Unset, the model's own arithmetic ('model' without the nowcast), whatever
-// this process's environment says, as every gate before 2026-11-05 scored it.
-// Only a configuration in which the model answers: curve_offset never runs
-// the model, so a candidate gated in it would pass or fail on the curve and
-// carry that verdict into its own metadata.
+// candidate-serve: the configuration the candidate is scored and gated in.
 const CANDIDATE_SERVE_CONFIGS = Object.freeze(SERVE_CONFIGS.filter((c) => c.serveMode !== 'curve_offset'));
 function parseCandidateServe(value) {
   if (value === undefined) return { serveMode: 'model', nowcast: false };
@@ -1420,9 +1171,6 @@ function fmt(m) {
     + `bias ${String(m.bias).padStart(6)}  w15 ${String(m.within_15).padStart(5)}%`;
 }
 
-// --slices: every slice of a section as within-10 / within-one-band / band
-// exact / MAE, one column per predictor (the serving configurations by
-// default; every predictor is in the JSON report).
 function printSlices(section, names = ['city', 'hour_group', 'actual_band', 'category', 'prior_live_readings'], preds = null) {
   const cols = preds || Object.keys(section.model_served_rows.overall);
   const short = (p) => p.replace(/^served\[/, '').replace(/\].*$/, '').replace(/^model_/, '').replace(/^reference_/, 'ref_').slice(0, 24);
@@ -1487,10 +1235,6 @@ async function main(argv = process.argv.slice(2)) {
 
   // The game schedule, when EITHER artifact reads it: --sports=<csv>, else
   // train/sports_events.csv (exportSportsEvents.js), the file training read.
-  // Both artifacts score the same prepared rows, so an incumbent that reads
-  // the sports family needs the schedule even when the candidate does not;
-  // without it the incumbent would be scored on no-game defaults it never
-  // serves, and the gate would compare against a handicapped incumbent.
   let sports = null;
   const sportsReaders = sportsScheduleReaders(art, inc);
   if (sportsReaders.length) {
@@ -1503,11 +1247,6 @@ async function main(argv = process.argv.slice(2)) {
   const incumbentServe = parseIncumbentServe(args['incumbent-serve'], art.I);
   const candidateServe = parseCandidateServe(args['candidate-serve']);
   const qmap = args.qmap === undefined ? undefined : args.qmap !== 'false';
-  // CROWD_MONTH_SUPPORT and CROWD_ZERO_CURVE_MODEL as this process's
-  // environment sets them, like the other switches, except under --fit: the
-  // fit restates one model base for every configuration (servedAt), and the
-  // month average serves only model+nowcast (monthSupportServes), so --fit
-  // scores everything on the arithmetic as shipped, with both off.
   const fixes = args.fit ? { monthSupport: false, zeroCurve: false } : {};
   if (args.fit && (art.I.monthSupportEnabled() || art.I.zeroCurveModelEnabled())) {
     console.log('[BandEval] --fit: CROWD_MONTH_SUPPORT and CROWD_ZERO_CURVE_MODEL are set here and ignored; the fit scores the arithmetic as shipped.');
@@ -1517,25 +1256,11 @@ async function main(argv = process.argv.slice(2)) {
 
   async function evaluate(label, rows, window) {
     const prepared = prepareRows(rows, corpus, helpers, { category: args.category });
-    // The candidate as gated, under --candidate-serve. Unset, that is the
-    // model's own arithmetic, whatever the switches in this process's
-    // environment say: what a retrain changes, what the band gate judged
-    // before 2026-11-05, and what the app serves with both switches off. Set
-    // to model_when_fresh(+nowcast), the model where the venue has a fresh
-    // reading and curve_offset elsewhere, the configuration decided on
-    // 2026-11-05 for the November retrain and superseded on 2026-11-13 by
-    // model+nowcast (RETRAIN.md).
+    // The candidate as gated, under --candidate-serve.
     const mine = await scoreArtifact(art, prepared, { qmap, ...candidateServe, ...fixes });
-    // The incumbent AS PRODUCTION SERVES IT: under --incumbent-serve when
-    // given, else under the two switches exactly as this process's environment
-    // sets them (run the gate with the main service's CROWD_SERVE_MODE and
-    // CROWD_NOWCAST_ENABLED, as with CROWD_QMAP_ENABLED). Since 2026-09-25
-    // production serves curve_offset + nowcast, and a candidate that beats the
-    // model alone but not that arithmetic would make the card worse.
     const theirs = inc ? await scoreArtifact(inc, prepared, { qmap, ...incumbentServe, ...fixes }) : null;
-    // Every serving configuration the switches make, through the same serve
-    // path, under the same quantile-map setting. The one the candidate is
-    // gated in is `mine`, already scored.
+    // Every serving configuration the switches make, through the same serve path, under
+    // the same quantile-map setting.
     const configs = {};
     for (const cfg of SERVE_CONFIGS) {
       configs[cfg.name] = cfg.serveMode === mine.serveMode && cfg.nowcast === mine.nowcast
@@ -1547,9 +1272,6 @@ async function main(argv = process.argv.slice(2)) {
     const pick = (arr) => arr.filter((_, i) => served[i]);
     const curve = prepared.map((r) => (r.rawCurve === null ? 0 : r.rawCurve));
     const curveOffset = prepared.map((r, i) => (r.offset === null ? curve[i] : Math.max(0, Math.min(100, Math.round(curve[i] + r.offset)))));
-    // REFERENCE, NOT SERVED: the model as served, except where the venue was
-    // read live in the previous two hours, where that reading is carried
-    // forward (nowcast in prepareRows).
     const nowcastElseServed = prepared.map((r, i) => (r.nowcast === null ? mine.rows[i].served : r.nowcast));
     const predictors = {
       ...Object.fromEntries(SERVE_CONFIGS.map((cfg) => [configKey(cfg.name), pick(configs[cfg.name].rows.map((x) => x.served))])),
@@ -1569,9 +1291,6 @@ async function main(argv = process.argv.slice(2)) {
       naive_curve: curve,
     };
     const mlActual = mlRows.map((r) => r.y);
-    // HOW OFTEN THE SERVED NOWCAST HAD A READING TO USE, by the reading's age,
-    // and how often it then moved the number (a bucket whose weight is zero
-    // has a reading and uses none of it).
     const byBucket = () => ({ 1: 0, 2: 0, 3: 0, '4+': 0 });
     const bucketName = (b) => (b === 4 ? '4+' : b);
     const withReading = byBucket();
@@ -1590,9 +1309,6 @@ async function main(argv = process.argv.slice(2)) {
         serve_mode: mine.serveMode,
         nowcast: mine.nowcast,
         config: configName(mine.serveMode, mine.nowcast),
-        // Whether the month average and the zero-curve hours served here
-        // (monthSupportServes, zeroCurveServes): false for any artifact or
-        // configuration they were not measured in, whatever the switches say.
         month_support: mine.monthSupport,
         zero_curve: mine.zeroCurve,
       },
@@ -1614,15 +1330,13 @@ async function main(argv = process.argv.slice(2)) {
         without_reading: mlRows.filter((r) => !r.nowcastPick).length,
         applied_by_lag: applied,
       },
-      // Rows where a switched number's offset (recomputed from the stored
-      // readings, strictly before the hour) differs from the replay's own
-      // strictly-past median. Zero unless one slot holds two readings.
+      // Rows where a switched number's offset (recomputed from the stored readings,
+      // strictly before the hour) differs from the replay's own strictly-past median.
       switched_offset_differs: mlRows.filter((r) => r.switchedOffset !== r.offset).length,
       qmap_applied: mine.qmapApplied,
       rows_without_served_baseline: prepared.length - mlRows.length,
-      // Of those, the hours whose own row blends to zero that the model
-      // answered at baseline 0 (CROWD_ZERO_CURVE_MODEL); the rest are the
-      // rule engine's. They are in all_live_rows, never in model_served_rows.
+      // Of those, the hours whose own row blends to zero that the model answered at
+      // baseline 0 (CROWD_ZERO_CURVE_MODEL); the rest are the rule engine's.
       zero_curve_model_rows: prepared.filter((r, i) => !(r.smoothed > 0) && mine.rows[i].ml).length,
       rows_skipped_clock_disagreement: prepared.skipped,
     };
@@ -1635,9 +1349,7 @@ async function main(argv = process.argv.slice(2)) {
 
   const liveResult = await evaluate('live_time_holdout', corpus.live.filter(inWindow), { from: fromDate, to: toDate });
   if (args.legacy) {
-    // Unknown provenance, collected 2026-03-10..05-18 in the three holdout
-    // cities: the population every gate before September was scored on. A
-    // labelled reference for continuity, never a gate input.
+    // A labelled reference for continuity, never a gate input.
     const dates = corpus.legacy.map((r) => r.date).filter(Boolean).sort();
     await evaluate('legacy_reference_holdout_cities', corpus.legacy,
       { from: dates[0] || null, to: dates[dates.length - 1] || null, provenance: 'unknown (pre label_source)' });
@@ -1690,11 +1402,8 @@ async function main(argv = process.argv.slice(2)) {
     gateResult.incumbent_data_through_basis = incumbentDataThrough(inc.meta).basis;
     gateResult.quantile_map = { candidate: mine.qmapApplied, incumbent: theirs.qmapApplied };
     gateResult.incumbent_serving = { serve_mode: theirs.serveMode, nowcast: theirs.nowcast };
-    // The configuration the verdict is about, so the ship serves the one that
-    // passed: CROWD_SERVE_MODE and CROWD_NOWCAST_ENABLED as gated. The month
-    // average and the zero-curve hours are left out of this registered record:
-    // neither serves a candidate or rule (b), and the section's
-    // candidate_serving says whether they served.
+    // The configuration the verdict is about, so the ship serves the one that passed:
+    // CROWD_SERVE_MODE and CROWD_NOWCAST_ENABLED as gated.
     gateResult.candidate_serving = { serve_mode: mine.serveMode, nowcast: mine.nowcast };
     console.log(`\n[BandEval] BAND GATE on ${gateResult.population_cities.join(', ')}: ${gateResult.pass ? 'PASS' : 'FAIL'}`
       + ` (candidate served as ${configName(mine.serveMode, mine.nowcast)}, incumbent as ${configName(theirs.serveMode, theirs.nowcast)})`);
@@ -1711,14 +1420,6 @@ async function main(argv = process.argv.slice(2)) {
     writeBandGate(path.join(path.resolve(modelDir), 'model_metadata.json'), gateResult);
   }
 
-  // --fit: THE SWITCHES' WEIGHTS, FITTED ON EARLIER DATES AND SCORED ON LATER
-  // ONES. Fits on every model-served live reading before --score-from
-  // (default: the last three observation dates are scored), reports the
-  // scored dates through the serve path at the SHIPPED weights and at the
-  // fitted ones, repeats the fit on an expanding window (every date from the
-  // third scored by a fit on the dates before it) to show whether the weights
-  // are stable, and prints the within-15 figures mlPredictor.SERVE_MEASURED
-  // should carry for the shipped weights.
   let fitResult = null;
   if (args.fit) {
     const I = art.I;
@@ -1726,10 +1427,6 @@ async function main(argv = process.argv.slice(2)) {
     const idxOf = (arr) => arr.filter((_, i) => served[i]);
     const on = await scoreArtifact(art, prepared, { qmap: true, serveMode: 'model', nowcast: false, ...fixes });
     const off = await scoreArtifact(art, prepared, { qmap: false, serveMode: 'model', nowcast: false, ...fixes });
-    // The model path under the nowcast, with the map on and off: its number
-    // before the blend is the model's with the switched offset, the base the
-    // nowcast's model tables are fitted on; and its published figures are the
-    // model tables' confidence figures below.
     const mnOn = await scoreArtifact(art, prepared, { qmap: true, serveMode: 'model', nowcast: true, ...fixes });
     const mnOff = await scoreArtifact(art, prepared, { qmap: false, serveMode: 'model', nowcast: true, ...fixes });
     const modelBase = {
@@ -1888,9 +1585,6 @@ async function main(argv = process.argv.slice(2)) {
       ['offset', (x) => x.r.offset], ['offset_readings', (x) => x.r.offsetReadings], ['prior_live', (x) => x.r.priorLive],
       ['neighbor_count', (x) => x.r.neighbors.count], ['neighbor_mean', (x) => Math.round(x.r.neighbors.mean * 100) / 100],
       ['temperature', (x) => (x.r.weather ? x.r.weather.temp : null)], ['events_observed', (x) => (x.r.events.observed ? 1 : 0)],
-      // `ml` stays the gate's population, the model path with a positive
-      // served baseline (compareCandidates.js reads it so): a zero-curve hour
-      // the model answered is ml 0 and zero_curve 1 (the last columns).
       ['rule', (x) => x.r.rule], ['ml', (x) => (x.r.smoothed > 0 && x.mine.ml ? 1 : 0)],
       ['raw_delta', (x) => (x.mine.ml ? Math.round(x.mine.rawDelta * 1000) / 1000 : null)],
       ['reconstructed', (x) => (x.mine.ml ? x.mine.reconstructed : null)], ['mapped', (x) => (x.mine.ml ? x.mine.mapped : null)],
@@ -1900,9 +1594,6 @@ async function main(argv = process.argv.slice(2)) {
       ['served_nowcast_reading', (x) => (x.r.nowcastPick ? x.r.nowcastPick.value : null)],
       ['served_nowcast_lag_hours', (x) => (x.r.nowcastPick ? x.r.nowcastPick.lagHours : null)],
       ...SERVE_CONFIGS.map((cfg) => [`served_${cfg.name.replace('+', '_')}`, (x) => x.configs[cfg.name].served]),
-      // Last, so every column before it keeps its place: 1 where
-      // model_when_fresh sends the row to the model (mlPredictor isFreshReading
-      // on the same pick), 0 where it sends it to curve_offset.
       ['fresh_reading', (x) => (art.I.isFreshReading(x.r.nowcastPick) ? 1 : 0)],
       // After it, for the same reason: CROWD_MONTH_SUPPORT's and
       // CROWD_ZERO_CURVE_MODEL's account of the served number.
@@ -1917,11 +1608,7 @@ async function main(argv = process.argv.slice(2)) {
   return { sections, gate: gateResult, fit: fitResult };
 }
 
-// The band gate may VETO a pass and may confirm one; it never overrides the
-// point gate. quick_eval.py leaves overall_pass false with verdict
-// pending_band_gate and records its own verdict as point_gate_pass; this sets
-// overall_pass to (point_gate_pass AND band gate), so an artifact is loadable
-// only when both have run and both passed.
+// The band gate may VETO a pass and may confirm one; it never overrides the point gate.
 function writeBandGate(metaPath, gateResult) {
   const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
   const g = meta.ship_gate;
@@ -1931,9 +1618,6 @@ function writeBandGate(metaPath, gateResult) {
   if (g.band_gate_required === false) {
     throw new Error(`${metaPath} was gated with ML_ALLOW_NO_BAND_GATE; refusing to rewrite a verdict that was taken without this gate on purpose.`);
   }
-  // When quick_eval could not line the incumbent up by its pickle it deferred
-  // its incumbent arms here; this verdict's beats_incumbent and
-  // point_error_guard, on identical live readings, are then the ones that count.
   g.band_gate = { ...gateResult, decides_deferred_incumbent_arms: g.incumbent_deferred_to_band_gate === true };
   g.overall_pass = Boolean(g.point_gate_pass && gateResult.pass);
   g.verdict = g.overall_pass ? 'ship' : 'do_not_ship';

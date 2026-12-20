@@ -1,17 +1,6 @@
 /**
- * Roost on the web: the buy and manage control in the venue plan sheet, and the
- * trip back from Stripe.
- *
- * The rules pinned here:
- *   - inside the iOS shell the control asks the server nothing and renders only
- *     the email request it was handed (VENUE-BILLING.md finding 4, App Review
- *     3.1.1);
- *   - no price the server did not send: the control holds no price literal;
- *   - an unverified venue is never shown a buy button;
- *   - a venue with a Stripe subscription is shown Manage billing, even on its
- *     current plan, so cancelling never needs an email;
- *   - the Stripe return (?venue_billing=...) is taken off the address bar as it
- *     is read, so a refresh cannot replay it.
+ * Roost on the web: the buy and manage control in the venue plan sheet, and the trip back
+ * from Stripe.
  */
 import fs from 'fs';
 import path from 'path';
@@ -137,9 +126,6 @@ test('a venue inside its window that already subscribed sees Manage billing, not
   expect(screen.queryByText(/Free until/)).toBeNull();
 });
 
-// Under Manage billing, the date the running plan is at, from Stripe's own
-// dates in the status, never the plan's expiresAt (three days of grace past
-// the day Stripe charges).
 test('Manage billing names the charge a subscriber inside the notice window has scheduled', async () => {
   getVenueBillingStatus.mockResolvedValue({
     ...ON_SALE, canManage: true, inNoticeWindow: true, freeUntil: '2026-10-25T15:00:00.000Z',

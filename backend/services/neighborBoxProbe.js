@@ -1,62 +1,15 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// HOW PRODUCTION RUNS THE NEIGHBOUR BOX SCAN (2026-11-13).
-//
-// The homepage demo's slow cold builds come from one read. Railway's logs for
-// 10 to 13 November hold fourteen area builds of 1.5 to 10.0 s
-// (routes/publicCrowd.js logBuildTime): the Places search took 0.3 to 0.5 s
-// every time and the weather about 0.1 s, while scoring the eight venues took
-// 0.2 to 6.2 s and the featured card 0.4 to 4.4 s. Every slow score was the
-// neighbour box scan (mlPredictor scanNeighborBox): 1.0 to 5.9 s for 4,500 to
-// 11,000 curve rows, against about 0.1 s for each of the score's other three
-// reads (noteSlowLookups).
-//
-// Which part of that is the plan and which is reading the curve table from
-// disk cannot be told from the logs, and this database's rule is to read
-// production's own plan before changing an index or a statement for speed
-// (scripts/ml/buildRecentDeviation.js, "HOW PRODUCTION RUNS THESE": a rewrite
-// a local bench called faster was judged in production by guesswork, wrongly).
-// So fifteen minutes after boot and every six hours after, this runs the same
-// statement (mlPredictor NEIGHBOR_BOX_SQL, the text the scores run) under
-// EXPLAIN (ANALYZE, BUFFERS) for one box around a venue picked at random, on a
-// weekday picked at random, and logs one line: the time, the curve rows read,
-// the shared-buffer misses and hits, and the slowest steps with each one's own
-// misses. A random box is usually one nobody has read lately, which is the case
-// a demo visitor meets.
-//
-// A MISS IS NOT PROOF OF A DISK READ. EXPLAIN's "read" blocks are pages that
-// were not in Postgres's shared buffers; the operating system's cache may still
-// have served them. The read time is what tells the two apart, and EXPLAIN
-// reports it only where track_io_timing is on: the line carries it when it is
-// there (PostgreSQL 17 names it "Shared I/O Read Time", earlier versions
-// "I/O Read Time") and says nothing about disk when it is not.
-//
-// IT CHANGES NOTHING ANY SCORE READS. It runs off the request path, writes no
-// table, and never touches the neighbour cache, the in-flight map or the
-// per-account budget, so a score after it reads exactly what it would have
-// read without it. Its only cost is one box read every six hours, and it picks
-// the venue to centre on from a one-per-cent page sample of ml_venues rather
-// than a scan, so the probe does not warm the very pages it is there to
-// measure.
-// NEIGHBOR_PROBE_DISABLED=true is the kill switch.
-// ---------------------------------------------------------------------------
+// The homepage demo's slow cold builds come from one read.
 
 const pool = require('../config/database');
 const { NEIGHBOR_BOX_SQL, NEIGHBOR_BOX_DEG } = require('./mlPredictor');
 
 const PROBE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 // After boot's own sweeps (the last kickoff is the money watch's at 120 s).
-// Deploys come several times a day, so the six-hourly timer alone, which every
-// deploy restarts, could go days without firing.
 const PROBE_KICKOFF_MS = 15 * 60 * 1000;
 // A probe is never worth a long statement on the primary.
 const PROBE_TIMEOUT_MS = 30 * 1000;
 
-// One venue, from a random one per cent of ml_venues' pages: a few dozen page
-// reads, near enough uniform over venues, where ORDER BY random() over the
-// whole table would scan it and warm it first. Not a random point in the id
-// range: upserts burn sequence values, so ids have gaps, and the venue after a
-// long gap would be picked nearly every time, its box warm from the last probe.
 // A sample that lands on no row is a probe skipped, not an error.
 const PICK_SQL = `SELECT latitude, longitude
   FROM ml_venues TABLESAMPLE SYSTEM (1)
@@ -70,15 +23,7 @@ function probeEnabled() {
 
 const MB = (blocks) => ((blocks || 0) * 8192 / 1e6).toFixed(1);
 
-// One line from EXPLAIN's JSON. A step's time and misses are its own, its
-// children's taken off: EXPLAIN reports both as totals over the step and
-// everything under it, and the question is which step did the reading.
-//
-// IN A PARALLEL PLAN THE STEP TIMES ARE SUMMED OVER THE WORKERS (a step's time
-// per loop times its loops), so under a Gather they add up to more than the
-// wall clock, the Gather's own share clamps to zero, and the shares are of
-// that sum. The line says so when a plan launched workers, rather than passing
-// the sum off as elapsed time.
+// One line from EXPLAIN's JSON.
 function describeProbe(top) {
   const steps = [];
   let curveRows = 0;

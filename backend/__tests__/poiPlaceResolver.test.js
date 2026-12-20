@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A PLACE TAPPED ON THE DISCOVER MAP OPENS AS A VENUE, IN ANY CITY
-// (services/poiPlaceResolver.js, GET /api/venues/resolve-poi).
-//
-// The basemap draws restaurants, cafes, bars, clubs, cinemas and museums from
-// street zoom. A tap sends the glyph's name and point; the server answers with
-// the Google place id the venue sheet opens. What is pinned here is the money
-// and the match:
-//   * the field mask is `places.id` and nothing else, which Google bills as
-//     Text Search Essentials (IDs Only), listed at unlimited free usage;
-//   * the result is RESTRICTED to a box about 150 m around the tap;
-//   * one Google call is one unit of the caller's Places allowance, charged
-//     only when Google is actually asked: a cached answer, a "nothing there"
-//     answer within the hour, and a tap that joins one already in flight cost
-//     nothing;
-//   * a refused charge asks Google nothing, and a failure is never cached.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

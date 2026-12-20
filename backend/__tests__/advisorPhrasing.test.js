@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE ADVISOR'S ONE-WAY VALVE, pinned.
-//
-// services/advisorPhrasing.js is Layer C of the venue advisor: an LLM that is
-// allowed to touch wording and nothing else. These tests pin the properties
-// that make that true STRUCTURALLY, so a prompt edit or a model swap cannot
-// quietly re-open the fabricated-stats hole this dashboard already had once
-// (the Pro Tips box deleted 2026-08-14):
-//
-//   1. The model writes {{fact:id}} placeholders; the server substitutes real
-//      values AFTER generation. Since 2026-10-28 it may also write digits of
-//      its own, and a number it claims ABOUT the venue that the facts do not
-//      support loses its sentence; when that was the answer itself, the
-//      deterministic template twin serves. An unknown fact id, a fused
-//      number, and an answer that never uses the data void it whole.
-//   2. ADVISOR_PHRASING_ENABLED=false: the template twin serves and the
-//      model is never constructed, so the surface works with zero LLM calls.
-//   3. Chips only: /ask accepts an intentId from the closed registry and
-//      nothing else. Free text is a 400 by SHAPE, before validation.
-//   4. requireVenueTier('pro') guards every advisor endpoint.
-//   5. Ceilings are charged BEFORE the call and fail closed to the template:
-//      50 phrased answers per venue per day, and a Postgres-backed global
-//      token wall (advisor_spend) that refuses when the database cannot count.
-//   6. No em dash in any template string, chip, or the system prompt itself
-//      (DESIGN-STANDARD rule 1, enforced on the strings, not just requested).
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -36,12 +9,6 @@ const path = require('node:path');
 
 process.env.JWT_SECRET = 'advisor-phrasing-test-secret';
 
-// The clock is pinned (helpers/pinnedClock.js) to noon UTC on 2026-10-07, in
-// the same year as the dated facts below, before the services load. A date in
-// the current UTC year is printed without its year (services/advisorPhrasing.js
-// and services/advisorFacts.js), so on the real clock every expected sentence
-// here that names a 2026 date would gain ", 2026" on 2027-01-01, and the tests
-// would fail from that day on.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 12, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -139,12 +106,6 @@ function allowGlobalSpend() {
   handlers.push([/INSERT INTO advisor_spend/, () => ({ rows: [{ tokens: 1 }], rowCount: 1 })]);
 }
 
-// advisor_venue_spend (migration 037) stands in for the Map the per-venue
-// meters used to live in, so the caps are still exercised now that Postgres
-// holds them. This fake implements the migration's conditional upsert
-// faithfully rather than always allowing: the answer and token caps are the
-// point of the table, and a permissive stub would delete the test that proves
-// a venue stops phrasing at its ceiling.
 let venueLedger = new Map();
 function installVenueLedger() {
   handlers.push([/INSERT INTO advisor_venue_spend/, (params) => {
@@ -227,9 +188,7 @@ test('clean placeholder output is substituted server-side and returned as phrase
   const out = await advisorPhrasing.phrase(PEAK_BLOCK(), { venueUserId: 7 });
   assert.strictEqual(out.mode, 'phrased');
   assert.ok(out.text.includes('9 PM'), `hour fact substituted, got: ${out.text}`);
-  // '21:00' is a database value. The substitution renders a clock string the
-  // way every other surface renders an hour, so the phrased sentence and the
-  // card above it describe one kitchen in one vocabulary.
+  // '21:00' is a database value.
   assert.ok(!out.text.includes('21:00'), 'and the raw 24-hour string never reaches the owner');
   assert.ok(!out.text.includes('{{'), 'no placeholder survives substitution');
   // A sentence that cites no fact used to be dropped. An answer may now say
@@ -269,7 +228,7 @@ test('an unknown {{fact:id}} rejects the whole response', async () => {
 test('an em dash is mended in place, and an answer that never uses the data goes to the template', async () => {
   resetAll({ flag: true });
   allowGlobalSpend();
-  // design rule 1 still holds for what the owner reads; the dash is punctuation,
+  // house rule 1 still holds for what the owner reads; the dash is punctuation,
   // so it is mended rather than costing the answer.
   nextModelReply = 'Your peak lands at {{fact:peak_hour}} — a strong slot.';
   let out = await advisorPhrasing.phrase(PEAK_BLOCK(), { venueUserId: 7 });
@@ -299,12 +258,8 @@ test('valve unit: digit-bearing fact ids are aliased away and object values flat
   }
 });
 
-// THE 2026-11-03 LIVE EVAL: the peak parts were peak_peakHour and
-// peak_peakScore, the contract's example spells them peak_hour and peak_score,
-// and the model wrote {{fact:peak_score}} in all three typed and chip
-// quiet-days answers that served the template. A part that repeats its fact's
-// last word drops the repeat, the example ids are the ones a real peak block
-// carries, and every payload names its ids plainly.
+// A part that repeats its fact's last word drops the repeat, the example ids are the ones
+// a real peak block carries, and every payload names its ids plainly.
 test('a peak fact\'s parts read once (peak_hour, peak_score), and the contract\'s example ids are real ones', () => {
   const peak = (date, weekday, peakHour, peakScore) => ({ id: `peak_${date}`, value: { date, weekday, peakHour, peakScore }, unit: '0-100 index', source: 'model_holdout', asOf: '2026-11-03' });
   const ids = advisorPhrasing.aliasFacts(advisorPhrasing.flattenFacts([peak('2026-11-10', 'Tuesday', 8, 44), peak('2026-11-12', 'Thursday', 9, 49)])).map((f) => f.id);
@@ -315,10 +270,6 @@ test('a peak fact\'s parts read once (peak_hour, peak_score), and the contract\'
     { id: 'last_day_verdict_2026-11-02', value: { verdict: 'below', delta: -18 }, source: 'arithmetic', asOf: '2026-11-02' },
   ])).map((f) => f.id);
   assert.deepStrictEqual(others, ['owner_reading_weekday', 'owner_reading_peakReading', 'last_day_verdict_verdict', 'last_day_verdict_pointsBelow']);
-  // The example a model is most likely to copy writes ids a week's peak block
-  // has: the busiest day, Saturday, is the fifth day of seven, so its ids end
-  // in _d (__tests__/roostPromptExamples.test.js holds every example id to a
-  // payload the real routes build).
   const week = ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday']
     .map((weekday, i) => peak(`2026-11-${String(3 + i).padStart(2, '0')}`, weekday, 9, weekday === 'Saturday' ? 91 : 50 + i));
   const weekIds = advisorPhrasing.aliasFacts(advisorPhrasing.flattenFacts(week)).map((f) => f.id);
@@ -328,10 +279,8 @@ test('a peak fact\'s parts read once (peak_hour, peak_score), and the contract\'
   for (const id of examplePeakIds) assert.ok(weekIds.includes(id), `the example writes {{fact:${id}}}, which no peak block carries`);
 });
 
-// "Shaving 10 minutes off a about 74 minutes turn", "before 20" for 8 PM, and
-// "a 28 seat counter order cafe" were live answers (2026-11-03): the model
-// wrote around values it could not see. Every payload fact now says what its
-// placeholder turns into, and only where that differs from the stored value.
+// Every payload fact now says what its placeholder turns into, and only where that
+// differs from the stored value.
 test('each payload fact carries the words its placeholder becomes, where they differ from the stored value', () => {
   const F = (id, value, unit) => ({ id, value, unit, source: 'intake', asOf: 'owner-set 2026-10-01' });
   const facts = [
@@ -376,8 +325,6 @@ test('yesterday\'s verdict reaches the model without the rule\'s own working', (
   assert.ok(parts.every((f) => f.note === undefined), 'the mark rode in on the note');
   assert.ok(ids.includes('last_day_verdict_baseline') && ids.includes('last_day_verdict_reading'));
   // The signed delta arrives as a size with its direction in its name.
-  // "-18 points under" was in five live answers on 11-03, and a bare size
-  // would let "18 points above" pass on a below day unnoticed.
   const flat = (value) => advisorPhrasing.aliasFacts(advisorPhrasing.flattenFacts([{ id: 'last_day_verdict_2026-11-02', value, source: 'arithmetic', asOf: '2026-11-02' }]));
   assert.deepStrictEqual(flat({ verdict: 'below', delta: -18 }).map((f) => [f.id, f.value]), [['last_day_verdict_verdict', 'below'], ['last_day_verdict_pointsBelow', 18]]);
   assert.deepStrictEqual(flat({ verdict: 'above', delta: 21 }).map((f) => [f.id, f.value]), [['last_day_verdict_verdict', 'above'], ['last_day_verdict_pointsAbove', 21]]);
@@ -389,9 +336,6 @@ test('yesterday\'s verdict reaches the model without the rule\'s own working', (
   assert.deepStrictEqual(served.map((f) => [f.id, f.value]), [['served_vs_reading_servedMedian', 40], ['served_vs_reading_yourPeak', 52], ['served_vs_reading_pointsBelow', 12]]);
 });
 
-// "37 against a normal 55", "18 points under your typical baseline of 55",
-// "your Monday middle reading usually sits at 55" in one answer (2026-11-03
-// live eval): the reading and the usual each reached the model under two ids.
 test('yesterday\'s verdict offers each number once, under the fact it came from, and keeps the gap it adds', () => {
   const date = '2026-11-02';
   const facts = [
@@ -432,12 +376,6 @@ test('both payloads name every placeholder id the block carries, once, after the
   assert.ok(!/PLACEHOLDER IDS/.test(require('../services/advisorFreeText').buildAdvicePayload('how do I fill Tuesdays', [], [])), 'no line for an empty block');
 });
 
-// ── 1b. The template twin does not repeat itself ────────────────────────────
-//
-// "When do we peak this week" is seven facts that agree about everything except
-// a weekday and a number, and the twin printed the hedge and the provenance
-// chip on every one of them: seven near-identical paragraphs for one sentence
-// of information. The sourcing rule is kept by moving it, not by dropping it.
 
 const WEEK_BLOCK = () => ({
   intent: 'week_ahead',
@@ -468,9 +406,7 @@ test('the twin has the answer\'s shape: the first fact leads, the rest are point
   assert.ok(out.sources.every((s) => s.source === 'model_holdout' && s.asOf === '2026-08-19T22:00:00Z'));
 });
 
-// The questions about a week lead with the day they ask about. The builder
-// hands days over in date order, so the twin used to open "When do we peak
-// this week?" on Monday and reach the answer on line six.
+// The questions about a week lead with the day they ask about.
 const PEAKS = (days) => ({
   intent: 'peak_hours',
   facts: days.map(([weekday, peakHour, peakScore], i) => ({
@@ -581,15 +517,6 @@ test('a single fact is the answer, with its hedge left to the sources line', () 
   assert.strictEqual(out.text, 'Projected peak tonight is 9 PM.');
 });
 
-// ── 1b. The thinking model ──────────────────────────────────────────────────
-//
-// THE WHOLE PHRASING LAYER SERVED NOTHING BUT TEMPLATES FOR ITS ENTIRE LIFE,
-// and no test caught it because the fake model in this file always returns a
-// complete string. gemini-3.7-flash reasons before it writes and the reasoning
-// is billed out of maxOutputTokens: at the old ceiling of 512 it spent 490
-// tokens thinking and 18 writing, so every answer came back cut off mid
-// placeholder, failed the valve, and the twin served. These pin the guard that
-// turns that from a silent degradation into a loud one.
 
 test('an answer that ran out of room is not an answer: MAX_TOKENS is discarded, not served half written', async () => {
   resetAll({ flag: true });
@@ -605,9 +532,7 @@ test('an answer that ran out of room is not an answer: MAX_TOKENS is discarded, 
   assert.strictEqual(truncated(cut), true);
   assert.strictEqual(responseText(cut), null, 'a truncated reply is no reply');
 
-  // And the same shape with text the valve would have HAPPILY passed. This is
-  // the case the valve cannot catch on its own: "your quietest stretch is early
-  // in the" is a grammatical fragment carrying a real placeholder.
+  // And the same shape with text the valve would have HAPPILY passed.
   const plausible = {
     text: 'Your own readings put that day at {{fact:reading}} which is early in the',
     candidates: [{ finishReason: 'MAX_TOKENS' }],
@@ -626,9 +551,6 @@ test('every advisor call asks the model to think as little as it is allowed to',
   await advisorPhrasing.phrase(PEAK_BLOCK(), { venueUserId: 7 });
   assert.strictEqual(modelCalls.length, 1);
   const cfg = modelCalls[0].config;
-  // Thinking tokens are billed and count against every ceiling in this file,
-  // and none of the three Roost calls derives anything: they reword, route, or
-  // follow a contract.
   assert.deepStrictEqual(cfg.thinkingConfig, { thinkingLevel: advisorPhrasing.internals.ADVISOR_THINKING_LEVEL });
   assert.strictEqual(cfg.maxOutputTokens, advisorPhrasing.ADVISOR_MAX_OUTPUT_TOKENS);
   // The ceiling is headroom for the reasoning, not a length limit on the
@@ -675,9 +597,6 @@ test('database vocabulary never reaches prose: dates, clocks, enums and lists', 
   assert.strictEqual(formatFactValue({ value: 'the back room' }), 'the back room');
 });
 
-// "In a 120 capacity standing room, ordering at the bar room" was a live
-// answer (2026-11-03): a service style lands mid-sentence, so each one reads
-// as a plain noun phrase, with no comma and no article of its own.
 test('every service style reads as a noun phrase a sentence can carry', () => {
   const { formatFactValue } = advisorPhrasing.internals;
   const { SERVICE_STYLES } = require('../validators/venueIntake');
@@ -699,12 +618,6 @@ test('substitution never stutters: the noun the model wrote and the noun the val
   assert.strictEqual(dedupeAdjacentWords('nothing to change here'), 'nothing to change here');
 });
 
-// ── 2. Flag off ─────────────────────────────────────────────────────────────
-//
-// No longer the default. The flag defaults ON as of 2026-08-20; what this
-// section pins is that turning it back off still leaves a working, truthful
-// surface rather than a broken one, which is what makes it a usable kill
-// switch.
 
 test('with ADVISOR_PHRASING_ENABLED=false the template twin serves and the model is never called', async () => {
   resetAll(); // flag explicitly off
@@ -733,12 +646,6 @@ test('the per-venue daily ceilings bite, degrade to the template twin, and stop 
   allowGlobalSpend();
   nextModelReply = 'Your peak lands at {{fact:peak_hour}}.';
 
-  // With the ten-page system prompt each call estimates at roughly seven to
-  // eight thousand tokens, so the 150k per-venue token ledger binds first, at
-  // around nineteen phrased answers, well before the 50-answer product cap.
-  // The exact count floats with the prompt's length; what is pinned here is
-  // the ORDER of behavior: a run of phrased answers, then templates forever,
-  // with zero model calls past the ceiling.
   let phrased = 0;
   let firstRefusedAt = null;
   for (let i = 0; i < advisorPhrasing.PER_VENUE_DAILY_ANSWERS + 1; i++) {
@@ -838,7 +745,7 @@ test('every advisor endpoint sits behind authenticate + a venue tier gate (sourc
   }
 });
 
-// ── 5. Copy: no em dashes anywhere the owner can see (DESIGN-STANDARD rule 1) ───
+// ── 5. Copy: no em dashes anywhere the owner can see (house rule 1) ───
 
 test('no em dash in any template string, chip, refusal frame, or the system prompt', () => {
   const strings = [...advisorPhrasing.__copyStrings(), advisorPhrasing.SYSTEM_PROMPT];
@@ -866,10 +773,7 @@ test('GET /questions serves four lead chips plus the rest grouped, every registr
   // Four visible, because the chips are whole sentences and a phone that shows
   // five shows a wall. The rest live behind the client's disclosure.
   assert.strictEqual(r.body.lead.length, 4, 'four lead chips, not the whole registry');
-  // The lead is CHIP_PRIORITY's own head, in order. This pins the mechanism,
-  // not the running order: which four an owner sees first is a product call
-  // that belongs in the priority list, and a test that hard-coded one id would
-  // turn every reordering into a test edit.
+  // The lead is CHIP_PRIORITY's own head, in order.
   assert.deepStrictEqual(
     r.body.lead.map((q) => q.id),
     advisorPhrasing.CHIP_PRIORITY.slice(0, 4),
@@ -917,33 +821,8 @@ test('a venue outside the corpus is offered only the questions that can answer, 
     'the offer is a subset, not the whole registry');
 });
 
-// ---------------------------------------------------------------------------
-// THE RELEASE, WHICH IS WHOSE BUDGET PAYS FOR SOMEBODY ELSE'S WALL
-// ---------------------------------------------------------------------------
-// Two ceilings guard a phrased answer and they are claimed in order: the
-// VENUE's daily allowance first, then the GLOBAL money wall. When the global
-// one refuses, no request has left the process, so the venue must get its
-// reservation back. advisorPhrasing calls releaseVenueReservation for exactly
-// that, and the comment on the fallback-model branch records that the release
-// was once MISSING there.
-//
-// Nothing tested it. The suite covered that the wall refuses before the call
-// and that a dead database refuses too, which are both about the global side.
-// The venue side of the same moment, the half that decides whose quota is
-// spent, had no coverage at all.
-//
-// What a regression costs is not an error anybody sees. A venue on a busy day
-// burns its own daily answers against a wall that another venue's traffic
-// reached, gets template answers, and has no way to tell those apart from
-// having simply used its allowance up. On the B2B surface that is a paying
-// customer quietly losing what they paid for.
-//
-// THE HARNESS COULD NOT SEE A RELEASE. installVenueLedger's UPDATE handler
-// destructures [delta, id], which is the SETTLE shape. A release sends
-// [tokens, questions, answers, id], so params[1] (questions, 0) was read as the
-// venue id, venueLedger.get(0) missed, and the release silently did nothing. A
-// test written against that harness would have passed whether or not the code
-// released anything, so the handler below models the real statement.
+// The suite covered that the wall refuses before the call and that a dead database
+// refuses too, which are both about the global side.
 function installReleaseAwareVenueLedger() {
   handlers.unshift([/UPDATE advisor_venue_spend[\s\S]*tokens\s*=\s*GREATEST\(0, tokens - /, (params) => {
     const [tokens, questions, answers, id] = params;
@@ -1024,10 +903,7 @@ test('the fallback-model retry releases its second reservation too', async () =>
 });
 
 test('a "not found" message only swaps the model on a client error', () => {
-  // The message test used to stand alone, so a proxy page or a transient
-  // rollout error containing "not found" moved every Roost call onto the
-  // fallback model for the life of the process. A genuinely unknown model is
-  // a 404, or a 400 that says so.
+  // A genuinely unknown model is a 404, or a 400 that says so.
   const { isModelNotFound } = advisorPhrasing.internals;
   assert.strictEqual(isModelNotFound(Object.assign(new Error('model not found'), { status: 404 })), true);
   assert.strictEqual(isModelNotFound(Object.assign(new Error('unknown model: x'), { status: 400 })), true);

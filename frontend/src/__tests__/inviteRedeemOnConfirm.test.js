@@ -1,16 +1,6 @@
 /**
- * A FLOCK INVITE KEPT THROUGH AN UNCONFIRMED SIGN-UP IS REDEEMED WHEN THE
- * ADDRESS IS CONFIRMED.
- *
- * Somebody opens a texted invite, taps Join, signs up with an email and a
- * password and chooses to confirm later. The join is refused for the
- * unconfirmed address, the invite stays stored, and the sheet says to open the
- * link in the mail. A yes from "I've confirmed" used to take the sheet down and
- * nothing else: the join waited for a reload or a dropped socket, and the
- * person sat on an empty home screen.
- *
- * The effect lives in FlockAppInner, which is too large to mount here, so this
- * reads its source, as the other App.js tests do.
+ * Somebody opens a texted invite, taps Join, signs up with an email and a password and
+ * chooses to confirm later.
  */
 const fs = require('fs');
 const path = require('path');

@@ -1,16 +1,4 @@
-/**
- * VENUE OWNERS CAN SET A DEAL'S TIME AND DAYS IN THEIR OWN WORDS.
- *
- * The promotion editor's Time Slot and Days Active selects, and the Post a
- * Deal card's slot chips, each have a Custom choice that opens a box for the
- * owner's own words ("5 to 7pm", "Tuesday to Thursday"). The server already
- * takes free text in both fields, 60 characters at most, stripped and screened
- * (backend/routes/venueDashboard.js), so the form adds no rule except that a
- * Custom box may not be saved empty. lib/promoChoice.js holds the two helpers.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern promoCustomChoice
- */
+/** lib/promoChoice.js holds the two helpers. */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PromoModal } from '../App';

@@ -1,36 +1,10 @@
-// Run: node --test __tests__/digestForecastMove.test.js  (from backend/)
-//
-// THE MONDAY EMAIL'S MONEY MOVE FOR A VENUE WITH NO CROWD HISTORY (2026-11-04).
-//
-// Roost's money-move chip answers a venue with no crowd history of its own
-// from its dashboard's Week Ahead card (roostForecastMove.test.js), and the
-// Monday email had no money move for that venue at all: its week refuses on
-// the corpus gate, and the section was built from that week alone. Pinned
-// here:
-//   1. a no-history bar, cafe or bakery whose card reads gets the chip's own
-//      money move in the email, line for line in the template's words, with
-//      its source named in words (Flock's forecast for places like yours),
-//      and (2026-11-05) a Week ahead section with the days Roost's own Week
-//      ahead card shows, off the same read;
-//   2. cost: the card is read once per venue per sweep, from the dashboard's
-//      own cache entry when it is warm, never with more than one Places
-//      lookup, and not at all for a venue already mailed that Monday;
-//   3. a lookup that fails or is refused, or a card that does not read, leaves
-//      the email exactly as it was: no section and no error text;
-//   4. a venue with its own crowd history never reads the card, and its money
-//      move is as it was;
-//   5. the sweep makes no model call, with phrasing on.
+// Run: node --test __tests__/digestForecastMove.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 
-// The clock, pinned before the services load, to a Monday morning in New York
-// inside the email's window, in the middle of an hour and of a UTC day: the
-// card's cache entry is keyed by the hour, so a run that crossed the top of
-// one would build the card twice and fail the cost checks for the clock's
-// sake, and a date in the current year is printed without its year.
 const { pinClock } = require('./helpers/pinnedClock');
 
 const pinnedClock = pinClock(Date.UTC(2026, 10, 9, 14, 20, 0));
@@ -264,9 +238,6 @@ function emailSection(text, title) {
   return rest.split('\n').map((l) => l.replace(/^ {2}/, ''));
 }
 const MONEY_TITLE = "THIS WEEK'S MONEY MOVE";
-// A line that says it is Flock's forecast for places like yours keeps only its
-// date in its note; a section of nothing else says source and date once,
-// under its heading (templates/venueDigestEmail.js sectionNote).
 const AS_OF = (asOf) => `(as of ${advisorFacts.shortDate(asOf.slice(0, 10))})`;
 const SECTION_NOTE = (asOf) => `Flock's forecast for places like yours, as of ${advisorFacts.shortDate(asOf.slice(0, 10))}.`;
 // No line says whose forecast it is twice.
@@ -329,9 +300,6 @@ test('a no-history bar\'s Monday email carries the chip\'s money move, line for 
 // ── 1b. The Week ahead section, as Roost's own Week ahead card shows it ────
 
 const WEEK_TITLE = 'WEEK AHEAD';
-// A fact's line in a section of nothing but the card: its sentence, without
-// the forecast's closing ", in Flock's forecast for places like yours", and
-// its note, with the source and date said once under the heading.
 const CLOSING = ", in Flock's forecast for places like yours.";
 const emailLine = (f) => [f.label.endsWith(CLOSING) ? `${f.label.slice(0, -CLOSING.length)}.` : f.label, f.note].filter(Boolean).join(' ');
 const jsonOf = (v) => JSON.parse(JSON.stringify(v));
@@ -613,17 +581,7 @@ test('a venue with its own crowd history never reads the card, and its money mov
   }
 });
 
-// ── 4b. A venue with its own history: its email byte for byte as before ───
-//
-// The said-once rule for Flock's forecast for places like yours (2026-11-05)
-// touches only lines that are that forecast. HISTORY_TEXT and HISTORY_HTML are
-// what the template rendered for this stack before the rule, captured from it
-// unchanged; a venue with its own history must get them to the byte.
 
-// A venue with its own crowd history: one of every kind of line its Monday
-// email prints (the verdict, the money move, its own week with a small-hours
-// note, the street, the listing with its kitchen gate, the readings with a
-// served note), in the shapes the fact engine builds them.
 const HISTORY_CARDS = [
   { id: 'last_night_verdict', title: 'Yesterday, against your own numbers', status: 'ok', facts: [
     { id: 'last_day_verdict_2026-11-08', value: { verdict: 'below' }, source: 'owner_report', asOf: '2026-11-09T14:00:00Z', label: 'Sunday ran below your usual Sundays: your highest reading was 41, against a typical 63.' },

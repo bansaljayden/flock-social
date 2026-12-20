@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE COERCED NON-SCALAR, swept across the twelve routers audited in an earlier change.
-//
-// express-validator's validators coerce a value before they test it, so a
-// ONE-ELEMENT ARRAY satisfies rules that appear to constrain a scalar —
-// isLength, isIn, isFloat, isInt, isUUID, matches — and an EMPTY array
-// satisfies the length and range rules vacuously. The value then stays an array
-// in req.body, because sanitizers return non-strings untouched. That is two
-// failures in one request:
-//
-//   * it walks past stripHtml AND past rejectIfProfane (utils/moderation.js
-//     `moderateText` answers allowed:true for anything that is not a string),
-//     so a field the route believed it had screened was never screened; and
-//   * node-postgres serialises it as a Postgres array literal against a scalar
-//     column, which is a 500 (22P02 on numeric/uuid, 22001 on an over-narrow
-//     VARCHAR, 23514 on a CHACK-constrained enum) rather than a 400.
-//
-// Two siblings are swept with it: an OBJECT value, and a NULL where the chain's
-// `.optional()` skips only `undefined`.
-//
-// HOW THESE TESTS ASSERT. Each bad-shape request must be a 400 AND must not
-// reach the database at all — the route-level query log has to be empty. That
-// is the property that matters: "settle the shape before any validator,
-// sanitizer or query sees it". Asserting on the response body alone would pass
-// for a route that stored the array and merely rendered it politely.
-//
-// The control in the other direction is just as important: a well-shaped
-// payload must still get PAST validation. Those tests assert the request
-// reached the database (and answers the route's own authorization refusal),
-// which proves the guard is not a blanket refusal.
-//
-// No database: pool.query / pool.connect are fixtures. Anything a guarded
-// request issues beyond the auth lookup is recorded and reported.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -63,8 +30,6 @@ function dispatch(text, params = []) {
   routeQueries.push({ sql, params });
 
   // Everything a guarded route could reach on the way to its own refusal.
-  // Deliberately answers "nothing found" so each route stops at its own
-  // membership / ownership / link check rather than running a whole flow.
   if (/^(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) return Promise.resolve({ rows: [] });
   if (/pg_advisory/i.test(sql)) return Promise.resolve({ rows: [{}] });
   // routes/safety.js is reached all the way to its INSERT by the tests at the
@@ -76,13 +41,10 @@ function dispatch(text, params = []) {
     return Promise.resolve({ rows: [{ id: 1 }], rowCount: 1 });
   }
   // A device registration that applied answers with its row (RETURNING id).
-  // Zero rows is the route's signal that a newer session holds the token
-  // (migration 085), which is a 409 and not what these probes are about.
   if (/^INSERT INTO device_tokens/i.test(sql)) return Promise.resolve({ rows: [{ id: 1 }], rowCount: 1 });
 
-  // Opt-in: enough of the guest-vote world to let the fan-out tests run the
-  // whole route, including the member-facing tally it now delegates to
-  // routes/venues.js.
+  // Opt-in: enough of the guest-vote world to let the fan-out tests run the whole route,
+  // including the member-facing tally it now delegates to routes/venues.js.
   if (guestVoteReachesFanout) {
     if (/FROM flock_invite_links/i.test(sql)) {
       return Promise.resolve({ rows: [{ flock_id: 10, name: 'Dinner', event_time: null, venue_name: null, status: 'planning', host_name: 'Ava B' }] });
@@ -105,9 +67,8 @@ function dispatch(text, params = []) {
     if (/FROM user_blocks WHERE blocker_id = ANY/i.test(sql)) return Promise.resolve({ rows: blocksFixture });
   }
 
-  // Opt-in: enough of routes/billing.js's world to let one test run the create
-  // flow all the way to the bill_splits UPSERT. Off by default, so every other
-  // test still sees "nothing found" and stops at the route's own refusal.
+  // Opt-in: enough of routes/billing.js's world to let one test run the create flow all
+  // the way to the bill_splits UPSERT.
   if (billingReachesInsert) {
     if (/FROM flock_members fm JOIN users u/i.test(sql)) return Promise.resolve({ rows: [{ id: 1, name: 'Ava' }] });
     if (/FROM flock_members WHERE flock_id/i.test(sql)) return Promise.resolve({ rows: [{ id: 1 }], rowCount: 1 });
@@ -144,11 +105,7 @@ pool.connect = async () => ({
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.set('io', null);
-// Mount order mirrors server.js, and that ordering is load-bearing: messages.js
-// and moderation.js are mounted on the bare `/api` prefix and call
-// `router.use(authenticate)`, so anything registered after them that lives
-// under /api would be answered 401 by the catch-all before its own router ever
-// ran. Guest is unauthenticated and has to come first, exactly as in server.js.
+// Guest is unauthenticated and has to come first, exactly as in server.js.
 app.use('/api/guest', require('../routes/guest').router);
 app.use('/api/checkin', require('../routes/checkin'));
 app.use('/api', require('../routes/moderation'));
@@ -184,9 +141,6 @@ async function call(method, path, body, { auth = true } = {}) {
   return { status: res.status, text: await res.text() };
 }
 
-// The three shapes, plus the multi-element array that satisfies isLength by
-// joining ("a,b" is three characters) and the empty array that satisfies every
-// length and range rule by having nothing to check.
 const ARRAYS = [[], ['x'], ['a', 'b'], [1], [['x']]];
 const OBJECTS = [{}, { a: 1 }, { $ne: null }];
 const NON_SCALARS = [...ARRAYS, ...OBJECTS];
@@ -216,10 +170,7 @@ function sweep(name, { method, path, base: basePayload, fields, auth = true }) {
 
 // ── The sweep ───────────────────────────────────────────────────────────────
 
-// guest.js is the only UNAUTHENTICATED write surface in the app, and every
-// value it takes is re-broadcast to the flock over `guest_rsvp` and pushed to
-// the host, so it is the router that could least afford this. `name` fed
-// stripHtml + rejectIfProfane and a VARCHAR(60); `status` fed a CHECK
+// `name` fed stripHtml + rejectIfProfane and a VARCHAR(60); `status` fed a CHECK
 // constraint; `guestToken` fed a UUID column.
 sweep('guest RSVP', {
   method: 'POST', path: '/api/guest/abcd1234efgh/rsvp', auth: false,
@@ -307,10 +258,8 @@ sweep('feedback', {
     'predicted_score', 'flock_id', 'local_day', 'local_hour'],
 });
 
-// isString() is itself a shape check — it rejects an array and an object
-// outright — so these three fields never needed a guard added. They are swept
-// anyway, because "already correct" and "correct by accident" look identical
-// until something changes the chain.
+// isString() is itself a shape check — it rejects an array and an object outright — so
+// these three fields never needed a guard added.
 sweep('DM reaction', {
   method: 'POST', path: '/api/dm/messages/5/react',
   base: () => ({ emoji: '👍' }),
@@ -329,11 +278,6 @@ sweep('device token unregister', {
   fields: ['token'],
 });
 
-// `token` only: routes/notifications.js re-derives `deviceType` through
-// `['web','ios','android'].includes(deviceType)`, which an array fails, so a
-// non-scalar is already neutralised to 'web' and never reaches the column. That
-// is pinned below instead of guarded here — adding a guard to a field that
-// already defends itself is how a sweep turns into noise.
 sweep('device token', {
   method: 'POST', path: '/api/notifications/register',
   base: () => ({ token: 'a'.repeat(64) }),
@@ -356,10 +300,8 @@ test('a non-scalar deviceType is neutralised, never stored', async () => {
 
 // ── The two bypasses, asserted as bypasses ──────────────────────────────────
 
-// stripHtml and rejectIfProfane both return a non-string unchanged, so on every
-// route below the array WAS the way to put markup and slurs into a column that
-// the route's own code believed it had screened. This is the test that would
-// fail first if someone moved a scalar guard back behind a sanitizer.
+// This is the test that would fail first if someone moved a scalar guard back behind a
+// sanitizer.
 test('an array cannot smuggle markup past a sanitizer on any screened field', async () => {
   const payload = ['<img src=x onerror=alert(1)>'];
   const cases = [
@@ -376,9 +318,6 @@ test('an array cannot smuggle markup past a sanitizer on any screened field', as
   }
 });
 
-// The same trick aimed at the columns rather than the screens: an enum behind a
-// CHECK constraint, a UUID column, an int4 column and a DECIMAL column all
-// answered 500 for what is plainly a client mistake.
 test('an array cannot turn a bad request into a 500 from Postgres', async () => {
   const cases = [
     ['POST', '/api/guest/abcd1234efgh/rsvp', { name: 'Sam', status: ['in'] }, false],           // 23514
@@ -407,17 +346,8 @@ test('an id past int4 is refused before Postgres, not answered with a 500', asyn
     'a contact id past int4 reached the database');
 });
 
-// ── optional() skips undefined, not null ────────────────────────────────────
-//
-// routes/feedback.js was found 400-ing every honest submission because
-// `.optional()` let a JSON null fall through to isBoolean/isInt. The same shape
-// of bug was live on the budget route through a different door: the shipping
-// Skip button posts `{ amount: 0, skipped: true }`, and 0 is PRESENT, so it fell
-// through to isFloat({ min: 0.01 }) and every skip in the app was answered
-// "Amount must be between $0.01 and $10,000".
-//
-// The assertion is that these get PAST validation — they reach the route's own
-// membership refusal (403), which is the first thing after the chain.
+// The assertion is that these get PAST validation — they reach the route's own membership
+// refusal (403), which is the first thing after the chain.
 test('the Skip button gets past validation instead of being told about amounts', async () => {
   for (const body of [
     { amount: 0, skipped: true },   // exactly what frontend/src/App.js posts
@@ -431,10 +361,7 @@ test('the Skip button gets past validation instead of being told about amounts',
   }
 });
 
-// The same rule, swept: wherever a handler ALREADY reads null as "absent"
-// (`if (reply_to_id)`, `paidBy ? ... : userId`, `sanitizeVenueData(null)`,
-// `includes(deviceType)`), the chain above it must not be the thing that
-// refuses it. Every payload below is a request the route knows how to serve.
+// Every payload below is a request the route knows how to serve.
 test('an explicit null is treated as absent wherever the handler already does', async () => {
   const cases = [
     ['POST', '/api/flocks/10/messages', { message_text: 'hi', message_type: null, venue_data: null, image_url: null }, true],
@@ -457,16 +384,11 @@ test('an explicit null is treated as absent wherever the handler already does', 
   }
 });
 
-// A null splitType is "absent", and absent means 'equal' — not SQL NULL in
-// bill_splits.split_type, which GET /:flockId would hand back as the split type
-// the client renders. A destructuring default only fires for `undefined`, so
-// widening optional() without this would have traded one bug for another.
+// A destructuring default only fires for `undefined`, so widening optional() without this
+// would have traded one bug for another.
 test('a null splitType becomes equal, never a NULL column', async () => {
   billingReachesInsert = true;
   try {
-    // The column records what the route DID, not what was asked for (money
-    // audit 2026-09-04), so 'custom' with no amounts attached is stored as the
-    // equal split it actually ran. Only the last case here typed anything.
     const cases = [
       [null, 'equal', {}],
       [undefined, 'equal', {}],
@@ -492,9 +414,6 @@ test('a null splitType becomes equal, never a NULL column', async () => {
 
 test('a non-skipped submission with no usable amount is still refused, in words', async () => {
   const res = await call('POST', '/api/budget/10/submit', { amount: 0, skipped: false });
-  // Membership is checked before the amount rule in this route, so an
-  // authorized caller is what surfaces the message; the point here is only that
-  // the request is NOT rejected by the validator chain as an out-of-range float.
   assert.ok(!/Amount must be between/.test(res.text), res.text);
 });
 
@@ -522,10 +441,7 @@ test('well-shaped payloads still reach the database on every guarded route', asy
   }
 });
 
-// The unguarded siblings on PUT /dm/:userId/pinned-venue settle their own shape
-// in the handler instead — String()/typeof/Number.isFinite/safeVenuePhotoUrl —
-// so a non-scalar is coerced or dropped, never persisted as an array. Pinned so
-// that stays true if someone moves those reads into the validator chain.
+// Pinned so that stays true if someone moves those reads into the validator chain.
 test('pinned-venue fields with no validator still cannot reach pg as arrays', async () => {
   const res = await call('PUT', '/api/dm/2/pinned-venue', {
     venue_name: 'The Bar',
@@ -543,10 +459,8 @@ test('pinned-venue fields with no validator still cannot reach pg as arrays', as
   }
 });
 
-// venue_data / customShares / goals / operatingHours / notificationPrefs are
-// LEGITIMATELY structured. A shape guard applied mechanically to every field
-// would have broken all five, which is the failure mode opposite to the one
-// this sweep is about.
+// venue_data / customShares / goals / operatingHours / notificationPrefs are LEGITIMATELY
+// structured.
 test('fields that are meant to be structured are still accepted', async () => {
   const cases = [
     ['POST', '/api/flocks/10/messages', { message_text: 'hi', venue_data: { name: 'Bar' } }, true],
@@ -567,13 +481,6 @@ test('fields that are meant to be structured are still accepted', async () => {
   }
 });
 
-// ── A message must carry something, not specifically text ───────────────────
-//
-// Both send routes required message_text with isLength({ min: 1 }), so an
-// image-only message was a 400 over REST while sockets/handlers.js accepted it
-// (`!message_text && message_type !== 'image'` is its whole test). These REST
-// routes are the fallback the socket client uses WHEN THE CONNECTION IS DOWN,
-// so sending a photo failed exactly when the network was already struggling.
 test('an image with no caption sends over REST, as it does over the socket', async () => {
   const img = 'data:image/png;base64,AAAA';
   for (const path of ['/api/flocks/10/messages', '/api/dm/2']) {
@@ -615,15 +522,7 @@ test('an over-long message is still refused', async () => {
   assert.strictEqual(res.status, 400, res.text);
 });
 
-// ── A guest vote reaches the members, wherever they are ─────────────────────
-//
-// routes/guest.js emitted `new_vote` straight into `io.to('flock:'+id)`. That
-// room is not a membership list — a socket joins it when the client opens that
-// flock's screen — so a member anywhere else in the app never learned a guest
-// had voted, on the one surface whose entire purpose is telling the group what
-// the people they invited want. It was also a third producer of `new_vote`
-// carrying a third payload shape, with no `votes` array, so a client had to
-// refetch to find out what actually changed.
+// routes/guest.js emitted `new_vote` straight into `io.to('flock:'+id)`.
 async function guestVote(io) {
   guestVoteReachesFanout = true;
   app.set('io', io);
@@ -703,16 +602,8 @@ test('routes/guest.js no longer addresses the flock room at all', async () => {
   assert.ok(!/io\.to\(`flock:/.test(src), 'guest.js is emitting into the flock room again');
 });
 
-// ── An invitation stays inert (an earlier change decision) ───────────────────────────
-//
-// POST /api/feedback accepts a flock_id as an attribution claim, gated on the
-// caller holding a flock_members row. That gate used to accept ANY status, so
-// an account holding only an 'invited' row — a row somebody else created, about
-// them, without their participation — could attribute feedback to that flock.
-// It was the single place in the backend where an invitation was not fully
-// inert. flock_members.status is CHECK (status IN ('invited','accepted',
-// 'declined')), so requiring 'accepted' costs no honest submitter anything:
-// accepting is the only way to become part of a flock.
+// POST /api/feedback accepts a flock_id as an attribution claim, gated on the caller
+// holding a flock_members row.
 test('feedback attribution requires an accepted membership, not merely an invitation', async () => {
   const res = await call('POST', '/api/feedback', {
     venue_place_id: 'ChIJrTLr-GyuEmsRBfy61i59si0',
@@ -723,9 +614,8 @@ test('feedback attribution requires an accepted membership, not merely an invita
   assert.strictEqual(res.status, 403, res.text);
   assert.match(res.text, /not yours to report on/);
 
-  // Asserted against the statement actually issued, not against the source: a
-  // comment claiming 'accepted' and a query that does not is the failure this
-  // is here to catch.
+  // Asserted against the statement actually issued, not against the source: a comment
+  // claiming 'accepted' and a query that does not is the failure this is here to catch.
   const membership = routeQueries.find((q) => /FROM flock_members/i.test(q.sql));
   assert.ok(membership, 'the membership check never ran');
   assert.match(membership.sql, /status = 'accepted'/,
@@ -735,9 +625,8 @@ test('feedback attribution requires an accepted membership, not merely an invita
   assert.strictEqual(routeQueries.find((q) => /INSERT INTO venue_feedback/i.test(q.sql)), undefined);
 });
 
-// The claim the decision rests on: no consumer reads the column, and every one
-// of them filters on `verified`. If that stops being true the tightened gate
-// matters more, not less — so this fails loudly rather than silently ageing.
+// The claim the decision rests on: no consumer reads the column, and every one of them
+// filters on `verified`.
 test('no venue_feedback consumer reads flock_id, and all of them filter on verified', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -757,14 +646,8 @@ test('no venue_feedback consumer reads flock_id, and all of them filter on verif
   }
 });
 
-// ── Where a guard was deliberately NOT added ────────────────────────────────
-//
-// Three sets of fields were left alone because the handler re-derives them
-// before anything sees them — Number()/parseInt()/parseFloat() flatten a
-// one-element array back to the right value. That reasoning is only worth
-// anything if it is checked, so it is checked here rather than asserted in a
-// comment. If any of these starts arriving at pg structured, the answer is to
-// add the guard, not to relax the test.
+// If any of these starts arriving at pg structured, the answer is to add the guard, not
+// to relax the test.
 test('billing money fields are re-derived, so an array never reaches the column', async () => {
   billingReachesInsert = true;
   try {
@@ -812,13 +695,8 @@ test('paginated reads coerce their cursors, so an array query param is inert', a
   assert.strictEqual(bad.status, 400, bad.text);
 });
 
-// ── The routes that were already shape-safe, pinned so they stay that way ────
-//
-// routes/safety.js validates by hand (`typeof body.name === 'string'`,
-// readCoords) and routes/checkin.js takes no body at all and re-tests
-// `typeof sig === 'string'`. Both were already correct; neither got a guard.
-// These tests exist so a future refactor toward express-validator cannot
-// quietly reintroduce the hole on the emergency path.
+// routes/safety.js validates by hand (`typeof body.name === 'string'`, readCoords) and
+// routes/checkin.js takes no body at all and re-tests `typeof sig === 'string'`.
 test('safety contacts refuse a non-scalar without a guard of their own', async () => {
   for (const field of ['name', 'phone', 'email']) {
     for (const v of [['x'], { a: 1 }, []]) {
@@ -830,9 +708,8 @@ test('safety contacts refuse a non-scalar without a guard of their own', async (
   }
 });
 
-// `relationship` is the one optional field on that form, so a non-scalar is not
-// refused — it is DISCARDED, and null is what reaches the VARCHAR(50) column.
-// Either answer is sound; what would not be is the array arriving intact.
+// `relationship` is the one optional field on that form, so a non-scalar is not refused —
+// it is DISCARDED, and null is what reaches the VARCHAR(50) column.
 test('a non-scalar relationship is discarded, never written', async () => {
   contactInsert = null;
   const res = await call('POST', '/api/safety/contacts', {
@@ -844,10 +721,8 @@ test('a non-scalar relationship is discarded, never written', async () => {
 });
 
 test('an SOS with non-scalar coordinates degrades to no location, never a crash', async () => {
-  // readCoords accepts only a number or a numeric string, so an array yields
-  // null — "alert without a location", which is a degraded alert, not a failed
-  // one. The refusal below is the route's own "no trusted contacts" answer,
-  // which proves it got all the way through the coordinate handling.
+  // readCoords accepts only a number or a numeric string, so an array yields null —
+  // "alert without a location", which is a degraded alert, not a failed one.
   const res = await call('POST', '/api/safety/alert', {
     latitude: ['40.7'], longitude: { a: 1 }, timezone: ['UTC'],
   });
@@ -858,9 +733,7 @@ test('an SOS with non-scalar coordinates degrades to no location, never a crash'
 test('an NFC tap with a non-scalar signature is unverified, never trusted', async () => {
   const crypto = require('node:crypto');
   const { nfcSigValid } = require('../routes/checkin').__test;
-  // Generated, and long enough to be a key. A secret under the route's floor
-  // refuses every signature before its shape is looked at, which would pass
-  // this test for the wrong reason.
+  // Generated, and long enough to be a key.
   process.env.NFC_TAG_SECRET = crypto.randomBytes(32).toString('hex');
   try {
     for (const sig of [['x'], {}, [], null, undefined, 5]) {

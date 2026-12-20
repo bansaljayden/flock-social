@@ -1,11 +1,4 @@
-// Runs one of the (req, res) handlers in api/ unchanged and resolves with a
-// Web Response, so the files Vercel ran keep running here and their own tests
-// keep holding them. It implements exactly the res surface those files use:
-// statusCode, setHeader, getHeader, end, and status().json() (the
-// app-site-association handler).
-//
-// req is built by the caller and carries only what that handler reads (see
-// handlers.js). Nothing from the incoming request is copied wholesale.
+// req is built by the caller and carries only what that handler reads (see handlers.js).
 export function runNodeHandler(handler, req) {
   return new Promise((resolve, reject) => {
     const headers = new Headers();

@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE STANDING CONTROL BEHIND utils/cacheKeyInventory.js
-// ---------------------------------------------------------------------------
-// A one-time sweep decays the moment somebody adds a map. This is what turns it
-// into something that keeps holding: the build fails if a module-scope
-// `new Map(` or a `createUserBudget(` appears anywhere in the swept directories
-// without a row in the inventory, and it fails the other way too if a row names
-// something that no longer exists.
-//
-// WHY THIS SHAPE OF TEST, rather than another audit. Four rounds found the same
-// class of bug — a control whose key or whose denominator the caller partly
-// picks — and four fixes each closed the instance that was reported. An earlier change
-// applied the rule to `place_id` and missed `lat/lng`; it applied it to `/card`
-// and missed `/search`. The failure was never the rule, it was that nothing
-// forced the rule to be applied to the whole class at once. An inventory that
-// the build refuses to let drift is that forcing function.
-//
-// It deliberately checks PRESENCE and FRESHNESS, not correctness: no test can
-// decide whether "the caller controls this half of the key" was reasoned about
-// honestly. What it can do is make sure the reasoning EXISTS and is attached to
-// the code, so the next round checks an argument instead of rediscovering a
-// map.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -83,12 +60,8 @@ function jsFilesUnder(dir) {
 
 const FILES = [...SWEPT.flatMap(jsFilesUnder), ...SWEPT_FILES];
 
-// Module scope only, and that is deliberate: a `new Map()` declared inside a
-// request handler dies with the request and is not a shared control. The regex
-// is anchored at column zero for exactly that reason, so indentation is the
-// discriminator. Factory-internal maps (createUserBudget's own `entries`,
-// guest.js's counter factories) are indented and therefore skipped; they are
-// listed in the inventory anyway, under names ending "(factory-internal)".
+// Module scope only, and that is deliberate: a `new Map()` declared inside a request
+// handler dies with the request and is not a shared control.
 const MAP_DECL = /^const ([A-Za-z_$][\w$]*) = new Map\(/gm;
 const BUDGET_DECL = /createUserBudget\(\{[\s\S]{0,200}?name: '([^']+)'/g;
 
@@ -124,10 +97,8 @@ test('every per-account spend budget in the swept directories is in the inventor
   assert.ok(budgets.length >= 8,
     'the budget scanner found almost nothing, which means it is broken');
 
-  // Matched on the budget's own `name:` string appearing verbatim in a row for
-  // the same file. Deliberately exact rather than fuzzy: a fuzzy match would
-  // let a new budget ride in on a similar-looking neighbour's row, which is the
-  // "the control exists on paper" failure this whole file is about.
+  // Matched on the budget's own `name:` string appearing verbatim in a row for the same
+  // file.
   const missing = budgets.filter(({ file, budgetName }) =>
     !INVENTORY.some((e) => e.file === file && JSON.stringify(e).includes(budgetName)));
 

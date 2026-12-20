@@ -1,24 +1,4 @@
-// Run: node --test __tests__/advisorOffline.test.js  (from backend/)
-//
-// ===========================================================================
-// ROOST WITH THE MODEL OUT (2026-10-28).
-//
-// The day this was written, the Gemini key's prepaid credits ran out and
-// every call answered 402. Chips fell back to their templates, but each tap
-// still charged the venue's meters for a call that could only fail, and
-// every typed question came back "we could not get to it", including the
-// ones a keyword could have placed and the money questions the playbook
-// answers. Pinned here, through the real routes:
-//
-//   1. A typed question that meets a dead key is still answered: by the
-//      venue's own numbers (the template) or by the playbook.
-//   2. The failure opens the breaker, so the NEXT question makes no model
-//      call and charges no meter at all.
-//   3. The class check the router's answer would have faced still applies,
-//      and a question nothing can place keeps the sentence it had.
-//   4. Both routes say what to ask next.
-//   5. With the model up, the advice payload carries the playbook's moves.
-// ===========================================================================
+// Run: node --test __tests__/advisorOffline.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

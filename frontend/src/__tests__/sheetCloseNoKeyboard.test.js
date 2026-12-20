@@ -1,19 +1,6 @@
 /**
- * CLOSING THE VENUE SHEET DOES NOT RAISE THE KEYBOARD (2026-11-06).
- *
- * A tester searched "torre", tapped the result, read the sheet and closed it
- * with X to see the crowd card underneath. The search box took focus back and
- * the iPhone keyboard slid up over the card's hourly bars, busiest hours and
- * wait. Two causes: the dropdown row left focus in #search-input when it
- * opened the sheet, and the sheet's dialog behaviour hands focus back to
- * whatever held it at open (App.js restoreFocusTo), which re-raised the
- * keyboard.
- *
- *   - The row blurs the box before it opens the sheet.
- *   - restoreFocusTo passes over text fields on a coarse pointer and focuses
- *     the nearest control beside it; a mouse and keyboard still get the field.
- *
- * FRONTEND test (jest via react-scripts).
+ * A tester searched "torre", tapped the result, read the sheet and closed it with X to
+ * see the crowd card underneath.
  */
 import { restoreFocusTo } from '../App';
 import { isTextEntryField, isCoarsePointer } from '../lib/textEntry';

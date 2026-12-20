@@ -1,9 +1,3 @@
-/**
- * SETTINGS LANE (audit 2026-09-05): source pins for the five fixes.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test settingsLaneAudit --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
@@ -45,10 +39,8 @@ test('the mount run of the pin and order effects does not push this device over 
 
 test('the delete sheet mentions the subscription only once there can be one', () => {
   const settings = read('screens/ProfileSettings.js');
-  // The sentence names both stores since web checkout arrived: deleting the
-  // account cancels a Stripe subscription (routes/users.js deletes the Stripe
-  // customer) and cannot cancel an App Store one. The rule pinned below, that
-  // it only appears once a subscription can exist, is unchanged.
+  // The rule pinned below, that it only appears once a subscription can exist, is
+  // unchanged.
   const at = settings.indexOf('Flock Pro bought on flockcorp.com is cancelled when you delete your account.');
   expect(at).toBeGreaterThan(-1);
   const before = settings.slice(at - 400, at);

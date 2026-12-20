@@ -1,23 +1,6 @@
 /**
- * WHAT THE PLANS WEATHER CARD CAN SAY.
- *
- * The card over the selected day on the Plans tab draws one reading: today's
- * from GET /api/weather, or one day of GET /api/weather/forecast for a day
- * ahead. Neither promises every number. The current reading is refused by the
- * server only when it has no temperature, so feels-like and humidity arrive as
- * whatever the upstream sent, and a forecast day carries null for each number
- * its upstream entry left out (backend/services/weatherService.js).
- *
- * The card printed all four unconditionally. Math.round(undefined) is NaN and
- * Math.round(null) is 0, so a reading short of a number drew "NaN°", "0°", a
- * bare "%" or "NaN mph", in the same type as the real ones.
- *
- * weatherForCard() answers what can be drawn: null when there is no
- * temperature, which is no card at all (the screen already has a shape for a
- * day with no weather), and otherwise the temperature, the conditions and
- * only the detail cells whose number is one.
- *
- * Pure, and its own module, so the rule can be tested without the screen.
+ * The card over the selected day on the Plans tab draws one reading: today's from GET
+ * /api/weather, or one day of GET /api/weather/forecast for a day ahead.
  */
 const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 

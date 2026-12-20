@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE GAME SCHEDULE REFRESHES ITSELF, AND NEVER AT THE COLLECTOR'S EXPENSE.
-//
-// ml_sports_events feeds both serving (mlPredictor.sportsFeatureValues) and
-// training, and until this existed nothing ran collectSportsSchedules.js on
-// a schedule, so the table went stale after its one hand pull. The hourly
-// realtime collector now calls refreshSportsIfDue() at the end of every run.
-// Pinned here, with a stubbed pool and a stubbed fetch and no network:
-//   1. currentSeasons names the season in play for each league across the
-//      year, so the refresh never pulls a finished season forever.
-//   2. A table refreshed within 20 hours is left alone (one SELECT, no call).
-//   3. No key means no call and a log line saying so.
-//   4. A stale or empty table is refreshed for the current seasons.
-//   5. A SportsDB failure is swallowed and logged, never thrown.
-//   6. Requiring the module does nothing: no .env load, no pool, no fetch.
-//   7. collectRealtime.js calls it inside run()'s try, after the offsets.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -50,9 +34,6 @@ function stubPool({ lastCollected = null, byLeague = {} } = {}) {
   };
 }
 
-// A SportsDB stand-in: every tracked team resolves in its own league (the
-// two NCAA schools share one), no venue lookup, and each league's season
-// holds one home game for its first tracked team. Records every URL.
 function stubSportsDb() {
   const urls = [];
   const leagueIds = new Map();

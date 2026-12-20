@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A BAR NEVER REACHES SOMEONE TREATED AS UNDER 18 (routes/ai.js).
-//
-// Birdie's cards are built from its search results, not from its reply, so on
-// the Birdie eval a 16-year-old asking for something fun got the arcade Birdie
-// picked and a bar's card beside it. For a minor, or an account with no date
-// of birth (every account the iPhone app makes), a result Google types as a
-// bar now leaves the turn before the model reads it, before a card is built
-// and before a plan or vote card can stage it. Someone 18 to 20 keeps it: the
-// prompt lets them hear about a bar when they ask, never get served.
-//
-// Driven through the real route with Gemini and Places faked.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

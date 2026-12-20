@@ -1,8 +1,5 @@
-// Birdie's venue cards follow its words: a place the reply names comes first,
-// in the order the reply names them, then the rest in the search's own order.
-// The search hands back places in its order and the model picks freely among
-// them, so a reply recommending one place used to lead with another place's
-// card (three live answers in a row did it on 2026-10-21).
+// Birdie's venue cards follow its words: a place the reply names comes first, in the
+// order the reply names them, then the rest in the search's own order.
 
 // Lower case, accents and punctuation gone, spaces at both ends, so a match
 // is always on whole words.

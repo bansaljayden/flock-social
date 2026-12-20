@@ -1,11 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// DRINKS, ID AND THE DOOR, FOR A PLAN LOCKED IN AT A BAR (utils/birdieDoorTalk.js)
-// and the clause remover that takes them out of a reply (utils/birdieGrounding.js
-// withoutClauses). What counts as that talk, what does not (the crowd, the
-// timing, Birdie's own cards, a venue's own name), what counts as the person
-// raising it themselves, and how a reply is put back together once it is gone.
-// The route's use of both is pinned by birdieLockedBar.test.js.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 

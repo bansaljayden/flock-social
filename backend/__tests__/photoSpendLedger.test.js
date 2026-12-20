@@ -1,29 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE PHOTO SPEND LEDGER, AGAINST A REAL POSTGRES.
-// ---------------------------------------------------------------------------
-// services/photoStore.js charges Google Place Photos in one statement, and the
-// statement is the whole control. It has to be exact, because it is the only
-// thing standing between "photos always render" and a Google invoice with a
-// four-figure number on it, and because the budget is set in dollars per
-// YEAR rather than in requests per day.
-//
-// The statement is subtle enough that a unit test with a fake pool proves
-// nothing about it:
-//
-//   * the monthly ceiling is checked as (this day's locked count + the sum of
-//     the PRIOR days of the month), which only works if ON CONFLICT DO UPDATE
-//     really does re-read the conflicting row under its lock;
-//   * the daily brake is checked in the DO UPDATE's WHERE, so a refusal has to
-//     produce zero rows AND leave the counter untouched;
-//   * two concurrent charges at the boundary must not both win.
-//
-// Every one of those is a server behaviour. So this file boots the repo's
-// embedded Postgres, applies the real migration 046, and drives the real SQL.
-//
-// WHAT IT IS NOT. It does not test the cache bytes or the route; those are in
-// __tests__/photoCacheCost.test.js against the real read path. This file is
-// only about whether the money control can be made to overspend.
+// services/photoStore.js charges Google Place Photos in one statement, and the statement
+// is the whole control.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -125,16 +102,8 @@ test('the monthly ceiling binds even when the daily brake has room', async () =>
 });
 
 test('prior days of the month count toward the ceiling', async () => {
-  // The half a single running counter cannot express: yesterday's spend is part
-  // of this month's bill. Written directly, because the charge statement only
-  // ever writes today.
-  //
-  // On the FIRST of a month there is no prior day of this month: yesterday
-  // belongs to last month and the ledger rightly ignores it, which made this
-  // test fail on exactly twelve mornings a year (it did, 2026-09-01) while
-  // the production code was correct. On those mornings the property is
-  // vacuous, so the seed becomes a no-op and the assertions degrade to the
-  // plain ceiling, keeping the suite green without faking a prior day.
+  // The half a single running counter cannot express: yesterday's spend is part of this
+  // month's bill.
   const { rows: [{ first }] } = await client.query(
     `SELECT ((NOW() AT TIME ZONE 'utc')::date
              = DATE_TRUNC('month', (NOW() AT TIME ZONE 'utc')::date)::date) AS first`
@@ -155,9 +124,8 @@ test('prior days of the month count toward the ceiling', async () => {
 });
 
 test('a day in the PREVIOUS month does not count against this month', async () => {
-  // The other direction. Google bills per calendar month and the free tier
-  // resets with it, so carrying last month's spend forward would refuse photos
-  // that are paid for.
+  // Google bills per calendar month and the free tier resets with it, so carrying last
+  // month's spend forward would refuse photos that are paid for.
   await client.query(
     `INSERT INTO places_photo_spend (day, fetches)
      VALUES (DATE_TRUNC('month', (NOW() AT TIME ZONE 'utc')::date)::date - 1, 9999)`
@@ -222,9 +190,8 @@ test('a hundred concurrent charges never exceed the brake', async () => {
 });
 
 test('a refused Google call hands its charge back to the day it was taken from, never below zero', async () => {
-  // routes/venueSearch.js refunds a charge when Google answers 429 or 403,
-  // which bill nothing. The charge names its day as text so the refund cannot
-  // land on a neighbouring day through a local-midnight Date.
+  // routes/venueSearch.js refunds a charge when Google answers 429 or 403, which bill
+  // nothing.
   const REFUND_SQL = photoStoreTest.REFUND_SQL;
   const a = await client.query(CHARGE_SQL, [1000, 1000]);
   await client.query(CHARGE_SQL, [1000, 1000]);

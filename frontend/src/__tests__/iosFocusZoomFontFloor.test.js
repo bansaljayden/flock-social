@@ -1,60 +1,4 @@
-/**
- * iOS FOCUS-ZOOM FLOOR — every focusable text control computes to >= 16px.
- *
- * THE BUG THIS EXISTS TO STOP COMING BACK. Flock ships as a Capacitor app, so
- * every screen is a WKWebView. WKWebView zooms the whole viewport when a
- * focused <input>, <select> or <textarea> has a computed font-size under 16px.
- * It was hit on a real device on the Birdie composer and on the venue and
- * admin dashboards. It is not a design choice and no screen benefits from it.
- *
- * THE FIX UNDER TEST is two rules in src/index.css, and only 16px on the
- * control itself can deliver it:
- *
- *   1. A TOKEN RE-SCOPE. App.js writes nearly every field as an INLINE style,
- *      `style={{ fontSize: 'var(--t-body)' }}` and friends. An inline
- *      declaration outranks any normal stylesheet rule, so no base rule can
- *      beat it. But `var()` resolves against the ELEMENT'S OWN computed custom
- *      properties, so redefining the four sub-16px roles on input/textarea/
- *      select makes those same inline declarations compute to 16px, with no
- *      !important and without editing App.js. This is what reaches Birdie.
- *   2. A font-size FLOOR for controls that declare no size of their own
- *      (Tailwind preflight otherwise gives them the parent's size).
- *
- * WHAT THIS FILE ACTUALLY VERIFIES, AND WHAT IT ONLY SCANS.
- *
- *   jsdom implements no cascade resolution, no var() substitution and no
- *   media queries, so `getComputedStyle` cannot answer "what size does this
- *   field render at". Nothing here pretends otherwise. Instead:
- *
- *   - The stylesheet is PARSED and the declared values are the thing under
- *     test. Change --t-meta's control-scoped value to 12px and this goes red
- *     with the measured number.
- *   - The cascade is RE-DERIVED here, not observed: selector specificity is
- *     computed by the counter in this file and compared, which is how the
- *     "does the floor beat .lpd-input" question is answered. That counter
- *     handles the selector shapes this repo actually uses (type, class,
- *     attribute, :not() of a simple selector, descendant). It is not a
- *     general CSS engine, and it is asserted against known selectors below
- *     so a wrong answer shows up as a failing self-check rather than a
- *     silently passing suite.
- *   - Token resolution for App.js's inline styles is SIMULATED: the token
- *     values are read out of the control-scoped rule in index.css and
- *     substituted into the `var(--t-*)` each field declares. That is a real
- *     end-to-end check of the App.js surface, but it is arithmetic on source
- *     text, not a render.
- *   - Everything else is an explicit SOURCE SCAN and says so at the
- *     assertion.
- *
- *   NOT COVERED, on purpose: whether iOS itself honours the floor (only a
- *   device can say), anything injected at runtime (there is none — the repo
- *   creates no controls via createElement or innerHTML), and layout fallout
- *   from fields getting taller.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** iOS FOCUS-ZOOM FLOOR — every focusable text control computes to >= 16px. */
 
 const fs = require('fs');
 const path = require('path');
@@ -116,11 +60,7 @@ const px = (value) => {
 
 /* ── specificity ──────────────────────────────────────────────────────── */
 
-/**
- * (ids, classes, types) for one compound/complex selector.
- * :not() contributes the specificity of its argument, which is exactly why the
- * floor rule's :not([type=...]) chain outranks a bare class rule.
- */
+/** (ids, classes, types) for one compound/complex selector. */
 function specificity(selector) {
   let s = selector.trim();
   let ids = 0;
@@ -184,12 +124,7 @@ const targetsControl = (selectorList) =>
       /\[contenteditable/i.test(s)
     );
 
-/**
- * Selectors that carry no tag name but are applied to a control in JSX.
- * Derived from the className values actually present on control elements, so
- * a new class rule under 16px on a field is caught even though the selector
- * never says "input".
- */
+/** Selectors that carry no tag name but are applied to a control in JSX. */
 function controlClassNames() {
   const names = new Set();
   for (const file of ALL_FILES) {
@@ -203,16 +138,7 @@ function controlClassNames() {
   return names;
 }
 
-/**
- * Every <input>/<textarea>/<select> opening tag in a JS source, with line no.
- *
- * SearchInputLocal counts as one. It is App.js's own field component and it
- * renders an input or, with as="textarea", a textarea, passing the style prop
- * that decides the font size straight through. Fields move to it one at a
- * time to keep typing off the app's render path, and each one that moved used
- * to leave this scan, which is the only place the 16px focus-zoom floor is
- * checked against the JSX rather than against the stylesheet.
- */
+/** Every <input>/<textarea>/<select> opening tag in a JS source, with line no. */
 function controlTags(source) {
   const out = [];
   const re = /<(input|textarea|select|SearchInputLocal)\b/g;
@@ -258,34 +184,15 @@ function allStyleRules() {
   return out;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   KNOWN OUTSTANDING — sub-16px sizes on controls that this agent does not
-   own and could not edit. Each is a one-line fix in someone else's file.
-
-   A NEW offender anywhere fails the suite. An entry here that has since
-   been fixed does NOT fail it: several changes work this repo in parallel
-   and a correct fix should never break a test. Prune by hand when fixed.
-   ═══════════════════════════════════════════════════════════════════════ */
+/* Known outstanding — sub-16px sizes on controls that this agent does not own and could
+   not edit. */
 const KNOWN_OUTSTANDING = [
-  // .lpd-input (the LiveDemo field) was listed here at 15px; its owner fixed
-  // it to 16px at source on 2026-08-14 and the entry was pruned, per the rule
-  // above.
-  //
-  // src/components/ui/placeholders-and-vanish-input.js was listed here for a
-  // Tailwind `text-sm` (14px) on the shadcn vanish input, annotated "zero
-  // callers, so this is dormant". The bundle audit on 2026-08-26 confirmed the
-  // zero-callers half and acted on it: that component, and ten more like it,
-  // were imported by nothing in the repo and appeared in no built chunk, so
-  // they were deleted rather than restyled. A deleted file cannot have a font
-  // size, and the assertion below that every entry names a file that EXISTS
-  // would have gone red on the deletion. Pruned, per the rule above.
+  // A deleted file cannot have a font size, and the assertion below that every entry
+  // names a file that EXISTS would have gone red on the deletion.
 ];
 
 const isKnown = (file) => KNOWN_OUTSTANDING.some((k) => rel(file) === k.file);
 
-/* ═══════════════════════════════════════════════════════════════════════
-   1. VIEWPORT — pinch zoom must keep working
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('viewport meta does not trade pinch zoom for a fix it cannot deliver', () => {
   const html = readFile(INDEX_HTML);
@@ -296,9 +203,8 @@ describe('viewport meta does not trade pinch zoom for a fix it cannot deliver', 
   });
 
   it('never sets user-scalable=no or maximum-scale', () => {
-    // Both fail WCAG 1.4.4 (Resize Text), and Safari has ignored them for
-    // FOCUS zoom since iOS 10 — so they break the working thing and do not
-    // fix the broken one. The floor in index.css is the actual fix.
+    // Both fail WCAG 1.4.4 (Resize Text), and Safari has ignored them for FOCUS zoom
+    // since iOS 10 — so they break the working thing and do not fix the broken one.
     expect(viewport).not.toMatch(/user-scalable/i);
     expect(viewport).not.toMatch(/maximum-scale/i);
     expect(viewport).not.toMatch(/minimum-scale/i);
@@ -309,9 +215,6 @@ describe('viewport meta does not trade pinch zoom for a fix it cannot deliver', 
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   2. THE TOKEN RE-SCOPE — what makes App.js's inline styles land at 16px
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('index.css re-scopes the sub-16px type roles on form controls', () => {
   const css = stripComments(readFile(INDEX_CSS));
@@ -351,9 +254,6 @@ describe('index.css re-scopes the sub-16px type roles on form controls', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   3. THE FLOOR RULE — for controls that declare no size of their own
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('index.css floors font-size on controls that declare no size', () => {
   const css = stripComments(readFile(INDEX_CSS));
@@ -373,9 +273,8 @@ describe('index.css floors font-size on controls that declare no size', () => {
   });
 
   it('exempts the control types that never trigger focus zoom', () => {
-    // Forcing 16px onto a range slider or a hidden file picker changes paint
-    // for no benefit — neither can zoom the viewport. The photo-crop and
-    // camera zoom sliders are range inputs.
+    // Forcing 16px onto a range slider or a hidden file picker changes paint for no
+    // benefit — neither can zoom the viewport.
     for (const type of ['checkbox', 'radio', 'file', 'color', 'range']) {
       expect(floorRule.selector).toContain(`:not([type="${type}"])`);
     }
@@ -383,9 +282,6 @@ describe('index.css floors font-size on controls that declare no size', () => {
 
   it('outranks a single-class rule — the :not() chain is load-bearing', () => {
     // SOURCE-DERIVED, not observed: specificity is computed by this file.
-    // A bare `input` selector is (0,0,1) and loses to .lpd-input (0,1,0),
-    // which is 15px. The :not([type=...]) chain lifts it above every class
-    // rule in the build, which is why no !important is needed anywhere.
     const floor = spec(floorRule.selector);
     expect(cmpSpec(floor, [0, 1, 0])).toBeGreaterThan(0);
     expect(cmpSpec(floor, [0, 1, 1])).toBeGreaterThan(0);
@@ -413,9 +309,6 @@ describe('index.css floors font-size on controls that declare no size', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   4. THE APP SURFACE — every token-driven field resolves to >= 16px
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('every var(--t-*) field in the app resolves to at least 16px', () => {
   const css = stripComments(readFile(INDEX_CSS));
@@ -466,9 +359,6 @@ describe('every var(--t-*) field in the app resolves to at least 16px', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   5. REGRESSION SWEEP — nothing new may declare a control under 16px
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('no stylesheet rule puts a focusable control under 16px', () => {
   const classNames = controlClassNames();
@@ -476,9 +366,6 @@ describe('no stylesheet rule puts a focusable control under 16px', () => {
   const offenders = allStyleRules()
     .filter((r) => {
       if (!/font-size/i.test(r.body)) return false;
-      // A rule for a field's ::placeholder sizes the hint, not the field: iOS
-      // zooms by the focused control's own computed size, which stays 16px
-      // (the Nest's Birdie field draws its hint at 15px so it fits at 320).
       if (r.selector.split(',').every((s) => /::placeholder\s*$/.test(s.trim()))) return false;
       const hitsControl =
         targetsControl(r.selector) ||
@@ -521,9 +408,6 @@ describe('no inline style puts a focusable control under 16px', () => {
   }
 
   it('SOURCE SCAN: any literal px under 16px is a known handoff', () => {
-    // An inline literal is the ONE thing the index.css floor cannot reach:
-    // a normal stylesheet declaration loses to the style attribute, and the
-    // token re-scope only helps fields written as var(--t-*).
     const unexpected = offenders.filter((o) => !isKnown(o.file));
     expect(
       unexpected.map((o) => `${rel(o.file)}:${o.line} <${o.tag}> ${o.size}px`)
@@ -531,9 +415,6 @@ describe('no inline style puts a focusable control under 16px', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   6. THE HANDOFF LIST IS ITSELF UNDER TEST
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('the known-outstanding list stays meaningful', () => {
   it('every entry names a file that exists', () => {
@@ -549,12 +430,6 @@ describe('the known-outstanding list stays meaningful', () => {
   });
 
   it('nothing is left that the floor cannot reach', () => {
-    // This was NOT empty when the floor was written: ModerationSheet.js's
-    // report textarea was an inline literal 13px, which no stylesheet rule
-    // can override. Its owner fixed it to 16px on 2026-08-14, so the floor
-    // plus the token re-scope now cover every focusable control in the app.
-    // If this list ever grows again, a field has shipped with a hardcoded
-    // sub-16px literal and only its own file can fix it.
     const unreachable = KNOWN_OUTSTANDING.filter((k) => !k.reachedByFloor);
     expect(unreachable.map((k) => k.file)).toEqual([]);
   });

@@ -1,19 +1,6 @@
 /**
- * A SECOND COLLECTOR MUST NOT REBUILD THE BASELINES (2026-09-05).
- *
- * The baseline refresh is corpus-wide: it rebuilds every venue from all 3.3M
- * weekly rows in one transaction under withCorpusWriteLock. Two collectors on
- * two crons means one stalls on that lock for the whole rebuild while its own
- * run clock keeps ticking, and the corpus gets 36 full rebuilds a day instead
- * of 24, on the same Postgres that serves production. The holdout-city
- * collector therefore passes --no-baseline-refresh; the hourly PA run owns the
- * rebuild, and covers every city because the statement is not city-scoped.
- * (Since 2026-11-19 a rebuild runs only when due, targeted in short chunks
- * before the sweep, or full at the tail after a repair; one collector still
- * owns both.)
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/holdoutCollector.test.js
+ * The baseline refresh is corpus-wide: it rebuilds every venue from all 3.3M weekly rows
+ * in one transaction under withCorpusWriteLock.
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -24,10 +11,6 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collect
 
 test('the flag exists, is read from argv, and gates the refresh as a branch', () => {
   assert.match(src, /const skipBaselines = process\.argv\.includes\('--no-baseline-refresh'\);/);
-  // Since 2026-10-30 the branch rebuilds only when a rebuild is due (weekly
-  // stamps newer than the baselines, or the daily hour), and says which.
-  // Asked with the run's start, so the daily hour is the hour the run began
-  // (2026-11-19: the 08:00 UTC run's tail read 09:03 as the daily hour).
   assert.match(src, /if \(!skipBaselines\) \{\n(\s+\/\/[^\n]*\n)*\s+let rebuild;\n\s+try \{\n\s+rebuild = await collectedBaselinesDue\(pool, \{ at: runStartedAt \}\);/);
   // The targeted rebuild runs before the sweep, under the same flag, and the
   // tail runs only the full one (2026-11-19).
@@ -78,11 +61,6 @@ test('the collector still only ever asks BestTime by id, so the new-venue allowa
 });
 
 test('a refused run exits non zero, so a green cron cannot mean nothing was collected', () => {
-  // The ceiling refusal used to console.error and return, which ended the
-  // process with status 0. Railway paints that green. A new city's service is
-  // the most likely thing to trip a stale ceiling, so it is the most likely
-  // thing to fail silently, which is the shape of the ninety-day gap this
-  // file's header exists to prevent.
   const at = src.indexOf('if (venues.length > maxCredits) {');
   assert.ok(at > -1, 'the ceiling check is gone');
   // Just this if-block: the next branch has its own end-and-return shape.
@@ -131,9 +109,8 @@ test('a holdout hour sweeps the holdout city first, then the training cities, sa
 });
 
 test('half a holdout flag is refused, not guessed at', () => {
-  // --holdout-city with no hours would either never fire or, read the other
-  // way, take every hour from the training cities. Both are wrong and the
-  // difference is invisible in a log, so it refuses.
+  // holdout-city with no hours would either never fire or, read the other way, take every
+  // hour from the training cities.
   assert.match(src, /if \(HOLDOUT\.misconfigured\) \{/);
   assert.match(src, /REFUSED: --holdout-city needs --holdout-utc-hours/);
   const at = src.indexOf('if (HOLDOUT.misconfigured)');

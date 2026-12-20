@@ -1,23 +1,4 @@
-// An earlier change — the unauthenticated demo's abuse limits, and the class they
-// belong to.
-//
-// The finding: routes/publicCrowd.js kept its per-IP counters in a Map whose
-// "memory guard" was `if (ipHits.size > 5000) ipHits.clear()`. An attacker
-// cycling 5000 source addresses reset every counter in the process — their own
-// included — at will, so the limiter got WEAKER the harder it was pushed. The
-// response cache had the identical shape (`if (cache.size > 500)
-// cache.clear()`), where a wipe converts every cached answer back into a paid
-// Google call. Both now use the repo's solved pattern (routes/guest.js,
-// utils/places.rememberKnownVenue, utils/probeBudget.js): expire first, then
-// bounded eviction in an order that favours the attacker least, never clear().
-//
-// These tests pin the BEHAVIOUR, not the comments. probeBudget.js documents
-// its own defences at length, and three comment/code divergences shipped this
-// week elsewhere — so the documented-but-untested parts of probeBudget are
-// pinned here too, alongside the dev-mode rate-limit toggle in server.js,
-// which must be impossible to trip in a misconfigured production fleet.
-//
-// Run: node --test  (from backend/)
+// These tests pin the BEHAVIOUR, not the comments.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -43,10 +24,8 @@ test('demo: a spent attacker cannot shake their counter loose by flooding addres
   }
   assert.strictEqual(allowDemo(attacker), false, 'the limit itself');
 
-  // The flood is seeded directly (5000 allowed requests would trip the global
-  // day cap first — which is itself part of why this flood is expensive to
-  // mount for real). Each junk address has consumed exactly one hit, the way a
-  // rotating-source flood looks.
+  // The flood is seeded directly (5000 allowed requests would trip the global day cap
+  // first — which is itself part of why this flood is expensive to mount for real).
   const now = Date.now();
   for (let i = 0; i < IP_MAX_ENTRIES; i++) ipHits.set(`junk-${i}`, [now]);
 
@@ -152,14 +131,7 @@ test('no clear() is reachable from a request path in publicCrowd.js', () => {
   assert.match(src, /function resetDemoLimitsForTest/, 'the reset helper still anchors this split');
 });
 
-// ── 3. The dev-mode rate-limit toggle in server.js ──────────────────────────
-//
-// Every limiter is disabled when `isDev` is true. The verdict this section
-// pins: isDev can ONLY be true when NODE_ENV is the exact lowercase string
-// 'development'. An unset NODE_ENV, 'production', 'staging', 'test', a stray
-// space, or a case difference all leave every limiter armed — the fail-safe
-// direction. (Matched per line, never across lines: server.js is CRLF and a
-// multi-line literal would silently never match.)
+// Every limiter is disabled when `isDev` is true.
 
 test('rate limits: the dev bypass keys on exactly one strict comparison', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -175,10 +147,8 @@ test('rate limits: the dev bypass keys on exactly one strict comparison', () => 
   // would arm the bypass fleet-wide.
   assert.strictEqual((src.match(/\bisDev\s*=/g) || []).length, 1, 'isDev is assigned exactly once');
 
-  // Every no-op passthrough middleware in the file is guarded by `isDev ?` and
-  // paired with a real rateLimit() in its other arm. A bypass keyed on
-  // anything else (say `!isProduction`, which is true on an UNSET NODE_ENV)
-  // fails the count.
+  // Every no-op passthrough middleware in the file is guarded by `isDev ?` and paired
+  // with a real rateLimit() in its other arm.
   const bypasses = (src.match(/\(_req, _res, next\) => next\(\)/g) || []).length;
   const guarded = (src.match(/isDev \? \(_req, _res, next\) => next\(\) : rateLimit\(\{/g) || []).length;
   assert.strictEqual(bypasses, guarded, 'every limiter bypass must be the isDev arm of a rateLimit ternary');
@@ -193,12 +163,6 @@ test('rate limits: the dev bypass keys on exactly one strict comparison', () => 
   }
 });
 
-// ── 4. probeBudget: documented defences, now held by tests ──────────────────
-//
-// spamBudgets.test.js and upstreamBudgets.test.js already pin: the day
-// rollover keeping the rolling hour, prune keeping a live hour, '5' and 5
-// sharing one bucket, unknown identities denied, the daily ceiling, and a
-// spent attacker surviving a flood. What was documented but NOT tested:
 
 test('probeBudget: eviction runs to the low-water mark, least consumed first', () => {
   const realNow = Date.now;
@@ -216,10 +180,8 @@ test('probeBudget: eviction runs to the low-water mark, least consumed first', (
     for (let i = 1; i <= 101; i++) assert.strictEqual(b.allow(i), true);
 
     const remembered = (id) => b.remaining(id).daily < 50;
-    // Stopping at the ceiling instead of the low-water mark is the documented
-    // CPU DoS: a map held at the ceiling re-sorts on every allow(). Here the
-    // one prune evicted 11 entries, so ids 1..11 (least consumed, earliest
-    // anchored) are gone and everything later is kept.
+    // Stopping at the ceiling instead of the low-water mark is the documented CPU DoS: a
+    // map held at the ceiling re-sorts on every allow().
     for (let i = 1; i <= 11; i++) {
       assert.strictEqual(remembered(i), false, `flood id ${i} should have been evicted`);
     }
@@ -234,10 +196,8 @@ test('probeBudget: eviction runs to the low-water mark, least consumed first', (
 });
 
 test('probeBudget: coercible non-identities are refused, never coerced onto a real user', () => {
-  // keyOf documents that without its type gate, Number(true) === 1 and
-  // Number([9]) === 9 — a stray boolean or one-element array would spend a
-  // REAL user's allowance. The refusal alone is not the defence; the intact
-  // budget of users 1 and 9 is.
+  // keyOf documents that without its type gate, Number(true) === 1 and Number([9]) === 9
+  // — a stray boolean or one-element array would spend a REAL user's allowance.
   const b = createUserBudget({ name: 't', hourly: 5, daily: 5 });
   for (const bad of [true, false, [9], ['7'], [1], new Number(5), { valueOf: () => 3 }]) {
     assert.strictEqual(b.allow(bad), false, `${JSON.stringify(bad)} must be refused`);
@@ -257,10 +217,8 @@ test('probeBudget: remaining() is a read, not a charge', () => {
 });
 
 test('probeBudget: check and charge are one synchronous act — no TOCTOU window', () => {
-  // allow() consumes at the moment it approves; there is no separate
-  // "reserve then commit" a concurrent request could interleave with. Pinned
-  // by exhausting the budget through interleaved callers and counting exactly
-  // `hourly` approvals, never one more.
+  // allow() consumes at the moment it approves; there is no separate "reserve then
+  // commit" a concurrent request could interleave with.
   const b = createUserBudget({ name: 't', hourly: 4, daily: 4 });
   let approvals = 0;
   for (let i = 0; i < 20; i++) {

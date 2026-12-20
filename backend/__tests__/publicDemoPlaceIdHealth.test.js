@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GET /api/public/demo/venue/:placeId — a junk place id is not a Places outage.
-//
-// The demo card is unauthenticated and its id is the caller's to choose. The
-// route length-checked the id and then recorded every non-404 answer from
-// Place Details as a Places failure, so three requests for an id that never
-// decoded (Google answers 400 INVALID_ARGUMENT naming the place id) were
-// FAILURE_STREAK_ALARM, and the "Google Places is failing" email is sent once
-// per UTC day: a stranger could spend that day's alert before a real outage.
-//
-// The shared details path already reads that answer as Google working
-// (utils/placesHealth.js isPlaceNotFoundAnswer, commit 90741b64); the demo now
-// asks the same predicate, and refuses an id no place id could be
-// (utils/places.js isPlaceIdShaped) before it calls Google at all. A dead API
-// key, which also answers INVALID_ARGUMENT, still counts.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

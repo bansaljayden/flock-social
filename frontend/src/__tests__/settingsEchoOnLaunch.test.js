@@ -1,14 +1,4 @@
-/**
- * The account's pins, flock order and interests are not sent back to it on
- * every launch.
- *
- * pullSettings delivers them and the flock-settings-loaded listener in App.js
- * adopts them as fresh arrays, which re-ran the effects that persist them, and
- * those queued the same three lists straight back: a PATCH
- * /api/users/settings on every boot (measured 2026-10-07 on the local stack,
- * body {"pinnedFlockIds":[],"flockOrder":[],"userInterests":[]}). One that
- * lands just after a change made on another device writes that change away.
- */
+/** The account's pins, flock order and interests are not sent back to it on every launch. */
 const fs = require('fs');
 const path = require('path');
 jest.mock('../services/api', () => ({

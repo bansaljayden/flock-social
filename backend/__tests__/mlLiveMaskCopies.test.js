@@ -1,28 +1,5 @@
-// ---------------------------------------------------------------------------
-// MASKED COPIES OF THE REALTIME TRAINING ROWS, UNDER node --test.
-//
-// Four of the crowd model's live features are built from a venue's past live
-// readings, and with no reading serving sends their missing values. The live
-// feed stopped on 2026-11-25 and 2.8.0-starling trained on almost no row in
-// that state. prepare_features.py can append copies of the realtime training
-// rows with those features masked (FLOCK_LIVE_MASK_COPIES=on; off by default,
-// in-memory preparation only), and train_model.py, evaluate_model.py,
-// quick_eval.py and final_refit_gate.py each tell a copy from an original row.
-//
-// This runs scripts/ml/train/test_live_mask_copies.py: off writes what the
-// preparation always wrote; on appends exactly the copies the rule calls for,
-// in order, everything but the masked features the source row's; the trainer
-// checks each copy against its source, still refuses a cell with more original
-// rows than the frame it was fitted on, and reports every earlier number on
-// original rows with the two copy populations beside them; the two refusals;
-// the final refit's policy check; and an end-to-end miniature (prepare, train
-// 20 small trees, evaluate, point gate), off and on. A golden mismatch under
-// numpy or pandas versions other than the goldens' is reported as SKIP, shown
-// here as a diagnostic. Skipped, not failed, where Python with pandas,
-// scikit-learn and xgboost is absent.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Four of the crowd model's live features are built from a venue's past live readings,
+// and with no reading serving sends their missing values.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

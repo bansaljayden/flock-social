@@ -1,7 +1,4 @@
-// A score whose slowest lookup took a second or more says which lookup it was
-// (services/mlPredictor.js noteSlowLookups), and each kind of slow read speaks
-// at most once every ten seconds, so eight venues scored side by side make one
-// line. A quick score says nothing.
+// A quick score says nothing.
 const { test } = require('node:test');
 const assert = require('node:assert');
 

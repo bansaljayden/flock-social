@@ -1,14 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE LABEL QUARANTINE IN SQL (services/labelQuarantine.json, 2026-11-27).
-//
-// Two readers of ml_training_data filter the quarantined window inside their
-// own query: the older CSV export (scripts/ml/exportCsv.js) and the admin
-// Model card (services/moneyHub.js). Here both run against the real schema
-// (the migration chain), on rows that sit on every side of the window, so the
-// NULLs of weekly and spring rows are Postgres's to judge, not a regex's.
-//
-// Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-label-quarantine-sql';
@@ -89,10 +79,6 @@ test('the older CSV export leaves out exactly the live rows dated inside the win
     new Set(CASES.filter((c) => c.kept && c.mode === 'realtime').map((c) => ids[c.tag])));
 });
 
-// The admin Model card. One served forecast and one live reading on each of
-// the two days either side of each edge of the window, every pair inside the
-// card's pairing rules, and each forecast carrying its own date as its model
-// version, so the versions the card reports name exactly the days it graded.
 const CARD_DAYS = [
   { date: '2026-10-21', kept: true },
   { date: '2026-10-22', kept: true },

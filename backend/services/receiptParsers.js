@@ -1,38 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// RECEIPTS, READ (2026-11-05).
-//
-// services/receiptInbox.js hands each forwarded receipt here and gets back
-// what the bill was for, in figures the money hub can store. Nothing in this
-// file touches the database or the network: every function takes the email
-// as Resend returns it and answers with data.
-//
-// ONE PARSER PER FORMAT, NOT PER VENDOR. Most bills arrive in one of a few
-// layouts that many vendors share: Stripe's receipt, the App Store receipt,
-// Google's payment receipt, FastSpring's order receipt, Cloudflare's invoice
-// notice and a shop's order email. Each parser reads its layout's own words
-// ("Amount paid", "Renews", "Order total"), so a new vendor that bills
-// through Stripe needs no code here at all.
-//
-// WHAT COMES BACK
-//   { kind: 'receipt', format, merchant, site, paidOn, currency, totalCents,
-//     reference, refund, bills: [{ title, product, amountCents, cadence,
-//     periodStart, periodEnd, renewsOn, inApp }] }
-//   { kind: 'not_receipt', why }  a notice from a billing address that is not
-//                                 a charge: a failed payment, a shipped order,
-//                                 a renewal reminder
-//   { kind: 'unreadable', why }   it reads like a receipt and the figures could
-//                                 not be found, so a person has to look
-// Amounts are integer cents in the receipt's own currency, tax included,
-// because a bill on the expense list is what left the account. A receipt with
-// several items (the App Store) gives each item its share of the tax. Dates
-// are YYYY-MM-DD as printed on the receipt.
-//
-// NOTHING PERSONAL IS READ. A receipt carries the payer's name, postal
-// address, card digits and, on the App Store, the device's name. No field
-// below is taken from those parts: the billing blocks are never parsed, and
-// an App Store item's device line is skipped by its position.
-// ---------------------------------------------------------------------------
+// Nothing in this file touches the database or the network: every function takes the
+// email as Resend returns it and answers with data.
 
 // A receipt bigger than this is not one any vendor sends; reading less keeps
 // the regular expressions below cheap on whatever arrives.
@@ -69,9 +37,6 @@ function textLines(text) {
     .filter(Boolean);
 }
 
-// Every pass below reads the text once, front to back, whatever arrives: a
-// comment or a tag left open never makes a pattern scan to the end again for
-// each one after it.
 
 // Comments go. One left open hides the rest, as it does in a browser.
 function dropComments(s) {
@@ -87,10 +52,8 @@ function dropComments(s) {
   }
 }
 
-// The blocks whose text is never part of the mail as read (the head, styles,
-// scripts), from the opening tag to its closing one. One with no closing tag
-// is left in, and once a closing tag is known to be missing it is not looked
-// for again.
+// The blocks whose text is never part of the mail as read (the head, styles, scripts),
+// from the opening tag to its closing one.
 const NOT_TEXT = /<(head|style|script|title|noscript|template)\b/gi;
 
 function dropNotText(s) {
@@ -118,9 +81,8 @@ function dropNotText(s) {
   return out + s.slice(at);
 }
 
-// HTML as the lines a reader sees: every block (a cell, a row, a paragraph, a
-// line break) ends a line, inline tags (a span, a link, bold) do not. A tag
-// left open at the end is dropped with the rest, as a browser drops it.
+// HTML as the lines a reader sees: every block (a cell, a row, a paragraph, a line break)
+// ends a line, inline tags (a span, a link, bold) do not.
 function htmlToLines(html) {
   const s = dropNotText(dropComments(String(html || '').slice(0, MAX_BODY_CHARS)))
     .replace(/<(br|hr)\b[^>]*>?/gi, '\n')
@@ -129,9 +91,6 @@ function htmlToLines(html) {
   return textLines(decodeEntities(s));
 }
 
-// ---------------------------------------------------------------------------
-// Money and dates
-// ---------------------------------------------------------------------------
 
 const CURRENCY_SYMBOLS = [
   ['US$', 'USD'], ['CA$', 'CAD'], ['C$', 'CAD'], ['AU$', 'AUD'], ['A$', 'AUD'], ['NZ$', 'NZD'],
@@ -215,9 +174,8 @@ function dateIn(text) {
   return good.length ? good[0].v : null;
 }
 
-// "Sep 15\u2013Oct 15, 2026", "Dec 15, 2026 \u2013 Jan 15, 2027": the period
-// a charge covers, as Stripe prints it above the items it covers. A receipt
-// in a day-first locale prints "13 Oct \u2013 13 Nov 2026" instead.
+// "Sep 15\u2013Oct 15, 2026", "Dec 15, 2026 \u2013 Jan 15, 2027": the period a charge
+// covers, as Stripe prints it above the items it covers.
 const RANGE = /^([A-Za-z]{3,9})\.?\s(\d{1,2})(?:,\s(\d{4}))?\s*[\u2013\u2014-]\s*([A-Za-z]{3,9})\.?\s(\d{1,2}),\s(\d{4})$/;
 const RANGE_DAY_FIRST = /^(\d{1,2})\s([A-Za-z]{3,9})\.?(?:,?\s(\d{4}))?\s*[\u2013\u2014-]\s*(\d{1,2})\s([A-Za-z]{3,9})\.?,?\s(\d{4})$/;
 
@@ -276,9 +234,6 @@ function monthBefore(ymdStr) {
   return { start: `${y}-${pad2(m)}-01`, end: `${y}-${pad2(m)}-${pad2(lastDayOfMonth(y, m))}` };
 }
 
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
 
 // Hosts that carry a payment processor's own links, never the merchant's.
 const PROCESSOR_HOST = /(^|\.)(stripe\.com|stripe-images\.s3\.amazonaws\.com|fastspring\.com|onfastspring\.com|apple\.com|mzstatic\.com|google\.com|gstatic\.com|googleusercontent\.com|paypal\.com|paypalobjects\.com|cloudflare\.com|example\.invalid)$/i;
@@ -376,11 +331,8 @@ const receipt = (fields) => ({ kind: 'receipt', refund: false, site: null, refer
 const notReceipt = (why) => ({ kind: 'not_receipt', why });
 const unreadable = (why) => ({ kind: 'unreadable', why });
 
-// ---------------------------------------------------------------------------
-// STRIPE: "Receipt from <merchant>", the amount, "Paid on <date>", then the
-// items under the period they cover, and "Amount paid" at the foot. One bill
-// per receipt: what the receipt says was paid.
-// ---------------------------------------------------------------------------
+// "Receipt from <merchant>", the amount, "Paid on <date>", then the items under the
+// period they cover, and "Amount paid" at the foot.
 
 function looksLikeStripe(mail, lines) {
   return /\bst-Email\b/.test(mail.html || '')
@@ -491,14 +443,8 @@ function parseStripe(mail) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// THE APP STORE. Two layouts are in use. The older is a table with a copy of
-// itself for phones further down (class aapl-mobile-div), so only the part
-// before that copy is read. The newer puts each item in its own lockup table.
-// Either way an item is its app's name, then its product ("Plus (Monthly)",
-// "Usage Credits (50)"), then a renewal line, the type and the device, then
-// its price. One bill per item, each with its share of the tax.
-// ---------------------------------------------------------------------------
+// The older is a table with a copy of itself for phones further down (class
+// aapl-mobile-div), so only the part before that copy is read.
 
 // Lines inside an item that are never its product.
 const APPLE_META = /^(Renews|Renewal|Renewed|Expires|Expired|Ends|Ended|In-App Purchase|Report a Problem|Write a Review|Free Trial|Trial|Cancel|Manage)\b/i;
@@ -594,13 +540,11 @@ function parseApple(mail) {
   });
 }
 
-// ---------------------------------------------------------------------------
 // GOOGLE PAYMENTS. A Cloud payment reads "Your payment amount of $8.18 to
 // Google was received on Nov 1, 2026. Payment for: Google Cloud". Google bills
 // Cloud on the 1st for the month before, so that month is the period. Other
 // Google purchases ("You've made a purchase from Google") are read too, and
 // the inbox decides what they are.
-// ---------------------------------------------------------------------------
 
 function parseGooglePayment(mail) {
   const lines = mail.text ? textLines(mail.text) : htmlToLines(mail.html);
@@ -650,9 +594,8 @@ function parseGooglePayment(mail) {
       bills: [{ title: clip(product, 80), product: clip(product, 120), amountCents: money.cents, cadence: 'one_time', periodStart: null, periodEnd: null, renewsOn: null, inApp: false }],
     });
   }
-  // Google's own words for a Cloud payment, in a layout this does not know: a
-  // person looks, rather than the bill being dropped as a notice. Any other
-  // Google payment is somebody's own, and nothing is kept of it.
+  // Google's own words for a Cloud payment, in a layout this does not know: a person
+  // looks, rather than the bill being dropped as a notice.
   const said = `${flat} ${mail.subject || ''}`;
   if (/payment received|received your payment/i.test(said) && /google cloud/i.test(said)) {
     return unreadable('the Google Cloud payment could not be read');
@@ -660,11 +603,6 @@ function parseGooglePayment(mail) {
   return notReceipt('a Google payments notice, not a Google Cloud payment');
 }
 
-// ---------------------------------------------------------------------------
-// FASTSPRING: "Your Order", each item as "<name> \u2013 $30.00 x 1", then
-// "Tax:" and "Total:". The receipt carries no date, so the email's own date is
-// the day it was paid.
-// ---------------------------------------------------------------------------
 
 function parseFastSpring(mail) {
   const lines = mail.text ? textLines(mail.text) : htmlToLines(mail.html);
@@ -709,11 +647,7 @@ function parseFastSpring(mail) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// CLOUDFLARE: "Your invoice is available", "Invoice ID", "Due date" and
-// "Amount". The card on file is charged on the due date. The notice does not
-// say what the invoice is for.
-// ---------------------------------------------------------------------------
+// "Your invoice is available", "Invoice ID", "Due date" and "Amount".
 
 function parseCloudflare(mail) {
   const lines = mail.text ? textLines(mail.text) : htmlToLines(mail.html);
@@ -736,12 +670,8 @@ function parseCloudflare(mail) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// A SHOP'S ORDER EMAIL, the fallback for every other sender on the list: an
-// order total, an order date or the email's own date, an order number and the
-// first item. A one-time charge. Shipping and delivery notices are not
-// charges.
-// ---------------------------------------------------------------------------
+// A shop's order email, the fallback for every other sender on the list: an order total,
+// an order date or the email's own date, an order number and the first item.
 
 function parseShopOrder(mail) {
   const subject = String(mail.subject || '');
@@ -784,12 +714,8 @@ function parseShopOrder(mail) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// The dispatcher. The inbox names the layout each listed sender's mail is in
-// (`format`), so what a receipt says can never pick a parser for it. With no
-// format, the sender's domain picks it, and Stripe's layout is recognised by
-// its words, because merchants send it from their own domains too.
-// ---------------------------------------------------------------------------
+// The inbox names the layout each listed sender's mail is in (`format`), so what a
+// receipt says can never pick a parser for it.
 
 const PARSERS = {
   stripe: parseStripe,

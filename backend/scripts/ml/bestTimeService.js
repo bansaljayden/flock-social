@@ -1,18 +1,5 @@
-// ---------------------------------------------------------------------------
-// BestTime API Wrapper — placeholder-ready
-// When BESTTIME_API_KEY is not set, functions return null gracefully.
-//
-// Error contract (both fetchers, so callers can protect the corpus + quota):
-//   return null            → venue-level "no data" (genuine 404 / no analysis).
-//                            Weekly caller may mark the venue 404 and move on.
-//   throw err.transient    → BestTime outage / rate limit / network. Caller
-//                            must NOT mark the venue; retry-or-bail per venue.
-//   throw err.fatal        → key/account-level failure (401/402/403: bad key,
-//                            out of credits, forbidden). NOTHING venue-specific
-//                            can be concluded; caller must abort the whole run
-//                            immediately or every remaining venue gets falsely
-//                            marked and the corpus is poisoned for the cycle.
-// ---------------------------------------------------------------------------
+// BestTime API Wrapper — placeholder-ready When BESTTIME_API_KEY is not set, functions
+// return null gracefully.
 
 const { sleep } = require('./config');
 
@@ -31,10 +18,6 @@ function getKey() {
 // BestTime is ever logged: see logSafe.js for why, and for the fixed labels.
 const { labelFor, failureReason, describeError } = require('./logSafe');
 
-// At most this many bytes of a failure body are read, and for at most this
-// long: the reason is a nicety, and a body that never ends must not hold a
-// lookup for the rest of its thirty seconds. Each chunk is clipped to what is
-// left of the allowance BEFORE it is copied.
 const REASON_MAX_BYTES = 4096;
 const REASON_MAX_MS = 5000;
 async function readBoundedText(response) {
@@ -76,11 +59,7 @@ function classifyHttpFailure(status, context) {
     e.transient = true;
     return e;
   }
-  // 401/402/403 = key-level: invalid key, OUT OF CREDITS (402), forbidden.
-  // Before this classification these fell through to `return null`, and
-  // collectWeekly marked every remaining venue besttime_status='404' — one
-  // expired key or exhausted quota mid-run silently poisoned the whole corpus
-  // cycle. The run must stop, not "skip".
+  // The run must stop, not "skip".
   if (status === 401 || status === 402 || status === 403) {
     const e = new Error(`BestTime ${status} (${context}) — key/credits problem, aborting run`);
     e.fatal = true;
@@ -97,36 +76,15 @@ function classifyHttpFailure(status, context) {
 // "terminated" / UND_ERR_SOCKET is undici dropping a connection mid-body.
 const NETWORK_ERR_RE = /aborted|timeout|terminated|UND_ERR_SOCKET|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|fetch failed/i;
 
-// THE DEADLINE LASTS UNTIL THE BODY HAS BEEN READ. `await fetch()` resolves
-// when the response HEADERS arrive, and this used to clear its timer right
-// there, so the `.json()` each caller ran next had no deadline at all: a body
-// that trickled in, or stalled after prompt headers, held the caller for as long
-// as the connection stayed open. In the realtime sweep that is a call slot held
-// with no end, and the sweep's drain waits for every slot, so one such answer
-// could keep the collector alive until its three-hour watchdog and cost every
-// hourly run in between. utils/upstream.js describes the same trap. The body is
-// now read here, inside the deadline; an abort mid-body rejects the read with
-// "This operation was aborted", which NETWORK_ERR_RE already counts as ours.
-// A failed status is answered from the status alone and its body is cancelled
-// unread, unless the caller asks for { withReason: true }: then up to
-// REASON_MAX_BYTES of it are read for up to REASON_MAX_MS and `reason` is one
-// of the fixed labels above. Only the weekly lookup asks. A by-name lookup
-// spends an admission whether or not it finds the venue, and the reason is
-// what tells "no foot traffic data" from "no venue at that address". The live
-// sweep and the harvest never use it, so they never wait on a failure body.
-// Returns { response, data }, with data null when the status failed.
+// utils/upstream.js describes the same trap.
 async function fetchJsonWithTimeout(url, options, ms, { withReason = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     if (response.ok) {
-      // A 200 whose body is not JSON is a gateway page or a cut answer, not a
-      // verdict on the venue. Returned as null it marked the venue 404, spent
-      // its admission for nothing and reset the error count, so an outage that
-      // answers 200 with HTML walked the whole list without tripping the bail.
-      // It is transient; and the parse error's own text (a quote of the body)
-      // goes nowhere.
+      // A 200 whose body is not JSON is a gateway page or a cut answer, not a verdict on
+      // the venue.
       try {
         return { response, data: await response.json() };
       } catch (err) {
@@ -211,40 +169,7 @@ async function fetchWeeklyForecast(venueName, venueAddress, existingVenueId) {
   }
 }
 
-// Fetch live busyness for a venue
-// Returns: { forecastedBusyness, liveBusyness, liveAvailable, hour, venueOpen }
-// Same error contract as fetchWeeklyForecast — before an earlier change this swallowed
-// EVERY failure into null, so a BestTime outage or a dead key looked identical
-// to "venue has no live data" and collectRealtime kept hammering the API for
-// thousands of venues with no way to bail.
-//
-// ---------------------------------------------------------------------------
-// WHICH OF THE TWO NUMBERS IS AN OBSERVATION. This endpoint always
-// answers with a forecast and sometimes also with a live reading, and the ONLY
-// thing that separates them is the flag:
-//
-//   venue_forecasted_busyness       BestTime's own PREDICTION for this moment.
-//                                   Always present for an analysed venue. Not
-//                                   foot traffic; a model output.
-//   venue_live_busyness             the live reading — but ONLY when
-//                                   venue_live_busyness_available is true.
-//                                   When it is false this field still carries a
-//                                   number, and that number is the forecast
-//                                   again. It is an echo, not evidence.
-//   venue_live_busyness_available   the flag. This is the whole discriminator.
-//
-// So a caller must never infer "this is live" from `liveBusyness != null`.
-// `liveAvailable` is normalised to a strict boolean below precisely so that a
-// missing, null or malformed flag can only ever read as false: mislabelling a
-// vendor forecast as an observation trains it at full confidence, while the
-// opposite mistake only downweights a real observation. Classification itself
-// lives in collectRealtime.classifyReading(), which is the single place the
-// mapping is written and the place the tests pin.
-//
-// This matters because nothing in ml_training_data recorded the flag until
-// 2026-08-13, and all 457,402 realtime rows collected before then are
-// permanently 'unknown' as a result. See migration 025's header.
-// ---------------------------------------------------------------------------
+// venue_forecasted_busyness BestTime's own PREDICTION for this moment.
 async function fetchLiveBusyness(venueId) {
   const apiKey = getKey();
   if (!apiKey) return null;
@@ -258,9 +183,6 @@ async function fetchLiveBusyness(venueId) {
     const { response, data } = await fetchJsonWithTimeout(
       `https://besttime.app/api/v1/forecasts/live?${params}`,
       { method: 'POST' },
-      // 20 s. A live answer normally lands in a second or two, but BestTime
-      // has slow hours: measured from outside at 03:50 UTC on 2026-09-04,
-      // live answers took 16-18 s. At 10 s (the first cut, down from 30)
       // every one of those was aborted here and the sweep's second half
       // wrote nothing, while at 30 s a burst of them once ran a sweep past
       // the next hour's trigger. The run-time budget in collectRealtime.js
@@ -286,22 +208,9 @@ async function fetchLiveBusyness(venueId) {
     return {
       forecastedBusyness: data.analysis?.venue_forecasted_busyness ?? null,
       liveBusyness: data.analysis?.venue_live_busyness ?? null,
-      // `=== true`, not `?? false`: the previous form left any truthy
-      // non-boolean (the string "false" among them) reading as "live data
-      // available", which would stamp a vendor forecast as an observation.
       liveAvailable: data.analysis?.venue_live_busyness_available === true,
-      // WHAT THE ANSWER SAYS ABOUT ITSELF, read where BestTime's documented
-      // live response puts it. This read `analysis.hour_analysis` and
-      // `analysis.venue_open` until 2026-09-26; neither key exists in the live
-      // response (hour_analysis belongs to the week forecast, venue_open to
-      // venue_info), so both were null on every call. Stored per reading by
-      // collectRealtime.js (migration 094).
-      //   hourStart        analysis.hour_start, the hour the live value is
-      //                    measured for (0-23), which is what separates a
-      //                    reading that lags the clock from one that does not
-      //   venueOpen        venue_info.venue_open, 'Open' / 'Closed' as sent
-      //   vendorLocalTime  venue_info.venue_current_localtime, the vendor's
-      //                    clock at the call, as sent
+      // What the answer says about itself, read where BestTime's documented live response
+      // puts it.
       hourStart: data.analysis?.hour_start ?? null,
       venueOpen: data.venue_info?.venue_open ?? data.analysis?.venue_open ?? null,
       vendorLocalTime: data.venue_info?.venue_current_localtime ?? null,
@@ -314,10 +223,8 @@ async function fetchLiveBusyness(venueId) {
 }
 
 module.exports = { fetchWeeklyForecast, fetchLiveBusyness, NETWORK_ERR_RE };
-// Also exported for harvestVenueFilter.js, which calls a different endpoint
-// under the same error contract and the same body deadline. A second copy of
-// either is how a 402 would come to mean "no venues here" in one collector and
-// "stop" in another.
+// Also exported for harvestVenueFilter.js, which calls a different endpoint under the
+// same error contract and the same body deadline.
 module.exports.classifyHttpFailure = classifyHttpFailure;
 module.exports.fetchJsonWithTimeout = fetchJsonWithTimeout;
 module.exports.failureReason = failureReason;

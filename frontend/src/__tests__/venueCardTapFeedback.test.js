@@ -1,21 +1,4 @@
-/**
- * THE VENUE CARD ANSWERS A TAP, AND SHOWS NO FIGURE IT DOES NOT HAVE.
- *
- *   - "How busy is it actually": a tap disabled the three options, which only
- *     changed the cursor, so on a phone nothing moved until the thank-you
- *     landed. The tapped option fills at once and the others dim.
- *   - The LIVE / ESTIMATED chip read "Loading..." in words while the crowd read
- *     was out, and then a grey pill in the chip's shape. The chip is gone
- *     (2026-11-06); the dial and the bars draw their own grey shapes and a
- *     screen reader is told in words.
- *   - A locked forecast blurred a "9 PM" that nobody measured, the same hour
- *     on every venue, closed ones included. The lines say the figure is in
- *     Flock Pro instead.
- *
- * The reality check is rendered. The card itself is mounted only as a lazy
- * chunk with forty props from App.js, so its half is read as source, the way
- * crowdDialCovered.test.js reads it.
- */
+/** The tapped option fills at once and the others dim. */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');

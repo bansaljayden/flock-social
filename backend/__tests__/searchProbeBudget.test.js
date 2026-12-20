@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// GET /api/users/search — THE SECOND DOOR INTO THE DIRECTORY, audit R4-I1
-// ---------------------------------------------------------------------------
-// 54100f4 metered `GET /api/users/:id/card` at 120/hour and 400/day, and the
-// round-4 audit confirmed that fix held on every axis it attacked. It closed
-// the ROUTE. It did not close the CLASS, because `/search` answers the same
-// question — "who is behind this identity, and what are they called?" — and
-// answers it BETTER, since it does not require guessing an id:
-//
-//     GET /api/users/search?q=aa      ->  up to 20 {id, name, profile_image_url}
-//
-// 676 two-character substrings is 676 requests, comfortably inside one
-// 15-minute apiLimiter window at 3,000/IP. Three characters (17,576) fits
-// inside a day at 288,000/IP. For any realistic user base that is the whole
-// table, with no id guessing and no 404s to filter out. Everything else about
-// the route was already right — LIKE metacharacters escaped, `q` capped,
-// blocked pairs mutually invisible, caller excluded, no email in the
-// projection — and none of it is a ceiling.
-//
-// It is also the only leading-wildcard `ILIKE '%…%'` in the backend, which no
-// index can serve, so every request is a sequential scan of `users` on the
-// 20-connection primary pool.
-//
-// WHAT THIS FILE PINS.
-//
-//   1. There IS a per-account ceiling, and it is the same shared
-//      utils/probeBudget.js mechanism /card, /friends and /flocks use — not a
-//      hand-rolled counter and not a borrowed one.
-//   2. Past the ceiling the route refuses, AND THE REFUSAL IS NOT A NEW
-//      ORACLE: it is byte-identical, status and body, to the ordinary
-//      no-matches answer. That is the discipline /card established when it
-//      folded its refusal into the existing 404.
-//   3. The refusal costs NO sequential scan. This is where this route
-//      deliberately diverges from /card, whose lookup is a primary-key seek
-//      and runs unconditionally for timing parity. Here the expensive query IS
-//      the metered resource, so a gate behind it would meter nothing.
-//   4. The ceiling is sized for a TYPED gesture, and it is per ACCOUNT: one
-//      account spending its allowance must not throttle anybody else.
-//
-// No database. pool.query is a fixture dispatcher keyed on the SQL CLAUSE
-// UNDER TEST, and an unrecognised statement is RECORDED and asserted against.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -63,10 +21,7 @@ for (const [id, name] of [[1, 'Alice'], [2, 'Bob'], [3, 'Carol']]) {
     profile_image_url: null, bio: null,
   };
 }
-// The directory the walk is trying to harvest. `Aaron` is there so the walk's
-// very FIRST two-character combination ("aa") already returns rows: the point
-// of the case is that the harvest is real from request one and still gets cut
-// off, not that the walker has to be lucky about where the alphabet starts.
+// The directory the walk is trying to harvest.
 const DIRECTORY = [{ id: 9, name: 'Aaron Blake', profile_image_url: null }];
 for (let id = 10; id < 60; id++) DIRECTORY.push({ id, name: `Person ${id}`, profile_image_url: null });
 
@@ -84,20 +39,6 @@ pool.query = (text, params = []) => {
     return Promise.resolve({ rows: u ? [{ ...u }] : [], rowCount: u ? 1 : 0 });
   }
   // The route under test, keyed on the PREDICATE it scans with.
-  //
-  // This used to also require the literal `SELECT id, name, profile_image_url`,
-  // and that half went stale the day the avatar column was wrapped in the house
-  // `CASE WHEN LENGTH(profile_image_url) > 12000 THEN NULL` guard that eight
-  // other list reads already carried. The select list stopped reading that way,
-  // this matcher stopped firing, the statement fell into `unknown`, and every
-  // count below went to zero — a route with no meter at all would have looked
-  // exactly the same. A projection is tuned whenever somebody trims what a list
-  // read puts on the wire, so it is the wrong thing to identify a route by.
-  //
-  // `FROM users WHERE name ILIKE $1` is not a projection. It is the
-  // leading-wildcard sequential scan that IS the metered resource here, it is
-  // the only one in the backend, and it cannot change without the finding this
-  // file pins changing with it.
   if (has('FROM users WHERE name ILIKE $1')) {
     searchScans++;
     // The fixture answers a literal substring match, unescaping the two
@@ -151,15 +92,11 @@ test('R4-I1: /search is metered by the shared per-user probe budget, not by noth
   assert.match(source, /searchProbeBudget\.allow\(req\.user\.id\)/,
     'the budget must be charged against the authenticated account id');
 
-  // A SEPARATE budget from the card's. Sharing one counter would either starve
-  // the card (whose gesture is ~7x more frequent) or hand an enumerator the
-  // card's 400-wide lane into a route that needs no id at all.
+  // A SEPARATE budget from the card's.
   assert.notStrictEqual(searchProbeBudget, cardProbeBudget,
     'search and card must not share one counter — different gestures, different rates');
 
-  // A search is TYPED and a card open is a TAP, so this ceiling is deliberately
-  // tighter. The floor is what a person with a debounced search box can
-  // actually produce; the roof is where it would stop being a control.
+  // A search is TYPED and a card open is a TAP, so this ceiling is deliberately tighter.
   assert.ok(searchProbeBudget.limits.hourly >= 40,
     `hourly ceiling ${searchProbeBudget.limits.hourly} is too tight for a debounced search box`);
   assert.ok(searchProbeBudget.limits.hourly < cardProbeBudget.limits.hourly,
@@ -241,12 +178,8 @@ test('R4-I1: a refused search runs NO sequential scan', async () => {
   searchScans = 0;
   for (let i = 0; i < 25; i++) await search(`term${i}`, 1);
 
-  // This is the deliberate divergence from /card, and it is the DoS half of the
-  // finding. /card's lookup is a primary-key seek, so running it unconditionally
-  // costs nothing and buys timing parity. This route's query is the backend's
-  // only leading-wildcard ILIKE — an unindexable sequential scan of `users` on
-  // the 20-connection primary pool. If it still ran, the budget would meter
-  // nothing at all.
+  // /card's lookup is a primary-key seek, so running it unconditionally costs nothing and
+  // buys timing parity.
   assert.strictEqual(searchScans, 0,
     'a refused search still ran the sequential scan the budget exists to prevent');
   assertModelled();
@@ -269,15 +202,8 @@ test('R4-I1: one account spending its allowance does not throttle another', asyn
 });
 
 test('R4-I1: a person typing a name character by character is nowhere near the ceiling', async () => {
-  // A debounced search box sends one request per settled prefix, so a six-
-  // character name is up to six requests. Ten full searches typed that way is
-  // the heaviest realistic hour, and it must not come close to refusing.
-  //
-  // THIS CASE ALREADY EARNED ITS KEEP: the first version of the budget was
-  // 60/hour, which is exactly the 60 requests below, so a heavy but entirely
-  // legitimate hour landed on the ceiling. That is why the assertion is
-  // "headroom remains" rather than a restatement of the constant — a ceiling
-  // set to the worst legitimate case is a bug report waiting to happen.
+  // A debounced search box sends one request per settled prefix, so a six- character name
+  // is up to six requests.
   const typed = ['P', 'Pe', 'Per', 'Pers', 'Perso', 'Person'];
   for (let round = 0; round < 10; round++) {
     for (const prefix of typed) {
@@ -300,10 +226,8 @@ test('R4-I1: every route in users.js that answers "who is this" carries a budget
     .readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8')
     .replace(/\r\n/g, '\n');
 
-  // This is the assertion that would have caught R4-I1 in an earlier change: it names
-  // the QUESTION rather than the route, so a third door has to declare itself.
-  // If a new route selects another account's name or avatar, add it here with
-  // its budget — or state in one line why it is not a probe.
+  // If a new route selects another account's name or avatar, add it here with its budget
+  // — or state in one line why it is not a probe.
   const DIRECTORY_ROUTES = [
     { path: "'/search'", budget: 'searchProbeBudget' },
     { path: "'/:id/card'", budget: 'cardProbeBudget' },
@@ -317,11 +241,6 @@ test('R4-I1: every route in users.js that answers "who is this" carries a budget
       `${p} answers "who is behind this identity" and no longer charges ${budget}`);
   }
 
-  // GET /suggested is the third route that emits names and avatars and it is
-  // deliberately NOT on the list: its projection is derived from the caller's
-  // OWN accepted flock memberships (`fm1.user_id = $1`), so it cannot be
-  // steered at a stranger and the result set is a fixed function of the
-  // caller's own graph. There is no caller-chosen parameter to iterate.
   const sug = source.indexOf("router.get('/suggested'");
   assert.notStrictEqual(sug, -1, '/suggested moved; re-check the reasoning above');
   const sugBody = source.slice(sug, source.indexOf('\nrouter.', sug + 1));

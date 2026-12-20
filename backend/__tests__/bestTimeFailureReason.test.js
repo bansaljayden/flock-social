@@ -1,24 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// A FAILED BESTTIME LOOKUP SAYS WHAT IT MEANT, AND NEVER WHAT IT SAID.
-//
-// A by-name forecast spends one of the month's 100 admissions whether it finds
-// the venue or not, and a bare "(404)" cannot tell "BestTime has no foot
-// traffic for this place" from "no venue at that name and address". So the
-// weekly lookup reads the failure body and logs what it meant. The rules, each
-// pinned below:
-//   * no body text is ever logged, only one of the fixed labels. The key rides
-//     in the query string, and the first two versions of this, which redacted
-//     free text, leaked it through a cut, an encoding and an overlap;
-//   * at most REASON_MAX_BYTES are read, and nothing past that is copied;
-//   * a body that never finishes is given up on at five seconds, and the
-//     status still classifies the call, whatever the body holds;
-//   * only the weekly lookup reads a failure body. Everyone else's is
-//     cancelled unread, so its connection goes back to the pool.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/bestTimeFailureReason.test.js
-// ---------------------------------------------------------------------------
+// The rules, each pinned below: * no body text is ever logged, only one of the fixed
+// labels.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -120,9 +102,6 @@ test('a message that is not a string cannot knock the status out of its class', 
 });
 
 test('a 200 that says Error, or JSON that does not parse, logs no body text either', async (t) => {
-  // The fixed-label rule covers every path that logs, not only the failed
-  // status: an OK answer can carry an error message, and a JSON parse error
-  // quotes the text it choked on.
   const secretish = `api_key_private=${KEY}`;
   const bodies = [
     // An OK answer that says Error is a venue-level miss.

@@ -1,70 +1,4 @@
-/**
- * THE TABLE LINE AND THE READ BEHIND IT.
- *
- * components/venue/TableAvailability.js chooses the words for a venue's table
- * summary; lib/tableSummaries.js asks the server for the summaries, one POST
- * per list, one GET per detail, a minute's cache under both. This file pins
- * both halves:
- *
- *   1. Every wording branch, the compact forms (verdict first, so a cut row
- *      keeps it), the singular, fits_now null counted with no verdict, the
- *      party the server echoed winning over the caller's, nothing said when
- *      there is nothing to say, and no em dash in any of it.
- *   2. Stale: nothing live, the busy hours still said, and nothing more.
- *   3. Busy hours: consecutive hours fold into one range per day, the range
- *      nearest to now on the venue's clock comes first, at most two, the day
- *      said once when both share it, the AM/PM and midnight edges of the
- *      range label, and none said at all for a summary with no zone. Then the
- *      map plate's rows, and the chat's and the plan's gate and names.
- *   4. The party defaults: two outside a flock, the flock's going count inside
- *      one from two up, clamped to what the server accepts.
- *   5. The read: ids asked for in one tick go as one POST, deduplicated, split
- *      at fifty; a fresh answer is not asked for again; a minute later it is;
- *      an id the server left out is remembered as "no data" under the place,
- *      for every party, and draws nothing; the GET's 404 is the same silence;
- *      a failed read keeps what was known; answers past five minutes are
- *      dropped; nothing goes out signed out; the hooks ask on mount, again
- *      each minute, stop on unmount, render only for their own places, do not
- *      subscribe while parked, and catch a write landing before they subscribe.
- *
- * MUTATIONS RUN AGAINST THIS FILE (2026-10-23), each applied to the source
- * by a script, the suite run, the file restored, the failing tests recorded
- * as the run printed them (50 tests in the suite):
- *
- *   - tableLineText: "Table open now" for every party in the compact form
- *     (the `n === TABLE_PARTY_DEFAULT` test dropped)
- *       -> 3 failed: "a table that fits says so, with the number", "the
- *          compact form keeps the number for any party but two", "the
- *          compact form is one truncating line with no caption"
- *   - tableLineText: the stale check removed
- *       -> 5 failed, "a stale sensor says nothing live" first among them
- *   - tableLineText: 'tables' for a count of one
- *       -> 1 failed: "one table takes its singular"
- *   - busyRanges: consecutive hours no longer folded (`h === prev + 1` made
- *     always false)
- *       -> 3 failed, "consecutive hours fold into one range per day" among them
- *   - busyHoursText: the two-range cap dropped (the slice removed)
- *       -> 2 failed: "at most two ranges, nearest first", "the compact line
- *          takes one range even when there are two"
- *   - tableSummaries: distinctPlaceIds no longer deduplicates
- *       -> 1 failed: "a flock's places are its vote rows and its venue cards,
- *          once each". The POST test did NOT catch this one: the pending set
- *          each tick's ids are gathered in deduplicates on its own, so the
- *          request path is covered twice and the helper's own test is what
- *          guards the helper.
- *   - tableSummaries: TABLE_SUMMARY_BATCH_MAX raised to 500
- *       -> 1 failed: "more than fifty ids go as several POSTs"
- *   - tableSummaries: the freshness check removed from requestTableSummaries
- *       -> 3 failed, "a fresh answer is not asked for again within the
- *          minute, and is after it" among them
- *   - tableSummaries: the signed-out gate removed from canAsk
- *       -> 1 failed: "nothing goes out signed out"
- *   - tableSummaries: the GET's 404 rethrown (the catch removed)
- *       -> 3 failed, "the GET's 404 is a remembered no-data answer" among them
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false tableAvailability
- */
+/** Stale: nothing live, the busy hours still said, and nothing more. */
 
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
@@ -107,9 +41,6 @@ const {
   hourLabel,
 } = TableAvailabilityModule;
 
-// The venue's zone is this machine's, so a local Date below is the same wall
-// clock on the venue's clock and the "nearest" answers do not move with the
-// machine running the suite.
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const live = (over = {}) => ({
@@ -136,9 +67,6 @@ beforeEach(() => {
   api.getTableSummary.mockReset();
 });
 
-// ---------------------------------------------------------------------------
-// 1. the words
-// ---------------------------------------------------------------------------
 
 describe('the live sentence', () => {
   it('a table that fits says so, with the number', () => {
@@ -180,9 +108,8 @@ describe('the live sentence', () => {
   });
 
   it('tables open whose fit for the party is not known are counted with no verdict', () => {
-    // fits_now null: the server knows tables are open and not whether any
-    // seats the party (no seat count sent, no seating seen yet). The words
-    // say what it knows and nothing about what it does not.
+    // fits_now null: the server knows tables are open and not whether any seats the party
+    // (no seat count sent, no seating seen yet).
     expect(tableLineText(live({ fits_now: null, wait_minutes: null, open: 3 }), 5)).toBe('3 tables open');
     expect(tableLineText(live({ fits_now: null, wait_minutes: null, open: 3 }), 5, true)).toBe('3 tables open');
     expect(tableLineText(live({ fits_now: null, wait_minutes: null, open: 1 }), 5)).toBe('1 table open');
@@ -249,9 +176,6 @@ describe('the live sentence', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. stale
-// ---------------------------------------------------------------------------
 
 describe('a stale sensor', () => {
   const stale = live({ stale: true, busy_hours: [{ dow: 5, hour: 20 }, { dow: 5, hour: 21 }] });
@@ -271,9 +195,6 @@ describe('a stale sensor', () => {
     expect(tableCompactText(two, 5, FRIDAY_1930)).toBe('Usually full Fri 8 to 9 PM');
   });
 
-  // The caption under the lines went with the fine print (2026-11-28). What
-  // keeps a stale card honest is that its one line is the pattern, said as
-  // "Usually", and nothing in the present tense.
   it('the full form draws only the busy hours, no live line', () => {
     jest.useFakeTimers('modern');
     jest.setSystemTime(FRIDAY_1930);
@@ -295,9 +216,6 @@ describe('a stale sensor', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. busy hours
-// ---------------------------------------------------------------------------
 
 describe('busy hours', () => {
   it('consecutive hours fold into one range per day', () => {
@@ -427,9 +345,6 @@ describe('busy hours', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3b. the map plate
-// ---------------------------------------------------------------------------
 
 describe('the map plate', () => {
   const fs = require('fs');
@@ -437,11 +352,7 @@ describe('the map plate', () => {
   const MAP = fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8').replace(/\r\n/g, '\n');
 
   it('keeps the name and the rating in one row and gives the table line a row of its own', () => {
-    // The plate is a column of rows. A plate with no table line has one row
-    // and the layout it had before the line existed (measured: identical
-    // width, height, clamp and rating position for every pin without a line);
-    // only a plate with a line grows a second row. The row flex that used to
-    // wrap pushed the rating under any name wider than about 130px.
+    // The plate is a column of rows.
     expect(MAP).toContain('label.innerHTML = `<span class="mlb-label-main"><span class="mlb-label-name">${escapeHtml(venue.name || \'\')}</span>${ratingHtml}</span>`;');
     const plate = MAP.slice(MAP.indexOf('.mlb-marker-label {'), MAP.indexOf('.mlb-label-name {'));
     expect(plate).toMatch(/display: flex;\s*flex-direction: column;\s*align-items: flex-start;\s*row-gap: 2px;/);
@@ -459,9 +370,6 @@ describe('the map plate', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3c. the chat and the plan
-// ---------------------------------------------------------------------------
 
 describe('the chat and the plan', () => {
   const fs = require('fs');
@@ -498,9 +406,6 @@ describe('the chat and the plan', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. the party
-// ---------------------------------------------------------------------------
 
 describe('the party', () => {
   it('is two outside a flock and clamps to what the server accepts', () => {
@@ -559,9 +464,6 @@ describe('the party', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. the read
-// ---------------------------------------------------------------------------
 
 describe('the read', () => {
   beforeEach(() => {
@@ -574,14 +476,8 @@ describe('the read', () => {
 
   const answer = (ids) => Promise.resolve({ summaries: Object.fromEntries(ids.map((id) => [id, live({ party: 5 })])) });
 
-  // Moves the clock, settles what that started, then runs the zero-delay
-  // flush a timer that fired in the move will have scheduled. One more
-  // millisecond, not zero: the fake clock gives a timer created during a
-  // tick a due time of now plus one so it cannot loop, so a zero advance
-  // never reaches it. Called inside act, in an act of its own after the
-  // render whose effect armed the timer: an effect runs when its act closes,
-  // so a clock moved in the same act moves before the effect has scheduled
-  // anything.
+  // Moves the clock, settles what that started, then runs the zero-delay flush a timer
+  // that fired in the move will have scheduled.
   const tick = async (ms = 0) => {
     jest.advanceTimersByTime(ms);
     await settle();
@@ -1074,9 +970,8 @@ describe('the read', () => {
       const s = useTableSummary('a', 5);
       return <div data-testid="t">{s ? 'yes' : 'no'}</div>;
     }
-    // A layout effect runs after the render and before the subscriptions,
-    // which are passive effects: the window another surface's answer can
-    // land in.
+    // A layout effect runs after the render and before the subscriptions, which are
+    // passive effects: the window another surface's answer can land in.
     function Writer() {
       React.useLayoutEffect(() => { seedTableSummaryForTests('a', 5, live({ party: 5 })); }, []);
       return null;

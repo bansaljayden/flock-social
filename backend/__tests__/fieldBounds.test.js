@@ -1,44 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// EVERY FIELD HAS A MAXIMUM OF ITS OWN
-// ===========================================================================
-//
-// The JSON body limit in server.js was audited down from 1MB to 64KB. That was
-// a security fix, and it also silently made several fields sixteen times
-// smaller, because those fields had no maximum of their own: the parser's limit
-// WAS their limit. A bound that lives in another file moves whenever somebody
-// tunes an unrelated number there, and it cannot be reasoned about from the
-// route that accepts the value.
-//
-// This file covers the three routers that were audited for that:
-// routes/users.js, routes/venueProfile.js and routes/revenuecat.js.
-//
-// HOW IT ASSERTS, AND WHY IT IS BUILT THIS WAY
-//
-// Every ceiling is READ OUT OF THE ROUTE, never retyped here. Each field is then
-// driven over real HTTP at exactly its declared maximum (which must be accepted)
-// and at one past it (which must be a 400, before any query runs). So the test
-// does not encode "255"; it encodes "whatever routes/users.js says MAX_NAME is,
-// that is the largest name the route accepts and one more is refused". Raise a
-// constant and this file follows it. DELETE a constant, or stop enforcing one,
-// and this file fails. That is the same trick __tests__/bodyLimitAudit.test.js
-// plays on server.js, pointed at the routes instead of the parser.
-//
-// Two nets sit on top of the per-field cases:
-//
-//   * THE FIELD CENSUS. Every body()/query() field these three routers declare
-//     is extracted from their source and must appear in the probe table below.
-//     A field added to one of these routes without a bound cannot pass through
-//     unnoticed, because the census fails before anybody gets to the bound.
-//   * THE 8000-CHARACTER PROBE. bodyLimitAudit.test.js already fails any route
-//     that declares an isLength max above 8000 (its own CEILING, read out of
-//     that file rather than copied). So a field that ACCEPTS an 8000-character
-//     value has no declared maximum at all, and the body limit is doing the
-//     work. Every scalar field on these routes is probed with one.
-//
-// No database: pool.query / pool.connect are fixtures, and every statement is
-// logged so "refused before any query" is a fact rather than a hope.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -56,9 +16,6 @@ delete process.env.PAYWALL_ENABLED;
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8');
 
-// ---------------------------------------------------------------------------
-// 1. The ceilings, read out of the routes that own them
-// ---------------------------------------------------------------------------
 function num(rel, re, what) {
   const m = re.exec(read(rel));
   assert.ok(m, `${rel} must still declare ${what} — the field-bounds audit reads it`);
@@ -118,11 +75,8 @@ const DEFAULT_JSON_BODY_BYTES = (() => {
   return v;
 })();
 
-// ---------------------------------------------------------------------------
-// 2. The column widths those ceilings claim to come from
-// ---------------------------------------------------------------------------
-// The comment in routes/users.js says MAX_NAME is users.name's width. A comment
-// cannot say that truthfully for long; this reads the migration.
+// The column widths those ceilings claim to come from The comment in routes/users.js says
+// MAX_NAME is users.name's width.
 function usersColumnWidth(column) {
   const src = read('migrations/000_bootstrap.sql');
   const table = /CREATE TABLE IF NOT EXISTS users \(([\s\S]*?)\n\);/.exec(src);
@@ -166,9 +120,6 @@ test('the RevenueCat id ceiling is int4, because users.id is SERIAL', () => {
     'users.id must still be SERIAL, or the int4 ceiling above is the wrong ceiling');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Fixtures: a pool that answers, and an authenticate that does not query
-// ---------------------------------------------------------------------------
 const pool = require('../config/database');
 
 let handlers = [];
@@ -205,8 +156,6 @@ const revenuecatRouter = require('../routes/revenuecat');
 
 const app = express();
 // The SAME ceiling production serves these routes with, read out of server.js.
-// A probe that 413s instead of 400ing would be measuring the parser rather than
-// the route, and this keeps that distinction honest.
 app.use(express.json({ limit: DEFAULT_JSON_BODY_BYTES }));
 app.set('io', null);
 app.use('/api/users', usersRouter);
@@ -236,9 +185,7 @@ async function call(method, pathname, body) {
   return { status: res.status, text, bytes: body === undefined ? 0 : Buffer.byteLength(JSON.stringify(body)) };
 }
 
-// The account the profile routes read. A PASSWORD account, so the email-change
-// branch takes the "possession already proved" path rather than demanding a
-// freshly minted OAuth token.
+// The account the profile routes read.
 const PASSWORD = 'Correct1Horse';
 let PASSWORD_HASH;
 test.before(async () => { PASSWORD_HASH = await bcrypt.hash(PASSWORD, 10); });
@@ -251,16 +198,10 @@ const accountRow = () => ({
   profile_image_url: null, token_version: 0,
 });
 
-// The one directory row GET /api/users/search is answered with. It is a NAMED
-// row rather than an empty list on purpose: an empty list is also what this
-// file's dispatcher returns when nothing matched, so a fixture key that goes
-// stale is indistinguishable from a working one until something asserts on the
-// rows. The search case below does.
+// The one directory row GET /api/users/search is answered with.
 const SEARCH_HIT = { id: 2, name: 'Bea', profile_image_url: null };
 
-// The venue profile's own writes, PUT and POST. Each is one statement that
-// opens with a WITH (a claim's first listing is written onto an unbound Roost
-// plan in that same statement), so these are not anchored at the start.
+// The venue profile's own writes, PUT and POST.
 const PROFILE_UPDATE = /UPDATE venue_profiles SET business_name = COALESCE/i;
 const PROFILE_INSERT = /INSERT INTO venue_profiles \(user_id, business_name/i;
 
@@ -274,16 +215,7 @@ function DEFAULT_HANDLERS() {
     [/^SELECT id FROM users WHERE/i, () => ({ rows: [] })],
     [/FROM user_settings/i, () => ({ rows: [] })],
     [/INSERT INTO user_settings/i, () => ({ rows: [{ settings: {} }] })],
-    // GET /api/users/search, keyed on the predicate it scans with. This read
-    // `/^SELECT id, name, profile_image_url/` until the avatar column was
-    // wrapped in the house `CASE WHEN LENGTH(profile_image_url) > 12000 THEN
-    // NULL` guard the other list reads carry, which moved the statement out
-    // from under a start-anchored match on the select list. Nothing went red:
-    // the statement simply fell through to the dispatcher's empty default,
-    // which answers every unmodelled query the same way. A projection is tuned
-    // whenever somebody trims what a list read puts on the wire, so key on the
-    // WHERE instead: `name ILIKE $1` is the backend's only leading-wildcard
-    // match and it names this route alone.
+    // GET /api/users/search, keyed on the predicate it scans with.
     [/FROM users WHERE name ILIKE \$1 AND id != \$2/i, () => ({ rows: [SEARCH_HIT] })],
     [/FROM venue_profiles WHERE google_place_id/i, () => ({ rows: [] })],
     [PROFILE_UPDATE, () => ({ rows: [{ id: 3, business_name: 'Bar' }] })],
@@ -294,9 +226,8 @@ function DEFAULT_HANDLERS() {
   ];
 }
 
-// Attempt limiters in routes/users.js are per-process and per-account, and this
-// file drives the same account dozens of times. Clear them between cases or the
-// tenth email probe is a 429 that says nothing about a bound.
+// Attempt limiters in routes/users.js are per-process and per-account, and this file
+// drives the same account dozens of times.
 const T = usersRouter.__testing;
 function clearLimiters() {
   T.proofFailures.clearAll();
@@ -309,26 +240,16 @@ const wrote = (re) => log.filter((q) => re.test(q.sql));
 const noWrites = () => log.filter((q) => /^(INSERT|UPDATE|DELETE)/i.test(q.sql)
   || /^WITH\b.*\b(INSERT INTO|UPDATE \w+(?: \w+)? SET|DELETE FROM)\b/i.test(q.sql));
 
-// ---------------------------------------------------------------------------
-// 4. THE CENSUS: no field on these routes escapes this file
-// ---------------------------------------------------------------------------
-// Extracted from the source, so adding `body('newThing')` to any of the three
-// routers fails here until it is probed below. This is the part that makes the
-// rest of the file a policy rather than a snapshot.
+// No field on these routes escapes this file Extracted from the source, so adding
+// `body('newThing')` to any of the three routers fails here until it is probed below.
 const PROBED_FIELDS = {
   'routes/users.js': new Set([
     'name', 'email', 'phone', 'interests', 'bio', 'current_password', 'new_password',
     'url', 'venmo_username', 'cashapp_cashtag', 'zelle_identifier', 'q',
-    // PUT /api/users/phone-discovery. Its bound is its TYPE rather than a
-    // length: isBoolean() has no width to overflow, so the probe below sends
-    // the oversized string at it and asserts the 400 comes from the type check.
     'enabled',
     // PUT /api/users/me/analytics. Bounded by its type the same way, and
     // stricter: only a JSON true or false passes, never a string of either.
     'optOut',
-    // PUT /api/users/me/privacy. One field is bounded by a list of two exact
-    // words ('everyone', 'friends'), the other by its type, a JSON true or
-    // false, like optOut above.
     'invitesFrom', 'showInSuggestions',
   ]),
   'routes/venueProfile.js': new Set([
@@ -341,10 +262,8 @@ const PROBED_FIELDS = {
 test('every field these routers declare is one this file bounds', () => {
   for (const [rel, probed] of Object.entries(PROBED_FIELDS)) {
     const src = read(rel);
-    // The negative lookbehind is not decoration: without it `pool.query('DELETE
-    // FROM …')` reads as a field called "DELETE FROM …" and the census fails on
-    // a SQL statement. express-validator's body()/query() are bare calls; every
-    // pool/client query is a method call on something.
+    // The negative lookbehind is not decoration: without it `pool.query('DELETE FROM …')`
+    // reads as a field called "DELETE FROM …" and the census fails on a SQL statement.
     const declared = new Set(
       [...src.matchAll(/(?<![.\w])(?:body|query)\('([A-Za-z_][A-Za-z0-9_]*)'\)/g)].map((m) => m[1])
     );
@@ -374,13 +293,8 @@ test('the body fields read by hand are bounded too', () => {
     'PATCH /api/users/settings must cap both the submitted payload and the merged result');
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE 8000-CHARACTER PROBE
-// ---------------------------------------------------------------------------
-// bodyLimitAudit.test.js fails any route file declaring an isLength max above
-// its CEILING. So a field that accepts a value that long has no declared
-// maximum, and the parser is its only bound. The number is read from that file
-// rather than copied, so the two audits cannot disagree about what "large" is.
+// THE 8000-CHARACTER PROBE bodyLimitAudit.test.js fails any route file declaring an
+// isLength max above its CEILING.
 const UNBOUNDED_PROBE = (() => {
   const src = read('__tests__/bodyLimitAudit.test.js');
   const at = src.indexOf('no route has grown a free-text field');
@@ -400,9 +314,6 @@ test('the probe is larger than every ceiling these routes declare', () => {
     if (label === 'users.PASSWORD' || label === 'users.SETTINGS_PAYLOAD' || label === 'users.SETTINGS_STORED') continue;
     assert.ok(v < UNBOUNDED_PROBE, `${label} is ${v}, at or past the ${UNBOUNDED_PROBE}-character probe`);
   }
-  // The password ceiling is deliberately generous (bcrypt reads 72 bytes; the
-  // bound exists so the number is chosen here rather than in server.js), so it
-  // gets its own probe rather than the shared one.
   assert.ok(U.PASSWORD < DEFAULT_JSON_BODY_BYTES, 'even the generous ceiling must be the route\'s, not the parser\'s');
 });
 
@@ -452,15 +363,9 @@ test('no scalar field on these routes accepts an 8000-character value', async ()
   }
 });
 
-// ---------------------------------------------------------------------------
-// 6. AT the ceiling, and one past it — driven from the routes' own numbers
-// ---------------------------------------------------------------------------
 
-// NOT 'x'. The first draft of this file padded with it and half the boundary
-// cases came back 400 for PROFANITY: "xxx" is on content-checker's wordlist, so
-// every probe was passing (or failing) for a reason that had nothing to do with
-// a length. A padding character has to be inert on every screen these routes
-// run, which is what the assertion below pins.
+// A padding character has to be inert on every screen these routes run, which is what the
+// assertion below pins.
 const PAD_CHAR = 'a';
 const pad = (n, ch = PAD_CHAR) => ch.repeat(n);
 
@@ -477,9 +382,7 @@ test('the padding these probes are built from is not itself refused', () => {
     'if "xxx" stops being profanity this note can go, but do not reintroduce it as padding on a hunch');
 });
 
-// A syntactically valid address of EXACTLY n characters. Domain labels are
-// capped at 63 by the spec and by validator.js, so the domain is built out of
-// several of them rather than one long one.
+// A syntactically valid address of EXACTLY n characters.
 function emailOfLength(n) {
   const local = pad(64, 'a');
   let domainLen = n - local.length - 1;
@@ -510,9 +413,6 @@ test('a name at MAX_NAME is stored and one character more is refused', async () 
 });
 
 test('a bio at MAX_BIO is stored and one character more is refused', async () => {
-  // users.bio is TEXT, so unlike name there is no column width behind this
-  // ceiling — the route's bound is the ONLY bound, which makes the refusal
-  // side of this probe the load-bearing half.
   clearLimiters();
   const at = await call('PUT', '/api/users/profile', { bio: pad(U.BIO), current_password: PASSWORD });
   assert.equal(at.status, 200, `a ${U.BIO}-character bio must be accepted: ${at.text}`);
@@ -527,9 +427,6 @@ test('a bio at MAX_BIO is stored and one character more is refused', async () =>
 });
 
 test('markup in a bio is stripped before it is stored, and the ceiling reads the stripped string', async () => {
-  // The bio is served to ANY authenticated user by GET /api/users/:id/card,
-  // so it takes the same freeText treatment as the name: what lands in the
-  // column is text, never markup.
   clearLimiters();
   const res = await call('PUT', '/api/users/profile', {
     bio: 'plans <b>rooftop</b> nights<script>alert(1)</script>', current_password: PASSWORD,
@@ -538,9 +435,6 @@ test('markup in a bio is stripped before it is stored, and the ceiling reads the
   const update = wrote(/^UPDATE users SET name/i)[0];
   assert.equal(update.params[6], 'plans rooftop nights');
 
-  // Measured after the strip: a value whose markup pushes it past the ceiling
-  // but whose TEXT is inside it must be accepted, which is the same direction
-  // the name field documents.
   clearLimiters();
   const wrapped = `<b>${pad(U.BIO)}</b>`;
   const stillFits = await call('PUT', '/api/users/profile', { bio: wrapped, current_password: PASSWORD });
@@ -549,11 +443,8 @@ test('markup in a bio is stripped before it is stored, and the ceiling reads the
 });
 
 test('an emptied bio reaches the UPDATE as a removal, and an absent one leaves the stored text alone', async () => {
-  // The statement is `bio = COALESCE($7, bio)`, so $7 decides everything: ''
-  // replaces the stored bio and NULL keeps it. The Edit Profile box sends ''
-  // when somebody deletes their bio, and that '' used to become NULL on the
-  // way in, so the old bio stayed on the person card any signed-in user can
-  // open while the form said the profile was updated.
+  // The statement is `bio = COALESCE($7, bio)`, so $7 decides everything: '' replaces the
+  // stored bio and NULL keeps it.
   const bioParam = async (body) => {
     clearLimiters();
     const res = await call('PUT', '/api/users/profile', { ...body, current_password: PASSWORD });
@@ -573,14 +464,6 @@ test('an emptied bio reaches the UPDATE as a removal, and an absent one leaves t
   assert.strictEqual(await bioParam({ bio: null }), null, 'an explicit null leaves the stored bio alone');
 });
 
-// MEASURED, NOT ASSUMED. The first draft of this test asserted that an address
-// at MAX_EMAIL is accepted, and it failed: validator.js's isEmail caps the whole
-// address at 254 characters, one below users.email's width, so the route's own
-// ceiling is a BACKSTOP that never fires today. That is worth knowing precisely
-// rather than guessing at, and it is worth checking in the direction that
-// matters, which is not "where does the refusal happen" but "can anything this
-// route accepts overflow the column". So this finds the real maximum by asking
-// the running route, and holds THAT against the column width.
 async function largestAcceptedEmailLength() {
   const put = async (n) => {
     clearLimiters();
@@ -607,12 +490,7 @@ test('nothing this route accepts as an email can overflow users.email', async ()
 });
 
 test('an address that GROWS when it is normalized cannot overflow the column either', async () => {
-  // An earlier pass, and the bug was in the fix rather than in the route:
-  // the first draft measured the raw address on the reasoning that
-  // normalizeEmail only shortens. It does not. Lowercasing U+0130 produces two
-  // code points, isEmail caps the local part at 64 BYTES rather than characters,
-  // and a 254-code-point address therefore normalizes to 286 and lands on a
-  // VARCHAR(255). This is that exact address.
+  // This is that exact address.
   const local = 'İ'.repeat(32); // 64 UTF-8 bytes, 32 code points, 64 once lowercased
   const domainLen = 254 - local.length - 1;
   const labels = [];
@@ -656,10 +534,7 @@ test('the search term is capped at the width of the column it is matched against
   const at = await call('GET', `/api/users/search?q=${pad(U.SEARCH)}`);
   assert.equal(at.status, 200, at.text);
   assert.equal(wrote(/FROM users/i).length, 1, 'a term at the ceiling must still be searched for');
-  // The fixture's own row, not merely a 200 with a list in it. A 200 carrying
-  // `{users: []}` is what a fall-through to the dispatcher's empty default
-  // looks like, so asserting the row is what makes a stale fixture key fail
-  // here instead of quietly answering nothing for every search case in the file.
+  // The fixture's own row, not merely a 200 with a list in it.
   assert.deepEqual(JSON.parse(at.text), { users: [SEARCH_HIT] },
     'the search statement was answered by the empty default, not by the handler written for it');
 
@@ -735,9 +610,6 @@ test('a Zelle identifier at its ceiling saves and one character more is refused'
   assert.deepEqual(noWrites(), []);
 });
 
-// ---------------------------------------------------------------------------
-// 7. interests — the field the finding was about
-// ---------------------------------------------------------------------------
 
 test('interests at MAX_INTERESTS x MAX_INTEREST_LEN is stored, and either dimension past it is a 400', async () => {
   clearLimiters();
@@ -765,10 +637,6 @@ test('interests at MAX_INTERESTS x MAX_INTEREST_LEN is stored, and either dimens
 });
 
 test('a structured interest never reaches the TEXT[] column', async () => {
-  // sanitizeArray DROPS objects and nested arrays rather than storing them, so
-  // before the rule was added `["ok", {"a":1}]` was silently stored as ["ok"]:
-  // a save that quietly means something other than what was sent. It is a 400
-  // now, and the shape is settled before the sanitizer rather than after it.
   for (const bad of [[{ a: 1 }], [['nested']], [null], [42], [true], 'not a list', { a: 1 }]) {
     clearLimiters();
     const res = await call('PUT', '/api/users/profile', { interests: bad, current_password: PASSWORD });
@@ -778,9 +646,7 @@ test('a structured interest never reaches the TEXT[] column', async () => {
 });
 
 test('an explicit null interests list is "leave it alone", not a validation error', async () => {
-  // optional() skips undefined, not null. The handler has always read a falsy
-  // value as "do not touch the column"; the chain must not be the thing that
-  // refuses what the handler knows how to serve.
+  // optional() skips undefined, not null.
   clearLimiters();
   const res = await call('PUT', '/api/users/profile', { interests: null, current_password: PASSWORD });
   assert.equal(res.status, 200, res.text);
@@ -816,12 +682,8 @@ test('an interest made entirely of markup is refused, not stored blank', async (
 });
 
 test('the interest ceilings are at least what the product\'s own vocabulary needs', () => {
-  // A bound can be wrong by being too SMALL, and nothing above catches that:
-  // every boundary case is driven from the constant, so tightening it moves the
-  // test with it. The floor is the interest vocabulary the product defines for
-  // itself. routes/events.js maps user interests onto Ticketmaster
-  // classifications, so its key set is the list this app has committed to
-  // understanding, and every one of them has to fit in the column at once.
+  // A bound can be wrong by being too SMALL, and nothing above catches that: every
+  // boundary case is driven from the constant, so tightening it moves the test with it.
   const src = read('routes/events.js');
   const map = /const interestToTM = \{([\s\S]*?)\n {6}\};/.exec(src);
   assert.ok(map, 'routes/events.js must still declare interestToTM; the floor below is read from it');
@@ -844,9 +706,8 @@ test('a Zelle identifier cannot BE markup on somebody else\'s bill-split screen'
   assert.equal(update.params[0], 'ava@example.com',
     'routes/billing.js interpolates this into the payment instructions other members read');
 
-  // And the wordlist runs on it, on the STRIPPED string, for the same reason it
-  // runs on interests: the value lands on somebody else's screen. The tag sits
-  // inside the word so that a screen placed before the strip would miss it.
+  // And the wordlist runs on it, on the STRIPPED string, for the same reason it runs on
+  // interests: the value lands on somebody else's screen.
   const slur = 'shit';
   const split = `${slur.slice(0, 2)}<b>${slur.slice(2)}`;
   assert.equal(moderateText(split).allowed, true, 'the probe must be invisible to a PRE-strip screen');
@@ -865,13 +726,7 @@ test('a slur wrapped in markup is caught, which is the whole reason the screen r
   const bare = await call('PUT', '/api/users/profile', { interests: [slur], current_password: PASSWORD });
   assert.equal(bare.status, 400, `"${slur}" must be screened out of interests: ${bare.text}`);
 
-  // The tag has to sit INSIDE the word, not around it. An earlier pass
-  // caught the first version using `<b>shit</b>`, which the wordlist flags
-  // either way (it tokenizes on the angle brackets), so the test passed whether
-  // the screen ran before or after the strip and proved nothing about the
-  // ordering it claimed to be about. A tag between two letters is what actually
-  // separates the two: "sh<b>it" is three harmless tokens before stripHtml and
-  // one slur after it.
+  // The tag has to sit INSIDE the word, not around it.
   const split = `${slur.slice(0, 2)}<b>${slur.slice(2)}`;
   assert.equal(moderateText(split).allowed, true, 'the probe must be invisible to a PRE-strip screen');
   assert.equal(moderateText(stripHtml(split)).allowed, false, 'and visible to a POST-strip one');
@@ -883,9 +738,6 @@ test('a slur wrapped in markup is caught, which is the whole reason the screen r
   assert.deepEqual(noWrites(), []);
 });
 
-// ---------------------------------------------------------------------------
-// 8. notificationPrefs — a key ceiling, and a write that merges
-// ---------------------------------------------------------------------------
 
 test('notificationPrefs accepts MAX_PREF_KEYS keys and refuses one more', async () => {
   const keys = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, true]));
@@ -913,12 +765,7 @@ test('an unknown key is still dropped rather than refused, and its value never r
 });
 
 test('a partial notificationPrefs write MERGES; it does not replace the other switches', async () => {
-  // COALESCE picks one side or the other. The owner who toggles "bookings" must
-  // not lose "reviews" and "weekly" as a side effect, and the owner who sends an
-  // object of unknown keys (which sanitizes to {}) must not have all three
-  // cleared. Asserted on the statement actually issued, because a comment
-  // claiming a merge and SQL that replaces is exactly this bug wearing a
-  // disguise.
+  // COALESCE picks one side or the other.
   clearLimiters();
   const res = await call('PUT', '/api/venue-profile', { notificationPrefs: { bookings: false } });
   assert.equal(res.status, 200, res.text);
@@ -937,17 +784,7 @@ test('a partial notificationPrefs write MERGES; it does not replace the other sw
 });
 
 test('every statement these routes issue binds exactly the parameters it names', async () => {
-  // An earlier pass, and the bug was mine. A SQL comment added inside the
-  // venue UPDATE contained a BACKTICK. That statement is a template literal, so
-  // the backtick ended the string, the rest of the query became a second literal
-  // joined to the first with ||, and JavaScript evaluated the whole thing to the
-  // truncated first half. It parsed, it linted, the route answered 200 against a
-  // fake pool, and what would have reached Postgres was an UPDATE naming seven
-  // placeholders with eleven parameters bound to it: "bind message supplies 11
-  // parameters, but prepared statement requires 7", on every venue profile save.
-  //
-  // The general property that catches it, checked over everything these routes
-  // actually issue rather than over one statement somebody remembered.
+  // A SQL comment added inside the venue UPDATE contained a BACKTICK.
   const drive = [
     ['PUT', '/api/venue-profile', { businessName: 'Bar', notificationPrefs: { bookings: true }, photoUrl: '/api/venues/photo?ref=a123' }],
     ['POST', '/api/venue-profile', { businessName: 'Bar', goals: ['more weeknights'] }],
@@ -986,9 +823,6 @@ test('every statement these routes issue binds exactly the parameters it names',
   }
 });
 
-// ---------------------------------------------------------------------------
-// 9. The venue profile's other ceilings, at the boundary
-// ---------------------------------------------------------------------------
 
 test('every venue text field is accepted at its ceiling and refused one past it', async () => {
   const cases = [
@@ -1042,9 +876,7 @@ test('venue prose cannot BE markup on the way into the column', async () => {
 });
 
 test('the CREATE route strips prose too, not just the update', async () => {
-  // The two chains are separate declarations and have drifted before (the PUT's
-  // validators were dead code entirely until the 2026-08-14 audit). Onboarding
-  // is where a profile's text is first written, so it needs its own case.
+  // Onboarding is where a profile's text is first written, so it needs its own case.
   clearLimiters();
   const res = await call('POST', '/api/venue-profile', {
     businessName: "<b>Joe's Bar</b>",
@@ -1069,9 +901,6 @@ test('a business name that is nothing but markup is refused on create', async ()
     'a markup-only name must not be promoted to venue_owner and stored blank');
 });
 
-// ---------------------------------------------------------------------------
-// 10. The RevenueCat webhook
-// ---------------------------------------------------------------------------
 
 const RC_SECRET = 'field-bounds-rc-secret';
 async function rc(body, secret = RC_SECRET) {
@@ -1085,9 +914,6 @@ async function rc(body, secret = RC_SECRET) {
   return { status: res.status, text: await res.text() };
 }
 
-// Comments are allowed to NAME the thing that was removed; code is not allowed
-// to be it. Same `codeOnly` idea __tests__/alertPreferences.test.js uses on the
-// em-dash scan, and the first draft of this test failed on its own explanation.
 const codeOnly = (src) => src.split('\n')
   .map((line) => { const at = line.indexOf('//'); return at === -1 ? line : line.slice(0, at); })
   .join('\n');
@@ -1103,12 +929,7 @@ test('the router mounts no parser of its own, because it could not take effect',
 });
 
 test('the shared-secret compare is constant time, and is length-guarded first', () => {
-  // The one property on this route no black-box test can observe: a compare that
-  // returns early on the first differing byte leaks the secret to somebody
-  // timing it, and /api/revenuecat is deliberately mounted with NO rate limiter
-  // (webhook retries must never be throttled), so there is nothing else slowing
-  // that measurement down. Pinned against the source, because the alternative is
-  // pinning it against nothing.
+  // Pinned against the source, because the alternative is pinning it against nothing.
   const src = codeOnly(read('routes/revenuecat.js'));
   assert.match(src, /crypto\.timingSafeEqual\(/,
     'the secret compare must be constant time; === leaks it byte by byte to a caller with a stopwatch');
@@ -1193,13 +1014,8 @@ test('an out-of-range id inside a TRANSFER is dropped, never sent to the int[] p
   }
 });
 
-// ---------------------------------------------------------------------------
-// 11. The bounds still fit the parser that serves them
-// ---------------------------------------------------------------------------
-// The point of giving a field its own maximum is undone if that maximum is
-// larger than the buffer the route is served with: the request would be a 413
-// before any validator saw it. Recomputed from the routes' own numbers, exactly
-// the way bodyLimitAudit.test.js recomputes its own.
+// Recomputed from the routes' own numbers, exactly the way bodyLimitAudit.test.js
+// recomputes its own.
 
 const PER_CHAR = 4; // worst-case UTF-8 bytes per code point; see server.js
 

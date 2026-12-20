@@ -1,29 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE HALF OF THE PLACES ALARM THAT ACTUALLY REACHES A PERSON
-// ---------------------------------------------------------------------------
-// utils/placesHealth.js counts the failures. server.js's money watch says so
-// with console.error and Sentry.captureMessage. On this deployment BOTH of
-// those are the same dead end the September outage already proved:
-//
-//   * console.error goes to the Railway log, and the Railway log carried
-//     "[PublicDemo] Places search failed: HTTP 429" thousands of times for five
-//     days while nobody read it. That is the failure, not the fix.
-//   * Sentry is a NO-OP here. instrument.js disables it when SENTRY_DSN is
-//     unset, and it is unset in production — the boot log prints
-//     "Sentry DISABLED: SENTRY_DSN is unset" on every deploy.
-//
-// So an alarm that only did those two things would have detected the outage
-// perfectly and still told nobody. This is the channel that works:
-// services/opsAlert.js, the one sender every ops alert shares. Email to
-// MODERATION_ALERT_EMAIL, a push to each ADMIN_USER_IDS account, the
-// ops_alert_ledger dedupe, and the release-the-claim-on-failure rule.
-//
-// WHY THE LEDGER AND NOT AN IN-MEMORY FLAG. Migration 058 was written because
-// the heartbeat's "already sent today" lived in process RAM and two deploys on
-// 2026-09-01 mailed the operator twice in an hour about one condition. The money
-// watch's sayOnceToday has exactly that shape, so the alert's claim goes through
-// Postgres and survives every restart. The log line can repeat; an inbox may
-// not.
+// The half of the places alarm that actually reaches a person utils/placesHealth.js
+// counts the failures.
 const { placesHealthStatus } = require('../utils/placesHealth');
 const { opsAlert, alertAddresses } = require('./opsAlert');
 
@@ -77,13 +53,7 @@ function body(h) {
   ].filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n');
 }
 
-/**
- * Tell a person once a day while Places is failing. Never throws, never
- * refuses a request, never touches a counter: a watchdog that can break the
- * thing it watches is worse than no watchdog.
- *
- * @param {object} [status] injectable for tests; defaults to the live reading.
- */
+/** Tell a person once a day while Places is failing. */
 async function runPlacesOutageAlert(status) {
   try {
     const h = status || placesHealthStatus();
@@ -107,13 +77,6 @@ async function runPlacesOutageAlert(status) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// THE PHOTOS LEG. Place Photos is metered on its own per-day Google quota, so
-// photos can be refused while every search works, and in September blank
-// venue cards were spotted by eye. utils/placesHealth.js keeps the photo
-// proxy's outcomes on a streak of their own; this is its alert, under its own
-// ledger key so it can go out on the same day as the search one.
-// ---------------------------------------------------------------------------
 const PHOTOS_ALERT_KEY = 'places_photos_outage';
 
 function photosBody(p) {
@@ -142,10 +105,7 @@ function photosBody(p) {
   ].filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n');
 }
 
-/**
- * Tell a person once a day while the photo proxy's calls are failing.
- * @param {object} [photos] the `photos` leg of placesHealthStatus(); injectable.
- */
+/** Tell a person once a day while the photo proxy's calls are failing. */
 async function runPlacesPhotoOutageAlert(photos) {
   try {
     const p = photos || placesHealthStatus().photos;

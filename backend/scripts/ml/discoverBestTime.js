@@ -1,13 +1,3 @@
-// ---------------------------------------------------------------------------
-// Discover venues via BestTime Venue Search (Normal)
-// Uses 1 credit per 20 venues. Returns venues WITH forecast data.
-// Run: node scripts/ml/discoverBestTime.js
-// ---------------------------------------------------------------------------
-// TWO DEFECTS WERE FOUND HERE ON 2026-09-04, both against the production dump.
-// They are written out because each one had been running for months while the
-// script's own log line said the run had gone fine.
-//
-// ONE: THIS SCRIPT MINTED A SECOND IDENTITY FOR VENUES WE ALREADY HAD.
 // BestTime's search answers with a BestTime venue id and no Google place id, so
 // the insert below built one — `bt_${venue.venue_id}` — and upserted
 // `ON CONFLICT (google_place_id)`. ml_venues is UNIQUE on google_place_id and
@@ -15,36 +5,10 @@
 // not conflict with anything: it got a SECOND row under the pseudo id, carrying
 // the same besttime_venue_id.
 //
-// The 2026-09-03 dump holds 933 BestTime venue ids mapping to two or more
-// ml_venues rows. 111 of those groups are active philly/lehigh venues, which is
-// exactly the hourly realtime cron's scope, so every sweep pays two BestTime
-// credits for one physical venue and writes two rows for one observation.
-// Willow Grove Park is ml_venues 33840 (`bt_ven_556d6c...`, category 'park',
-// rating NULL, review_count 0) AND 49000 (`ChIJfxx3xTuwxokRg2ccehxvlmU`,
-// category 'mall', rating 4.4, review_count 9880). Both active, both philly,
-// both carrying the same besttime_venue_id, both handed 168 identical weekly
-// rows by the same 2026-09-01 run. Migration 024's unique indexes are keyed on
-// venue_id, so they cannot see this: two venue ids are two venues as far as
-// they are concerned. train/export_training_data.js joins ml_venues, so both
-// copies are exported, and the per-venue averages and the category baselines
-// double-count them.
-//
 // The arbiter is now besttime_venue_id, which is the thing BestTime is actually
 // identifying, and migration 060 gives that column the unique index that makes
 // the clause enforceable. scripts/ml/repairBestTimeDiscoveredVenues.js merges
 // the groups already stored.
-//
-// TWO: EVERY TRAINING ROW THIS SCRIPT WROTE WAS REJECTED, AND IT REPORTED
-// SUCCESS. The loop iterated BestTime's `day_raw` array and wrote the ARRAY
-// INDEX into `hour` — six hours off the venue clock, with no day rollover for
-// slots 18 to 23 — and never set hour_axis. Migration 023's
-// ml_training_data_weekly_axis_declared CHECK rejects a weekly row that does not
-// declare its axis, so every insert raised 23514, and the catch below suppressed
-// only 23505. The run logged one error per row, printed "Training rows
-// inserted: 0", and exited 0. The slots now go through collectWeekly's exported
-// bestTimeSlotToLocal, which is the one place that transform is written down,
-// and the row states its axis like every other weekly row in the corpus.
-// ---------------------------------------------------------------------------
 
 // backend/.env only when this file is the command run: harvestVenueFilter.js
 // requires it for requireVenueIdIndex, and an offline import must load no key.
@@ -53,11 +17,8 @@ if (require.main === module) require('dotenv').config({ path: require('path').jo
 const { Pool } = require('pg');
 const { bestTimeDayToJsDay, sleep } = require('./config');
 const { labelFor, describeError, describeDbError, safeText } = require('./logSafe');
-// IMPORTED, NEVER REIMPLEMENTED. The slot -> (venue-local day, hour) transform
-// exists once, in collectWeekly.js, and migration 023's SQL is pinned against
-// that same function by __tests__/mlClockAxisBackfill.test.js. A second copy
-// here is how the two would drift, and a six-hour drift in this column is the
-// defect that made a dinner restaurant read 20% at 6 PM.
+// A second copy here is how the two would drift, and a six-hour drift in this column is
+// the defect that made a dinner restaurant read 20% at 6 PM.
 const {
   bestTimeSlotToLocal, venueCalendar, requireSlotIndex,
   HOUR_AXIS_VENUE_LOCAL, WEEKLY_SLOT_INDEX,
@@ -72,10 +33,8 @@ if (!process.env.DATABASE_URL && process.env.PGHOST) {
   process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
 }
 
-// An explicit PGSSLMODE wins, the rule config/database.js and collectWeekly.js
-// follow; without one, the Railway default (TLS, self-signed tolerated). This
-// is what lets __tests__/collectWeeklyStalest.test.js run this script against
-// the embedded Postgres harness.
+// An explicit PGSSLMODE wins, the rule config/database.js and collectWeekly.js follow;
+// without one, the Railway default (TLS, self-signed tolerated).
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
@@ -248,12 +207,8 @@ async function requireVenueIdIndex(client) {
 async function upsertVenue(venue, cityKey, city) {
   const category = mapCategory(venue.venue_type || venue.venue_name);
 
-  // A pseudo google_place_id is still minted, because google_place_id is NOT
-  // NULL and BestTime's search does not return one. What changed is that it is
-  // no longer the ARBITER: 832 venues in the corpus exist only because this
-  // script found them and have no Google record at all, so the pseudo id is a
-  // real identity for them. It just is not the identity that says whether we
-  // already know this venue.
+  // A pseudo google_place_id is still minted, because google_place_id is NOT NULL and
+  // BestTime's search does not return one.
   const pseudoPlaceId = `bt_${venue.venue_id}`;
 
   const result = await pool.query(
@@ -278,13 +233,7 @@ async function upsertVenue(venue, cityKey, city) {
       venue.venue_types || [],
       null, // BestTime doesn't return price level
       null, // BestTime doesn't return rating
-      // NULL, not 0. BestTime does not report review counts, and a stored zero
-      // is not "unknown", it is "nobody has ever been here" — the far end of
-      // the range. train/prepare_features.py imputes a missing review_count
-      // with the corpus median the way it already does for rating; a stored 0
-      // is taken at face value instead, and paired with the median rating it
-      // becomes a learnable signature for "this row came from the discovery
-      // path". Migration 060 drops the column's DEFAULT 0 so this NULL survives.
+      // Migration 060 drops the column's DEFAULT 0 so this NULL survives.
       null,
       city.tz,
     ]
@@ -302,35 +251,21 @@ async function upsertVenue(venue, cityKey, city) {
 }
 
 // `dbVenue` is the ml_venues row the upsert returned, NOT the BestTime payload.
-// The venue metadata columns are copied off it for the same reason
-// collectWeekly copies them off its own row: when the conflict path matched a
-// venue Google enriched, these rows must carry Google's rating and category,
-// not the blanks BestTime returns. A row written under the venue id of a 4.4
-// star mall that says 'park' with no rating is a row that disagrees with its
-// own venue.
 async function insertForecastData(dbVenue, venue, city) {
   const forecast = venue.venue_foot_traffic_forecast;
   if (!forecast || !Array.isArray(forecast)) return 0;
 
-  // When the snapshot was taken, on the venue's clock. Same function
-  // collectWeekly uses, so a typical week collected here and a typical week
-  // collected there carry the same calendar meaning.
   const calendar = venueCalendar({ timezone: city.tz });
 
   let rows = 0;
-  // The transform is a rotation of the 168-cell week, so a well-formed forecast
-  // cannot land on the same cell twice. A vendor response that repeats a day
-  // can, and the DO UPDATE below would silently let the second write win. Keep
-  // the first, which is what collectWeekly does with the same situation.
+  // The transform is a rotation of the 168-cell week, so a well-formed forecast cannot
+  // land on the same cell twice.
   const seenCells = new Set();
   for (const day of forecast) {
     const jsDayOfWeek = bestTimeDayToJsDay(day.day_int);
     const hourly = day.day_raw || [];
 
-    // `slot` is BestTime's day_raw INDEX, not an hour. Their day runs 06:00 to
-    // 05:59, so slot 0 is the venue's 6 AM and slot 18 is the venue's midnight
-    // — on the FOLLOWING calendar day, which is the half that used to be
-    // missing entirely.
+    // `slot` is BestTime's day_raw INDEX, not an hour.
     for (let slot = 0; slot < hourly.length && slot < 24; slot++) {
       const busyness = hourly[slot];
       if (busyness == null) continue;
@@ -401,27 +336,12 @@ async function insertForecastData(dbVenue, venue, city) {
         );
         rows++;
       } catch (err) {
-        // EVERY error is printed now. The old catch swallowed 23505 on the
-        // theory that a duplicate slot was expected and harmless; what it
-        // actually hid was 23514, migration 023's axis CHECK, raised on every
-        // single row this function ever wrote. With a real conflict target
-        // there is no expected error left to suppress.
+        // EVERY error is printed now.
         console.error(`  Row insert error (${err.code || 'no code'}): ${describeDbError(err)}`);
       }
     }
   }
 
-  // THE VENUE ROW SAYS WHEN ITS WEEK LANDED. collectWeekly --order=stalest
-  // reads last_collected_at and besttime_attempted_at off the venue row, not
-  // the weekly rows, and puts a venue with neither at the head of the line.
-  // This script stamped neither, so a venue it found today, holding a full
-  // fresh week, was refreshed ahead of venues whose curves were a month old.
-  // A claim about data, made only when a row landed (collectWeekly's rule).
-  // Migration 125 filled in the venues written before this line existed.
-  // The hourly collector's targeted baseline rebuild finds new weeks by this
-  // stamp (buildBaselines THE TARGETED REBUILD): if a run dies between the
-  // rows above and this line, run `node scripts/ml/buildBaselines.js` (the
-  // full rebuild) by hand afterwards.
   if (rows > 0) {
     try {
       await pool.query('UPDATE ml_venues SET last_collected_at = NOW() WHERE id = $1', [dbVenue.id]);
@@ -444,9 +364,7 @@ async function discover() {
     ? citiesArg.split('=')[1].split(',')
     : Object.keys(EXPANSION_CITIES);
 
-  // Both refusals before the first paid search, not after it. Each names a
-  // clause this run depends on being enforceable; a run that cannot upsert is a
-  // run that spends credits to write nothing.
+  // Both refusals before the first paid search, not after it.
   await requireVenueIdIndex(pool);
   await requireSlotIndex(pool, WEEKLY_SLOT_INDEX);
 
@@ -477,7 +395,6 @@ async function discover() {
       for (const venue of venues) {
         if (!venue.venue_id || !venue.venue_name) continue;
 
-        // A VENUE WITH NO COORDINATES IS SKIPPED, NOT PLACED IN THE ATLANTIC.
         // The insert used to read `venue.venue_lat || 0`, so a missing or
         // unparseable coordinate stored the venue at 0,0 — a point in the Gulf
         // of Guinea. latitude and longitude are NOT NULL on ml_venues, so there
@@ -527,9 +444,7 @@ module.exports = {
   VENUE_ID_INDEX,
 };
 
-// Allow direct execution — and ONLY direct execution. This file used to call
-// discover() at import time, so requiring it from a test or a sibling script
-// started a paid BestTime run against whatever DATABASE_URL happened to be set.
+// Allow direct execution — and ONLY direct execution.
 if (require.main === module) {
   discover().catch(err => {
     console.error(`[ML:BTSearch] Fatal error: ${describeError(err)}`);

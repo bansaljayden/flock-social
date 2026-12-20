@@ -1,54 +1,3 @@
-// ---------------------------------------------------------------------------
-// THE HOST'S TWO WAYS TO UNDO A PLAN'S REACH: CANCEL IT, OR KILL ITS LINK.
-//
-// Both were built on the server and reachable from no screen.
-//
-//   CANCEL. PUT /api/flocks/:id has always taken status 'cancelled' from the
-//   creator (403 for any other member, 409 once a plan has ended), fanned
-//   flock_updated out to every member and pushed "Plan cancelled" to the ones
-//   not in the app. Nothing sent it. A host's only way out was Leave, which
-//   deletes the plan for everyone, chat and all, and the completion sweep only
-//   cancels a plan nobody locked in once its night is already over.
-//
-//   A NEW LINK. POST /api/flocks/:id/invite-link with { regenerate: true }
-//   revokes every live guest link on the flock and mints one, creator only.
-//   Every caller asked without it, so Share handed back the same link every
-//   time, and that link is real membership: posted in the wrong group chat it
-//   stayed a way in until it expired.
-//
-// What is pinned, each one a thing an edit can quietly undo:
-//
-//   1. WHO SEES EACH CONTROL. The creator of a live plan, and nobody else:
-//      not a member, not the creator once the plan has ended. The server
-//      refuses everyone else either way; offering them a control that exists
-//      only to be refused is the dead button DESIGN-STANDARD C1 bans.
-//   2. THE CONFIRM COMES FIRST, AND SAYS ONLY WHAT IS TRUE. The first tap asks;
-//      nothing goes out until the second. The cancel says everyone is told,
-//      the chat stays and the plan cannot be reopened; the link says the old
-//      one dies at once and people already in stay in. Each clause is the
-//      route's own behaviour.
-//   3. THE RIGHT CALL WITH THE RIGHT ARGUMENTS. cancelFlockPlan with the
-//      flock's id; createFlockInviteLink(id, true), and the ordinary Share
-//      still asks without regenerate.
-//   4. THE APP SAYS WHAT HAPPENED. App.js's cancelFlockPlan (lifted out and
-//      executed) writes the host's own copy only once the server agreed; the
-//      flock_updated listener (lifted too) tells every other member who called
-//      it off, and stays quiet for the sweep, which is nobody.
-//   5. AN ENDED PLAN STOPS OFFERING WHAT THE SERVER REFUSES. The vote strip,
-//      the poll card's ballot and lock, the venue card's Vote, and the plus
-//      sheet's vote and invite tiles, all refused once a plan has ended; and
-//      the host's Change place, which the server allows but the plan screen
-//      already hides then. The chat itself stays open.
-//
-// And one more thing only the host gets, at the end of the file: the
-// notification row on a plan nobody else has joined yet. A new host lands in
-// this chat straight from Create, alone, and the first push their plan will
-// ever send them is a friend answering the link.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test hostPlanControls --watchAll=false
-// ---------------------------------------------------------------------------
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -98,10 +47,8 @@ const HOST = 9;
 const MEMBER = 2;
 
 /**
- * A full props object for the screen, the same shape the other ChatDetail
- * harnesses use, with the flock overridable. The test right after it proves
- * the list is still complete, so a prop added to the screen and forgotten here
- * cannot arrive as undefined and quietly take the falsy branch.
+ * A full props object for the screen, the same shape the other ChatDetail harnesses use,
+ * with the flock overridable.
  */
 function chatProps(over = {}) {
   const fn = () => jest.fn();
@@ -318,9 +265,6 @@ describe('the harness is handed the same screen App.js hands it', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Cancel plan
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('Cancel plan, in the overflow menu beside Leave', () => {
   test('the host of a live plan is offered it, next to Leave', () => {
@@ -343,9 +287,8 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
   });
 
   test('a member is not offered Leave on a plan that has finished; the host is, and a cancelled plan can still be left', () => {
-    // POST /api/flocks/:id/leave answers 409 to a member of a completed plan
-    // every time ("it stays on your history"), so the button led only to a
-    // refusal. The host's Leave is a different act and is not refused.
+    // POST /api/flocks/:id/leave answers 409 to a member of a completed plan every time
+    // ("it stays on your history"), so the button led only to a refusal.
     const member = { id: MEMBER, name: 'Bo' };
     let m = mount({ showFlockMenu: true, authUser: member, flock: { status: 'completed' } });
     expect(screen.queryByRole('button', { name: /Leave flock/ })).toBeNull();
@@ -381,7 +324,7 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
     expect(text).toContain('Cancelling tells everyone in "Friday" that it\'s off.');
     expect(text).toContain('The chat stays open, but the plan can\'t be reopened.');
     // And nothing it does not do. The flock row is kept, so no word of
-    // deleting; DESIGN-STANDARD rule 1, so no em dash.
+    // deleting; house rule 1, so no em dash.
     expect(text).not.toMatch(/delete/i);
     expect(text).not.toContain(String.fromCharCode(0x2014));
   });
@@ -434,9 +377,6 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. A new invite link
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('Make a new link, in the invite sheet', () => {
   const openSheet = (over = {}) => mount({ showFlockInviteModal: true, ...over });
@@ -573,17 +513,9 @@ describe('Make a new link, in the invite sheet', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2b. Share invite link: the tap shares a link already in hand
-// ═══════════════════════════════════════════════════════════════════════════
 
-/* The share sheet and the clipboard open only inside the tap's own
-   activation, and an await on the network spends it. Share used to await
-   createFlockInviteLink on every tap, so on iOS both could be refused, and the
-   panel said "Copied." whatever the clipboard had done. The link is now
-   fetched when the sheet opens, and the panel says Copied only when the copy
-   went through. jsdom has neither navigator.share nor navigator.clipboard, so
-   each test that needs one puts it there and takes it away again. */
+/* The share sheet and the clipboard open only inside the tap's own activation, and an
+   await on the network spends it. */
 function stubNavigator(key, impl) {
   const had = Object.prototype.hasOwnProperty.call(navigator, key);
   const before = navigator[key];
@@ -614,9 +546,6 @@ describe('Share invite link, in the invite sheet', () => {
   const openSheet = (over = {}) => mount({ showFlockInviteModal: true, ...over });
 
   test('opening the sheet asks for the ordinary link, once, quietly, before any tap', async () => {
-    // quiet keeps the ask out of invite_link_created (analyticsEvents pins
-    // what that option does), so opening the sheet to add app friends is
-    // not counted as anyone sharing the link.
     api.createFlockInviteLink.mockResolvedValue({ url: 'https://flockcorp.com/i/old' });
     openSheet();
     await linkHeld();
@@ -689,9 +618,6 @@ describe('Share invite link, in the invite sheet', () => {
     let live = OLD;
     api.createFlockInviteLink.mockImplementation((id, regenerate, opts) => {
       if (regenerate) { live = NEW; return Promise.resolve({ url: NEW }); }
-      // The first tap's ask behind the share: held open until the
-      // replacement has landed, then answered with the link the route handed
-      // out before it.
       if (opts && opts.quiet === false && !answerRecheck) return new Promise((resolve) => { answerRecheck = resolve; });
       return Promise.resolve({ url: live });
     });
@@ -824,14 +750,9 @@ describe('Share invite link, in the invite sheet', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. What App.js does with a cancel: the host's own copy
-// ═══════════════════════════════════════════════════════════════════════════
 
 /* Lifted out of App.js as source and executed against stand-ins, the move
-   chatComposerAndInviteSheet makes for handleSendFlockInvites. Both anchors
-   are exact, so an edit that changes the handler's inputs breaks the lift
-   loudly instead of testing a stale copy. */
+   chatComposerAndInviteSheet makes for handleSendFlockInvites. */
 function lift(open, close) {
   const start = APP.indexOf(open);
   if (start === -1) throw new Error(`lift: "${open}" moved`);
@@ -920,9 +841,6 @@ describe('cancelFlockPlan, lifted out of App.js and executed', () => {
   });
 });
 
-// The host moving a confirmed plan's time: the PUT closes the night-of window
-// and clears every answer in it, and the fan-out that tells everybody else
-// skips the host, so the host's own copy is written here or not at all.
 const SAVE_TIME_BODY = lift('const saveFlockEventTime = useCallback(async (flockId, isoString) => {', '\n  }, []);');
 
 function runSaveTime(scope, flockId, iso) {
@@ -973,9 +891,6 @@ describe('saveFlockEventTime, lifted out of App.js and executed', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. What every other member's app does with it
-// ═══════════════════════════════════════════════════════════════════════════
 
 const LISTENER_BODY = lift(
   'const unsub = onFlockUpdated((data) => {',
@@ -1045,10 +960,6 @@ describe('the flock_updated listener, lifted out of App.js and executed', () => 
     expect(cards.map((c) => c.id)).toEqual([2]);
   });
 
-  // What this app holds for a plan at Kome, and what the PUT fans out when
-  // the host moves it to a venue the body carried no detail for: the row's
-  // whole venue block, the cleared parts as null (routes/flocks.js, A NEW
-  // VENUE IS ONE BLOCK).
   const AT_KOME = {
     ...LIVE, venue: 'Kome', venueAddress: '1 Kome St', venueId: 'ChIJkome000001',
     venueLat: 40.7, venueLng: -74.0, venueRating: '4.5', venuePhoto: 'https://api.test/api/venues/photo?ref=kome',
@@ -1142,11 +1053,8 @@ describe('the venue_selected listener, lifted out of App.js and executed', () =>
   });
 });
 
-// A plan handed on when its creator deleted their account while one member
-// still owed another (routes/users.js HAND_ON_OWED_PLANS_SQL). The server
-// sends everybody left in it { flockId, creator_id, creator_name }; before,
-// nobody was told, so the new host had no host controls and every open app
-// kept the deleted account as the host until the list was read again.
+// A plan handed on when its creator deleted their account while one member still owed
+// another (routes/users.js HAND_ON_OWED_PLANS_SQL).
 describe('a new host from an account deletion, through the same listener', () => {
   const HANDED = { ...LIVE, host: 'Robin', hostId: 9, creatorId: 9 };
 
@@ -1186,9 +1094,6 @@ describe('a new host from an account deletion, through the same listener', () =>
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. An ended plan in the chat
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('an ended plan stops offering what the server refuses', () => {
   const votes = [{ venue: 'Kome', place_id: 'p1', voters: ['Bo'] }];
@@ -1274,9 +1179,6 @@ describe('an ended plan stops offering what the server refuses', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The two lists a cancelled plan is still shown in
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a cancelled plan is called cancelled where it is still listed', () => {
   test('Messages: the chip reads Cancelled, not the Planning it fell through to', () => {
@@ -1287,9 +1189,6 @@ describe('a cancelled plan is called cancelled where it is still listed', () => 
   });
 
   test('the plan screen: the status says Cancelled, once, and never Done', () => {
-    // The Details "Status" row that once read "Done" beside a green check
-    // for a cancelled plan is gone (2026-11-06): it only repeated the
-    // header's badge, so the badge is the one place the status is said.
     const detail = read('screens', 'FlockDetail.js');
     expect(detail).toContain("{isCompleted ? (flock.status === 'cancelled' ? 'Cancelled' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}");
     expect(detail).not.toContain("'Still Planning'");
@@ -1304,15 +1203,9 @@ describe('a cancelled plan is called cancelled where it is still listed', () => 
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. Lock it in carries the voted venue's own coordinates
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('locking in a venue voted from a shared card', () => {
   test('sends the coordinates the card carries in the shape the server stores', () => {
-    // A card that came back through the server carries latitude/longitude
-    // (backend/utils/venuePayload.js). Reading only lat/lng sent none, so the
-    // plan kept pointing at whatever venue it had before.
     const card = {
       id: 104, sender: 'Bo', senderId: MEMBER, text: '', sentAt: '2026-09-25T20:00:00',
       message_type: 'venue_card',
@@ -1328,14 +1221,8 @@ describe('locking in a venue voted from a shared card', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. The notification ask, for a host nobody has answered yet
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// CreateScreen makes the flock with memberCount 1 and every exit from its made
-// step lands in this chat. The row used to need a second member, so a new
-// host was never asked, and the "is in!" push routes/guest.js sends on the
-// first yes from the link reached a phone with no permission to show it.
+// CreateScreen makes the flock with memberCount 1 and every exit from its made step lands
+// in this chat.
 
 describe('a host alone on a new plan is asked about notifications', () => {
   const firebase = require('../services/firebase');
@@ -1401,9 +1288,7 @@ describe('a host alone on a new plan is asked about notifications', () => {
   });
 
   test('a browser that said yes but could not register is not marked on', async () => {
-    // Brave grants the permission and fails every FCM getToken. The status
-    // this row writes is the one Settings draws, and re-reading the
-    // permission here turned Settings to On with nothing registered.
+    // Brave grants the permission and fails every FCM getToken.
     firebase.requestNotificationPermission.mockReset();
     firebase.requestNotificationPermission.mockResolvedValue(null);
     firebase.getNotificationStatus.mockReturnValue('granted');

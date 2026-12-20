@@ -1,41 +1,4 @@
-/**
- * "HAPPENING HERE": a venue's own upcoming events, on its card.
- *
- * The events come from GET /api/venue-dashboard/public-events/:placeId, which
- * has already decided who may see each one (a verified owner, a real date that
- * has not gone by, not taken down, not reported by this reader, the 21 rule)
- * and put them soonest first. This draws them and nothing more.
- *
- * THE BACKGROUND IS ONE OF THE VENUE'S OWN PHOTOS, and each event gets a
- * different one. The card hands in its photo list (`photos`, up to five from
- * Place Details, else the one `photo_url` it was opened with). The top of the
- * card shows photos[0], so event i is drawn over photos[(i + 1) % n]: three
- * events no longer read as the same picture three times, and a venue with one
- * photo has every event over it, as it always did.
- *
- * WHAT THAT COSTS. These are the same proxied Places photo URLs, at the same
- * width, that the card's own photo arrows load, fetched at runtime through the
- * server's photo proxy like every venue photo, so no Places photo is ever
- * stored in the repo. Drawing them here means opening a card with three events
- * can ask for up to three photos the header alone would not have. The proxy
- * buys a photo once and serves it from places_photo_cache (Postgres, kept 30
- * days) after that, and the spend ledger is charged only for that first
- * purchase, under the yearly cap and its daily brake in
- * backend/services/photoStore.js (PHOTO_BUDGET_USD_PER_YEAR). So the extra
- * spend is per distinct photo per month, never per view, and no list can push
- * past the cap.
- *
- * When there is no photo (Places has none) the card is the drawn art below,
- * which is code, not an image file. A photo that fails to load turns the cards
- * drawn over it to that art and leaves the rest alone. That includes a photo
- * the proxy refuses because a spend cap is reached: it answers 429 for any
- * photo it has not already bought, so a capped month costs nothing here.
- *
- * Every event carries its own Report control, which opens the same report
- * sheet the deals above it use. The server takes a 'venue_event' report, takes
- * the event off this reader's card at once, and a moderator's hide takes it off
- * everyone's (App.js drops it from this list live).
- */
+// A venue's own upcoming events, on its card.
 import React from 'react';
 import Icons from '../ui/Icons';
 import { PhotoCredit, creditAt } from '../ui/GoogleCredit';
@@ -78,10 +41,8 @@ export const EventArt = ({ colors }) => {
   );
 };
 
-// Event i's photo, as its index in `photos`: the one after the photo the top
-// of the card shows, going round the list again when it runs out. -1 when the
-// venue has none. An index, not the URL, so Google's credit for it can be read
-// from the list the server aligned with `photos`.
+// Event i's photo, as its index in `photos`: the one after the photo the top of the card
+// shows, going round the list again when it runs out.
 export const eventPhotoIndex = (photos, i) => {
   const valid = Array.isArray(photos)
     ? photos.map((u, k) => (typeof u === 'string' && u !== '' ? k : -1)).filter((k) => k >= 0)
@@ -96,12 +57,9 @@ export const eventPhoto = (photos, i) => {
 };
 
 // `credits` is Google's credit for each photo, index for index with `photos`
-// (components/ui/GoogleCredit.js). A card drawn over a Google photo shows who
-// took it; a card on the drawn art shows nothing.
+// (components/ui/GoogleCredit.js).
 const VenueEventsSection = ({ events, photos, credits, colors, onReport }) => {
-  // The URLs that failed to load. Kept by URL, not by card, so a bad photo
-  // turns only the cards drawn over it to the art, and a different venue's
-  // photos get their own chance.
+  // The URLs that failed to load.
   const [failed, setFailed] = React.useState(() => new Set());
   const [showAll, setShowAll] = React.useState(false);
 

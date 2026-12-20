@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// POST /api/crowd/batch — WHOSE CLOCK, and does the response agree with itself?
-//
-// Rounds 13-15 moved the venue card, the alternatives strip, the marketing demo
-// and the owner dashboard onto the venue's own wall clock. The batch list — the
-// list the card sits under — was the one surface left on the VIEWER's clock, and
-// it was left there deliberately for a while, because fixing only half of it
-// would have been worse than leaving it whole: this endpoint both SCORES each
-// venue at an hour and CALIBRATES that score with reports stored per
-// (venue_place_id, day_of_week, hour). Move the scoring onto the venue's clock
-// without moving the lookup and one response contains a score for 8 PM adjusted
-// by the reports people filed at 11 PM.
-//
-// So the invariant this file exists to pin is not "the batch uses the venue's
-// clock". It is: WITHIN ONE RESPONSE, FOR EACH VENUE, THE HOUR SCORED AND THE
-// HOUR LOOKED UP ARE THE SAME HOUR — and that hour is the venue's own.
-//
-// The pg fake below therefore FILTERS by the bound tuple arrays instead of
-// returning whatever it was handed. A test whose fake ignores the parameters
-// cannot tell a query on the right bucket from a query on the wrong one, which
-// is precisely the bug.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -44,9 +23,7 @@ pool.query = (sql, params) => {
   if (!/FROM venue_feedback/.test(flat)) return Promise.resolve({ rows: [], rowCount: 0 });
 
   const [ids, days, hours] = params || [];
-  // The statement binds three parallel arrays. If that ever changes, fail here
-  // with a sentence rather than silently returning zero rows and letting the
-  // calibration assertions below pass for the wrong reason.
+  // The statement binds three parallel arrays.
   assert.ok(Array.isArray(ids) && Array.isArray(days) && Array.isArray(hours),
     'the batch feedback read no longer binds (place_id[], day[], hour[]) — update this fake, and read the note in routes/crowd.js first');
   const asked = new Set(ids.map((id, i) => `${id}|${days[i]}|${hours[i]}`));
@@ -125,29 +102,13 @@ const VIEWER_HOUR = 20;
 const VIEWER_DAY = 5;
 
 // A utcOffsetMinutes that puts a venue at `hour` local, whenever this runs.
-//
-// this used to return a value in [0, 1440) and say "only finiteness
-// matters to crowdEngine.venueLocalNow, so the value does not have to be one a
-// real country uses". That is no longer true, and the reason is the finding
-// that changed it: `utcOffsetMinutes` arrives in the REQUEST BODY on this
-// route, `Number.isFinite` was the only check on it, and `1e15` shifted the
-// date past the ECMAScript range so `getUTCHours()` came back NaN and the
-// whole feature vector went NaN with it. venueLocalNow now refuses an offset
-// outside UTC-12:00..UTC+14:00, and routes/crowd.js bounds the body field to
-// the same range, so a test helper has to name an offset that exists.
-//
-// Folded into [-720, 840] rather than clamped: the local hour this helper
-// exists to produce is a function of the offset MOD 1440, so subtracting a day
-// from an out-of-range value keeps the venue at exactly the hour asked for and
-// makes it an offset a country actually uses.
 function offsetForLocalHour(hour, at = new Date()) {
   const wrapped = (((hour - at.getUTCHours()) * 60) + 1440) % 1440;
   return wrapped > crowdEngine.MAX_UTC_OFFSET_MINUTES ? wrapped - 1440 : wrapped;
 }
 
-// The hour(s) a venue at `offset` could legitimately have been scored at, given
-// the request happened somewhere between t0 and t1. Two answers when a UTC hour
-// ticked over mid-test; one otherwise.
+// The hour(s) a venue at `offset` could legitimately have been scored at, given the
+// request happened somewhere between t0 and t1.
 function plausibleHours(offset, t0, t1) {
   return new Set([
     crowdEngine.venueLocalNow(offset, t0).hour,
@@ -208,14 +169,8 @@ function report({ place, day, hour, level = 3, userId }) {
   };
 }
 
-// ===========================================================================
-// PART 1 — one request, three venues, three clocks
-// ===========================================================================
 
 test('every venue in one batch is scored on its own wall clock, not the viewer\'s', async () => {
-  // A list can hold venues in three time zones at once, which is what makes
-  // this endpoint different from every other surface: there is no single clock
-  // to put the REQUEST on.
   const abroad = offsetForLocalHour(3);
   const far = offsetForLocalHour(14);
 
@@ -247,9 +202,6 @@ test('the response says which clock each row was scored on', async () => {
   assert.strictEqual(res.status, 200, res.text);
   const byId = Object.fromEntries(res.body.predictions.map((p) => [p.placeId, p]));
 
-  // The same field the card publishes, so a client can label the row with the
-  // venue's hour instead of the phone's — and so the two halves of this change
-  // can deploy in either order.
   assert.strictEqual(byId.VC_ABROAD.venueClock.local, true);
   assert.strictEqual(byId.VC_ABROAD.venueClock.utcOffsetMinutes, abroad);
   assert.strictEqual(byId.VC_ABROAD.venueClock.hour, scoredAt('VC_ABROAD').hour);
@@ -276,14 +228,8 @@ test('a client that sends junk for an offset is treated as sending none', async 
   }
 });
 
-// ===========================================================================
-// PART 2 — the half that makes the other half safe
-// ===========================================================================
 
 test('each venue\'s feedback lookup is keyed on the hour that venue was scored at', async () => {
-  // THE invariant. Not "the batch uses the venue clock" — that alone would be a
-  // half-fix — but "inside one response, per venue, the score and the reports
-  // adjusting it are the same hour of the same week".
   const res = await batch([
     venue('AGREE_ABROAD', { utcOffsetMinutes: offsetForLocalHour(3) }),
     venue('AGREE_FAR', { utcOffsetMinutes: offsetForLocalHour(14) }),
@@ -299,9 +245,7 @@ test('each venue\'s feedback lookup is keyed on the hour that venue was scored a
 });
 
 test('reports filed in the venue\'s own bucket move it; the viewer\'s bucket does not', async () => {
-  // End to end, through a fake that filters on the bound tuples. The model says
-  // 20 for both venues. Three verified reporters say "packed" — for ABROAD in
-  // the venue's own local bucket, for DECOY in the viewer's 20:00 bucket.
+  // End to end, through a fake that filters on the bound tuples.
   SCORES.CAL_ABROAD = 20;
   SCORES.CAL_DECOY = 20;
   const offset = offsetForLocalHour(3);
@@ -362,15 +306,9 @@ test('a body whose venues all lost their place ids asks Postgres nothing at all'
     'an empty tuple list is a round trip that can only return zero rows');
 });
 
-// ===========================================================================
-// PART 3 — one bad venue is one bad venue
-// ===========================================================================
 
 test('one venue that throws inside the predictor does not cost the batch its other scores', async () => {
-  // The venues here are shaped from REQUEST BODY fields, so a malformed item
-  // that throws inside predictBusyness used to reject the whole Promise.all and
-  // return a 500: nineteen good venues lost their scores because of the
-  // twentieth. /alternatives has always guarded each neighbour individually.
+  // /alternatives has always guarded each neighbour individually.
   THROWS_FOR = new Set(['ROT_BAD']);
   const res = await batch([venue('ROT_GOOD_A'), venue('ROT_BAD'), venue('ROT_GOOD_B')]);
 

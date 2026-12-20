@@ -1,6 +1,5 @@
-// The Flock basemap: "Flock Paper" (light) and "Flock Night" (dark) on MapTiler
-// Planet v4, plus the satellite twin for each theme. Callers code against this
-// file only; buildFlockStyle.js and palette.js are its internals.
+// The Flock basemap: "Flock Paper" (light) and "Flock Night" (dark) on MapTiler Planet
+// v4, plus the satellite twin for each theme.
 export {
   buildFlockStyle,
   satelliteStyleUrl,

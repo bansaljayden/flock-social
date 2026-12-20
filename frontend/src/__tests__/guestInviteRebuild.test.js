@@ -1,31 +1,3 @@
-/**
- * THE INVITE SCREEN, REBUILT — /i/:token, 2026-08-14.
- *
- * The report was three things at once: "when I send an invite they don't
- * get a direct link to being able to text in that flock", "the screen should be
- * better", and "it should tell what that person says in the flock whether they
- * are going or not".
- *
- * The deep accessibility contract for this page (labels, live regions, focus
- * moves, contrast, hover) is owned by marketingSiteAccessibility.test.js and
- * websiteA11y.test.js, and nothing here duplicates it. This file pins the three
- * things the rebuild is FOR:
- *
- *   1. THE WAY IN. Joining is the page's primary action, it stashes the invite
- *      token where the app will find it after signup or login, and it is the
- *      only filled control on the page so it cannot be lost among the others.
- *   2. THE ROSTER. Every person, by name, with going / not going / no answer,
- *      carried by an icon AND a word AND the row's weight rather than by a tint.
- *   3. NO DEAD ENDS. A plan that is over shows no action that cannot work, and
- *      a link that is longer than the old client-side cap still opens.
- *
- * Plus the handoff service the first of those depends on, which is the piece
- * that has to survive a full page load and an OAuth round trip.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -35,8 +7,7 @@ const WEBSITE = path.join(__dirname, '..', 'website');
 const readSrc = (f) => fs.readFileSync(path.join(WEBSITE, f), 'utf8');
 
 // A 24-character token: exactly what backend/routes/guest.js mints today
-// (LINK_TOKEN_LENGTH). The page used to cap tokens at 20 characters, so every
-// freshly created invite link died on this client before it reached the server.
+// (LINK_TOKEN_LENGTH).
 const NEW_TOKEN = 'AbCdEfGhJkLmNpQrStUvWxYz';
 
 const PLAN = {
@@ -78,9 +49,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   // ── 1. the way in ───────────────────────────────────────────────────────
 
   test('a 24-character token, the length the server mints, actually opens', async () => {
-    // The regression this page shipped with: TOKEN_MAX was 20, the generator
-    // was widened to 24, and the page answered every new link with "That link
-    // isn't complete" without ever asking the server.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     expect(container.textContent).not.toMatch(/isn't complete/i);
@@ -97,12 +65,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(src).toMatch(/const TOKEN_MAX = 64;/);
   });
 
-  // jsdom's Location is sealed: `assign` is neither writable nor configurable,
-  // so the navigation itself cannot be observed from a test. The half that can
-  // go wrong silently IS observable, and it is the one that matters: the token
-  // must be in storage BEFORE the browser is sent anywhere, or the person
-  // arrives at signup with nothing to redeem. The destinations are pinned by a
-  // source scan directly below, so both halves are held.
+  // jsdom's Location is sealed: `assign` is neither writable nor configurable, so the
+  // navigation itself cannot be observed from a test.
   test('joining is the primary action and it hands the token to the app first', async () => {
     mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
@@ -125,19 +89,8 @@ describe('GuestInvite: the rebuilt screen', () => {
 
   test('both ways in stash before they navigate, and they go where the app lives', () => {
     const src = readSrc('GuestInvite.js');
-    // One function does both, and the write is unconditionally first: a plain
-    // <a href> would race the storage write, which is why this is a button.
-    //
-    // The pin used to require the two lines to be ADJACENT, which made it a
-    // pin on the body of the function rather than on the rule the comment
-    // above states. An analytics capture landed between them (the handoff out
-    // of this page is the step that turns a stranger into an account, and it
-    // has to be recorded before assign() tears the page down) and this went red
-    // over a line that changes nothing about the race. What matters is the
-    // ORDER and that the stash is unconditional, so that is what is asserted:
-    // the stash first, the navigation last, and no branch anywhere in the four
-    // lines between. Comments are stripped so a stray `// if (` in a note
-    // cannot fail it either.
+    // One function does both, and the write is unconditionally first: a plain <a href>
+    // would race the storage write, which is why this is a button.
     const goJoinBody = (() => {
       const code = src
         .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -155,11 +108,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     const assignAt = goJoinBody.indexOf('window.location.assign(where);');
     expect(stashAt).toBeGreaterThanOrEqual(0);
     expect(assignAt).toBeGreaterThan(stashAt);
-    // UNCONDITIONALLY, which is the half an order check alone does not cover:
-    // `if (token) stashInvite(...)` keeps the order and still loses the invite
-    // on the case worth protecting. The WHOLE body is checked, not the gap
-    // between the two calls, because a guard placed BEFORE the stash is
-    // exactly as bad and sits outside any gap.
+    // The WHOLE body is checked, not the gap between the two calls, because a guard
+    // placed BEFORE the stash is exactly as bad and sits outside any gap.
     expect(goJoinBody).not.toMatch(/\bif\b|\breturn\b|\bawait\b|\btry\b|\bcatch\b/);
     // index.js routes /signup into App.js on the create-account screen, and
     // /app is the canonical web entry for a session that already exists.
@@ -171,9 +121,8 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a long flock name does not turn the primary button into a paragraph', async () => {
-    // flocks.name is long enough that a real title made the one primary action
-    // on the page five lines tall at 320px. Short names still get the specific
-    // label, because it is better when it fits.
+    // flocks.name is long enough that a real title made the one primary action on the
+    // page five lines tall at 320px.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     expect(container.querySelector('.gi-join-btn').textContent).toBe('Join "Friday Night Out"');
@@ -201,9 +150,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('the guest path says plainly that it does not reach the chat', async () => {
-    // The honest half of the same decision the backend enforces: guest RSVP is
-    // not a quieter way into the conversation, and implying it was would be a
-    // promise the product deliberately does not keep.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     expect(container.textContent).toMatch(/does not put you in the chat/i);
@@ -269,9 +215,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('an unknown answer reads as "no answer" instead of rendering undefined', async () => {
-    // The payload is server-controlled, but a client that renders `undefined`
-    // at somebody because a field was renamed is a client that will do it in
-    // production before anyone notices.
     const { container } = mount(okWith({
       ...PLAN,
       people: [{ name: 'Ada', rsvp: 'maybe', kind: 'member' }, { name: '   ', rsvp: 'in', kind: 'guest' }],
@@ -293,10 +236,8 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('an old server with no roster is not reported as nobody answering', async () => {
-    // The frontend deploys to Vercel and the backend to Railway, separately, so
-    // there is always a window where the page is newer than the API. Rendering
-    // "nobody has answered yet" over a plan that five people are going to would
-    // be the page inventing a fact, in the direction that costs a join.
+    // The frontend deploys to Vercel and the backend to Railway, separately, so there is
+    // always a window where the page is newer than the API.
     const { people, ...oldPayload } = PLAN;
     const { container } = mount(okWith({ ...oldPayload, going: 5 }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
@@ -316,9 +257,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   // ── 3. no dead ends ─────────────────────────────────────────────────────
 
   test('a plan that is over shows no action that cannot work', async () => {
-    // DESIGN-STANDARD H5 / Apple K1: a reviewer finding one button that does
-    // nothing rejects the app, and a button that answers "this is closed" is
-    // worse than no button at all.
     const { container } = mount(okWith({
       ...PLAN,
       flock: { ...PLAN.flock, status: 'cancelled' },
@@ -335,11 +273,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a full plan does not offer a join that the server will refuse', async () => {
-    // POST /api/guest/:token/join answers a new account past
-    // LINK_JOIN_MEMBER_CAP with a 429, and until the preview started saying so
-    // this page happily sent a stranger through a whole signup that could not
-    // end in this flock, then said nothing at all about why. A control whose
-    // only job is to reject you is worse than no control (DESIGN-STANDARD H5).
     const { container } = mount(okWith({ ...PLAN, full: true }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
@@ -355,9 +288,8 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('an old server that does not send `full` is not read as a full plan', async () => {
-    // The frontend deploys to Vercel and the backend to Railway, separately,
-    // so there is always a window where one is newer. An absent key must read
-    // as "not full", never as anything else. Same rule as hasRoster.
+    // The frontend deploys to Vercel and the backend to Railway, separately, so there is
+    // always a window where one is newer.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     expect(container.querySelector('.gi-join-btn')).not.toBeNull();
@@ -369,13 +301,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('the join band names the email confirmation step instead of promising past it', async () => {
-    // THE REPORTED FAILURE, on the copy side. A password signup writes
-    // users.email_verified FALSE and the join route sits behind
-    // requireVerified, so "making an account puts you in this group chat" was
-    // not true of the default signup path at the moment it was read. DESIGN-STANDARD
-    // rule 5: never claim what the shipping build does not do. The step used
-    // to be a separate small note under the button; it now rides in the
-    // band's one sentence, so the claim and its qualifier cannot be split.
+    // The reported failure, on the copy side.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     const lead = container.querySelector('.gi-join-lead');
@@ -389,8 +315,6 @@ describe('GuestInvite: the rebuilt screen', () => {
   test('a closed link says links expire, because that is the state most people hit', async () => {
     // migrations/028_invite_link_expiry.sql gave every link an expires_at, and
     // resolveLink answers an expired row exactly as it answers a revoked one.
-    // Reporting only "switched off" told the most likely reader of this screen
-    // that the host had shut them out on purpose.
     const { container } = mount(() => Promise.resolve({
       ok: false, status: 404, json: () => Promise.resolve({}),
     }));
@@ -402,9 +326,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
 
-  // Opening a link is not a change of state. The page starts on 'loading', and
-  // loading -> closed used to count as one, so every expired or partial link
-  // opened with focus (and its ring) on the headline (site audit 2026-10-03).
+  // Opening a link is not a change of state.
   test('a link that is closed on arrival does not move focus', async () => {
     mount(() => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) }));
     const h1 = await screen.findByRole('heading', { level: 1, name: /this invite has closed/i });
@@ -454,22 +376,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     await waitFor(() => expect(c2.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Good Dog Bar'));
   });
 
-  // ── 4. the request clock ────────────────────────────────────────────────
-  //
-  // Every fetch on this page was bare, which on the network this page is most
-  // often opened on meant no deadline at all. The two failures that bought are
-  // the first two tests here, and neither of them showed the visitor anything:
-  // the first was a skeleton that ran until the tab was closed, the second was
-  // every control on the page frozen behind a button reading "Saving".
-  //
-  // The page keeps its own client rather than routing through services/api.js
-  // (a JWT, a session-expiry bus and the PostHog funnel mean nothing to
-  // somebody with no account, and it would drag the whole REST client into
-  // this chunk), so the rails have to be pinned here rather than inherited.
 
-  // A request that accepts the connection and then says nothing, which is the
-  // shape of a venue wifi that has stopped forwarding. It settles only when
-  // the page's own clock aborts it.
   const silence = () => (url, opts) => new Promise((_, reject) => {
     const signal = opts && opts.signal;
     if (!signal) return; // no clock: this promise never settles, which is the bug
@@ -499,9 +406,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     await tick(14000);
     expect(container.querySelector('.gi-skel')).toBeTruthy();
 
-    // The clock fires, and the read is retried ONCE, because the first request
-    // a stranger's phone makes to Flock is the one most likely to land on a
-    // cold container. Two full windows, then the page says so.
+    // The clock fires, and the read is retried ONCE, because the first request a
+    // stranger's phone makes to Flock is the one most likely to land on a cold container.
     await tick(2000);
     await tick(16000);
 
@@ -541,8 +447,6 @@ describe('GuestInvite: the rebuilt screen', () => {
 
   test('a network that answers in Flock\'s place is named as the network, not as a broken invite', async () => {
     // A captive portal answers 200 with its own sign-in HTML for every URL.
-    // Read as an empty payload this used to become "we couldn't load this
-    // invite. The link is probably fine. Try it again", which loops forever.
     const { container } = mount(() => Promise.resolve({
       ok: true,
       status: 200,
@@ -555,10 +459,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a gateway answering 502 with an HTML page is our fault, not the wifi\'s', async () => {
-    // The same unreadable body, and the opposite cause. Railway's edge answers
-    // a 502 with HTML, so a page that decided "not JSON, therefore captive
-    // portal" would send a guest off to find a wifi sign-in screen that does
-    // not exist. The status line is authoritative and is read first.
+    // The same unreadable body, and the opposite cause.
     const { container } = mount(() => Promise.resolve({
       ok: false,
       status: 502,
@@ -571,10 +472,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a plan called off while the page sits open closes the whole page, not one line beside a button', async () => {
-    // The guest loaded a live plan, the host called it off, and the RSVP comes
-    // back 409. Answering with one inline sentence would leave the roster in
-    // the present tense and every other control still offering something the
-    // server now refuses.
+    // The guest loaded a live plan, the host called it off, and the RSVP comes back 409.
     const cancelled = {
       ...PLAN,
       flock: { ...PLAN.flock, status: 'cancelled' },
@@ -608,24 +506,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a refresh that left before the plan closed cannot reopen it when it lands', async () => {
-    // The test above proves the 409 CLOSES the page. It closes it by taking the
-    // current state, and every successful write starts one of those refreshes
-    // too, so two are in flight together the moment a guest answers and then
-    // taps a venue. The page's own clock allows a request up to thirty seconds
-    // (fifteen, then the one retry), which is long enough for the second reply
-    // to arrive first.
-    //
-    // Order, exactly as a phone on bar wifi produces it:
-    //   answer the RSVP        -> refresh #1 leaves and stalls
-    //   the host calls it off
-    //   tap a venue            -> 409 -> refresh #2 returns `cancelled`, and
-    //                             the page correctly goes to its closed shape
-    //   refresh #1 lands       -> carrying the plan as it was BEFORE
-    //
-    // Whichever reply arrived last used to win. That put the notice, the past
-    // tense, both RSVP buttons, the join band and the live vote rows back on a
-    // plan the server had already started refusing, which is the state this
-    // whole 409 path exists to prevent, reached the long way round.
+    // The test above proves the 409 CLOSES the page.
     const cancelled = { ...PLAN, flock: { ...PLAN.flock, status: 'cancelled' } };
     let previews = 0;
     let landStaleRefresh;
@@ -668,26 +549,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a revoked link stays closed when the refresh that left before it lands', async () => {
-    // The test above holds the LOAD against the LOAD. This one holds the WRITE
-    // against the load, because counting only loads left the same undo open on
-    // the other side and the page reopened there too.
-    //
-    // A vote that comes back 404 is the host revoking the link, and the page
-    // closes itself on the spot: no load runs, so nothing takes a newer number
-    // than the refresh already in the air. That refresh left when the RSVP
-    // succeeded, before the link died, so it answers with the whole live plan,
-    // and it was still the newest LOAD.
-    //
-    //   answer the RSVP        -> refresh #1 leaves and stalls
-    //   the host revokes the link
-    //   tap a venue            -> 404 -> "This invite has closed"
-    //   refresh #1 lands       -> carrying the plan, live
-    //
-    // Driven against the page before the fix, that put the invite back over the
-    // closed screen: the join band, both RSVP buttons and the vote buttons, all
-    // working, on a link the server answers 404 to. Worse than the cancelled
-    // case, because the 404 branch says nothing beside a control at all, so
-    // there was not even a stale line left to contradict it.
+    // The test above holds the LOAD against the LOAD.
     let previews = 0;
     let landStaleRefresh;
     const { container } = mount((url, opts) => {
@@ -724,21 +586,7 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 
   test('a vote the server counted is not rolled back by the refresh that left before it', async () => {
-    // The two tests above hold PHASE against a stale load. This one holds the
-    // page's DATA against it, and it is the same defect a third time: the
-    // generation was taken by the things that change `phase`, and a vote the
-    // server counted changes no phase at all. It replaces the tally in place
-    // with the rows the reply carries, which put that commit outside the rule.
-    //
-    //   answer the RSVP        -> refresh #1 leaves and stalls
-    //   tap a venue            -> 200, and the reply carries the new tally
-    //   refresh #1 lands       -> carrying the tally as it was BEFORE the vote
-    //
-    // Nothing here is a failure state, so nothing here is loud. Driven against
-    // the page before the fix, the count under the venue the guest had just
-    // picked went back down by one, under a row still reading "Your vote", and
-    // stayed there: nothing followed a vote, so the page sat on a number the
-    // server had already contradicted until the tab was reloaded.
+    // The two tests above hold PHASE against a stale load.
     const TWO = { ...PLAN, venues: [{ venue_name: 'The Bookstore Speakeasy', votes: 2 }] };
     let previews = 0;
     let landStaleRefresh;
@@ -760,9 +608,7 @@ describe('GuestInvite: the rebuilt screen', () => {
           landStaleRefresh = () => resolve({ ok: true, status: 200, json: () => Promise.resolve(TWO) });
         });
       }
-      // The refresh the vote itself starts, on the same bad network: it never
-      // comes back. So the only thing holding the counted tally on screen is
-      // the vote's own reply, which is what the stale refresh has to lose to.
+      // The refresh the vote itself starts, on the same bad network: it never comes back.
       return new Promise(() => {});
     });
 
@@ -808,9 +654,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/gradient/i);
     expect(css).not.toMatch(/box-shadow/i);
-    // One inverted band is the page's only fill, and it is a full-bleed band
-    // rather than a floating card: it breaks out of the reading column by
-    // exactly the page gutter.
+    // One inverted band is the page's only fill, and it is a full-bleed band rather than
+    // a floating card: it breaks out of the reading column by exactly the page gutter.
     expect(css).toMatch(/\.gi-join \{[^}]*margin: [^;]*calc\(-1 \* var\(--gi-gutter\)\)/);
     expect(css).toMatch(/--gi-gutter: clamp\(16px, 5vw, 40px\)/);
   });
@@ -821,7 +666,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     const sizes = [...src.matchAll(/Icons\[[a-zA-Z.]+\]\([^,]+,\s*(\d+)\)/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThan(0);
     for (const s of sizes) expect(s).toBeGreaterThanOrEqual(12);
-    // No emoji standing in for an icon (DESIGN-STANDARD H14).
+    // No emoji standing in for an icon (house rules H14).
     expect(src).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
   });
 
@@ -838,10 +683,8 @@ describe('GuestInvite: the rebuilt screen', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// The handoff service: what has to survive signup, login, the Google popup and
-// the native Sign in with Apple sheet.
-// ───────────────────────────────────────────────────────────────────────────
+// The handoff service: what has to survive signup, login, the Google popup and the native
+// Sign in with Apple sheet.
 
 jest.mock('../services/api', () => ({ joinFlockByInviteToken: jest.fn() }));
 jest.mock('../services/pushNavigation', () => ({ emitPushNavigation: jest.fn() }));
@@ -873,20 +716,13 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
     expect(handoff.rememberInvite(NEW_TOKEN, { flockName: 'Friday Night Out' })).toBe(true);
     expect(handoff.pendingInvite()).toEqual({ token: NEW_TOKEN, flockName: 'Friday Night Out', guestToken: null });
 
-    // The guest identity rides only when it is UUID-shaped. The join uses it
-    // to retire the by-name RSVP row the membership subsumes (the
-    // convert-and-count-twice hole), and garbage must read as absent, never as
-    // a value the server is asked about.
+    // The guest identity rides only when it is UUID-shaped.
     const uuid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     expect(handoff.rememberInvite(NEW_TOKEN, { flockName: 'Friday Night Out', guestToken: uuid })).toBe(true);
     expect(handoff.pendingInvite().guestToken).toBe(uuid);
     expect(handoff.rememberInvite(NEW_TOKEN, { flockName: 'Friday Night Out', guestToken: 'not-a-uuid' })).toBe(true);
     expect(handoff.pendingInvite().guestToken).toBeNull();
 
-    // GuestInvite writes this entry itself rather than importing the service
-    // (which would drag the whole REST client into the marketing chunk), so the
-    // two spellings of the key have to be pinned together or the handoff
-    // silently stops happening.
     expect(readSrc('GuestInvite.js')).toContain(`const HANDOFF_KEY = '${KEY}'`);
   });
 
@@ -952,9 +788,8 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
   });
 
   test('a refusal that resolves itself keeps the stash', async () => {
-    // Unverified email is the one 403 that fixes itself: they click the link in
-    // their mail and the next boot finishes the join. A dropped connection is
-    // the same shape, for the same reason.
+    // Unverified email is the one 403 that fixes itself: they click the link in their
+    // mail and the next boot finishes the join.
     handoff.rememberInvite(NEW_TOKEN);
     joinFlockByInviteToken.mockRejectedValue(fail(403, { emailVerificationRequired: true }));
     await handoff.redeemPendingInvite();
@@ -968,13 +803,6 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
   });
 
   test('an unverified account is REPORTED, not swallowed into the same null as nothing-to-do', async () => {
-    // THE REPORTED FAILURE. A password signup writes users.email_verified
-    // FALSE, POST /api/guest/:token/join is behind requireVerified, and this
-    // used to answer that 403 with the same bare null it answers an empty
-    // stash with. The app therefore could not tell "we tried and they need to
-    // confirm their email" from "there is nothing here", so somebody who made
-    // an account specifically to get into a plan landed on an empty home
-    // screen with nothing said. The refusal is correct; the silence was not.
     handoff.rememberInvite(NEW_TOKEN, { flockName: 'Friday Night Out' });
     joinFlockByInviteToken.mockRejectedValue(fail(403, { emailVerificationRequired: true }));
 
@@ -1028,15 +856,7 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
 
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 // The share preview: what the link looks like when it lands in a group chat.
-//
-// api/invite-preview.js answers the preview bots (iMessage, WhatsApp, Slack,
-// Discord and the rest) through a user-agent rewrite in vercel.json, so the
-// link that spreads the product can say who sent it and what the plan is
-// instead of previewing as the marketing page. A bare-looking preview is a
-// link nobody taps, so this is a growth surface and not a nicety.
-// ───────────────────────────────────────────────────────────────────────────
 describe('invite-preview: the card the link draws in a group chat', () => {
   // eslint-disable-next-line global-require
   const preview = require('../../api/invite-preview');
@@ -1047,12 +867,6 @@ describe('invite-preview: the card the link draws in a group chat', () => {
   );
 
   test('a token of the length the server actually mints reaches the backend', () => {
-    // THIS WAS A LIVE BUG, and it is the same one GuestInvite.js already had
-    // and fixed. The regex here read {8,20} while newLinkToken mints
-    // LINK_TOKEN_LENGTH = 24, so EVERY invite link created since that widening
-    // failed the shape test, took the generic-tags branch, and previewed in
-    // iMessage as "Flock | Nurturing friendship, one flock at a time" with no host, no plan
-    // and no time. Only the legacy 12-character tokens still previewed.
     expect(preview.TOKEN_RE.test(NEW_TOKEN)).toBe(true);
     expect(preview.readToken({ query: { token: NEW_TOKEN } })).toBe(NEW_TOKEN);
   });
@@ -1104,7 +918,7 @@ describe('invite-preview: the card the link draws in a group chat', () => {
   });
 
   test('no em dash reaches a preview card', () => {
-    // DESIGN-STANDARD A2 / H18, on the one surface where the copy is read by people
+    // house rules A2 / H18, on the one surface where the copy is read by people
     // who have never heard of the product.
     const html = preview.renderPage({
       title: 'Maya invited you to Friday Night Out',
@@ -1118,16 +932,9 @@ describe('invite-preview: the card the link draws in a group chat', () => {
 
 describe('inviteHandoff: App.js wiring', () => {
   test('App.js joins BEFORE it loads flocks, and opens the chat only after', () => {
-    // Ordering is the whole correctness of the handoff: joining after the list
-    // has loaded leaves the new flock missing, and navigating before the list
-    // lands drops the person in an empty room.
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
     const start = app.indexOf('redeemPendingInvite()');
     expect(start).toBeGreaterThan(-1);
-    // To the end of loadFlocks, not a fixed number of characters: the list
-    // mapping inside it grows a field at a time (i_voted, then i_budget_open
-    // and i_owe), and a fixed window went red over a comment rather than over
-    // the ordering this test is for.
     const end = app.indexOf('.finally(() => setFlocksLoading(false));', start);
     expect(end).toBeGreaterThan(start);
     const block = app.slice(start, end);
@@ -1146,9 +953,7 @@ describe('a regenerated link does not strand a guest who already answered', () =
   const src = fs.readFileSync(path.join(__dirname, '..', 'website', 'GuestInvite.js'), 'utf8');
 
   it('finds the identity this device holds for the name under an older link and resends it', () => {
-    // Identity is stored per link token; the server accepts a guest token by
-    // flock. On the name-taken refusal (code NAME_TAKEN) the page looks for
-    // the same name under any flock_guest_* key and retries with that token.
+    // Identity is stored per link token; the server accepts a guest token by flock.
     expect(src).toMatch(/const carriedIdentityFor = \(name, exceptKey, tried = \[\]\) => \{/);
     expect(src).toMatch(/key\.startsWith\('flock_guest_'\)/);
     // The device may hold that name for several plans, and the first one
@@ -1165,12 +970,7 @@ describe('a regenerated link does not strand a guest who already answered', () =
   });
 });
 
-// A first answer whose reply the connection lost. The row committed on the
-// server, and the reply was the only place its identity lived, so the tap again
-// was refused as a name already taken, on the device that had answered. The
-// page now mints the identity and sends it with the first answer, and sends
-// the same one again until an answer comes back (routes/guest.js keys the row
-// on it and answers a repeat from that row).
+// A first answer whose reply the connection lost.
 describe('GuestInvite: a first answer whose reply was lost is the same answer when tapped again', () => {
   // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
@@ -1247,13 +1047,6 @@ describe('GuestInvite: a first answer whose reply was lost is the same answer wh
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// The link does what a member can do: the anonymous budget and the night-of
-// "still in?", added 2026-09-16 because production data said no flock had ever
-// had a second member. Every element here has to degrade to nothing on an old
-// server, on a plan that is not asking, and on a plan that is over, and
-// nothing here may put a second filled control on the page.
-// ───────────────────────────────────────────────────────────────────────────
 describe('GuestInvite: the budget and the still-in question, from the link', () => {
   // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
@@ -1268,9 +1061,8 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
 
   const BUDGET = { enabled: true, context: 'dinner', locked: false, submissionCount: 2, totalMembers: 6, isReady: false };
   const WINDOW = { open: true, deadline: DEADLINE, count: 2, total: 5 };
-  // A server that has POST /:token/me sends both keys on every preview, null
-  // when the plan is not asking. Their presence is what tells the page it may
-  // ask; PLAN, which has neither, is an old server.
+  // A server that has POST /:token/me sends both keys on every preview, null when the
+  // plan is not asking.
   const ASKING = { ...PLAN, budget: BUDGET, reconfirm: WINDOW };
   // What /me says about a guest who is in and has answered nothing yet.
   const ME = (over = {}) => ({
@@ -1362,9 +1154,6 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
   });
 
   test('a /me that says this person joined in the app tells them so, and does not ask them to answer again', async () => {
-    // The joins retire the guest answer of somebody who became a member. That
-    // is not a removal, and "answer again if you are coming" would put a new
-    // member on the plan a second time.
     window.localStorage.setItem(KEY, JSON.stringify(IDENTITY));
     const { container } = mount({
       '': () => reply(200, ASKING),
@@ -1379,11 +1168,6 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
   });
 
   test('changing an answer the server says was retired on a join says they joined, not that it was removed', async () => {
-    // The edit path answers the same code when the page never asked /me (a
-    // server from before the route, or a tab left open across the join). Its
-    // generic 403 branch reads the server's sentence as a complaint and puts
-    // the person back on the name field to answer again, which for somebody
-    // now in the plan is a second place on it.
     window.localStorage.setItem(KEY, JSON.stringify(IDENTITY));
     const { container, sent } = mount({
       '': () => reply(200, PLAN),

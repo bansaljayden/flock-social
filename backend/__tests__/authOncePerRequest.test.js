@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// authenticate runs once per router a request crosses (server.js mounts
-// /api/flocks twice and two bare /api catch-alls). Since 2026-10-05 a later
-// pass reuses the first pass's verified token and user row:
-//
-//   * one token check and one user lookup per request, however many passes;
-//   * every pass still applies its own ban rule, so a ban-tolerant pass
-//     followed by a strict one still refuses;
-//   * a pass that waived the clock (logout) leaves nothing for a later pass,
-//     which checks an expired token itself and refuses it;
-//   * the secret is handed to jsonwebtoken as a key, and a changed JWT_SECRET
-//     takes effect on the next request.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

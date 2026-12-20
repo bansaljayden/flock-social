@@ -1,28 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Two live bugs found by breaking the source and re-running the suite
-// (mutation audit, 2026-08-14). Neither was covered by any of the 42 test
-// files that existed at the time, which is the reason both shipped.
-//
-//   1. THE EQUAL BILL SPLIT. `splitType` defaults to 'equal' and nothing
-//      asserted its share amounts at all. It divided in dollars and handed the
-//      leftover out as `+ 0.01`, so $100.00 split three ways answered
-//      33.339999999999996 while the DECIMAL(8,2) column stored 33.34 — the API
-//      and the database disagreeing about what one person owes. The cent
-//      totals were right, so no money moved; what broke was two friends being
-//      able to read the same number off two screens.
-//
-//   2. THE CROWD CARD'S CALIBRATION. `buildCalibrationAdjustment` overwrites
-//      the model's answer with user reports to produce the number on the card,
-//      and no test in the suite referenced it. With no minimum-sample floor,
-//      ONE report could move a public score by up to 12 points, and with no
-//      per-user dedupe one account filing repeatedly counted as a crowd.
-//
-// Both halves are written to fail if the fix is reverted, and both dispatch on
-// real behaviour: the billing assertions drive the real Express router and
-// compare the JSON body against the parameters that reach the INSERT, and the
-// calibration assertions call the real exported function with no stub in the
-// path at all.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -35,11 +11,7 @@ process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 process.env.WEATHER_API_KEY = 'test-weather-key';
 delete process.env.PAYWALL_ENABLED;
 
-// ---------------------------------------------------------------------------
-// Scripted pg fake. Handlers are [regex, fn(params, sql)], matched in order.
-// Unmatched queries reject, so a route that grows a query fails loudly instead
-// of silently reading undefined; the crowd tests add an explicit catch-all.
-// ---------------------------------------------------------------------------
+// Handlers are [regex, fn(params, sql)], matched in order.
 const pool = require('../config/database');
 
 let handlers = [];
@@ -82,9 +54,6 @@ const weatherService = require('../services/weatherService');
 weatherService.getWeather = async () => null;
 weatherService.getForecast = async () => [];
 
-// Google Places, faked. utcOffsetMinutes is null on purpose: with an offset the
-// route re-derives the hour from the venue's wall clock, and these tests want
-// the localHour/localDay they pass in.
 const PLACE = {
   id: 'PLACE_CAL',
   displayName: { text: 'The Vault' },
@@ -122,10 +91,8 @@ const {
   CROWD_LEVEL_TO_SCORE,
 } = crowdEngine;
 
-// predictBusyness / predictHourlyForecast are called through the module object,
-// so they can be replaced after load. buildCalibrationAdjustment is NOT stubbed
-// anywhere — it is the code under test, and routes/crowd.js destructured the
-// real one at load.
+// predictBusyness / predictHourlyForecast are called through the module object, so they
+// can be replaced after load.
 let ENGINE_SCORE = 20;
 mlPredictor.predictBusyness = async () => ({
   score: ENGINE_SCORE,
@@ -185,9 +152,6 @@ async function call(method, path, body) {
 
 const inserts = (table) => log.filter((q) => q.sql.startsWith(`INSERT INTO ${table}`));
 
-// ===========================================================================
-// PART 1 — the equal bill split
-// ===========================================================================
 
 function membersOf(n) {
   return Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `M${i + 1}` }));
@@ -209,10 +173,8 @@ function scriptBillCreate(members, { creatorId = 1 } = {}) {
   ];
 }
 
-// DECIMAL(8,2) stores exactly two decimal places, so the number the API sends
-// and the number the column keeps are the same value only when the API's value
-// is already cent-exact. This is the property that failed: 33.339999999999996
-// is not, and Postgres rounded it to 33.34 on the way in.
+// This is the property that failed: 33.339999999999996 is not, and Postgres rounded it to
+// 33.34 on the way in.
 function isCentExact(amount) {
   return typeof amount === 'number'
     && Number.isFinite(amount)
@@ -227,16 +189,13 @@ test('a $100 bill split three ways answers 33.34 / 33.33 / 33.33, not a float ar
   assert.strictEqual(res.status, 201, res.text);
   const amounts = res.body.bill.shares.map((s) => s.amount);
   assert.deepStrictEqual(amounts, [33.34, 33.33, 33.33]);
-  // Not just equal-when-rounded: the exact double the client receives. Before
-  // the fix the first share was 33.339999999999996, which is a different
-  // double, prints as itself in JSON, and is NOT what the column holds.
+  // Not just equal-when-rounded: the exact double the client receives.
   assert.ok(!res.text.includes('33.3399'), `float artifact on the wire: ${res.text}`);
 });
 
 test('every equal-split share the API returns is the value the DECIMAL(8,2) column stores', async () => {
-  // A sweep, because the artifact only appeared for about 23% of
-  // (total, member count) pairs — a single hand-picked example is how this
-  // survived 42 test files.
+  // A sweep, because the artifact only appeared for about 23% of (total, member count)
+  // pairs — a single hand-picked example is how this survived 42 test files.
   const totals = [0.01, 0.03, 7, 10, 20.05, 33.33, 55.55, 99.99, 100, 123.45, 1000.01];
   const tips = [0, 18];
 
@@ -268,9 +227,6 @@ test('every equal-split share the API returns is the value the DECIMAL(8,2) colu
         const sumCents = shares.reduce((a, s) => a + Math.round(s.amount * 100), 0);
         assert.strictEqual(sumCents, totalCents, `${label}: shares do not sum to the total`);
 
-        // Nobody carries more than one leftover cent, and the leftover lands
-        // on the first members in id order — deterministic, so re-creating the
-        // same bill never moves the extra cent to a different person.
         const base = Math.floor(totalCents / n);
         const remainder = totalCents - base * n;
         const expected = shares.map((_, i) => (base + (i < remainder ? 1 : 0)) / 100);
@@ -302,11 +258,6 @@ test('the push notification quotes the same amount the API and the column carry'
 
 test('POST answers the bill at the precision the columns hold, so GET cannot disagree', async () => {
   // Found re-auditing the share fix: the same disease one level up.
-  // total_amount is DECIMAL(8,2) and tip_percent is DECIMAL(4,1), and both
-  // used to be echoed back at whatever precision the client sent. A tip of
-  // 18.55% was stored as 18.6, so GET /:flockId recomputed totalWithTip from
-  // 18.6 while the shares had been divided against 18.55 — the sheet stopped
-  // adding up on refresh, with no edit in between.
   const cases = [
     { sent: { totalAmount: 33.333 }, total: 33.33, tip: 0 },
     { sent: { totalAmount: 100, tipPercent: 18.55 }, total: 100, tip: 18.6 },
@@ -339,10 +290,8 @@ test('POST answers the bill at the precision the columns hold, so GET cannot dis
 });
 
 test('the custom-share tolerance is two CENTS, and the absorbed cents land on the largest share', async () => {
-  // The same mutation run reported that widening this tolerance from 2 cents
-  // to 2 dollars broke nothing in the suite. A $2 gap on a bill is not a
-  // rounding remainder, it is a bill that does not add up, and the payer eats
-  // it silently.
+  // A $2 gap on a bill is not a rounding remainder, it is a bill that does not add up,
+  // and the payer eats it silently.
   const within = [
     { shares: [50, 49.99], expect: [50.01, 49.99] }, // 1 cent short
     { shares: [50, 49.98], expect: [50.02, 49.98] }, // 2 cents short, the edge
@@ -371,11 +320,7 @@ test('the custom-share tolerance is two CENTS, and the absorbed cents land on th
   }
 });
 
-// ===========================================================================
-// PART 2 — buildCalibrationAdjustment
-//
 // No mocks here at all: this is the real exported function, called directly.
-// ===========================================================================
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-08-14T20:00:00Z');
@@ -409,9 +354,7 @@ test('no feedback leaves the model answer untouched', () => {
 });
 
 test('one report cannot move the public number, at any score or level', () => {
-  // The headline of the audit: at weight 0.15 across a 0-100 range, a single
-  // tap moved the published score by up to 12 points. Reverting the floor
-  // fails this at almost every engine score.
+  // Reverting the floor fails this at almost every engine score.
   for (let engine = 0; engine <= 100; engine += 5) {
     for (const level of [1, 2, 3]) {
       const r = cal([report(level, { userId: 501 })], engine);
@@ -448,9 +391,6 @@ test('two reporters are still below the floor; three are the floor', () => {
 });
 
 test('one account reporting six times is one reporter, not a crowd', () => {
-  // Without dedupe this is six voices: it clears the floor by itself and
-  // climbs the weight ladder, which is exactly how one determined account
-  // steers a venue's public score.
   const spam = Array.from({ length: 6 }, () => report(3, { userId: 777 }));
   const r = cal(spam, 20);
   assert.strictEqual(r.reportCount, 1);
@@ -510,9 +450,8 @@ test('rows with no timestamp are still counted, so the SQL can stay as it is', (
 });
 
 test('no single report can move the score by more than the coin-flip margin', () => {
-  // The bound the weight cap exists to guarantee, checked by flipping one
-  // reporter from the quietest reading to the busiest across the whole range
-  // of crowd sizes. One point of slack for the final rounding.
+  // The bound the weight cap exists to guarantee, checked by flipping one reporter from
+  // the quietest reading to the busiest across the whole range of crowd sizes.
   assert.strictEqual(MAX_SINGLE_REPORT_LEVERAGE, 5);
 
   for (let n = MIN_CALIBRATION_REPORTERS; n <= 40; n++) {
@@ -560,10 +499,8 @@ test('an unreadable crowd_level is dropped, not scored as Moderate', () => {
 test('the adjusted score stays inside 0-100 and never goes NaN', () => {
   assert.ok(cal(reporters([1, 1, 1, 1]), 0).adjustedScore >= 0);
   assert.ok(cal(reporters([3, 3, 3, 3]), 100).adjustedScore <= 100);
-  // A score that is not a number is handed straight back rather than blended
-  // into NaN and published.
-  // null and '' are the dangerous ones: Number() turns both into 0, so a
-  // missing score would be blended as though the model had answered "empty".
+  // A score that is not a number is handed straight back rather than blended into NaN and
+  // published.
   for (const bad of [undefined, null, NaN, '', ' ', 'busy', {}, true]) {
     const r = buildCalibrationAdjustment(reporters([3, 3, 3]), bad, { now: NOW });
     assert.strictEqual(r.feedbackUsed, false);
@@ -582,18 +519,11 @@ test('the level-to-score map is the one the leverage bound is derived from', () 
   assert.deepStrictEqual(CROWD_LEVEL_TO_SCORE, { 1: 20, 2: 50, 3: 80 });
 });
 
-// ===========================================================================
-// PART 3 — the floor reaches the wire
-//
-// The number the client renders is `calibration.adjustedScore`, so the floor
-// only matters if it survives the route. These drive the real crowd router;
-// the model score is an input (stubbed), the calibration is the real thing.
-// ===========================================================================
+// The number the client renders is `calibration.adjustedScore`, so the floor only matters
+// if it survives the route.
 
-// The route calibrates against the wall clock, not the fixed NOW above, so
-// the rows it reads are re-dated from today with their ages kept. Dated from
-// NOW they aged out of the 28-day window on the 28th day after it and
-// switched calibration off, which is not what these tests are about.
+// Dated from NOW they aged out of the 28-day window on the 28th day after it and switched
+// calibration off, which is not what these tests are about.
 function scriptCrowd(feedbackRows) {
   const skew = Date.now() - NOW;
   const rows = feedbackRows.map((r) => (r.created_at instanceof Date

@@ -1,47 +1,10 @@
-/**
- * SECURITY FIXING PASS — two regressions pinned.
- *
- *   1. STORED-XSS AT THE LIVE-MAP POPUP SINK (SECURITY-AUDIT-upload-xss.md, MEDIUM).
- *      App.js builds the flock-member popup HTML with `${loc.name}` and a
- *      `${initial}` derived from it, then hands the string to MapLibre
- *      `Popup.setHTML()` — an innerHTML sink. The venue label ~40 lines above
- *      strips `<>`; this popup escaped NOTHING. `loc.name` is the sender's
- *      stored users.name, fanned to every flock member over the location_update
- *      socket. It is latent today only because every write path to users.name
- *      runs stripHtml; the sink must be safe on its own. Fix: an escapeHtml
- *      helper applied to loc.name and the initial at the sink.
- *
- *   2. PASSWORD-RESET TOKEN IN POSTHOG $current_url (SECURITY-AUDIT-auth.md, INFO).
- *      The reset email lands on /reset-password#token=<token>. posthog-js builds
- *      $current_url from window.location.href BEFORE PasswordReset.js strips the
- *      fragment, so a live single-use reset token could ride out in a pageview.
- *      index.js's before_send + scrubUrlTokens redact `#token=`/`?token=`; this
- *      test pins that a reset token in $current_url never leaves verbatim.
- *
- * Source-scanning App.js, like every other App.js suite here.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** The venue label ~40 lines above strips `<>`; this popup escaped NOTHING. */
 
 const fs = require('fs');
 const path = require('path');
 
-// Normalized to LF at the read, not left as it sits on disk. This repo is
-// cloned with core.autocrlf=true and carries no .gitattributes, so git stores
-// LF in the object database and writes CRLF into the working tree on every
-// checkout. Measured: HEAD:frontend/src/App.js holds 0 CRLF, the checked-out
-// copy holds 21578, and the same is true of every other tracked text file.
-// So a source-scanning test on Windows always reads CRLF, and the `\n\n`
-// paragraph breaks in the region() markers below matched nothing, which took
-// both popup assertions red while the code they guard was fine.
-//
-// The map left App.js on 2026-09-13 for components/map/MapLibreMapView.js, and
-// both sinks section 1 is about - the marker label and the member popup - went
-// with it, as did escapeHtml, which had no other reader. The two files are read
-// as one source in the order they used to be one file, so every marker pair
-// below still spans what it spanned. Section 2 is App.js's and finds its
-// markers first, because App.js is still read first.
+// Measured: HEAD:frontend/src/App.js holds 0 CRLF, the checked-out copy holds 21578, and
+// the same is true of every other tracked text file.
 const APP = (
   fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8')
@@ -64,9 +27,6 @@ function region(startMarker, endMarker) {
   return APP.slice(start, end);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Live-map member popup escapes user-derived values at the innerHTML sink
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('map member popup: user-derived HTML is escaped at the setHTML sink', () => {
   it('an escapeHtml helper exists and escapes all five HTML-significant chars', () => {
@@ -114,9 +74,6 @@ describe('map member popup: user-derived HTML is escaped at the setHTML sink', (
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. A reset token in $current_url is redacted before PostHog sends it
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('reset token never reaches PostHog via $current_url', () => {
   let POSTHOG_PRIVACY_CONFIG;

@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A LATER DAY (routes/ai.js, 2026-11-06). Asked for a place "on the 13th" on a
-// Thursday afternoon, Birdie answered "Crowds only read twelve hours out, so
-// check back closer to the 13th for the timing", over cards with no crowd row:
-// the crowd tool took no date, so it could only speak about the next twelve
-// hours, and the prompt told Birdie to say the read it had was for now.
-//
-// Pinned here, with Google, the predictor's model path and Postgres faked and
-// the usual night read through the real mlPredictor.usualDayCurve:
-//   1. the tool takes `date`, and a day after today at the venue is answered
-//      with how busy the venue usually is that weekday (its own curve,
-//      blended as a slot lookup blends it): when it is usually busiest and its
-//      posted hours that day, and nothing about now (no number, no level, no
-//      best time, no forecast, no open-now, no weather, no game);
-//   2. the model is handed no hour-by-hour numbers for that day; the card gets
-//      the usual night's bars under a key the model never sees;
-//   3. today, or no date, is the lookup it was; a past, malformed or far day
-//      is an error the model can act on;
-//   4. a spent month locks a later day the same way it locks now;
-//   5. the prompt tells Birdie to say it in plain words, never as that night's
-//      crowd and never by explaining how far ahead it can see;
-//   6. the cards of an answer about another day say nothing about right now
-//      (no open-now pill, on any build), say which day they are about and,
-//      when looked up for it, its posted hours then; a card about now that is
-//      closed says when it next opens, which the model is never handed (S19);
-//   7. (review, 2026-11-06) such a card carries no number for now even when
-//      the turn read the venue for now too, and each card is about the day it
-//      was looked up for; "tomorrow" and a weekday's name are read on the
-//      venue's calendar, a dated result says the venue's own today, and a day
-//      the server's clock cannot tell from today gets a note and no numbers;
-//      a date in the week reads that date's own hours, a date past it the
-//      posted week; a closed venue's next opening carries the venue's zone.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -51,9 +19,8 @@ const crowdEngine = require('../services/crowdEngine');
 // Thursday, November 5, 2026, 3:44 PM in Bethlehem: the moment of the ask.
 const THURSDAY_AFTERNOON = Date.parse('2026-11-05T20:44:00Z');
 
-// A stand-in restaurant: closed Monday and Tuesday, dinner 5 to 9:30 PM
-// Wednesday and Thursday and 5 to 10 PM Friday and Saturday, brunch 10 AM to
-// 2 PM Sunday. The name and every number are invented.
+// A stand-in restaurant: closed Monday and Tuesday, dinner 5 to 9:30 PM Wednesday and
+// Thursday and 5 to 10 PM Friday and Saturday, brunch 10 AM to 2 PM Sunday.
 const window_ = (day, open, close, closeMinute = 0) => ({ open: { day, hour: open, minute: 0 }, close: { day, hour: close, minute: closeMinute } });
 const PERIODS = [window_(0, 10, 14), window_(3, 17, 21, 30), window_(4, 17, 21, 30), window_(5, 17, 22), window_(6, 17, 22)];
 const PLACE = {
@@ -129,10 +96,8 @@ const PLACE_TWO = {
 const PLACE_NO_CLOCK = { ...PLACE, id: 'ChIJlaterDayNoClock003' };
 delete PLACE_NO_CLOCK.utcOffsetMinutes;
 delete PLACE_NO_CLOCK.timeZone;
-// The first stand-in with this week's dated periods, as currentOpeningHours
-// carries them (Thursday the 5th to Wednesday the 11th), and the posted week
-// beside them. This Friday it is shut for a private event, and this Saturday
-// it closes at 8; neither is its usual week.
+// The first stand-in with this week's dated periods, as currentOpeningHours carries them
+// (Thursday the 5th to Wednesday the 11th), and the posted week beside them.
 const dated = (date, day, open, close, closeMinute = 0) => ({
   open: { day, hour: open, minute: 0, date: { year: 2026, month: 11, day: date } },
   close: { day, hour: close, minute: closeMinute, date: { year: 2026, month: 11, day: date } },

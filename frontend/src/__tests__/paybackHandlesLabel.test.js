@@ -1,8 +1,4 @@
-// The You tab's row for Venmo / Cash App / Zelle handles. It used to read
-// "Payment" with a credit-card icon and open "Payment methods", which reads as
-// a card on file: the kind of label that draws App Review's questions about
-// paid content, for a screen that only stores where friends can pay a person
-// back. It is named for what it is now.
+// The You tab's row for Venmo / Cash App / Zelle handles.
 const fs = require('fs');
 const path = require('path');
 

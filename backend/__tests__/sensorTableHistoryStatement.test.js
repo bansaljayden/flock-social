@@ -1,21 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// TABLE HISTORY, AGAINST A REAL POSTGRES.
-// ---------------------------------------------------------------------------
-// sensorTableHistory.test.js pins the contract against a modelled store; a
-// model cannot say whether Postgres runs the statements the way the model
-// assumes. The properties below are server behaviour, driven through the real
-// router against a real, migrated schema:
-//
-//   * the seatings statement (services/sensorTables.js TABLE_SEATINGS_SQL)
-//     opens, continues, closes and clears rows from the change each table
-//     made, inside the floor's transaction, and a failure in it costs the
-//     history and not the floor;
-//   * the silence rule closes the seatings of the rows it forgets;
-//   * the medians (percentile_cont, GROUPING SETS, AT TIME ZONE on the
-//     venue's own zone), the floor's seats join, the waits, the incoming feed
-//     over the real flock tables, the switches' jsonb merge, and the public
-//     summary all run as written.
+// sensorTableHistory.test.js pins the contract against a modelled store; a model cannot
+// say whether Postgres runs the statements the way the model assumes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -168,10 +153,6 @@ async function seed(tableNo, seatedAtMs, turnMin, { waited = false, clearMin = n
   );
 }
 
-// The instant at the same New York wall-clock hour as `atMs` (and its minute,
-// or the one given), `weeksBack` weeks earlier, settled by Postgres in the
-// venue's zone, so a clock change in between moves nothing out of its
-// weekday-and-hour cell.
 async function weeksEarlier(atMs, weeksBack, minute = null) {
   const { rows: [t] } = await pool.query(
     `WITH w AS (
@@ -391,11 +372,6 @@ test('on the real schema: stats are the medians Postgres computes, folded on the
       [seeded[i].id, i % 3 === 0, i === 20 ? null : 4 + i]
     );
   }
-  // Readings on the same weekday and hour over the last four weeks (the full
-  // hours floor: four dates and ten readings): an hour full in 8 of 10
-  // readings each week (0.8) and one in 3 of 10 (0.3); an hour full in every
-  // reading but seen on three weeks only; one full in every reading on four
-  // weeks but nine readings in all.
   const full = Math.floor((now - 2 * DAY) / HOUR) * HOUR + 5 * MIN;
   const weeks = [full, await weeksEarlier(full, 1), await weeksEarlier(full, 2), await weeksEarlier(full, 3)];
   for (const [w, week] of weeks.entries()) {
@@ -457,12 +433,6 @@ test('on the real schema: the digest\'s week has full hours from a fixture week 
     `SELECT EXTRACT(DOW FROM ($1::timestamptz AT TIME ZONE $2::text))::int AS dow, EXTRACT(HOUR FROM ($1::timestamptz AT TIME ZONE $2::text))::int AS hour`,
     [new Date(atMs), ZONE]
   )).rows[0];
-  // One week, each weekday-hour seen once, the way a week is:
-  //   two days ago, full in 10 of 12 readings          -> full (0.83)
-  //   four days ago, full in 5 of exactly 10           -> full (0.5, at the floor)
-  //   two days ago less five hours, full in 4 of 12    -> not most of the hour
-  //   two days ago less nine hours, full in all of 9   -> one reading short of the floor
-  //   nine days ago, full in all of 12                 -> not this week
   const twoDays = Math.floor((now - 2 * DAY) / HOUR) * HOUR + 5 * MIN;
   const fourDays = Math.floor((now - 4 * DAY) / HOUR) * HOUR + 5 * MIN;
   for (let i = 0; i < 12; i += 1) {
@@ -509,9 +479,8 @@ test('on the real schema: the waits by party, the incoming feed over the real fl
     ],
   });
 
-  // Three plans on the real tables: a party of six in ten minutes, one in an
-  // hour, and a party of four in two hours, each with a name that must stay
-  // behind.
+  // Three plans on the real tables: a party of six in ten minutes, one in an hour, and a
+  // party of four in two hours, each with a name that must stay behind.
   const members = [];
   for (let i = 0; i < 6; i += 1) {
     const { rows: [m] } = await pool.query(

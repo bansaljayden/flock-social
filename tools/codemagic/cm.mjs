@@ -1,33 +1,5 @@
 #!/usr/bin/env node
-/**
- * tools/codemagic/cm.mjs: Codemagic builds from the command line.
- *
- *   node tools/codemagic/cm.mjs apps
- *   node tools/codemagic/cm.mjs recent [--limit 5]
- *   node tools/codemagic/cm.mjs start --branch main --workflow ios-capacitor [--yes]
- *   node tools/codemagic/cm.mjs status <build id>
- *   node tools/codemagic/cm.mjs wait <build id> [--every 30] [--timeout 120]
- *   node tools/codemagic/cm.mjs artifacts <build id> [--download] [--out <folder>]
- *
- * Plain Node 18 or later: the global fetch, no packages. README.md beside this
- * file has the commands and the one-time token setup; in short:
- *
- *  - It talks to Codemagic's v3 REST API, https://codemagic.io/api/v3 (schema
- *    at https://codemagic.io/api/v3/schema), which Codemagic's docs now point
- *    to. The api.codemagic.io endpoints for reading builds left those docs in
- *    September 2025.
- *  - The token comes from --token-file, else CODEMAGIC_TOKEN, else the file
- *    ~/.secrets/flock/codemagic-token. It is sent to codemagic.io only, and no
- *    line this prints carries it: it would show as {token}.
- *  - start is the only write to Codemagic. Without --yes it prints the exact
- *    call and stops; --dry-run prints it and exits 0. Nothing is ever asked
- *    interactively.
- *  - Exit codes: 0 done, 1 an API call failed, 2 usage or configuration (a
- *    missing token file too), 3 refused before the write (a check failed,
- *    nothing started), 4 not confirmed (add --yes), 5 wait: the build ended
- *    without finishing (failed, canceled, timeout or skipped), 6 wait: the
- *    build was still running when --timeout ran out.
- */
+/** tools/codemagic/cm.mjs: Codemagic builds from the command line. */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,9 +14,6 @@ export const EXIT = Object.freeze({ OK: 0, API: 1, USAGE: 2, REFUSED: 3, UNCONFI
 export const RUNNING = new Set(['initializing', 'queued', 'preparing', 'fetching', 'testing', 'building', 'publishing', 'finishing']);
 export const ENDED = new Set(['finished', 'failed', 'canceled', 'timeout', 'skipped']);
 
-// The schema says GET /builds/{id} "can respond 404 for a short while" after a
-// start returns the id, so wait reads a 404 in its first two minutes as "not
-// visible yet" rather than as a wrong id.
 const NOT_YET_VISIBLE_MS = 2 * 60 * 1000;
 // wait gives up on this many failed checks in a row (network, 429 or 5xx, each
 // check already retried twice by the client).
@@ -90,9 +59,6 @@ Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before the write, 4 not confirmed (add --yes),
   5 wait: the build ended without finishing, 6 wait: still running at --timeout.`;
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
 
 const VALUE_OPTIONS = new Set(['branch', 'workflow', 'app', 'every', 'timeout', 'limit', 'out', 'token-file']);
 const FLAG_OPTIONS = new Set(['yes', 'dry-run', 'download', 'even-if-running', 'help']);
@@ -176,9 +142,6 @@ export function parseArgs(argv) {
   return { command, id, opts, write: command === 'start' };
 }
 
-// ---------------------------------------------------------------------------
-// The token
-// ---------------------------------------------------------------------------
 
 export function defaultTokenPath(home = os.homedir()) {
   return path.join(home, '.secrets', 'flock', 'codemagic-token');
@@ -187,9 +150,8 @@ export function defaultTokenPath(home = os.homedir()) {
 const stripBom = (s) => String(s).replace(/^\uFEFF/, '');
 
 /**
- * The token, from --token-file, else CODEMAGIC_TOKEN, else the default file
- * (or the same name with .txt, which is what Notepad saves). The value is
- * checked for shape and never put in a message.
+ * The token, from --token-file, else CODEMAGIC_TOKEN, else the default file (or the same
+ * name with .txt, which is what Notepad saves).
  */
 export function loadToken({ env = process.env, tokenFile, home, readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
   if (!tokenFile && env.CODEMAGIC_TOKEN && env.CODEMAGIC_TOKEN.trim()) {
@@ -226,9 +188,6 @@ export function makeRedactor(secrets) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The API
-// ---------------------------------------------------------------------------
 
 const timeoutSignal = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 const enc = encodeURIComponent;
@@ -313,11 +272,7 @@ async function getBuild(api, id) {
   return j.data;
 }
 
-/**
- * The apps the token can see, each with the team it belongs to. The personal
- * account's apps come from /user/apps; a team's from /teams/{id}/apps. A team
- * that cannot be read is noted, not fatal.
- */
+/** The apps the token can see, each with the team it belongs to. */
 export async function discoverApps(api) {
   const apps = new Map();
   const notes = [];
@@ -366,9 +321,6 @@ export function chooseApp(found, wanted) {
     + `${live.map((a) => `${a.id} ${a.name}`).join('; ')}`);
 }
 
-// ---------------------------------------------------------------------------
-// codemagic.yaml (read only)
-// ---------------------------------------------------------------------------
 
 const stripComment = (s) => String(s).replace(/\s+#.*$/, '');
 const unquote = (s) => {
@@ -424,9 +376,6 @@ function checkStartLocally(args, ctx) {
   return { workflow: wf };
 }
 
-// ---------------------------------------------------------------------------
-// Printing
-// ---------------------------------------------------------------------------
 
 /** Milliseconds, or null. Accepts the +0000 offsets older Codemagic answers used. */
 export function parseTime(s) {
@@ -552,9 +501,6 @@ export function sendsToken(url) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
 
 function finishPlan(ctx, args, problems) {
   if (problems.length) {
@@ -796,10 +742,7 @@ const RUNNERS = {
   artifacts: runArtifacts,
 };
 
-/**
- * deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs, cwd, yamlText }.
- * Returns the exit code.
- */
+/** deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs, cwd, yamlText }. */
 export async function main(argv, deps = {}) {
   const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));
   const errOut = deps.stderr || ((s) => process.stderr.write(`${s}\n`));

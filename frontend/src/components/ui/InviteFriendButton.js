@@ -1,15 +1,4 @@
-/**
- * INVITE A FRIEND, where a people search finds nobody.
- *
- * On a new app most of somebody's friends are not on Flock yet, so a search
- * that comes back empty is the ordinary answer, and the next thing to do is
- * send one of them the link. Add Friends, New Message and Discover's people
- * search all put this button there.
- *
- * `waiting` is while the code it sends is still on its way. The share sheet
- * opens only from inside the tap, so the code is read before the tap and not
- * after it.
- */
+/** Invite a friend, where a people search finds nobody. */
 import React from 'react';
 import Icons from './Icons';
 

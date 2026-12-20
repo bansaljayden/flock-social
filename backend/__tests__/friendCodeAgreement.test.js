@@ -1,39 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A FRIEND CODE HAS ONE ISSUER, AND IT IS THE SERVER.
-// ---------------------------------------------------------------------------
-// This file used to hold two derivations to one answer. A code was 'FLOCK-'
-// plus the user id in base36, worked out by routes/friends.js for GET /my-code
-// and again by App.js on the client, and the test failed if the two spellings
-// drifted apart. The derivation was the defect it was protecting. A code that
-// anyone can compute from an id is the user directory with a different
-// spelling: FLOCK-0016 was user 42, so POST /add-by-code could walk every
-// account in id order, and the probe budget was the only thing standing
-// between a stranger and a friend request at any of them.
-//
-// Since migration 079 there is nothing left to agree on. The server draws a
-// code at random, stores it in users.friend_code the first time its owner
-// asks, and add-by-code finds a person through that column and nothing else.
-// The agreement pinned here is the one that is left: the code the server hands
-// out is the code the server resolves, and no other spelling resolves at all.
-//
-//   1. Nothing works a code out for itself. A client that derives one again
-//      shows people a code no lookup can find, and a server that derives one
-//      again reopens the walk.
-//   2. A draw is the shape add-by-code accepts and fits the column it is kept
-//      in: eight characters from the stated alphabet, one uniform draw each.
-//   3. add-by-code resolves through users.friend_code. An old id-shaped code
-//      is a miss, byte for byte the miss a code nobody holds gets.
-//   4. GET /my-code issues once and then returns what is stored. Two requests
-//      racing to issue agree on one code, and a draw that collides with
-//      somebody else's code is drawn again, a bounded number of times.
-//
-// The fixture below models the three users statements the way Postgres
-// answers them (COALESCE keeps a stored code, the partial unique index raises
-// 23505 on a collision, a lookup longer than the column is simply a miss).
-// sqlParameterTypes.test.js PREPAREs the same statements against the migrated
-// schema, and migrationBootSafety.test.js applies 079 to a real database.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -59,10 +24,7 @@ const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const LENGTH = 8;
 const ISSUED_SHAPE = new RegExp(`^FLOCK-[${ALPHABET}]{${LENGTH}}$`);
 
-// ── Fixture ─────────────────────────────────────────────────────────────────
-// A users table with the one column this file is about. Ava has never opened
-// Add Friends, so she holds no code yet. Bo and Cy hold issued ones. Cy is
-// user 42, whose code under the old scheme was FLOCK-0016.
+// Fixture A users table with the one column this file is about.
 const AVA = 1;
 const BO = 2;
 const CY = 42;
@@ -211,9 +173,8 @@ function replaceRandomInt(fake) {
   return () => { crypto.randomInt = real; };
 }
 
-// Make the next newFriendCode() calls spell exactly these codes, by answering
-// each draw over the alphabet with the index of the next character. A draw
-// past the end of the script, or over any other range, is a real one.
+// Make the next newFriendCode() calls spell exactly these codes, by answering each draw
+// over the alphabet with the index of the next character.
 function scriptDraws(codes) {
   const queue = codes.flatMap((c) => [...c.slice('FLOCK-'.length)].map((ch) => ALPHABET.indexOf(ch)));
   return replaceRandomInt((args, real) => {
@@ -237,13 +198,8 @@ function barrier(n) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 1. Nothing works a code out for itself
-// ---------------------------------------------------------------------------
 
-// Every shipping source file under frontend/src, not App.js alone. Screens
-// keep leaving App.js, and a sweep of one file is how a check goes green on
-// nothing.
+// Every shipping source file under frontend/src, not App.js alone.
 function frontendSources() {
   const out = [];
   const walk = (dir) => {
@@ -266,15 +222,7 @@ const DERIVATIONS = [
   [/\.toString\(36\)\.toUpperCase\(\)/, 'an id spelled in upper-case base36'],
 ];
 
-// THE ONE CLIENT FILE THAT WRITES THE PREFIX, AND WHY IT MAY (Add Friends
-// rebuild, 2026-11-23). A code reaches the app as a link, the old QR JSON, a
-// pasted invite or eight characters typed without the FLOCK-, and
-// lib/friendCode.js reads every one of them back to the spelling the server
-// issued. Putting FLOCK- in front of characters read out of that text is
-// spelling a code somebody was given, not working one out, so that file is
-// exempt from the sweep by name and held to the half of the rule that
-// matters instead: nothing about an account goes into it. Every other file is
-// still swept, so a second place that builds a code still fails here.
+// Every other file is still swept, so a second place that builds a code still fails here.
 const CODE_READER = path.join('src', 'lib', 'friendCode.js');
 const ACCOUNT_INPUTS = [
   [/toString\(36\)/, 'base36'],
@@ -305,10 +253,6 @@ test('no frontend file builds a friend code; the app asks the server for it', ()
     'a friend code is being built on the client again. The server is the only issuer (migration 079): a code '
     + 'worked out here is one no lookup can find, and if it matched the old scheme it would be the user id.');
 
-  // Wherever the read lives (it left loadAddFriendsData for a quiet, cached
-  // read of its own in the Add Friends rebuild, 2026-11-23), the code the app
-  // shows is the server's answer: the call to GET /my-code is followed, inside
-  // the same few lines, by the answer's code going into state.
   const app = fs.readFileSync(path.join(REPO, 'frontend', 'src', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
   const at = app.indexOf('getMyFriendCode()');
   assert.notStrictEqual(at, -1, 'Add Friends no longer asks GET /api/friends/my-code for the code');
@@ -338,9 +282,6 @@ test('the server builds a code in one place, and never out of an id', () => {
   assert.match(fn, /return 'FLOCK-' \+ body;/, 'the one FLOCK- concatenation is not the random draw');
 });
 
-// ---------------------------------------------------------------------------
-// 2. The draw
-// ---------------------------------------------------------------------------
 
 function acceptedShape() {
   // Read from the route rather than restated, so a validator narrowed below
@@ -376,10 +317,7 @@ test('a drawn code is the shape add-by-code accepts, and fits the column it is k
 });
 
 test('each character is one uniform draw over the whole alphabet', () => {
-  // crypto.randomInt is uniform over its range. A random byte taken modulo 31
-  // is not: 256 leaves a remainder of 8, so the first eight characters would
-  // come up a ninth more often. One draw per character, over exactly the
-  // alphabet, is the property that matters, so it is asserted as a property.
+  // crypto.randomInt is uniform over its range.
   const calls = [];
   const script = [0, 30, 15, 1, 29, 2, 28, 3];
   const restore = replaceRandomInt((args) => { calls.push(args); return script[calls.length - 1]; });
@@ -405,9 +343,6 @@ test('two draws differ, and a run of them reaches every character', () => {
     'some characters of the alphabet are never drawn');
 });
 
-// ---------------------------------------------------------------------------
-// 3. add-by-code resolves through users.friend_code, and nothing else
-// ---------------------------------------------------------------------------
 
 test('the code GET /my-code hands out is the code add-by-code resolves', async () => {
   const issued = await call('GET', '/api/friends/my-code', AVA);
@@ -434,13 +369,7 @@ test('the code GET /my-code hands out is the code add-by-code resolves', async (
 });
 
 test('every add-by-code success describes the other account as an id and a name, and nothing else', async () => {
-  // The directory read also carries is_banned, for the single miss. It went
-  // out verbatim on every success as `user`, a moderation field about another
-  // person that the app never reads (it reads user.id). Walked through the
-  // doors that answer with a `user`: a new request, a request already pending,
-  // a pending request from them (the accept races and answers with the row's
-  // current state here, which is still a success that names them), and an
-  // existing friendship.
+  // The directory read also carries is_banned, for the single miss.
   const bodies = [];
 
   const fresh = await call('POST', '/api/friends/add-by-code', AVA, { code: BO_CODE });
@@ -518,9 +447,6 @@ test('your own code is recognised as yours, and adds nobody', async () => {
   assertModelled();
 });
 
-// ---------------------------------------------------------------------------
-// 4. GET /my-code: issued once, stored, and agreed on
-// ---------------------------------------------------------------------------
 
 test('GET /my-code issues a code once, then hands back the stored one', async () => {
   const first = await call('GET', '/api/friends/my-code', AVA);
@@ -542,10 +468,7 @@ test('GET /my-code issues a code once, then hands back the stored one', async ()
 });
 
 test('two requests racing to issue a code both answer with the one that was stored', async () => {
-  // Two tabs open Add Friends at the same moment. Both read the column while
-  // it is still NULL, both draw, both write. COALESCE lets the first write
-  // stand, and each answer is what the UPDATE RETURNED rather than what that
-  // request drew, so both tabs show the same code and it is the stored one.
+  // Two tabs open Add Friends at the same moment.
   afterRead = barrier(2);
   const [a, b] = await Promise.all([
     call('GET', '/api/friends/my-code', AVA),

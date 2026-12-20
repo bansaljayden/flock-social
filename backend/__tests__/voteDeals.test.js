@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A VENUE'S DEAL ON ITS OPTION IN A FLOCK'S VOTE (routes/venues.js
-// voteDealsFor, 2026-11-03).
-//
-// Each option with a place id carries the deal that member's venue page would
-// lead with, decided by utils/venueDeals.js, so a drink deal reaches only a
-// member we know is 21. `new_vote` has two producers, the REST vote and the
-// socket vote_venue, and both are walked here with a scripted database: every
-// member's payload, the voter's own answer, the GET, a deals read that fails,
-// and the statements it costs. venueDealsParity.test.js walks the REST half on
-// a real Postgres beside the venue page.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -179,9 +168,6 @@ async function call(method, url, who, body) {
 const dealsByName = (rows) => Object.fromEntries((rows || []).map((o) => [o.venue_name, 'deal' in o ? o.deal : 'none']));
 const toRoom = (who) => io.emitted.find((e) => e.room === `user:${who.id}` && e.event === 'new_vote');
 
-// ===========================================================================
-// tailorVotes
-// ===========================================================================
 
 test('a row carries the recipient\'s deal when its venue has one, and no deal key otherwise', () => {
   const rows = [
@@ -216,9 +202,6 @@ test('voteDealsFor: no place id among the options asks nothing', async () => {
   assert.strictEqual(calls.length, 0);
 });
 
-// ===========================================================================
-// The REST vote
-// ===========================================================================
 
 test('GET /votes: each member reads their own deal on each option', async () => {
   const expected = {
@@ -256,9 +239,6 @@ test('a deals read that fails costs the options their deals, never the vote', as
   assert.ok(g.body.votes.every((o) => !('deal' in o)));
 });
 
-// ===========================================================================
-// The socket vote
-// ===========================================================================
 
 test('vote_venue: the voter and every member are sent their own view of each option\'s deal', async () => {
   __resetRateLimiters();

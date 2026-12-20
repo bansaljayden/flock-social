@@ -1,44 +1,4 @@
-/* CHAT: flock threads and direct messages, driven through the screen.
- *
- * Chat is the one part of this product that cannot be tested with one browser.
- * "Did it arrive?" is a question about a second person, and every real defect
- * in here so far has been a half-wired feature: a control whose server side was
- * complete and whose client side never called it, or called it with the wrong
- * shape. So every spec below that says "the other person" really does have a
- * second browser context, with a second account, watching the same thread.
- *
- * WHY THERE IS A DATABASE WRITE IN A UI SUITE.
- * An account cannot start a flock, invite anybody, or send or accept a friend
- * request until its email is confirmed (UNVERIFIED_DENY in
- * backend/middleware/auth.js), and the confirmation link is MAILED. This stack
- * deliberately has no RESEND_API_KEY, so backend/routes/auth.js prints the link
- * to the server's own stdout and nothing else. There is no browser path to it.
- *
- * So `confirmEmail` below runs exactly the UPDATE that clicking the link runs,
- * against the throwaway embedded Postgres, and nothing else. It is signup
- * plumbing, not the thing under test: every assertion in this file is still
- * made against what a person sees on the screen, and every action that a
- * person would take is still taken by clicking and typing.
- *
- * WHAT THIS STACK CANNOT DO, AS OF 2026-08-26.
- * Its embedded Postgres was created with the Windows default encoding,
- * WIN1252, rather than UTF8 (`SHOW server_encoding` says so, and
- * tools/e2e/stack.js calls createDatabase with no encoding). Nothing outside
- * Latin-1 can be stored, so every emoji reaction is a 500 and any message
- * carrying an emoji is refused. Railway's Postgres is UTF8, so this is the
- * harness and not the product. The emoji specs below are left as they are
- * rather than weakened around it: they are what the product has to do, and
- * they say what is wrong the moment anybody runs them.
- *
- * WHY THE CAST IS CACHED ON DISK.
- * Playwright throws the worker process away after a failed test and starts a
- * fresh one, which re-runs beforeAll. This file is meant to have red specs in
- * it, so that would mean signing five accounts up again for every defect it
- * finds, and server.js caps socket handshakes at 10 a minute per IP. The cast
- * file lets a restarted worker sign the same people back in instead. It is a
- * convenience only: if anything about it does not work, the setup falls all
- * the way back to fresh signups.
- */
+/* CHAT: flock threads and direct messages, driven through the screen. */
 'use strict';
 
 const fs = require('fs');
@@ -71,9 +31,7 @@ async function confirmEmail(email) {
   }
 }
 
-/** A phone, because that is what Flock is. browser.newContext() inherits none
- *  of the config's `use` block, so the second person has to be handed the same
- *  device, the same base URL and the same denied permissions explicitly. */
+/** A phone, because that is what Flock is. */
 async function openPhone(browser) {
   return browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
 }
@@ -98,14 +56,7 @@ function writeCast(key, value) {
   try { fs.writeFileSync(CAST_FILE, JSON.stringify(all)); } catch { /* not worth failing over */ }
 }
 
-/**
- * Count this page's live connection.
- *
- * Real-time delivery is what most of this file is about, so a spec that fails
- * because the socket never opened has to be able to say so instead of blaming
- * the feature. Attached before the first navigation, because the handshake
- * happens the moment a session exists.
- */
+/** Count this page's live connection. */
 function trackLiveConnection(page) {
   const live = { open: 0, complaints: [] };
   page.on('websocket', (ws) => {
@@ -113,10 +64,6 @@ function trackLiveConnection(page) {
     live.open += 1;
     ws.on('close', () => { live.open -= 1; });
   });
-  // services/socket.js console.warns every refusal, and the refusal worth
-  // recognising here is the server's own connection ceiling: server.js caps
-  // socket handshakes at 10 per minute per IP and does NOT disable that in
-  // development, so several browsers on one address starve each other.
   page.on('console', (msg) => {
     const text = msg.text();
     if (/socket (connection )?error/i.test(text)) live.complaints.push(text.slice(0, 120));
@@ -134,22 +81,11 @@ async function waitForLive(page, live, budgetMs) {
   return false;
 }
 
-/**
- * Refuse to judge real-time delivery on a page that has no live connection.
- *
- * Setup does NOT insist on one, because server.js caps socket handshakes at 10
- * a minute per IP and does not lift that in development, so several suites on
- * one machine starve each other and a whole run would be lost to it. The specs
- * that do not need a socket still have things to say. The ones that do fail
- * here, saying which of the two it was.
- */
+/** Refuse to judge real-time delivery on a page that has no live connection. */
 async function requireLive(...people) {
   for (const person of people) {
     if (person.live.open > 0) continue;
-    // The connection is missing right this second. Buy the spec enough room to
-    // wait for it AND to report the wait, because a real-time spec that goes
-    // red on a generic timeout teaches nobody anything. Only reached when
-    // there is actually something to wait for.
+    // The connection is missing right this second.
     test.setTimeout(180_000);
     const came = await waitForLive(person.page, person.live, 60_000);
     if (came) continue;
@@ -176,14 +112,7 @@ async function newPerson(browser, name, errors, { live: needsLive = true } = {})
   return { context, page, email, name, offences, live };
 }
 
-/**
- * The same person again, on a later worker. Sign in, do not sign up.
- *
- * A sign-in that does not take closes the phone it opened. It used to leave
- * it: the caller only ever closed the people who HAD come back, so the one who
- * had not stayed on the sign-in screen, refused, for the rest of that worker's
- * run, and every later spec on that worker shared its browser with it.
- */
+/** The same person again, on a later worker. */
 async function returningPerson(browser, person, errors) {
   const context = await openPhone(browser);
   try {
@@ -204,17 +133,7 @@ async function returningPerson(browser, person, errors) {
   }
 }
 
-/**
- * Are the recorded people accounts in THIS stack's database?
- *
- * The record lives in the temp folder for 45 minutes and every stack starts
- * with an empty database, so a second run inside that time read the first
- * run's people. Each `cast` then spent 25 seconds watching a sign-in that
- * could not work before it gave up and built new ones, once per group of
- * specs per worker. Two full runs half an hour apart took 18 minutes instead
- * of 13 and lost three specs each to their time limits. Asking the database
- * first costs one query.
- */
+/** Are the recorded people accounts in THIS stack's database? */
 async function castIsFromThisStack(saved) {
   const emails = (saved.people || []).map((p) => String(p.email || '').toLowerCase());
   if (emails.length === 0) return false;
@@ -231,12 +150,6 @@ async function castIsFromThisStack(saved) {
   }
 }
 
-/**
- * Two people who can talk to each other, however they have to be got.
- * `make` builds them from scratch and records them; a later worker signs the
- * recorded pair back in, and anything at all going wrong with that falls
- * through to building them from scratch again.
- */
 async function cast(key, browser, errors, make) {
   const recorded = readCast(key);
   const saved = recorded && await castIsFromThisStack(recorded).catch(() => false) ? recorded : null;
@@ -246,9 +159,6 @@ async function cast(key, browser, errors, make) {
       for (const person of saved.people) people.push(await returningPerson(browser, person, errors));
       return { people, extra: saved.extra || null };
     } catch {
-      // The accounts are in this database (asked above), so this is a sign-in
-      // that did not take. Drop whoever did open and make new ones; the one
-      // that failed has closed its own phone.
       for (const p of people) { try { await p.context.close(); } catch { /* gone */ } }
     }
   }
@@ -270,18 +180,7 @@ async function inviteWhileCreating(page, personName) {
   await expect(page.getByText(personName.split(' ')[0], { exact: true })).toBeVisible({ timeout: 10_000 });
 }
 
-/**
- * Step out of a full-screen chat thread if the page is sitting inside one.
- *
- * The flock chat and the one-to-one DM thread are full-screen by design: the
- * composer runs along the bottom edge and the only way out is the Back arrow in
- * the header, so neither screen carries the bottom tab bar. A person leaving one
- * conversation to open another taps that arrow first, because there is no
- * "Messages" tab on the screen to tap. openFlockChat and openDmWith both start
- * from the Messages list, so when a previous spec has left the pair inside a
- * thread this puts them back where a person would be before navigating, rather
- * than waiting out the timeout for a tab that is not there.
- */
+/** Step out of a full-screen chat thread if the page is sitting inside one. */
 async function leaveOpenThread(page) {
   if (await page.getByRole('button', { name: /^Messages(,|$)/ }).count()) return;
   const back = page.getByRole('button', { name: 'Back', exact: true }).first();
@@ -299,54 +198,17 @@ async function openFlockChat(page, flockName) {
   await expect(composer(page)).toBeVisible({ timeout: 20_000 });
 }
 
-/**
- * Close the app and open it again, and wait until it is live once more.
- *
- * A reload throws the socket away and asks the server for a new handshake,
- * and server.js only grants ten of those a minute per address. Every reload
- * in this file therefore goes through here, so that a spec which reloads
- * cannot leave the NEXT spec waiting on a connection it silently spent.
- */
+/** Close the app and open it again, and wait until it is live once more. */
 async function reopenApp(person, budgetMs = 45_000) {
   await person.page.reload();
   await expect(person.page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 25_000 });
   await waitForLive(person.page, person.live, budgetMs);
 }
 
-/**
- * The message field, in a flock thread or in a DM.
- *
- * NEITHER OF THE TWO HANDLES THIS FILE USED STILL EXISTS. `#chat-input` and
- * `[data-dm-input]` both went with the chat rebuild: the two composers are one
- * component now (components/chat/ChatInputBar), a controlled <textarea> with no
- * id and no data attribute. App.js records the same discovery from the other
- * side, at setChatInput, where two DOM writes that named those selectors had
- * been guarded no-ops for weeks. A locator that matches nothing does not fail,
- * it waits, so every one of these was a 20 to 25 second timeout on a composer
- * that was on the screen the whole time.
- *
- * What the field does carry is an accessible name saying which conversation it
- * belongs to, and that is the better handle: it is what a screen reader is
- * told, and it cannot be satisfied by the wrong thread's box.
- */
+/** The message field, in a flock thread or in a DM. */
 const composer = (page) => page.getByRole('textbox', { name: /^Message / });
 
-/**
- * Press and hold a message, the way a thumb does, to raise its actions.
- *
- * A TAP NO LONGER RAISES A MESSAGE. The rebuilt row opens its actions on a
- * LONG press (components/chat/MessageRow.js, LONG_PRESS_MS = 350) and keeps
- * the tap for the row's own business, so `getByText(said).click()` returns
- * with nothing open and the next line waits out its timeout on a picker
- * nobody asked for.
- *
- * Playwright has no long-press, so this is the gesture spelled out: put the
- * pointer on the row, hold past the threshold, let go. Slower than the 350ms
- * on purpose, because the timer starts on the press and a hold measured to
- * the millisecond is a flake waiting to happen. The row's keyboard door
- * ("Actions for ...'s message") reaches the same menu and would need the row
- * located first; this presses the words, which is what a person does.
- */
+/** Press and hold a message, the way a thumb does, to raise its actions. */
 async function pressAndHold(page, locator) {
   await locator.hover();
   await page.mouse.down();
@@ -358,64 +220,31 @@ async function pressAndHold(page, locator) {
 async function sendInFlock(page, text) {
   await composer(page).fill(text);
   await page.getByRole('button', { name: 'Send message' }).click();
-  // WAIT FOR THE BOX TO CLEAR before handing back, because every caller then
-  // asserts on the words it just sent. The screen empties its draft in an
-  // effect one commit after App.js drops the has-text flag, so for a moment
-  // the sentence is in the stream AND in the composer, and a getByText for it
-  // is a strict-mode violation across the two rather than a wait that
-  // resolves. The box going quiet is part of a send having finished anyway.
+  // Wait for the box to clear before handing back, because every caller then asserts on
+  // the words it just sent.
   await expect(composer(page)).toHaveValue('', { timeout: 10_000 });
 }
 
-/**
- * Open the one-to-one thread with somebody, from the Messages screen.
- *
- * The name goes into the New Message box with fill(), which sets the whole
- * value in one event. That is setup, and it is deliberate: typing the name a
- * key at a time does not work, which is its own spec below.
- */
+/** Open the one-to-one thread with somebody, from the Messages screen. */
 async function openDmWith(page, personName) {
   await leaveOpenThread(page);
   await page.getByRole('button', { name: /^Messages(,|$)/ }).click();
-  // The thread's own row, whose name STARTS with the avatar initial and the
-  // person's name. A plain "contains the name" lookup could also match a plan
-  // row whose last line mentions them, and plan rows move whenever a message
-  // lands, so the click waited on a row that never held still.
+  // The thread's own row, whose name STARTS with the avatar initial and the person's
+  // name.
   const row = page.getByRole('button', { name: new RegExp(`^\\s*\\S{0,2}\\s*${escapeRe(personName)}`) }).first();
   if (await row.count()) {
     await row.click();
   } else {
     await page.getByRole('button', { name: 'New message' }).click();
     await page.getByRole('textbox', { name: /search people by name/i }).fill(personName);
-    // The search RESULT, inside the New message sheet. The row check above is
-    // instant and the Messages list is a lazy screen, so an existing thread
-    // can render a moment after that check said "no row". It then sits behind
-    // the sheet under the same name (as a heading, and as a row whose name
-    // carries the time and last line), and a page-wide lookup found it first
-    // and could not click through the sheet. The result rows used to end on a
-    // text "›" that told them apart; they draw Icons.chevronRight now, which
-    // has no name, so the sheet itself is the scope.
+    // The search RESULT, inside the New message sheet.
     await page.getByRole('dialog', { name: 'New message' })
       .getByRole('button', { name: new RegExp(`^\\s*\\S{0,2}\\s*${escapeRe(personName)}`) }).first().click({ timeout: 25_000 });
   }
   await expect(composer(page)).toBeVisible({ timeout: 25_000 });
 }
 
-// ---------------------------------------------------------------------------
-// FLOCK CHAT
-//
-// The group is built once, in beforeAll. Three accounts, because a flock with
-// exactly one invitee is not a flock: the create screen turns it into a direct
-// message on purpose, so a two-person flock cannot be made from that screen at
-// all. Cy is invited so that Bo has a flock to accept, and is never used again.
-//
-// NOT serial, deliberately. Serial mode stops the file at the first failure,
-// and this suite exists to report every defect in one run rather than the
-// first one alphabetically. Each spec below therefore sends its own messages
-// and leaves the pair where it found them. The one exception is the empty-room
-// spec, which has to run while the room is still empty, so it is declared
-// first and the file is run with a single worker.
-// ---------------------------------------------------------------------------
+// The group is built once, in beforeAll.
 test.describe('flock chat, with two people watching it', () => {
   const errors = [];
   let ada;
@@ -453,23 +282,14 @@ test.describe('flock chat, with two people watching it', () => {
     // texts, the count sitting at the right edge of the label row.
     await expect(ada.page.getByText('2 invited', { exact: true })).toBeVisible();
     await ada.page.getByRole('button', { name: 'Create flock' }).click();
-    // CREATING ENDS ON A SHARE STEP, NOT IN THE CHAT, and every spec in this
-    // describe was failing in this one line because of it. The guest-link work
-    // put "<name> is made. / Now put it where your friends already are" between
-    // Create Flock and the thread, because a flock nobody can find is what
-    // kills a plan. "Not now" is the quiet way past it and lands in the chat,
-    // which is where the rest of this file expects to be.
+    // "Not now" is the quiet way past it and lands in the chat, which is where the rest
+    // of this file expects to be.
     await expect(ada.page.getByRole('heading', { name: `${flockName} is made.`, exact: true }))
       .toBeVisible({ timeout: 25_000 });
     await ada.page.getByRole('button', { name: /^not now$/i }).click();
     await expect(composer(ada.page)).toBeVisible({ timeout: 25_000 });
 
     // Bo takes the invite, through the invite card on the Messages screen.
-    // The reload is a fallback, not an assertion: whether an invite appears
-    // without one belongs to whoever owns invites, and this file owns what
-    // happens after two people are in the same room. It is a fallback rather
-    // than the first move because reloading spends Bo's live connection, and
-    // the specs below need it.
     await bo.page.getByRole('button', { name: /^Messages(,|$)/ }).click();
     const invite = bo.page.getByText(flockName);
     try {
@@ -480,12 +300,8 @@ test.describe('flock chat, with two people watching it', () => {
       await expect(invite).toBeVisible({ timeout: 25_000 });
     }
     await bo.page.getByRole('button', { name: 'Accept invite' }).first().click();
-    // ACCEPTING OPENS THE PLAN'S CHAT BY ITSELF, once the full row has been
-    // fetched (App.js, openChatAfterJoin). openFlockChat used to follow here,
-    // and it raced that: it found the Messages tab still up, and by the time
-    // it clicked, the chat had drawn over the tab bar and the click waited on
-    // a tab that was gone until the whole hook timed out. So this waits for
-    // the chat the join lands in, the same one openFlockChat would have opened.
+    // Accepting opens the plan's chat by itself, once the full row has been fetched
+    // (App.js, openChatAfterJoin).
     await expect(bo.page.getByRole('button', { name: 'Open the plan' }))
       .toContainText(flockName, { timeout: 25_000 });
     await expect(composer(bo.page)).toBeVisible({ timeout: 20_000 });
@@ -524,9 +340,7 @@ test.describe('flock chat, with two people watching it', () => {
     // The whole point. Bo does not reload, does not navigate, does not poll.
     await expect(bo.page.getByText(said)).toBeVisible({ timeout: 20_000 });
 
-    // And Ada's own bubble has to settle. A socket send with no echo flips to
-    // "Didn't send. Tap to retry" after eight seconds, which is the failure
-    // this assertion exists to catch.
+    // And Ada's own bubble has to settle.
     await expect(ada.page.getByText(said)).toBeVisible();
     await ada.page.waitForTimeout(9_000);
     await expect(ada.page.getByText(/^didn't send$/i)).toHaveCount(0);
@@ -536,19 +350,8 @@ test.describe('flock chat, with two people watching it', () => {
   test('the other person sees you typing, and sees it stop', async () => {
     const before = errors.length;
     await requireLive(ada, bo);
-    // THE STRIP COLLAPSES NOW, IT DOES NOT SIT AT OPACITY 0. The old slot held
-    // 58pt of a phone screen at all times to show something true for a few
-    // seconds an hour, and components/chat/TypingRow.js says so in as many
-    // words while removing it. So an opacity read of a fixed-height row has
-    // nothing to find and answered -1 on every run.
-    //
-    // What IS still always mounted is the live region, and deliberately: a
-    // screen reader only notices text arriving inside a region that was
-    // already in the tree, so a region created together with its first
-    // sentence is an element insertion VoiceOver routinely says nothing about.
-    // That sentence is what a non-sighted person is actually given, so it is
-    // the thing to read. null means the region is not mounted at all, which is
-    // the regression the component's own comment is guarding against.
+    // null means the region is not mounted at all, which is the regression the
+    // component's own comment is guarding against.
     const typingSays = () => ada.page.evaluate(() => {
       const el = document.querySelector('.chat-sr-only[aria-live]');
       return el ? el.textContent.trim() : null;
@@ -608,8 +411,6 @@ test.describe('flock chat, with two people watching it', () => {
     await expect(bo.page.getByRole('button', { name: /^🔥 1 reaction, including you/ })).toBeVisible({ timeout: 15_000 });
 
     // Now come back to it the way anybody would: close the app, open it again.
-    // The pill has to still know it is yours, because tapping your own pill is
-    // the only way the product offers to take a reaction back.
     await reopenApp(bo);
     await openFlockChat(bo.page, flockName);
     const pill = bo.page.getByRole('button', { name: /^🔥 1/ });
@@ -630,18 +431,13 @@ test.describe('flock chat, with two people watching it', () => {
     const send = ada.page.getByRole('button', { name: 'Send message' });
     const input = composer(ada.page);
 
-    // NOT DISABLED, ABSENT, and that is this test's own claim in its stronger
-    // form. The bar keeps one slot at the right end and puts the plus in it
-    // until there is something to send: "There is never a disabled send button
-    // here" (components/chat/ChatInputBar.js). So there is no disabled Send to
-    // find, which a toBeDisabled reads as a missing element rather than as the
-    // product being right.
+    // Not disabled, absent, and that is this test's own claim in its stronger form.
     await input.fill('');
     await expect(send).toHaveCount(0);
     await expect(ada.page.getByRole('button', { name: 'More to send' })).toBeVisible();
 
     // Spaces are nothing. A button that lights up, takes the tap and does
-    // absolutely nothing with it is the dead control DESIGN-STANDARD rule 5 bans.
+    // absolutely nothing with it is the dead control house rule 5 bans.
     await input.fill('     ');
     await expect(send).toHaveCount(0);
     expect(errors.slice(before)).toEqual([]);
@@ -659,12 +455,7 @@ test.describe('flock chat, with two people watching it', () => {
     await expect(bo.page.getByText('5 < 3 and 4 > 2', { exact: false })).toBeVisible({ timeout: 20_000 });
     await expect(bo.page.getByText('&amp; more', { exact: false })).toBeVisible();
 
-    // And what he must NOT end up with is any of it as elements. Read off the
-    // bubble itself rather than the page, because the page legitimately holds
-    // the app's own script tags and counting those proves nothing.
-    // .chat-row-body, not a tag. The bubble stopped being a <p> in the chat
-    // rebuild, and a selector on the old tag matched nothing, so this waited
-    // out its whole timeout on a message that had arrived correctly.
+    // And what he must NOT end up with is any of it as elements.
     const bubble = bo.page.locator('.chat-row-body', { hasText: '5 < 3 and 4 > 2' }).first();
     const html = await bubble.innerHTML();
     expect(html).not.toMatch(/<\s*\/?\s*(script|b|i|img|svg)\b/i);
@@ -676,9 +467,7 @@ test.describe('flock chat, with two people watching it', () => {
 
   test('a message with an emoji in it sends like any other message', async () => {
     const before = errors.length;
-    // Flock is for people aged 15 to 22. A message with an emoji in it is not
-    // an edge case here, it is the median message, and every reaction the
-    // product offers is one too.
+    // Flock is for people aged 15 to 22.
     await requireLive(ada, bo);
     const said = 'bringing snacks 🔥🎉';
 
@@ -691,9 +480,6 @@ test.describe('flock chat, with two people watching it', () => {
 
   test('a very long message wraps instead of dragging the phone sideways', async () => {
     const before = errors.length;
-    // No spaces anywhere, which is the case that used to give the whole thread
-    // a horizontal scrollbar. 1200 characters is a long paste, well under the
-    // server's 5000 ceiling.
     await requireLive(ada, bo);
     const wall = `wall${'x'.repeat(1200)}end`;
 
@@ -712,25 +498,13 @@ test.describe('flock chat, with two people watching it', () => {
     await requireLive(ada, bo);
     const photo = path.join(__dirname, '..', '..', 'frontend', 'public', 'logo192.png');
 
-    /* COUNT THE BUTTON, NOT THE IMAGE. A photo in a chat that has a viewer
-       is wrapped in a button carrying the name ("Open the photo from Ada")
-       and the img inside is given an empty alt on purpose, so a screen
-       reader announces the control once instead of the picture twice. This
-       counted the alt, which is the one thing that is silent by design, so
-       it counted nothing whether or not the photo ever arrived. */
+    /* This counted the alt, which is the one thing that is silent by design, so it
+       counted nothing whether or not the photo ever arrived. */
     const photos = (page) => page.getByRole('button', { name: /^Open the photo from / });
     const imagesBefore = await photos(bo.page).count();
     await ada.page.locator('input[type="file"]').first().setInputFiles(photo);
 
-    // The preview is the confirm step. If it never appears the picker is dead.
-    //
-    // It is a strip above the composer now rather than a screen of its own
-    // with a "Send photo" button: the thumbnail, a line saying what it is, and
-    // a way to take it back. There is nothing named "Send photo" any more, and
-    // nothing to send it with but the ordinary Send, which the bar draws for a
-    // pending image even with no caption typed. "Remove photo" is the control
-    // that only exists while a photo is waiting, so it is what says the
-    // confirm step arrived.
+    // The preview is the confirm step.
     await expect(ada.page.getByRole('button', { name: 'Remove photo' })).toBeVisible({ timeout: 20_000 });
     await ada.page.getByRole('button', { name: 'Send message' }).click();
 
@@ -748,9 +522,7 @@ test.describe('flock chat, with two people watching it', () => {
     await sendInFlock(ada.page, said);
     await expect(bo.page.getByText(said)).toBeVisible({ timeout: 20_000 });
 
-    // Bo answers Ada's line with a photo. The quote used to go only with typed
-    // words: the photo left loose, and "Replying to" stayed up for the next
-    // thing he typed.
+    // Bo answers Ada's line with a photo.
     await pressAndHold(bo.page, bo.page.getByText(said));
     await bo.page.getByRole('button', { name: 'Reply', exact: true }).click();
     await expect(bo.page.getByRole('button', { name: 'Cancel reply' })).toBeVisible();
@@ -758,10 +530,8 @@ test.describe('flock chat, with two people watching it', () => {
     await expect(bo.page.getByRole('button', { name: 'Remove photo' })).toBeVisible({ timeout: 20_000 });
     await bo.page.getByRole('button', { name: 'Send message' }).click();
 
-    // The bar is down for Bo, and both of them see the photo as an answer:
-    // Ada's line is on screen twice, once as itself and once as the quote
-    // over the photo. (The quote is plain text here, not a control, so it is
-    // counted by its words.)
+    // The bar is down for Bo, and both of them see the photo as an answer: Ada's line is
+    // on screen twice, once as itself and once as the quote over the photo.
     await expect(bo.page.getByRole('button', { name: 'Cancel reply' })).toHaveCount(0, { timeout: 10_000 });
     for (const who of [bo.page, ada.page]) {
       await expect(who.getByText(said)).toHaveCount(2, { timeout: 25_000 });
@@ -776,24 +546,16 @@ test.describe('flock chat, with two people watching it', () => {
     test.setTimeout(120_000);
     await requireLive(ada, bo);
 
-    // ENOUGH LINES TO OVERFLOW THE THREAD, which is the premise of the last
-    // assertion below. It was 14 while the analytics bar sat at the bottom of
-    // every app screen; the app no longer shows that bar, the thread is that
-    // much taller, and on a 390x664 phone all 14 fit with the thread already
-    // at the bottom, so "line 1 is off screen" was testing the bar's height.
+    // Enough lines to overflow the thread, which is the premise of the last assertion
+    // below.
     for (let i = 1; i <= FILLER_LINES; i += 1) {
       await sendInFlock(ada.page, `filler line ${i}`);
       await ada.page.waitForTimeout(150);
     }
     await expect(bo.page.getByText(`filler line ${FILLER_LINES}`)).toBeVisible({ timeout: 25_000 });
 
-    // Newest at the bottom, oldest pushed off the top: the arrangement every
-    // chat on earth uses, and the one thing a person notices instantly if it
-    // is wrong.
-    // MESSAGE TEXT IS NOT IN A <p> ANY MORE. The rebuild draws each line in
-    // `div.chat-row-body` (components/chat/MessageRow.js), so a sweep over
-    // paragraphs came back empty and the order assertion compared two empty
-    // arrays, which passes, before falling over on the last-line check.
+    // Newest at the bottom, oldest pushed off the top: the arrangement every chat on
+    // earth uses, and the one thing a person notices instantly if it is wrong.
     const order = await bo.page.evaluate(() => {
       const texts = [...document.querySelectorAll('.chat-row-body')].map((n) => n.textContent);
       return texts.filter((t) => /^filler line \d+$/.test(t));
@@ -815,29 +577,10 @@ test.describe('flock chat, with two people watching it', () => {
 
   test('every control in the composer\'s plus sheet opens something, and closes again', async () => {
     const before = errors.length;
-    // WHAT THIS GUARDS IS THE DEAD BUTTON, not where the buttons live. These
-    // three sat behind a "Features" pill in the chat header until the header
-    // rebuild moved the whole rail into the composer's plus sheet, labelled
-    // "More to send"; the pill, and the header rail behind it, are gone. The
-    // rule is unchanged and so is the test: a control that opens nothing is
-    // what DESIGN-STANDARD rule 5 bans, and this drives each one and watches for the
-    // thing it promises. Two labels moved with the controls -- "Search
-    // messages" is "Search chat" on the tile and "Group cash pool" is "Cash
-    // pool" -- and the sheet shuts itself on the way, which is why each leg
-    // opens it again.
-    //
-    // The vote panel is the one worth naming: on this stack there is no Places
-    // key and location is denied, so it has nothing to list, and an empty sheet
-    // with no sentence in it is where a user with location off actually lands.
+    // What this guards is the dead button, not where the buttons live.
     await ada.page.getByRole('button', { name: 'More to send' }).click();
     await ada.page.getByRole('button', { name: 'Vote on a venue' }).click();
-    // THREE LEGITIMATE EMPTY SENTENCES now, and the one this stack lands on is
-    // the third. The panel used to answer an empty tally two ways; it splits
-    // the "nothing to vote on" case out since, because "be the first to
-    // suggest a venue" is not advice you can take when the list of venues is
-    // also empty, which is exactly where a run with no Places key and no
-    // location ends up. Any of the three proves the sheet opened and said
-    // something honest rather than drawing an empty box, which is the claim.
+    // Three legitimate empty sentences now, and the one this stack lands on is the third.
     await expect(ada.page.getByText(new RegExp('^(' + [
       'No votes yet\\. Be the first to suggest a venue!',
       'No votes yet\\. Vote for a place below, or share one of your own\\.',
@@ -872,9 +615,8 @@ test.describe('flock chat, with two people watching it', () => {
     await sendInFlock(ada.page, needle);
     await expect(ada.page.getByText(needle)).toBeVisible({ timeout: 20_000 });
 
-    // Search is a tile in the composer's plus sheet now, named for the thing it
-    // searches rather than for what it searches through. Only the door moved:
-    // what opens is the same in-thread search box, with the same label.
+    // Search is a tile in the composer's plus sheet now, named for the thing it searches
+    // rather than for what it searches through.
     await ada.page.getByRole('button', { name: 'More to send' }).click();
     await ada.page.getByRole('button', { name: 'Search chat' }).first().click();
     const box = ada.page.getByRole('textbox', { name: /search messages in this flock/i });
@@ -905,14 +647,6 @@ test.describe('flock chat, with two people watching it', () => {
     await openFlockChat(ada.page, flockName);
     await composer(ada.page).fill(draft);
 
-    /* OUT BY THE ONLY DOOR THERE IS. This used to leave "the way the screen
-       itself offers", by a control that put a place on the table, so the
-       composer would still be holding the draft on the way out. Neither
-       control does that any more: "Vote on a venue" in the plus sheet and
-       "Suggest a place" in an empty room both open a panel OVER the chat, and
-       a chat carries no main nav, so Back is the only exit. The rule is
-       checked in both directions below instead, which is stronger than the
-       single direction this had. */
     await ada.page.getByRole('button', { name: 'Back' }).first().click();
     await expect(ada.page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 20_000 });
 
@@ -928,11 +662,7 @@ test.describe('flock chat, with two people watching it', () => {
     const box = composer(ada.page);
     const send = ada.page.getByRole('button', { name: 'Send message' });
 
-    // HALF TWO: and the private thread has never heard of it. This box is
-    // empty, and over an empty box there is no Send button to be armed: it is
-    // absent rather than disabled, which is the rule the spec three tests
-    // above this one states outright. Asking whether it was disabled, and
-    // then force-clicking it, were both waits on a control that is not there.
+    // And the private thread has never heard of it.
     await expect(box).toHaveValue('');
     await expect(send).toHaveCount(0);
 
@@ -947,15 +677,7 @@ test.describe('flock chat, with two people watching it', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// DIRECT MESSAGES
-//
-// Not serial, for the reason the flock block is not: one red spec must not
-// hide the next. The pair is wired up once in beforeAll, and each spec puts
-// the two of them back on the thread itself. Fay is a third account nobody is
-// connected to, so the "you are not connected yet" state and the typing state
-// can both be tested without unpicking the connected pair.
-// ---------------------------------------------------------------------------
+// Not serial, for the reason the flock block is not: one red spec must not hide the next.
 test.describe('direct messages, with two people watching them', () => {
   const errors = [];
   let dee;
@@ -976,22 +698,18 @@ test.describe('direct messages, with two people watching them', () => {
     });
     [dee, eli, fay] = people;
 
-    // Dee writes first, which is also what sends the friend request: the
-    // message goes with it. On a rerun they are friends and it is a message
-    // like any other.
+    // Dee writes first, which is also what sends the friend request: the message goes
+    // with it.
     await openDmWith(dee.page, eli.name);
     await composer(dee.page).fill('hi, it is Dee');
     await dee.page.getByRole('button', { name: 'Send message' }).click();
     await dee.page.waitForTimeout(1_500);
-    // Eli takes it, from the friends screen. Conditional, because on a rerun
-    // with the same cast the two of them are already connected and there is
-    // nothing sitting there to accept.
+    // Eli takes it, from the friends screen.
     await eli.page.getByRole('button', { name: 'Nest' }).click();
     await eli.page.getByRole('button', { name: /add friends/i }).first().click();
     const accept = eli.page.getByRole('button', { name: 'Accept friend request' }).first();
-    // With a request waiting, the screen opens on its Requests tab (since the
-    // 11-24 rebuild), which has no search box, so the tab strip is the thing
-    // every arrival has.
+    // With a request waiting, the screen opens on its Requests tab (since the 11-24
+    // rebuild), which has no search box, so the tab strip is the thing every arrival has.
     await eli.page.getByRole('tablist', { name: 'Ways to add friends' }).waitFor({ timeout: 30_000 });
     await eli.page.waitForTimeout(2_000); // the pending-request read lands after the screen
     if (await accept.count()) await accept.click();
@@ -1009,28 +727,23 @@ test.describe('direct messages, with two people watching them', () => {
 
   test('typing a name into New Message searches for that name', async () => {
     const before = errors.length;
-    // Typed one key at a time, because that is the only way anybody has ever
-    // entered a name. Every other spec in this file reaches this box with
-    // fill(), which sets the whole value in a single event and is therefore
-    // the one input method a person cannot perform.
+    // Typed one key at a time, because that is the only way anybody has ever entered a
+    // name.
     await fay.page.getByRole('button', { name: /^Messages(,|$)/ }).click();
     await fay.page.getByRole('button', { name: 'New message' }).click();
     const box = fay.page.getByRole('textbox', { name: /search people by name/i });
     await box.click();
     await fay.page.keyboard.type(dee.name, { delay: 90 });
 
-    // What you typed is what is in the box, and the box still has the caret,
-    // which on a phone is the difference between the keyboard being up and the
-    // keyboard being gone.
+    // What you typed is what is in the box, and the box still has the caret, which on a
+    // phone is the difference between the keyboard being up and the keyboard being gone.
     await expect(box).toHaveValue(dee.name);
     await expect(box).toBeFocused();
     await expect(fay.page.getByText(dee.name, { exact: true })).toBeVisible({ timeout: 20_000 });
     expect(errors.slice(before)).toEqual([]);
   });
 
-  // Most of a new account's friends are not on Flock yet. Both searches said
-  // "No users found" and stopped there; the code is read as they open, because
-  // Fay has never been to Add Friends, where it used to be read.
+  // Most of a new account's friends are not on Flock yet.
   test('a name nobody has ends in an invite that can be sent', async () => {
     const page = fay.page;
     await page.evaluate(() => {
@@ -1101,11 +814,7 @@ test.describe('direct messages, with two people watching them', () => {
     await openDmWith(dee.page, eli.name);
     await openDmWith(eli.page, dee.name);
 
-    // Tagged per run for the same reason the reaction spec below tags its
-    // message: the dee and eli accounts are reused across runs from the cast
-    // file, so a fixed string accumulates in the thread and a second run finds
-    // two of it, which trips Playwright's strict mode before the socket is ever
-    // in question. A unique line each run keeps the assertion about delivery.
+    // A unique line each run keeps the assertion about delivery.
     const tag = randomTag(4);
     const said = `meet at the corner by nine ${tag}`;
     await composer(dee.page).fill(said);
@@ -1122,9 +831,8 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
-  // The iPhone app's keyboard, as its native half reports it: an event on
-  // window with the height on it, and a web view that does not resize. The
-  // message box has to move itself, and until 2026-12-17 it never did there.
+  // The iPhone app's keyboard, as its native half reports it: an event on window with the
+  // height on it, and a web view that does not resize.
   test('the message box rides on top of the keyboard, with the newest message above it', async () => {
     const before = errors.length;
     test.setTimeout(140_000);
@@ -1215,11 +923,8 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
-  // Last in the group on purpose: it reloads Eli with a stand-in Notification
-  // object, and nothing after it should inherit that.
-  // The link a tapped "accepted your friend request" opens. Eli and Fay are
-  // friends here and have never written, which is the thread that has nothing
-  // in it to take a name from.
+  // Last in the group on purpose: it reloads Eli with a stand-in Notification object, and
+  // nothing after it should inherit that.
   test('a tapped "accepted your friend request" opens the chat with that friend, by name', async () => {
     const before = errors.length;
     const client = new Client({ connectionString: PG_URL });
@@ -1269,9 +974,7 @@ test.describe('direct messages, with two people watching them', () => {
   test('a thread you have written in asks about notifications once, and only from its button', async () => {
     const before = errors.length;
     test.setTimeout(120_000);
-    // A phone that can be asked and has not been. The test browser has no
-    // Notification object at all, which the app reads as a device that cannot
-    // be notified and never asks.
+    // A phone that can be asked and has not been.
     await eli.context.addInitScript(() => {
       if (typeof window.Notification !== 'undefined') return;
       window.Notification = { permission: 'default', requestPermission: () => Promise.resolve('default') };

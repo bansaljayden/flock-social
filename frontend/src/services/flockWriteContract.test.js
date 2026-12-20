@@ -1,20 +1,4 @@
-/**
- * Contract tests for the three flock-edit writers in services/api.js.
- *
- * These exist because App.js used to reach PUT /api/flocks/:id with bare
- * fetch() calls that read the token out of localStorage and never looked at
- * res.ok. Two failures rode on that, and both are asserted here so they cannot
- * come back:
- *
- *   - a null venue_latitude / venue_rating was SENT, and express-validator's
- *     .optional() skips `undefined` only, so the whole request came back 400
- *     and nothing saved. Nullish keys must be omitted, not sent as null.
- *   - a 403 ("only the creator can update this flock") resolved the promise, so
- *     the caller's .then ran and the refusal was invisible. Every non-2xx must
- *     reject, carrying the server's own message and status.
- *
- * Run: cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Contract tests for the three flock-edit writers in services/api.js. */
 
 /* eslint-env jest */
 

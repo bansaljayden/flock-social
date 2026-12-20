@@ -1,34 +1,4 @@
-/**
- * SKELETON PARTS, AND THE FEW WHOLE SHAPES MORE THAN ONE SCREEN DRAWS.
- *
- * What a screen paints while the thing it is about to show is still on the
- * wire: grey shapes where the content will land, in the content's own sizes,
- * so the screen settles instead of appearing (DESIGN-STANDARD rule 10). The sweep,
- * its colour per theme and its reduced-motion rule are the global `.skeleton`
- * class in index.css; `.skeleton-dark` is the tone for shapes on a navy header
- * or the photo viewer's scrim.
- *
- * Three rules every caller keeps.
- *
- *   1. The shape comes from the real markup. Sizes, radii and gaps are read off
- *      the component the skeleton stands in for, so the swap moves nothing.
- *   2. No data. A skeleton draws where content goes, never what it says: no
- *      numbers, no names, no map pins, no counts.
- *   3. One spoken status per wait. Every shape here is aria-hidden; the words
- *      come from SkeletonStatus, or from a role="status" line the caller
- *      already has. aria-busy marks the shapes' wrapper only, and the line
- *      is beside it, never inside it (SkeletonStatus says why).
- *
- * The whole screens here (NestSkeleton, VenueBootSkeleton, and
- * SessionBootSkeleton, which picks between them) are here because two places
- * paint them: index.js while the app's chunk is on the wire, and App.js while
- * GET /me answers on a cold start. They used to paint two different things, so
- * a light-mode launch went cream, then navy ("Flock / Loading..."), then cream.
- * FlockCardSkeleton is here because that boot screen and Past flocks both
- * draw it (the Nest itself draws NestHeroSkeleton while its list is read);
- * RosterSkeleton because the plan screen and the cold-start plan opening in
- * App.js both do.
- */
+/** Three rules every caller keeps. */
 import React from 'react';
 import { isNativeShell } from '../../lib/nativeShell';
 
@@ -65,14 +35,7 @@ export function SkeletonBlock({ width = '100%', height = 64, radius = 'var(--r-m
   return <SkeletonBar width={width} height={height} radius={radius} dark={dark} style={style} />;
 }
 
-/**
- * A list row: an optional thumbnail, its lines of text, optional pills at the
- * end. The default is the bordered card row ListSkeleton in App.js draws;
- * `bare` drops the border and the fill, for rows that sit straight on a sheet
- * or inside a card, and `divider` puts the hairline under the row that such
- * lists rule themselves with. The first line is a name (14px), the rest are
- * the smaller lines under it (11px).
- */
+/** A list row: an optional thumbnail, its lines of text, optional pills at the end. */
 export function SkeletonRow({
   thumb = 44,
   round = false,
@@ -117,20 +80,7 @@ export function SkeletonRow({
   );
 }
 
-/**
- * The spoken half of a skeleton. The shapes are aria-hidden, so this is the
- * one thing a screen reader hears while the region waits: a real sentence in
- * an sr-only line with role="status" (a status carrying nothing but an
- * aria-label is announced unevenly, which is why SearchResultsSkeleton in
- * App.js does the same).
- *
- * aria-busy goes on the shapes' wrapper, and the line is that wrapper's
- * sibling, never inside it. Assistive tech may hold back what a live region
- * says while it sits in a busy subtree, and this subtree is unmounted when
- * the wait ends rather than turned not-busy, so a line inside it might never
- * be spoken at all. The line is absolutely positioned, so it takes no room in
- * a flex or grid parent, and `style` still lays out the shapes.
- */
+/** The spoken half of a skeleton. */
 export function SkeletonStatus({ label = 'Loading', children, style }) {
   return (
     <>
@@ -141,17 +91,8 @@ export function SkeletonStatus({ label = 'Loading', children, style }) {
 }
 
 /**
- * One plan card on the Nest's Coming up list (components/nest/NestComingUp.js),
- * or with `past` one row of Past flocks (screens/PastFlocksScreen.js).
- *
- * The Nest card since 2026-11-06: flat white, radius 12, 14px by 16px, no
- * border and no shadow; the name at --t-title with the chip top right; the
- * time and place line under it; three overlapping 28px faces and the "N
- * going" words. The Past flocks row keeps its own card: radius 14, border and
- * shadow, the venue line, the status pill, three 24px faces, the date pill and
- * the Do it again button. Three faces is the shape of the stack, not a
- * headcount: a card shows one to four faces and a count, and three reads as
- * neither.
+ * One plan card on the Nest's Coming up list (components/nest/NestComingUp.js), or with
+ * `past` one row of Past flocks (screens/PastFlocksScreen.js).
  */
 export function FlockCardSkeleton({ past = false }) {
   if (!past) {
@@ -201,19 +142,7 @@ export function FlockCardSkeleton({ past = false }) {
   );
 }
 
-/**
- * The Nest's top, while the list is being read: the hero card's 196px block
- * at radius 16, then a group of two rows the shape of Needs you (an 18px icon,
- * a title and its line, 60px a row). It stands where the hero will, so the
- * page does not jump when the plans land, and it says nothing about how many
- * plans there are: "0 flocks" while loading was a claim the app could not
- * make.
- *
- * The hero block is drawn in the hero's own placeholder tone (--nest-hero-skel,
- * index.css), warm and darker than a card, where the cool #e5e7eb every other
- * skeleton reads turned into the navy card on every cold load in light mode.
- * In dark mode the tone is the one the hero already stepped up from.
- */
+/** In dark mode the tone is the one the hero already stepped up from. */
 const NEST_HERO_SKELETON = { background: 'var(--nest-hero-skel)' };
 
 function NestRowSkeleton({ first }) {
@@ -250,10 +179,8 @@ export function FlockListSkeleton({ count = 3, past = false, label }) {
 }
 
 /**
- * The plan screen's Going row (screens/FlockDetail.js, the roster map): a
- * 44px face over a first name, 54px wide and 12px apart. Four, which is about
- * what a phone shows before the row scrolls sideways, and again the shape of
- * the row rather than a count of anybody.
+ * The plan screen's Going row (screens/FlockDetail.js, the roster map): a 44px face over
+ * a first name, 54px wide and 12px apart.
  */
 export function RosterSkeleton({ count = 4, label = 'Loading who is going' }) {
   return (
@@ -268,11 +195,6 @@ export function RosterSkeleton({ count = 4, label = 'Loading who is going' }) {
   );
 }
 
-/**
- * One event on the Live Events list (screens/ExploreScreen.js, the
- * featuredEvents map): the 132px picture header, the name and the venue, the
- * line of time, genre and price, and the Start Flock and Details row.
- */
 export function EventCardSkeleton() {
   return (
     <div aria-hidden="true" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border-default)', marginBottom: '10px', overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
@@ -294,9 +216,8 @@ export function EventCardSkeleton() {
   );
 }
 
-// The app's own answer to "is this a phone" (App.js isFullBleedNow): inside
-// the native shell, or a window no wider than one. Anything else gets the
-// desktop frame the app draws there.
+// The app's own answer to "is this a phone" (App.js isFullBleedNow): inside the native
+// shell, or a window no wider than one.
 const phoneSized = () => {
   try {
     if (isNativeShell()) return true;
@@ -310,18 +231,7 @@ const themeIsDark = () => {
   try { return document.documentElement.getAttribute('data-theme') === 'dark'; } catch { return false; }
 };
 
-/**
- * WHERE A COLD START'S FIRST SCREEN SITS, for NestSkeleton and
- * VenueBootSkeleton. On a phone or in the native shell it fills the screen,
- * the safe areas included, and the strip over the safe top is `top`, the
- * colour of the header under it, as the app paints its own spacer
- * (screenTopIsNavy in services/systemBars.js). In a wider browser it draws
- * inside the same 375px frame the app itself draws there (App.js makeStyles,
- * phoneContainer and notch with fullBleed off), so the frame does not jump
- * when the app arrives. The status line sits beside the busy screen, not
- * inside it, for the reason SkeletonStatus gives. `mark` names the screen on
- * the root (data-nest-skeleton, data-venue-skeleton), its value the layout.
- */
+/** WHERE a cold start's first screen sits, for NestSkeleton and VenueBootSkeleton. */
 function BootFrame({ mark, label, top, children }) {
   const fullBleed = phoneSized();
   const named = { [`data-${mark}-skeleton`]: fullBleed ? 'phone' : 'frame' };
@@ -342,8 +252,7 @@ function BootFrame({ mark, label, top, children }) {
     <div {...named} style={{ position: 'fixed', inset: 0, overflow: 'auto', backgroundColor: '#1a1a2e', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(20px + var(--notice-h, 0px)) 20px 20px', boxSizing: 'border-box' }}>
       <p className="sr-only" role="status">{label}</p>
       {/* The window less the padding, as App.js sizes its frame (makeStyles,
-          phoneContainer), so the frame fits and does not move when the app
-          arrives. */}
+          phoneContainer), so the frame fits and does not move when the app arrives. */}
       <div aria-busy="true" style={{
         width: '375px',
         maxWidth: '375px',
@@ -371,16 +280,6 @@ function BootFrame({ mark, label, top, children }) {
   );
 }
 
-/**
- * THE NEST, BEFORE ANYTHING IS KNOWN. HomeScreen's own layout (App.js, the
- * home-screen-container), as the page reads since 2026-11-06: the day line and
- * the "Hey, name" title with Start a flock and the 36px avatar beside them,
- * the hero card's 196px block, a two-row group the shape of Needs you, the
- * Coming up heading and a card, then the five tabs. No count anywhere. It
- * follows the theme through the CSS tokens, which index.js has written onto
- * <html> before the first paint. It sits in BootFrame, which says how it fills
- * a phone and a wide browser.
- */
 export function NestSkeleton({ label = 'Loading Flock.' }) {
   return (
     <BootFrame mark="nest" label={label} top="var(--bg-primary)">
@@ -418,21 +317,12 @@ export function NestSkeleton({ label = 'Loading Flock.' }) {
   );
 }
 
-// The navy the venue dashboard's header paints, per theme: colorsLight.navyBg
-// and colorsDark.navyBg in App.js (skeletonScreens.test.js holds the copies
-// together). A cold start paints before the app's palette exists, so it reads
-// the theme index.js has already written onto <html>.
+// The navy the venue dashboard's header paints, per theme: colorsLight.navyBg and
+// colorsDark.navyBg in App.js (skeletonScreens.test.js holds the copies together).
 const HEADER_NAVY = { light: '#1e293b', dark: '#1e3a5c' };
 const headerNavy = () => (themeIsDark() ? HEADER_NAVY.dark : HEADER_NAVY.light);
 
-/**
- * THE VENUE DASHBOARD'S SHAPES (screens/VenueDashboard.js): the navy header
- * with the back button and the plan badge, the logo and the two name lines,
- * the five-tab strip, and three cards, exactly where the dashboard puts them,
- * so the screen settles instead of appearing. No numbers, because it has
- * none. They lived in App.js, drawn only while the dashboard's chunk loaded;
- * a cold start into a saved venue mode draws them too (VenueBootSkeleton).
- */
+/** No numbers, because it has none. */
 function VenueDashboardShapes({ navyBg }) {
   return (
     <>
@@ -463,12 +353,7 @@ function VenueDashboardShapes({ navyBg }) {
   );
 }
 
-/**
- * The venue dashboard while it is on its way inside the running app: App.js
- * draws it while the dashboard's chunk loads, and while a cold start's first
- * profile read decides between the dashboard and onboarding. `colors` is the
- * app's live palette, so the header follows the theme.
- */
+/** `colors` is the app's live palette, so the header follows the theme. */
 export function VenueDashboardSkeleton({ colors, label = 'Loading your dashboard.' }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
@@ -481,11 +366,8 @@ export function VenueDashboardSkeleton({ colors, label = 'Loading your dashboard
 }
 
 /**
- * THE VENUE DASHBOARD, BEFORE ANYTHING IS KNOWN: a cold start whose saved mode
- * is venue opens on the dashboard (or, for an owner with no venue yet, on its
- * onboarding, which is as dark), so that is what the wait paints rather than
- * the consumer Nest. In BootFrame like NestSkeleton, with the safe-top strip
- * in the header's navy, as the app paints it over the dashboard.
+ * In BootFrame like NestSkeleton, with the safe-top strip in the header's navy, as the
+ * app paints it over the dashboard.
  */
 export function VenueBootSkeleton({ label = 'Loading your dashboard.' }) {
   const navyBg = headerNavy();
@@ -498,12 +380,7 @@ export function VenueBootSkeleton({ label = 'Loading your dashboard.' }) {
   );
 }
 
-/**
- * THE APP'S BARE GROUND, for a cold start whose first screen cannot be known
- * yet: the colour the app paints under every screen (App.js FlockAppInner's
- * outer container), --bg-primary on a phone and the dark surround a wide
- * browser draws around the app. No shapes, because none would be honest.
- */
+/** No shapes, because none would be honest. */
 export function BootGround({ label = 'Loading Flock.' }) {
   const fullBleed = phoneSized();
   return (
@@ -513,24 +390,7 @@ export function BootGround({ label = 'Loading Flock.' }) {
   );
 }
 
-/**
- * WHAT A COLD START WITH A STORED SESSION PAINTS, decided here once for its two
- * painters: index.js while the app's chunk is on the wire, and App.js while
- * GET /me answers. A wait that paints one screen and lands on another is the
- * flash these exist to prevent, so it paints the screen that is coming:
- *
- *   /checkin/<id>     NfcCheckinView, #0f172a edge to edge.
- *   ?admin=true       the admin console for an admin and the Nest for anyone
- *                     else, and nobody's role is known before GET /me answers,
- *                     so the bare ground (BootGround).
- *   a saved venue mode (flockUserMode 'venue')
- *                     the venue dashboard or its onboarding (VenueBootSkeleton),
- *                     and App.js keeps the dashboard's shapes up while its
- *                     first profile read decides which.
- *   anything else     the Nest. A saved admin mode is in this row: nothing
- *                     routes it at launch, so an admin opens on the Nest and
- *                     reaches the console from You or the ?admin=true link.
- */
+/** /checkin/<id> NfcCheckinView, #0f172a edge to edge. */
 export function SessionBootSkeleton({ pathname = '', search = '', savedMode = null }) {
   if (/^\/checkin\/[^/?#]+/.test(pathname)) {
     return (

@@ -1,8 +1,5 @@
-// ---------------------------------------------------------------------------
-// Discovers 250 venues across 5 cities via Google Places Text Search
-// Populates ml_venues table. Safe to re-run (upserts).
-// Run: node scripts/ml/discoverVenues.js
-// ---------------------------------------------------------------------------
+// Discovers 250 venues across 5 cities via Google Places Text Search Populates ml_venues
+// table.
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 

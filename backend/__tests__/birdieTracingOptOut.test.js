@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// BIRDIE'S TRACES FOLLOW THE ACCOUNT'S "SHARE USAGE ANALYTICS" SWITCH.
-//
-// routes/ai.js can send each Birdie turn's token counts and latency to PostHog
-// ($ai_generation, $ai_span) when POSTHOG_API_KEY is set. The account's switch
-// (users.analytics_opt_out, migration 111) covers that too. Pinned here:
-//   1. Without POSTHOG_API_KEY, or outside production, nothing is read and
-//      tracing is off.
-//   2. Configured, an account that is on is traced and one that is off is not.
-//   3. A missing account or a failed read counts as off.
-//   4. The chat route asks once per turn and gates both captures on the answer.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

@@ -1,20 +1,4 @@
-// Run: node --test __tests__/birdieOutageBreaker.test.js  (from backend/)
-//
-// A KEY THAT CANNOT ANSWER CLOSES BIRDIE FOR A WHILE, HONESTLY AND FOR FREE.
-//
-// On 2026-10-28 the Gemini key's prepaid credits ran out and every call
-// answered 402. Birdie charged a chirp per message, waited on the refusal,
-// refunded it, wrote a stack trace and answered 500 "hmm gimme a sec, hit me
-// again", which asks for the retry that cannot work. routes/ai.js now has the
-// breaker Roost has had since that evening (THE OUTAGE BREAKER there). Pinned
-// through the real route with Gemini faked:
-//   * a 402 answers the offline line as a 429 with Retry-After, refunds the
-//     chirp and logs one warning instead of a stack trace;
-//   * while the breaker is open, a turn is answered before either meter and
-//     before Gemini;
-//   * once the billing backoff has passed, Gemini is asked again;
-//   * a quota 429 opens the one-minute breaker with the busy line;
-//   * an ordinary failure still answers 500 and opens nothing.
+// Run: node --test __tests__/birdieOutageBreaker.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -40,8 +24,7 @@ authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); }
 const weatherService = require('../services/weatherService');
 weatherService.getWeather = async () => null;
 
-// --- Gemini, faked ---------------------------------------------------------
-// What @google/genai throws for the credit outage: the HTTP status on the
+// Gemini, faked What @google/genai throws for the credit outage: the HTTP status on the
 // error, Google's JSON body in its message.
 function geminiError(status, body) {
   const err = new Error(`got status: ${status} . ${JSON.stringify(body)}`);

@@ -1,38 +1,3 @@
-/**
- * THE FIREBASE JS SDK MUST NOT BE ON THE FIRST PAINT PATH.
- *
- * `App.js` imports `services/firebase.js` at the top level, so anything that
- * file imports statically lands in the chunk group a logged in user downloads
- * before the app draws anything. Until 2026-08-26 that included
- * `firebase/app` and `firebase/messaging`, paid by every user on every launch,
- * including everyone who had never granted notification permission and
- * everyone who never would. On native iOS and Android it was paid for nothing
- * at all: push there goes through `@capacitor-firebase/messaging`, and the JS
- * SDK is never touched.
- *
- * WHY A TEST AND NOT A NOTE
- *
- * This regression is invisible. Putting `import { getMessaging } from
- * 'firebase/messaging'` back at the top of the file changes no behaviour, logs
- * no warning, and fails no other test. The only symptom is a number in a build
- * report that nobody reads, on a metric that matters for a growth reason:
- * the audience is teenagers on mid-range Android phones, so first paint is how
- * fast the app feels to the users the product is trying to win.
- *
- * The second half of this file is the more subtle half. A lazy import returns a
- * promise, and the one thing in this module that cannot wait on a promise is
- * the OS permission prompt: `Notification.requestPermission()` has to be called
- * from the tap that reached it, or Safari refuses it outright and Chrome's
- * transient activation runs out. iOS gives an app one notification prompt per
- * install and a denial is permanent, so an `await` accidentally placed above
- * that line would not throw, it would quietly lose the only ask the app ever
- * gets. That is pinned here too.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false -t "firebase"
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
-
 const fs = require('fs');
 const path = require('path');
 
@@ -53,10 +18,8 @@ function walk(dir) {
   return out;
 }
 
-/* Comments do not import anything, and this file is about a module whose
-   comments discuss the very import it must not contain. Every assertion below
-   runs on code with the comment lines taken out, or the explanation of the rule
-   would break the rule. */
+/* Comments do not import anything, and this file is about a module whose comments discuss
+   the very import it must not contain. */
 function codeOnly(source) {
   return source
     .split('\n')
@@ -64,10 +27,7 @@ function codeOnly(source) {
     .join('\n');
 }
 
-/* `from 'firebase/x'` and `require('firebase/x')`, but NOT `import('firebase/x')`.
-   The distinction is the whole point of the file, so the pattern has to be able
-   to tell a static specifier from a dynamic one rather than matching the
-   package name anywhere it appears. */
+/* `from 'firebase/x'` and `require('firebase/x')`, but NOT `import('firebase/x')`. */
 const STATIC_FIREBASE = /(?:^|[^(\w])(?:from|require\s*\(|import)\s*['"]firebase\/[a-z-]+['"]/m;
 
 const CODE = codeOnly(FIREBASE);
@@ -109,9 +69,8 @@ describe('the SDK is not fetched by users who have no push', () => {
       FIREBASE.indexOf('export async function syncPushRegistration'),
       FIREBASE.indexOf('export async function readNotificationPermission')
     );
-    // This runs on a 2s tick for every signed in web user and almost none of
-    // them have granted. The cheap synchronous answer has to come first or the
-    // lazy import saves nothing.
+    // This runs on a 2s tick for every signed in web user and almost none of them have
+    // granted.
     expect(sync.indexOf("getNotificationStatus() !== 'granted'"))
       .toBeLessThan(sync.indexOf('await getFirebaseMessaging()'));
   });
@@ -159,9 +118,6 @@ describe('the lazy import never gets between the tap and the OS prompt', () => {
   });
 
   it('has no await at all above the prompt on the web branch', () => {
-    // The native branch returns before this point, so everything between the
-    // isNativeApp() line and the prompt runs in the same synchronous turn as
-    // the tap. One stray await there and the prompt no longer draws on Safari.
     const web = ask.slice(
       ask.indexOf('if (isNativeApp()) return await requestNativePermission();')
         + 'if (isNativeApp()) return await requestNativePermission();'.length,
@@ -175,9 +131,8 @@ describe('the lazy import never gets between the tap and the OS prompt', () => {
   });
 
   it('still refuses to ask when there is no Firebase project to register with', () => {
-    // The synchronous half of the guard that getFirebaseMessaging used to
-    // provide here. Losing it would spend the one prompt on a build that
-    // cannot register a token anyway.
+    // Losing it would spend the one prompt on a build that cannot register a token
+    // anyway.
     expect(ask.indexOf('if (!hasFirebaseConfig()) return null;'))
       .toBeLessThan(ask.indexOf('await Notification.requestPermission()'));
   });

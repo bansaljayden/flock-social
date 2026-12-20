@@ -1,17 +1,4 @@
-// ---------------------------------------------------------------------------
 // Source-level pins for the Python training pipeline.
-//
-// The 2026-08-15 pre-retrain audit found that three shipped fixes never reached
-// a model artifact, because every one of prepare_features.py's guards was a
-// SOFT `if column in df.columns` that skipped the work and logged a warning
-// nobody read. There is no Python test runner in this repo, so these are
-// source-level pins: they cannot check that the arithmetic is right, but they
-// can make it impossible for a soft guard, a positional shift, an unfiltered
-// gate slice, or a missing incumbent comparison to come back unnoticed.
-//
-// If you are here because one of these failed: the assertion message names the
-// audit finding. Do not relax the pin to make it pass.
-// ---------------------------------------------------------------------------
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -27,9 +14,7 @@ const QUICK_EVAL = read(path.join(TRAIN_DIR, 'quick_eval.py'));
 const EVALUATE = read(path.join(TRAIN_DIR, 'evaluate_model.py'));
 const RETRAIN_MD = read(path.join(ML_DIR, 'RETRAIN.md'));
 
-// export_training_data.js is read as TEXT, never required: requiring it runs
-// dotenv against backend/.env (which points at the live Railway database) and
-// constructs a pg Pool. A contract test has no business doing either.
+// A contract test has no business doing either.
 const EXPORT_JS = read(path.join(TRAIN_DIR, 'export_training_data.js'));
 const HEADER_COLUMNS = (() => {
   const m = EXPORT_JS.match(/const HEADER = \[([\s\S]*?)\]\.join\(','\)/);
@@ -54,11 +39,8 @@ test('prepare_features pins the exporter\'s exact 48-column contract', () => {
     'EXPORT_COLUMNS in prepare_features.py has drifted from export_training_data.js HEADER. ' +
     'The whole point of the contract check is that these two agree; if the exporter gained ' +
     'or lost a column, update both in the same change.');
-  // 42 until an earlier change, which appended label_source and vendor_forecast_pct;
-  // 45 since an earlier change appended events_observed; 48 since migration 094
-  // appended live_hour_start, live_venue_open and live_local_time.
-  // mlExportColumnGrowth.test.js owns the detail of that growth; this stays a
-  // bare count so a silent addition anywhere cannot slip past both files.
+  // mlExportColumnGrowth.test.js owns the detail of that growth; this stays a bare count
+  // so a silent addition anywhere cannot slip past both files.
   assert.equal(exported.length, 48);
   assert.ok(exported.includes('venue_id') && exported.includes('label_provenance'),
     'venue_id drives baseline smoothing and label_provenance drives the vendor-forecast ' +
@@ -189,20 +171,11 @@ test('quick_eval loads and scores the incumbent artifact', () => {
 });
 
 test('an absent or dishonest incumbent comparison fails the gate', () => {
-  // The verdict became the either-path gate when GATE-B armed (2026-08-28):
-  // the legacy path still ANDs incumbent_pass exactly as before, the B path
-  // requires a COMPARED incumbent explicitly, and nothing ships on floor
-  // alone. The three pins below hold each of those clauses.
+  // The three pins below hold each of those clauses.
   assert.match(QUICK_EVAL, /legacy_admission = bool\(rt_pass and incumbent_pass\)/,
     'the legacy path must still AND incumbent_pass; a comparison that only prints is ' +
     'the same as no comparison');
-  // `incumbent_pass`, not `status`. compare_incumbent returns status='compared'
-  // together with a FALSE pass flag for the approximate_different_rows case,
-  // which is the same row COUNT over different y_actual, and it says so in a
-  // logger.error first. Testing the status admitted a comparison the comparator
-  // had explicitly failed, which contradicts that function's own header: an
-  // honest incumbent comparison is required on BOTH paths. The legacy path
-  // above already ANDs the flag.
+  // The legacy path above already ANDs the flag.
   assert.match(QUICK_EVAL, /gate_b_pass and incumbent is not None and incumbent_pass/,
     'the GATE-B path may not admit on a comparison the comparator failed');
   assert.match(QUICK_EVAL, /overall_pass = bool\(floor_pass and admission_path is not None\)/,
@@ -217,12 +190,6 @@ test('an absent or dishonest incumbent comparison fails the gate', () => {
 test('the gate did not get weaker: MAE may not regress and there is an absolute floor', () => {
   assert.match(QUICK_EVAL, /no_mae_regression = rt_mae_delta >= 0/,
     'v2.5 passed by failing the MAE arm by 2.7 points and clearing the R2 arm by 0.0026');
-  // The floor used to be the constant 29.2, carried over from before the clock
-  // axis was corrected. Nothing could meet it: measured on the corrected
-  // holdout the INCUMBENT itself scores 19.3, so the constant was not a bar,
-  // it was a wall. It is now derived from the incumbent's own measured
-  // within-10 on the same rows, which is the honest version of the same
-  // intent: a challenger must be at least as good as what users already have.
   // The constant survives only for the no-incumbent path.
   assert.match(QUICK_EVAL, /floor_value = incumbent\['incumbent_realtime_within_10'\]/,
     'the floor must be measured against the incumbent, not a constant nobody can meet');
@@ -298,14 +265,6 @@ test('RETRAIN.md carries a status for every blocking audit finding', () => {
     assert.match(section, new RegExp(`^\\| ${i} \\|`, 'm'),
       `blocking finding ${i} has no row in the status board`);
   }
-  // This used to grep for one exact index expression. The point was never that
-  // expression: it was that finding 2 must not be left as the vague instruction
-  // "add a unique constraint", because the shape is where the data loss hides.
-  // The migration that landed deliberately chose a DIFFERENT shape and wrote
-  // down why the specified one would have destroyed rows, which satisfies the
-  // intent better than the literal text did. So the pin asks for what actually
-  // matters: the finding is closed by a NAMED migration, and the key's shape is
-  // written down somewhere a reader can find it.
   assert.match(section, /`?024_ml_training_data_unique_slot\.sql`?/,
     'finding 2 must be closed by a named migration, not by a promise');
   assert.match(RETRAIN_MD, /unique key on `ml_training_data`/i,
@@ -316,16 +275,7 @@ test('RETRAIN.md carries a status for every blocking audit finding', () => {
     'inverted as part of the clock fix, and the runbook has to say so');
 });
 
-// ── dead feature slots ────────────────────────────────────────────
-//
-// A constant feature column is the quietest defect this pipeline has. It is
-// never a split, so it produces no wrong number to notice; metadata advertises
-// it, mlPredictor.js builds it, and the feature-parity gate happily confirms
-// that both sides compute the same nothing. The last run carried ELEVEN of 106.
-// Ten were true statements about a ten-week corpus. One, cold_outdoor, was a
-// Celsius threshold applied to a Fahrenheit column — dead in training AND at
-// inference, with parity green throughout. The old check was a logger.warning
-// that lumped all eleven together, so no reader could tell those apart.
+// A constant feature column is the quietest defect this pipeline has.
 
 const PREDICTOR_JS = read(path.join(__dirname, '..', 'services', 'mlPredictor.js'));
 
@@ -371,12 +321,8 @@ test('the dead-slot hatch defaults to require and is recorded in the artifact', 
 });
 
 test('cold_outdoor uses the same Fahrenheit threshold in training and in serving', () => {
-  // services/weatherService.js fetches OpenWeatherMap with units=imperial, so
-  // the corpus temperature column is °F (minimum 14.7). `< 5` is -15°C: it was
-  // false on all 1,934,988 training rows and on every live reading, and BOTH
-  // files carried it, so parity was green while the slot was dead on both
-  // sides. A parity check cannot find a unit error; only the value-level
-  // dead-slot contract above can.
+  // services/weatherService.js fetches OpenWeatherMap with units=imperial, so the corpus
+  // temperature column is °F (minimum 14.7).
   const py = PREPARE.match(/COLD_OUTDOOR_MAX_TEMP_F = ([\d.]+)/);
   assert.ok(py, 'prepare_features.py no longer names the cold_outdoor threshold');
   const js = PREDICTOR_JS.match(/cold_outdoor: \(Number\.isFinite\(temp\) && temp < ([\d.]+)/);
@@ -392,11 +338,6 @@ test('cold_outdoor uses the same Fahrenheit threshold in training and in serving
 });
 
 test('the November retrain dead slots were decided before its export', () => {
-  // Runbook step 4: the rehearsal on the 10-08 export stopped on five constant
-  // live-only slots, and each choice gives a different model, so the choice is
-  // committed before the data exist. Four are named as sparse; cold_outdoor may
-  // not be (the test above), so it is dropped only when constant in the training
-  // frame, and a window with a live reading under 41 F keeps it.
   const block = PREPARE.match(/EXPECTED_SPARSE_FEATURES: Dict\[str, str\] = \{([\s\S]*?)^\}/m);
   assert.ok(block, 'EXPECTED_SPARSE_FEATURES is not a dict literal any more');
   const names = [...block[1].matchAll(/^\s{4}'([^']+)':/gm)].map((x) => x[1]);

@@ -2,41 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 import './EmergencySheet.css';
 
-/*
- * SOS EMERGENCY SHEET — extracted from App.js's inline SOSModal (2026-08-14
- * rebuild). Presentation and structure only: every action calls the same
- * App.js handler the inline modal called, through props.
- *
- * WHAT CHANGED FROM THE INLINE MODAL, AND WHY
- *
- * Hierarchy. The old modal painted Call 911 in light red (#EF4444) and Alert
- * Contacts in dark red (glass-danger #b91c1c), so the heavier, darker button
- * was the LESS critical action. On a safety surface the most critical action
- * must be the unmistakable visual primary: Call 911 is now the tallest,
- * darkest, highest-contrast control (solid #b91c1c, 6.47:1 with white in both
- * themes); Alert Contacts is a red-tinted secondary that only goes full red
- * while armed; Share Location is a neutral outline; Cancel is plain text.
- *
- * The bell-in-pink-circle header blob is gone. The header is a stroke siren
- * drawn to the house geometry (Icons.siren, promoted from this file's local
- * glyph once Icons.js freed up) beside a left-aligned title, which reads as
- * an alert dialog rather than a decorated card.
- *
- * A11y. role="alertdialog" (this IS the interruption-for-an-emergency case
- * the role exists for) with aria-labelledby / aria-describedby; the
- * described-by text is the live trusted-contact count line, singular and
- * plural handled. Initial focus lands on the SHEET, not the first button —
- * the first button is an anchor that dials 911, and "open sheet, press
- * Enter" must never place an emergency call by accident (ARIA APG:
- * alertdialogs focus the least-destructive target). Tab and Shift+Tab are
- * trapped inside; Escape and Cancel both close; focus returns to the
- * safety button on close. Arming is announced through a polite live region,
- * because a label swap on the pressed button is not reliably read.
- *
- * Presentation-only refinement: 'Sending...' now appears only on the button
- * whose request is actually in flight (the inline modal printed it on both).
- * Both stay disabled during a send, exactly as before.
- */
+/* Presentation and structure only: every action calls the same App.js handler the inline
+   modal called, through props. */
 
 /* Focusable-descendant selector, mirroring App.js's DialogBehavior. */
 const FOCUSABLE =
@@ -46,13 +13,6 @@ const FOCUSABLE =
 
 const EmergencySheet = ({
   contactCount,
-  // The contact READ failed or has not landed, so contactCount is not a fact.
-  // The distinction is the whole sheet in that state: telling somebody with
-  // three contacts "No trusted contacts set up" over a dead Alert button, at
-  // the panic moment, because a GET failed on bar wifi, was the worst sentence
-  // this surface could produce. When this is true the sheet says it could not
-  // check and LEAVES THE BUTTONS LIVE: the server is the authority on the
-  // list, and a genuine zero comes back as its own refusal naming 911.
   contactsUnknown = false,
   armed,
   onArmedChange,
@@ -61,15 +21,7 @@ const EmergencySheet = ({
   onShareLocation,
   onAddContacts,
   onClose,
-  // An alert went out recently and the server will still accept a stand-down
-  // for it. False whenever there is nothing to withdraw, so the band below is
-  // absent rather than disabled: a dead "tell them I am OK" on a safety screen
-  // is worse than no button, because it reads as an offer.
   alertLive = false,
-  // Whether any trusted contact's email was actually accepted for the live
-  // alert. False after a 502: the flock may have heard, so there is still
-  // something to withdraw, but the contacts were told nothing and the band
-  // must not say they were.
   contactsAlerted = true,
   onStandDown,
   standingDown = false,
@@ -102,9 +54,7 @@ const EmergencySheet = ({
     return () => clearTimeout(t);
   }, [shareArmed]);
 
-  // Dialog behavior: focus in on open, trap Tab, close on Escape, restore
-  // focus on close. Self-contained because App.js's DialogBehavior is module-
-  // private to App.js (same situation, and same solution, as ModerationSheet).
+  // Dialog behavior: focus in on open, trap Tab, close on Escape, restore focus on close.
   useEffect(() => {
     const node = sheetRef.current;
     if (!node) return undefined;
@@ -113,9 +63,6 @@ const EmergencySheet = ({
     const focusables = () => {
       const all = Array.from(node.querySelectorAll(FOCUSABLE));
       const visible = all.filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0);
-      // Every focusable in this sheet is visible whenever it exists, so the
-      // raw list is a safe fallback where layout boxes are not measurable
-      // (jsdom reports 0x0 for everything; a real browser never hits this).
       return visible.length > 0 ? visible : all;
     };
 
@@ -129,12 +76,7 @@ const EmergencySheet = ({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        // Both calls matter. stopPropagation keeps the event from reaching
-        // App.js's DialogBehavior listeners on document (they sit later in
-        // the capture path than window, where this listener lives), so an
-        // Escape over the SOS sheet can never also dismiss a non-modal
-        // overlay underneath it, e.g. the Birdie panel. stopImmediate-
-        // Propagation guards against any future same-target listener.
+        // stopImmediate- Propagation guards against any future same-target listener.
         e.stopPropagation();
         e.stopImmediatePropagation();
         if (onCloseRef.current) onCloseRef.current();
@@ -162,10 +104,6 @@ const EmergencySheet = ({
         list[0].focus();
       }
     };
-    // window, not document: in the capture phase window listeners run before
-    // document listeners, which is what lets the SOS sheet act as the
-    // top-most dialog without being registered in App.js's private
-    // DialogBehavior stack.
     window.addEventListener('keydown', onKeyDown, true);
 
     return () => {
@@ -183,13 +121,8 @@ const EmergencySheet = ({
     : noContacts
       ? 'No trusted contacts set up'
       : `${contactCount} trusted contact${contactCount === 1 ? '' : 's'} will be emailed.`;
-  // THE SECOND AUDIENCE, SAID BEFORE THE PRESS. An alert also rings everyone
-  // on a confirmed plan with the sender whose time is within twelve hours of
-  // now (routes/safety.js, alertFlockMembers), in the app, with the location
-  // when the alert carries one. This sheet used to name only the contacts, so
-  // somebody pressing SOS was not told their position was about to reach the
-  // people on their plan. Absent with no contacts, because the server refuses
-  // an alert with nobody to email before either leg runs.
+  // Absent with no contacts, because the server refuses an alert with nobody to email
+  // before either leg runs.
   const flockLine = noContacts
     ? null
     : 'People on a confirmed plan with you around now also get an alert in the app, with your location if your phone has a fix.';
@@ -222,25 +155,10 @@ const EmergencySheet = ({
           </div>
         </div>
 
-        {/* THE STAND-DOWN.
-            Placed above the action list and styled as a status band rather
-            than a fourth red button, on purpose. Call 911 is the visual
-            primary on this sheet and must stay it (see the hierarchy note at
-            the top of this file), and "tell them I am OK" is not more critical
-            than an emergency call. What it IS is a fact about the world the
-            person needs before they choose anything else: an alert is out.
-            So it states that, and offers the correction inline.
-
-            It is also deliberately not red. Every red control here sends an
-            alarm; this one ends one, and giving it the alarm colour is how
-            somebody trying to stand down taps something that frightens their
-            contacts a second time. */}
+        {/* Placed above the action list and styled as a status band rather than a fourth
+            red button, on purpose. */}
         {alertLive && (
           <div className="es-standdown">
-            {/* Only after a contact's email was actually accepted. A 502
-                reached no contact, and the band said they were alerted
-                anyway; the flock may still have heard, which is why the
-                band is here at all. */}
             <p className="es-standdown-line">
               {contactsAlerted
                 ? 'Your contacts were alerted. They have not been told anything since.'
@@ -263,16 +181,9 @@ const EmergencySheet = ({
             {Icons.phone('currentColor', 20)}
             <span>Call 911</span>
           </a>
-          {/* Said in so many words, right under the call: the alert buttons
-              below reach trusted contacts and plan members, never 911, and a
-              person in an emergency must not be left believing otherwise. The
-              Terms say the same (Flock is not an emergency service). */}
+          {/* The Terms say the same (Flock is not an emergency service). */}
           <p className="es-911-note">Flock does not contact emergency services for you.</p>
 
-          {/* With no trusted contacts there is nobody to alert, so the two
-              buttons that message them are visibly dead (never a full-
-              strength red control that cannot do anything), and setting
-              contacts up becomes the live second action. */}
           {noContacts && (
             <button type="button" className="es-btn es-setup" onClick={onAddContacts}>
               {Icons.userPlus('currentColor', 18)}
@@ -304,10 +215,7 @@ const EmergencySheet = ({
             </span>
           </button>
 
-          {/* Armed, like Alert Contacts above it. This emails an exact
-              coordinate to every trusted contact, and it sat one tap away
-              directly under a button that deliberately takes two, on a sheet
-              people open in a hurry. */}
+          {/* Armed, like Alert Contacts above it. */}
           <button
             type="button"
             className={`es-btn es-share${noContacts ? ' es-dead' : ''}`}

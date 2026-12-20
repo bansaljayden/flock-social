@@ -1,69 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE OWNER'S MONEY HUB: every dollar in and out, read where it actually is.
-//
-// GET /api/admin/money (routes/admin.js) is the only caller. It answers nine
-// questions on one screen, each from the system that holds the answer:
-//
-//   revenue  Stripe for everything sold on flockcorp.com (Flock Pro on the web
-//            and Roost), RevenueCat for the App Store. Subscriptions by plan,
-//            trials, recurring revenue, what was collected this month, refunds,
-//            disputes, Stripe's fees and promotion code redemptions.
-//   costs    the infrastructure lines in services/costModel.js, the reconciled
-//            Google Cloud and Railway bills in cost_reconciled (059), and
-//            every row of the expense list in business_expenses (080),
-//            without counting a bill twice.
-//   net      revenue less costs this month, the monthly burn, and how many
-//            subscribers or venues would cover it.
-//   pricing  every price Stripe will charge next to every price the code
-//            writes down (services/statedPrices.js), with each disagreement
-//            said in words.
-//   crowd    the BestTime key's own report (services/besttimeAccount.js) and
-//            the plan the code recorded beside it: what the paid crowd feed
-//            allowed until its cancellation on 2026-11-25, and what BestTime
-//            will and will not say about it.
-//   model    which crowd model is serving, and how many of its served
-//            forecasts landed within one crowd band of what the collector
-//            then measured, against the goal.
-//   health   whether the crowd-data collector is still landing rows.
-//   people   signups by day, how many new accounts start or join a plan in
-//            their first week, how many people used Flock this week, and
-//            what happened to the plans they made (PEOPLE, below).
-//   steps   what only the operator can do: a variable on the Railway
-//            service, a key made in RevenueCat, an agreement with Apple.
-//            Checked here where the server can see the answer, and marked
-//            for the operator to check where it cannot (ONLY YOU CAN DO
-//            THESE, below).
-//   receipts what the owner's Gmail forwarded and what each receipt changed
-//            here, read by services/receiptInbox.js.
-//
-// HONEST WHEN A SOURCE IS MISSING. Every block carries a status: 'ok',
-// 'not_connected' (the key is not set, so nothing was asked) or 'error' (it was
-// asked and did not answer). A block that is not ok carries no numbers at all,
-// because a zero printed for an unread source is a claim that nothing was sold.
-// A zero from a source that answered is a real zero and says so.
-//
-// CACHED, BECAUSE STRIPE, REVENUECAT AND BESTTIME ARE NOT OURS TO HAMMER. The
-// three external reads are held for EXTERNAL_TTL_MS after a good answer and
-// EXTERNAL_FAIL_TTL_MS after a failed one, a second request while one is in
-// flight waits for it, and a manual refresh is honoured only once the held
-// answer is MIN_FORCE_REFRESH_MS old. Each answer is held under the inputs it
-// was read with (the month, and for RevenueCat the Pro accounts it was asked
-// about), so a new month or a new subscriber is a new read rather than a stale
-// one. The database reads (expenses, costs, health, people) are never cached: an edit
-// shows on the next load. There are two exceptions. The model's served-forecast
-// check, a month of serves joined to the collector's readings, is held for
-// MODEL_TTL_MS (an hour), and so is the week's split of what answered each
-// serve beside it: the readings the check scores against land once an hour, so
-// the hold costs at most one collector run of freshness. THE MODEL section
-// below says why it is held here rather than precomputed. And the one SELECT 1
-// the steps block times is held like a vendor read, so reloading the page does
-// not turn into a stream of pings against the database.
-//
-// NOTHING PERSONAL LEAVES THIS FILE. Counts and sums only: no customer email,
-// no customer name, no account id, no key. Price and promotion code ids are
-// the operator's own configuration and are shown so a mismatch can be fixed.
-// ---------------------------------------------------------------------------
+// Every dollar in and out, read where it actually is.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -120,9 +56,6 @@ const RC_SUBSCRIBER_CAP = 200;
 const RC_CONCURRENCY = 5;
 const RC_MIN_KEY_LENGTH = 16;
 
-// Apple's cut, conservatively. The Small Business Program would make it 15,
-// and nothing here can see whether the account is enrolled, so a net figure
-// assumes the standard rate rather than flattering itself.
 const APPLE_COMMISSION_PCT = costModel.RATES.stores.appleStandardPct;
 const APPLE_SMALL_BUSINESS_PCT = costModel.RATES.stores.appleSmallBusinessPct;
 
@@ -136,10 +69,7 @@ const RENEWAL_WINDOW_DAYS = 90;
 // and quarter, in dollars.
 const RENEWAL_BUCKETS_DAYS = [7, 30, 90];
 
-// The collector runs hourly at :07 (collectRealtime.js on the Railway BESTTIME
-// cron). Two and a half hours without a row means at least one run is missing
-// or, since the BestTime subscription was cancelled on 2026-11-25, that the
-// runs fire with every live call refused.
+// The collector runs hourly at :07 (collectRealtime.js on the Railway BESTTIME cron).
 const COLLECTOR_LATE_MINUTES = 150;
 const COLLECTOR_STOPPED_HOURS = 26;
 
@@ -156,9 +86,7 @@ const CODE_LINE_CATEGORY = {
   'google-cloud': 'Google Cloud',
 };
 
-// A vendor name on the expense list that probably IS a code line. Used only to
-// warn that a bill may be counted twice; nothing is linked on a guess. The
-// owner links the row by choosing the line in its "Counts instead of" field.
+// A vendor name on the expense list that probably IS a code line.
 const CODE_LINE_LOOKALIKE = {
   railway: /railway/i,
   vercel: /vercel/i,
@@ -171,14 +99,6 @@ const CODE_LINE_LOOKALIKE = {
   'google-cloud': /google cloud|\bgcp\b|cloud billing/i,
 };
 
-// The code lines an expense row may be the same bill as (2026-11-05). A row
-// whose vendor alone names a code line is that vendor's bill, whatever its
-// product says the bill pays for: Railway's "Pro plan (API, Postgres, BestTime
-// cron)" runs Flock's own BESTTIME collector service, which is Railway
-// compute, and reading vendor and product together flagged it beside the
-// BestTime.app subscription line. So the product is read only when the vendor
-// names no code line at all, as "Apple" does not and "Apple, Apple Developer
-// Program" does.
 function lookalikeLinesOf(row) {
   const ids = Object.keys(CODE_LINE_LOOKALIKE);
   const vendor = String(row.vendor || '');
@@ -188,10 +108,8 @@ function lookalikeLinesOf(row) {
   return ids.filter((id) => CODE_LINE_LOOKALIKE[id].test(name));
 }
 
-// ---------------------------------------------------------------------------
-// Dates. Everything below works in YYYY-MM-DD strings in the business's own
-// zone, so a bill dated the 1st is the 1st in Pennsylvania and not in UTC.
-// ---------------------------------------------------------------------------
+// Everything below works in YYYY-MM-DD strings in the business's own zone, so a bill
+// dated the 1st is the 1st in Pennsylvania and not in UTC.
 
 function ymdIn(tz, date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
@@ -267,9 +185,6 @@ function monthOf(todayYmd, tz = HUB_TZ) {
 
 const inMonth = (ymd, month) => typeof ymd === 'string' && ymd >= month.startYmd && ymd <= month.endYmd;
 
-// ---------------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------------
 
 const has = (obj, key) => obj !== null && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -304,9 +219,8 @@ function monthsPerCharge(recurring) {
   }
 }
 
-// What a subscriber paying `grossMonthlyCents` a month leaves after Stripe's
-// card and Billing shares and the fixed fee on each charge, per costModel's
-// rate card. A charge of nothing costs nothing to process.
+// What a subscriber paying `grossMonthlyCents` a month leaves after Stripe's card and
+// Billing shares and the fixed fee on each charge, per costModel's rate card.
 function stripeNetMonthlyCents(grossMonthlyCents, recurring) {
   if (!(grossMonthlyCents > 0)) return 0;
   const s = costModel.RATES.stripe;
@@ -315,17 +229,11 @@ function stripeNetMonthlyCents(grossMonthlyCents, recurring) {
   return Math.max(0, grossMonthlyCents * (1 - pct) - fixed);
 }
 
-// ---------------------------------------------------------------------------
-// THE EXTERNAL CACHE
-// ---------------------------------------------------------------------------
 
 const externalCache = new Map();
 
-// A key is `<source>:<inputs>`. The inputs are part of the key because the
-// read depends on them: last month's Stripe balance is not this month's, and a
-// RevenueCat tally taken before somebody subscribed does not count them. A
-// request shares an answer, or a read in flight, only with a request that asked
-// the same question.
+// A request shares an answer, or a read in flight, only with a request that asked the
+// same question.
 const cacheSourceOf = (key) => {
   const i = key.indexOf(':');
   return i === -1 ? key : key.slice(0, i);
@@ -358,9 +266,7 @@ function databaseRoundTripCacheKey() {
   return 'database:roundtrip';
 }
 
-// ttlMs and failTtlMs default to the vendor holds; the model check passes its
-// own hour. logMessage false logs only the error's name, for a read whose
-// failure text is not ours to repeat.
+// ttlMs and failTtlMs default to the vendor holds; the model check passes its own hour.
 async function cachedRead(key, read, {
   force = false, ttlMs = EXTERNAL_TTL_MS, failTtlMs = EXTERNAL_FAIL_TTL_MS, logMessage = true,
 } = {}) {
@@ -390,9 +296,7 @@ async function cachedRead(key, read, {
   externalCache.set(key, { at: hit ? hit.at : 0, value: hit ? hit.value : null, pending });
   const value = await pending;
   externalCache.set(key, { at: Date.now(), value, pending: null });
-  // One settled answer per source. An answer to an older question (last
-  // month, an earlier list of Pro accounts) can never be served again, so it
-  // goes; a read still in flight for another question is left to finish.
+  // One settled answer per source.
   const source = cacheSourceOf(key);
   for (const [k, v] of externalCache) {
     if (k !== key && cacheSourceOf(k) === source && !v.pending) externalCache.delete(k);
@@ -400,13 +304,9 @@ async function cachedRead(key, read, {
   return { ...value, cached: false, cachedAgeSeconds: 0 };
 }
 
-// ---------------------------------------------------------------------------
-// EXPENSES
-// ---------------------------------------------------------------------------
 
-// Every id a row's replaces_line may name: the fixed, annual and one-time
-// lines, and the reconciled bill lines. Read from costModel so a line
-// added there is linkable here without a second list.
+// Every id a row's replaces_line may name: the fixed, annual and one-time lines, and the
+// reconciled bill lines.
 function codeLineIds() {
   return [
     ...costModel.FIXED_MONTHLY.map((e) => e.id),
@@ -425,9 +325,7 @@ function codeLineOptions() {
   return out;
 }
 
-// The columns every read of business_expenses returns. Dates come back as
-// text: node-postgres turns a DATE into a JavaScript Date at LOCAL midnight,
-// which is the day before in any zone west of the server.
+// The columns every read of business_expenses returns.
 function expenseFromRow(r) {
   return {
     id: Number(r.id),
@@ -444,9 +342,8 @@ function expenseFromRow(r) {
     verified: r.verified === true,
     note: r.note || null,
     replacesLine: r.replaces_line || null,
-    // Migration 096. A credit is money back (a refund, a vendor credit): the
-    // amount is stored positive like every other row and subtracted from
-    // every total it lands in.
+    // A credit is money back (a refund, a vendor credit): the amount is stored positive
+    // like every other row and subtracted from every total it lands in.
     isCredit: r.is_credit === true,
     // Migration 117. The day a bill whose renewal is turned off stops: see
     // THE END OF A BILL below.
@@ -465,9 +362,6 @@ async function readExpenses(db = pool) {
       LIMIT ${EXPENSE_LIST_LIMIT + 1}`
   );
   // One row past the limit is read so a longer list is KNOWN to be longer.
-  // The list shown stops at the limit, and `truncated` tells the hub its
-  // totals would be missing bills (review 2026-10-03: 501 rows used to
-  // total as 500 with nothing said).
   const all = (r.rows || []).map(expenseFromRow);
   const rows = all.slice(0, EXPENSE_LIST_LIMIT);
   Object.defineProperty(rows, 'truncated', { value: all.length > EXPENSE_LIST_LIMIT, enumerable: false });
@@ -498,9 +392,8 @@ function foldWord(value, map) {
 
 const BOOL_WORDS = { true: true, false: false, yes: true, no: false };
 
-// Accept the snake_case spellings a pasted list may use, and the plain words
-// above, before validation sees the object. Nothing here invents a value: a
-// field the paste left out stays out and gets its default later.
+// Accept the snake_case spellings a pasted list may use, and the plain words above,
+// before validation sees the object.
 function normalizeExpenseAliases(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const out = { ...raw };
@@ -530,9 +423,8 @@ function normalizeExpenseAliases(raw) {
   return out;
 }
 
-// Cents from either `amountCents` (an integer) or `amount` (dollars, as a
-// number or a string with at most two decimals). Returns null when neither is
-// usable, and the validators refuse that before this is ever trusted.
+// Cents from either `amountCents` (an integer) or `amount` (dollars, as a number or a
+// string with at most two decimals).
 function centsFromInput(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.amountCents !== undefined && raw.amountCents !== null) {
@@ -608,12 +500,6 @@ const EXPENSE_UPDATE_SQL = `UPDATE business_expenses
                 last_charged_on::text AS last_charged_on, renews_on::text AS renews_on,
                 active, verified, note, replaces_line, is_credit, ends_on::text AS ends_on, updated_at`;
 
-// The import's insert. The same vendor, product, cadence and charge-or-credit
-// is the same bill, and migrations 080 and 096 make that a unique key
-// (business_expenses_bill_key), so when a second import inserted the bill
-// after this one looked for it, this insert waits for that one to commit and
-// then does nothing, and the import reads the row again and merges into it
-// instead of adding a copy.
 const EXPENSE_IMPORT_INSERT_SQL = `INSERT INTO business_expenses
        (vendor, product, category, kind, amount_cents, currency, cadence,
         last_charged_on, renews_on, active, verified, note, replaces_line, is_credit,
@@ -624,11 +510,7 @@ const EXPENSE_IMPORT_INSERT_SQL = `INSERT INTO business_expenses
                last_charged_on::text AS last_charged_on, renews_on::text AS renews_on,
                active, verified, note, replaces_line, is_credit, ends_on::text AS ends_on, updated_at`;
 
-// The import's match: the same vendor, product and cadence, ignoring case, and
-// the same side (a charge or a credit), is the same bill, so pasting the list
-// again updates rather than doubles it, and a refund pasted beside the charge
-// it refunds never overwrites that charge. Locked, because the merge below
-// reads the row before it writes it.
+// Locked, because the merge below reads the row before it writes it.
 const EXPENSE_MATCH_SQL = `SELECT id, vendor, product, category, kind, amount_cents, currency, cadence,
             last_charged_on::text AS last_charged_on, renews_on::text AS renews_on,
             active, verified, note, replaces_line, is_credit, ends_on::text AS ends_on, updated_at
@@ -640,9 +522,7 @@ const EXPENSE_MATCH_SQL = `SELECT id, vendor, product, category, kind, amount_ce
       ORDER BY id
       FOR UPDATE`;
 
-// Which stored field each pasted key sets. A key the paste left out keeps
-// what is stored: a list pasted again without its renewal dates must not
-// erase the dates typed in since.
+// Which stored field each pasted key sets.
 const IMPORT_FIELD_KEYS = {
   category: ['category'],
   kind: ['kind'],
@@ -684,11 +564,6 @@ function mergeIntoStored(stored, item) {
   return merged;
 }
 
-// One transaction for the whole paste: either every row lands or none does,
-// so a list that fails halfway cannot leave half of itself behind. `items`
-// are the validated request objects, not rows, so the merge can tell a field
-// the paste set from one it never mentioned.
-//
 // TWO IMPORTS AT ONCE. The match below locks a row that exists; it cannot lock
 // one that does not exist yet, so two pastes of the same new bill would each
 // find nothing. The unique key settles it: the second insert waits for the
@@ -733,32 +608,8 @@ async function importExpenses(items, userId, db = pool) {
   return { inserted, updated };
 }
 
-// ---------------------------------------------------------------------------
-// THE COST PICTURE
-// ---------------------------------------------------------------------------
-//
-// Three sources, one rule each:
-//   * costModel.js lines (monthly, annual, one-time): counted unless an active
-//     expense row names the line in replaces_line.
-//   * the reconciled bills (cost_reconciled over costModel.RECONCILED, today
-//     Google Cloud and Railway): the same, each a usage bill read as this much
-//     a month.
-//   * expense rows: counted while active and in USD, and a bill set to end
-//     until the day it ends (THE END OF A BILL, below).
-//
-// Two figures come out of every line:
-//   perMonth   the run rate. Monthly and usage bills in full, quarterly bills
-//              at a third, yearly bills at a twelfth, one-time bills never.
-//              The sum is the monthly burn.
-//   thisMonth  what belongs to this calendar month: the run rate, plus any
-//              one-time bill charged this month. Quarterly and yearly bills
-//              are spread, so a renewal does not make one month look several
-//              times worse; the renewal list below is where the cash dates are.
-//
-// A credit row (is_credit, migration 096) is the same arithmetic with the sign
-// turned over: a quarterly credit takes a third of itself off the burn, a
-// one-time refund dated this month comes off this month. Its kind and category
-// totals fall by the same figures, so every table still adds up to the total.
+// Three sources, one rule each: * costModel.js lines (monthly, annual, one-time): counted
+// unless an active expense row names the line in replaces_line.
 
 const KIND_LABEL = {
   infrastructure: 'Running the app',
@@ -782,56 +633,7 @@ function perMonthCents(cadence, amountCents) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// THE END OF A BILL (migration 117, 2026-10-06)
-// ---------------------------------------------------------------------------
-//
-// A subscription with its renewal turned off carries the day it stops
-// (endsOn). An App Store "ends on Oct 20" is that day: nothing is charged on
-// or after it. Until then the bill runs like any other, in the burn and in
-// this month, with its renewals listed up to the day before. From that day it
-// counts the way a stopped bill does: no run rate, no renewal, no licence
-// fixed by it and no code line stood in for. It still counts in the months it
-// ran in, so the month it ends in carries it and the next one does not. Before
-// 117 such a bill was one of two wrong pictures: a renewal on a date nobody
-// would charge and a place in the burn for good, or, marked stopped early, a
-// month it was still running in that no longer showed it.
-//
-// A subscription is paid ahead, so a charge recorded on or after its end date
-// means it renewed after all (one App Store "expiring" notice was followed by
-// a renewal), and the date is out of date. Rather than drop a bill that is
-// still being paid, the hub counts it as running and names it
-// (chargedPastEnd) so the date gets cleared.
-//
-// A usage bill is paid after the use, so its last bill lands after the day it
-// ends, for use up to the day before. A vendor that bills each cycle on its
-// own billing day sends it when the cycle holding that last day closes. The
-// cycle billed on that day's own date closes last, a month on, on the same
-// date clamped to a short month's last day: use on Jan 30 is billed by
-// Feb 28 in 2027. A last day that ends its month is the billing date of
-// every cycle billed on that day or later, and the one billed on the 31st
-// closes last, on the next month's last day: use on Feb 28, 2027 is billed
-// by Mar 31. A vendor that bills by the calendar month sends it in the first
-// days of the month after the one that last day is in. A usage charge later
-// than both is counted as running and named the same way, since it may be a
-// bill still being paid, and one of those had left the burn (review
-// 2026-10-06: a $30 usage plan set to end Sep 30 and still paid on Dec 2,
-// with nothing naming the date). The table holds only the day a charge was
-// paid, so the hub does not say what such a charge paid for. It may be use
-// from the end date on, which leaves the date out of date, or a last bill
-// paid late, such as an August invoice paid Oct 2 on a bill set to end Sep 1
-// (review 2026-10-06). The screen names the charge and sends the owner to
-// the invoice.
-//
-// A month and a week after the end date, the room this gave at first, read
-// the first charge for use after the date as the last bill whenever the date
-// was the 1st or in a month's last week: Nov 2, for October, on a bill set to
-// end Sep 30 (second review 2026-10-06). No rule on dates alone is exact for
-// every vendor. Set to end in a month's first days, a cycle billed on its own
-// day in that same week reads as ended a month too long, since a calendar
-// month billed on that day would be its last bill.
-//
-// A one-time charge has nothing to end, and the table refuses the pair.
+// A subscription with its renewal turned off carries the day it stops (endsOn).
 
 // The days into the next month a vendor that bills by the calendar month may
 // take to bill the last one.
@@ -842,13 +644,6 @@ function lastDayOfMonthYmd(ymd) {
   return `${y}-${pad2(m)}-${pad2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
 }
 
-// The last day a usage bill's final invoice can land: the later of the last
-// day a monthly cycle holding its last day of use can close, and the lag into
-// the month after that day's month. Review 2026-10-06: the rule before this
-// took the day before a month after the end date, the same day except where
-// a short month clamps it first. Set to end Jan 31, 2027 it gave Feb 27, so a
-// last bill on Feb 28, from the cycle billed on the 30th, read as a renewal
-// and came back into March and the burn.
 function usageLastBillBy(endsOn) {
   const lastUse = addDaysYmd(endsOn, -1);
   const monthOn = addMonthsYmd(lastUse, 1);
@@ -857,9 +652,7 @@ function usageLastBillBy(endsOn) {
   return cycle > calendarMonth ? cycle : calendarMonth;
 }
 
-// 'ending', 'ended', 'renewed' or 'none'. For a usage bill, 'renewed' means
-// only a charge later than its last bill was expected: it runs, and the
-// screen asks for the invoice before calling it anything more.
+// 'ending', 'ended', 'renewed' or 'none'.
 function endOf(x, todayYmd) {
   if (!x || !isYmd(x.endsOn) || x.cadence === 'one_time') return 'none';
   if (isYmd(x.lastChargedOn)) {
@@ -871,9 +664,6 @@ function endOf(x, todayYmd) {
   return x.endsOn <= todayYmd ? 'ended' : 'ending';
 }
 
-// The day a usage bill's last bill was expected by, for the screen to quote
-// beside a later charge; null for any other bill, which is paid ahead and
-// has no bill after its end date to wait for.
 function lastBillByOf(x) {
   return x && x.cadence === 'usage' && isYmd(x.endsOn) ? usageLastBillBy(x.endsOn) : null;
 }
@@ -943,12 +733,8 @@ function codeCostLines(reconciled) {
   return lines;
 }
 
-// WHAT EACH PLAN LEAVES, a month, after the fees (2026-10-03). Break-even
-// works out the monthly plans only, to count subscribers; this is every plan,
-// so a yearly plan's discount and the founding rate are on the page too. From
-// the stated prices (which the Prices card checks against Stripe and the App
-// Store), through the same Stripe fee arithmetic the break-even uses, and both
-// of Apple's rates for the App Store, since nothing here can see which applies.
+// Break-even works out the monthly plans only, to count subscribers; this is every plan,
+// so a yearly plan's discount and the founding rate are on the page too.
 const PLAN_NET_SHAPES = [
   { product: 'pro', plan: 'monthly', recurring: { interval: 'month', interval_count: 1 }, appStore: true },
   { product: 'pro', plan: 'yearly', recurring: { interval: 'year', interval_count: 1 }, appStore: true },
@@ -957,12 +743,6 @@ const PLAN_NET_SHAPES = [
   { product: 'roost', plan: 'founding', recurring: { interval: 'month', interval_count: 1 }, appStore: false },
 ];
 
-// At the prices the hub reads, the way break-even takes them (review
-// 2026-10-03: this used the stated prices while the Overview used Stripe's
-// and the App Store's, so the two cards could disagree). The web price is
-// Stripe's when it bills in dollars on that plan's period; the App Store's
-// is what RevenueCat reports, then the newest charge; each falls back to the
-// stated price and says so.
 function buildPlanNets(pricing = {}) {
   const out = [];
   for (const shape of PLAN_NET_SHAPES) {
@@ -1009,10 +789,8 @@ function buildPlanNets(pricing = {}) {
   return out;
 }
 
-// What the business costs per person using it and per plan made, from the
-// burn and the last seven days. Withheld below the same floor every share on
-// the hub uses, where one person more or less swings the figure by double
-// digits, and withheld while the burn is incomplete.
+// What the business costs per person using it and per plan made, from the burn and the
+// last seven days.
 function buildUnitCosts({ burnCents, people }) {
   if (!Number.isFinite(burnCents) || !people || people.status !== 'ok') {
     return { status: 'unavailable', reason: !Number.isFinite(burnCents) ? 'burn' : 'people' };
@@ -1030,9 +808,7 @@ function buildUnitCosts({ burnCents, people }) {
   };
 }
 
-// Rounds rows[i][field] to whole cents so they sum to `total` exactly:
-// floor every row, then give the cents left over to the rows that lost the
-// most to the floor. `total` is the rounded sum of the exact values.
+// `total` is the rounded sum of the exact values.
 function roundRowsToTotal(rows, field, total) {
   const floors = rows.map((r) => Math.floor(r[field]));
   let left = total - floors.reduce((a, b) => a + b, 0);
@@ -1041,10 +817,8 @@ function roundRowsToTotal(rows, field, total) {
   rows.forEach((r, i) => { r[field] = floors[i] || 0; });
 }
 
-// BILLS THAT JUMPED (2026-10-03). A reconciled bill (Railway, Google Cloud)
-// carries the bill before it from its receipt; one running more than a
-// quarter above that is said out loud. Railway went from $24.52 to an
-// estimated $44.97 and nothing on the hub said so.
+// A reconciled bill (Railway, Google Cloud) carries the bill before it from its receipt;
+// one running more than a quarter above that is said out loud.
 const BILL_JUMP_PCT = 25;
 
 function billJumps(reconciled) {
@@ -1072,23 +846,9 @@ function billJumps(reconciled) {
   return out;
 }
 
-// THE PRICE SHEET (2026-10-03): every bill and rate card Flock pays, in one
-// list, each with the date it was last checked against its source, oldest
-// first, so what needs a fresh look is at the top. The code's lines carry
-// their own checked dates (costModel.js); a reconciled bill, the date it was
-// read; a rate card, the date its pricing page was read; a bill on the
-// expense list, its last charge when it is marked checked against a receipt,
-// and no date when it is not.
 const PRICE_SHEET_STALE_DAYS = 60;
-// When a check falls due depends on what was checked (2026-10-04). A price
-// read off a vendor's page or bill can change any day, so it is due after
-// PRICE_SHEET_STALE_DAYS. A bill on the expense list is checked by its own
-// next charge, so it is due once that charge should have landed: a yearly
-// bill's receipt is naturally up to a year old, and flagging it at 60 days put
-// the Apple Developer Program in the attention list until the next June. A
-// one-time charge is a payment that already happened, and nothing about it
-// can go out of date, so it is never due (the code's ONE_TIME lines alike).
-// null = never due.
+// A price read off a vendor's page or bill can change any day, so it is due after
+// PRICE_SHEET_STALE_DAYS.
 const DUE_AFTER_BY_CADENCE = { monthly: 60, usage: 60, quarterly: 105, yearly: 380, one_time: null };
 const RATE_LABEL = {
   gemini: 'Google Gemini (Birdie)', places: 'Google Places', vision: 'Google Cloud Vision',
@@ -1105,19 +865,14 @@ function daysBetweenYmd(a, b) {
 
 function buildPriceSheet({ expenses = [], reconciled = null, todayYmd }) {
   const rows = [];
-  // A line an active dollar bill stands in for is not a price paid: the bill
-  // is, and it is on the sheet in its place (the rule buildCostPicture uses).
-  // A bill past its end date stands in for nothing and is no longer paid, so
-  // it is off the sheet like a stopped one.
+  // A line an active dollar bill stands in for is not a price paid: the bill is, and it
+  // is on the sheet in its place (the rule buildCostPicture uses).
   const running = (x) => isRunning(x, todayYmd);
   const replaced = new Set(expenses.filter((x) => running(x) && x.currency === 'USD' && x.replacesLine && !x.isCredit).map((x) => x.replacesLine));
   const unitOf = { monthly: 'a month', yearly: 'a year', one_time: 'once', quarterly: 'a quarter', usage: 'a month, metered' };
   for (const [list, cadence] of [[costModel.FIXED_MONTHLY, 'monthly'], [costModel.FIXED_ANNUAL, 'yearly'], [costModel.ONE_TIME, 'one_time']]) {
     for (const e of list) {
       if (replaced.has(e.id)) continue;
-      // A code line whose subscription has ended (endedOn) is no longer paid,
-      // so it is off the sheet like a stopped bill, and never falls due for a
-      // price check (2026-11-25, the BestTime cancellation).
       if (isYmd(e.endedOn)) continue;
       rows.push({ id: `code-${e.id}`, label: e.label, priceCents: Math.round(Number(e.usd) * 100), unit: unitOf[cadence], checkedOn: e.checked || null, source: e.source || null, from: 'code', dueAfterDays: cadence === 'one_time' ? null : PRICE_SHEET_STALE_DAYS });
     }
@@ -1158,14 +913,7 @@ function buildPriceSheet({ expenses = [], reconciled = null, todayYmd }) {
   return { staleAfterDays: PRICE_SHEET_STALE_DAYS, rows, stale: rows.filter((r) => r.stale).length };
 }
 
-// THE EXPENSE LIST AS A SPREADSHEET, for an accountant or a tax return
-// (2026-10-03). Every row, stopped ones included, since a stopped bill was
-// still paid. Amounts in dollars with two decimals; dates as typed.
-//
-// Every cell is quoted, and a cell that a spreadsheet would read as a
-// formula (one starting with =, +, -, @, a tab or a carriage return) gets a
-// leading apostrophe, so a vendor name typed as "=HYPERLINK(...)" opens as
-// text and never runs (CSV injection, OWASP).
+// Amounts in dollars with two decimals; dates as typed.
 const EXPENSE_CSV_COLUMNS = [
   ['Vendor', (x) => x.vendor],
   ['Product', (x) => x.product],
@@ -1201,17 +949,12 @@ function expensesCsv(rows, todayYmd = ymdIn(HUB_TZ)) {
   return `${lines.join('\r\n')}\r\n`;
 }
 
-// What licensing every plan for commercial use would add (costModel
-// LICENCE_EXPOSURES), with the exposures a recorded bill has already fixed
-// left out. A code line is fixed when its own figure is above $0 or an active
-// bill above $0 stands in for it; a vendor fix, when an active bill above $0
-// names the vendor.
+// A code line is fixed when its own figure is above $0 or an active bill above $0 stands
+// in for it; a vendor fix, when an active bill above $0 names the vendor.
 function licenceExposures({ lines, expenses, perMonthCents, todayYmd }) {
   const items = [];
-  // A bill that fixes an exposure is one in the dollar run rate: active, in
-  // dollars, recurring, above $0 and not a credit. A euro row, a one-time
-  // charge or a stopped row is not a plan being paid for (review 2026-10-03),
-  // and neither is one past its end date: the plan lapsed with it.
+  // A bill that fixes an exposure is one in the dollar run rate: active, in dollars,
+  // recurring, above $0 and not a credit.
   const paying = (x) => isRunning(x, todayYmd) && !x.isCredit && x.currency === 'USD' && x.amountCents > 0
     && ['monthly', 'quarterly', 'yearly', 'usage'].includes(x.cadence);
   const vendorIs = (x, needle) => String(x.vendor || '').toLowerCase().includes(String(needle).toLowerCase());
@@ -1224,9 +967,6 @@ function licenceExposures({ lines, expenses, perMonthCents, todayYmd }) {
       // counts: a line a $0 or one-time row stands in for is out of the burn.
       fixed = !!(line && line.counted && line.amountCents > 0) || expenses.some((x) => paying(x) && x.replacesLine === by.codeLine);
     }
-    // By the vendor's name as well: a Vercel Pro bill recorded without
-    // "counts instead of" is already in the burn, and adding Vercel's $20 to
-    // the licensed figure on top of it counted the plan twice.
     if (!fixed && by.expenseVendor) fixed = expenses.some((x) => paying(x) && vendorIs(x, by.expenseVendor));
     if (fixed) continue;
     items.push({
@@ -1244,10 +984,7 @@ function licenceExposures({ lines, expenses, perMonthCents, todayYmd }) {
   return { items, toComplyPerMonthCents: toComplyCents, licensedPerMonthCents: perMonthCents + toComplyCents };
 }
 
-// What falls due in the next week, month and quarter, in dollars. Every
-// charge inside each window counts, so a monthly bill is three charges in the
-// next 90 days, not one. Dollars only: a euro bill has no dollar figure to
-// add, and is named as left out (nonUsd) beside it.
+// What falls due in the next week, month and quarter, in dollars.
 function renewalTotals(expenses, todayYmd) {
   return RENEWAL_BUCKETS_DAYS.map((days) => {
     const until = addDaysYmd(todayYmd, days);
@@ -1258,17 +995,10 @@ function renewalTotals(expenses, todayYmd) {
       if (!isRunning(x, todayYmd) || x.isCredit || x.currency !== 'USD') continue;
       const step = { monthly: 1, quarterly: 3, yearly: 12 }[x.cadence];
       if (!step) continue;
-      // Stepped from the bill's own anchor, the way nextChargeOn steps:
-      // stepping from a month-end date already clamped into a short month
-      // (Mar 31 -> Apr 30) put every later charge on the 30th and counted
-      // one too many in a window (review 2026-10-03).
       const anchor = x.renewsOn || x.lastChargedOn;
       if (!anchor) continue;
       // Nothing is charged on or after the day a bill ends.
       const stop = stopsOn(x, todayYmd);
-      // A renewal date is a charge still to come, so it counts itself; a last
-      // charge date is one already paid, so counting starts a step after it
-      // (review 2026-10-03: a bill charged today read as due this week).
       for (let k = x.renewsOn ? 0 : 1; k <= 240; k += 1) {
         const on = addMonthsYmd(anchor, k * step);
         if (on < todayYmd) continue;
@@ -1285,17 +1015,8 @@ function renewalTotals(expenses, todayYmd) {
 // How many bills the Costs card ranks by size before it sums the rest.
 const BIGGEST_BILLS_SHOWN = 5;
 
-// THE BURN ON A DAY TO COME (review 2026-10-06). The burn after a bill ends
-// is not the burn less that bill: a bill that stood in for a code line hands
-// the line back the day it ends. A $149 BestTime bill in place of the code's
-// BestTime line (then $119), ending on the 20th, forecast the burn falling
-// from $231.28 to $82.28, when on the 20th it was $201.28. So the forecast
-// runs the burn's own rules again with only the bills still running: each
-// code line counts unless a running dollar bill (not a credit) stands in for
-// it, and each running dollar bill counts at its monthly share, a credit
-// taken off. Unrounded, and added in the order buildCostPicture adds them, so
-// with every running bill in it is the burn itself. `replaced` is the code
-// lines stood in for, so a step can say which line came back.
+// The burn after a bill ends is not the burn less that bill: a bill that stood in for a
+// code line hands the line back the day it ends.
 function runRateWith(codeLines, expenses, running) {
   const replaced = new Set();
   for (const x of expenses) {
@@ -1314,12 +1035,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   // BILL). Everywhere below that asked whether a row was active asks this.
   const today = month.todayYmd;
   const running = (x) => isRunning(x, today);
-  // Only a row that is itself counted may take a code line out of the total:
-  // running, and in dollars. A euro bill linked to Railway would otherwise
-  // remove the Railway figure and add nothing, since nothing here converts
-  // currencies.
-  // Nor may a credit: it has no code figure to stand in for (096 refuses the
-  // pair in the table as well).
+  // Only a row that is itself counted may take a code line out of the total: running, and
+  // in dollars.
   const replacedBy = new Map();
   for (const x of expenses) {
     if (running(x) && x.currency === 'USD' && x.replacesLine && !x.isCredit) {
@@ -1332,10 +1049,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   // Code lines whose month is already paid by a stopped row that replaced
   // them (see THIS MONTH IS WHAT WAS PAID below).
   const coveredThisMonth = new Set();
-  // Code lines an active bill really pays for each month: dollars, not a
-  // credit, above $0, recurring. Only such a row carries the month in place
-  // of a stopped one; a $0 row or a one-time charge linked to the same line
-  // left the stopped bill's real charge in neither figure (review 2026-10-03).
+  // Code lines an active bill really pays for each month: dollars, not a credit, above
+  // $0, recurring.
   const payingReplacers = new Set(expenses
     .filter((x) => running(x) && x.currency === 'USD' && !x.isCredit && x.amountCents > 0
       && ['monthly', 'quarterly', 'yearly', 'usage'].includes(x.cadence) && x.replacesLine)
@@ -1346,31 +1061,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   }
   for (const x of expenses) {
     const usd = x.currency === 'USD';
-    // A bill marked stopped still cost money in the month it was last charged:
-    // a $500 one-time bill paid on the 10th and then marked "no longer
-    // charged" dropped out of this month's costs. It counts toward THIS month
-    // when its last charge falls inside it, and toward the monthly run rate
-    // only while it is active. A stopped row that had replaced a code line is
-    // the exception: that code line is back in the totals and covers the month.
-    // The exception holds only for a RECURRING code line: a one-time code line
-    // carries no charge date and adds nothing to this month, so it covers none.
-    //
-    // THIS MONTH IS WHAT WAS PAID (review 2026-10-03). A stopped row that had
-    // replaced a recurring code line used to drop out of this month and leave
-    // the code line's figure in its place: a $149 BestTime bill paid on the
-    // 1st and then stopped read as the code's $119. Now the row's own charge
-    // counts this month, the code line adds nothing to this month, and the
-    // code line still comes back for the run rate from here on.
-    // Two limits (review 2026-10-03): a $0 stopped row pays for nothing, so
-    // it covers nothing; and when an active row already stands in for the
-    // same recurring line, that row carries this month, and the stopped one
-    // adding its charge as well counted the line's month twice.
-    //
-    // A BILL SET TO END (migration 117) counts in every month it ran in, so
-    // in this month when its end date falls after the 1st, whether it was
-    // left as charged or marked stopped as well: marking it stopped after it
-    // ended must not take it out of a month it ran in. From its end date on
-    // it is not running, so the rules above hold for it as for a stopped one.
+    // The exception holds only for a RECURRING code line: a one-time code line carries no
+    // charge date and adds nothing to this month, so it covers none.
     const live = running(x);
     const stop = stopsOn(x, today);
     const ranThisMonth = !!stop && stop > month.startYmd;
@@ -1447,9 +1139,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   const perMonthExactTotal = perMonthTotal;
   thisMonthCents = r0(thisMonthCents);
   perMonthTotal = r0(perMonthTotal);
-  // Each table's rows are rounded so they add up to the total they sit under
-  // (largest remainder): rounded one by one, twelve $8.33 rows sat under a
-  // $100.00 total.
   const kinds = Object.values(byKind);
   const cats = [...byCategory.values()];
   for (const [rows, field, total] of [
@@ -1457,17 +1146,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     [cats, 'perMonthCents', perMonthTotal], [cats, 'thisMonthCents', thisMonthCents],
   ]) roundRowsToTotal(rows, field, total);
 
-  // THE BILLS SET TO END, soonest first (THE END OF A BILL), each with what the
-  // burn does the day it goes, and the burn once they have all gone. A credit
-  // set to end is listed too, because the burn rises when it goes.
-  //
-  // The change is never just the bill's own share (review 2026-10-06): at each
-  // end date in turn the burn is worked out again by its own rules
-  // (runRateWith), so a code line comes back when the last bill standing in
-  // for it ends. Bills ending on the same day go in label order. Each change is
-  // the rounded burn after it less the rounded burn before it, so the changes
-  // add up to the change in the burn to the cent. A euro bill was never in the
-  // dollar burn, so it moves nothing and says so with a null.
+  // The bills set to end, soonest first (THE END OF A BILL), each with what the burn does
+  // the day it goes, and the burn once they have all gone.
   const labelOf = (x) => (x.product ? `${x.vendor}, ${x.product}` : x.vendor);
   const codeLines = lines.filter((l) => l.origin !== 'expense');
   const codeLabel = new Map(codeLines.map((l) => [l.id, l.label]));
@@ -1475,10 +1155,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     .filter((x) => running(x) && stopsOn(x, today))
     .sort((a, b) => (a.endsOn < b.endsOn ? -1 : a.endsOn > b.endsOn ? 1 : labelOf(a).localeCompare(labelOf(b)) || a.id - b.id));
   const gone = new Set();
-  // A code line whose subscription ended (endedOn, costModel.js) is a $0
-  // record, so the burn arithmetic is the same either way, but naming it as
-  // "counted again" when its stand-in ends would say a cancelled bill resumes
-  // (review 2026-11-25, the BestTime cancellation).
   const endedCodeIds = new Set([...costModel.FIXED_MONTHLY, ...costModel.FIXED_ANNUAL, ...costModel.ONE_TIME]
     .filter((e) => isYmd(e.endedOn)).map((e) => e.id));
   let step = runRateWith(codeLines, expenses, running);
@@ -1519,17 +1195,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     label: moved.length === 1 ? moved[0].label : null,
   };
 
-  // MONTHLY BILLS THE RENEWAL TOTALS CANNOT DATE (2026-10-06). The totals
-  // below count bills the hub can date: rows on the expense list with a
-  // renewal or last-charge date. The code's monthly lines (TheSportsDB;
-  // BestTime's until its cancellation on 2026-11-25), the reconciled usage
-  // bills (Railway, Google Cloud), a usage row and a monthly row typed with no
-  // date are charged every month all the same, on days nothing here records,
-  // so "next 30 days" read as everything going out while the code's own
-  // monthly bills were in none of it. They are named beside the totals with
-  // what they come to a month, and never folded into a window they may or may
-  // not fall in. Dollar charges in the run rate only; a $0 line is not a
-  // charge.
+  // The totals below count bills the hub can date: rows on the expense list with a
+  // renewal or last-charge date.
   const undatedLines = lines
     .filter((l) => l.perMonthExact > 0 && !l.isCredit && (l.cadence === 'monthly' || l.cadence === 'usage')
       && (l.origin !== 'expense' || l.cadence === 'usage' || (!l.renewsOn && !l.lastChargedOn)))
@@ -1539,12 +1206,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     lines: undatedLines.map((l) => ({ id: l.id, label: l.label, cadence: l.cadence, perMonthCents: l.perMonthCents })),
   };
 
-  // THE BIGGEST BILLS (2026-10-06): every dollar charge in the burn, largest
-  // first, with its share, so where the money goes is one list instead of two
-  // tables and a scan of the expense list. The share is of the charges before
-  // any credit, which is the burn itself when there is no credit, so the
-  // shares of a full list add up to a hundred either way. Read from the same
-  // lines as the totals, so it cannot disagree with them.
+  // Every dollar charge in the burn, largest first, with its share, so where the money
+  // goes is one list instead of two tables and a scan of the expense list.
   const charges = lines.filter((l) => l.perMonthExact > 0 && !l.isCredit)
     .sort((a, b) => b.perMonthExact - a.perMonthExact || a.label.localeCompare(b.label));
   const chargesExact = charges.reduce((s, l) => s + l.perMonthExact, 0);
@@ -1554,9 +1217,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   const chargesCents = beforeCredits ? r0(chargesExact) : perMonthTotal;
   const shown = charges.slice(0, BIGGEST_BILLS_SHOWN);
   const rest = charges.slice(BIGGEST_BILLS_SHOWN);
-  // The shown bills and the rest are rounded together, largest remainder, so
-  // they add up to the charges to the cent (review 2026-10-06: five $200.0033
-  // bills and a $201.2808 rest read $1,201.28 under a $1,201.30 burn).
   const figures = [...shown.map((l) => ({ cents: l.perMonthExact })), { cents: rest.reduce((s, l) => s + l.perMonthExact, 0) }];
   roundRowsToTotal(figures, 'cents', chargesCents);
   const biggest = {
@@ -1576,11 +1236,7 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
 
   for (const l of lines) { delete l.perMonthExact; delete l.thisMonthExact; }
 
-  // Renewals in the window, from the expense list. Code lines carry no charge
-  // dates, and the panel says so rather than guessing one; the monthly ones
-  // are named with what they come to (undatedMonthly above). A credit is
-  // money coming back, not a charge to plan for, so it is not listed. A bill
-  // set to end renews only before the day it ends.
+  // Renewals in the window, from the expense list.
   const horizon = addDaysYmd(month.todayYmd, RENEWAL_WINDOW_DAYS);
   const upcoming = [];
   for (const x of expenses) {
@@ -1607,16 +1263,11 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     || (codeCadence === 'usage' && rowCadence === 'monthly')
     || (codeCadence === 'monthly' && rowCadence === 'usage');
   for (const c of lines) {
-    // A $0 code line adds nothing to any total, so a bill beside it is counted
-    // once and nothing is doubled (2026-11-25: the cancelled BestTime line is
-    // $0, and a $119 BestTime row beside it was flagged as counted twice).
     if (c.origin === 'expense' || !c.counted || !(c.amountCents > 0) || !has(CODE_LINE_LOOKALIKE, c.id)) continue;
     for (const x of expenses) {
       // Every row counted this month, a stopped one paid this month included.
       if (!countedExpenseIds.has(x.id)) continue;
-      // Skipped only when it replaces THIS line. A row linked to the wrong
-      // code line (a BestTime bill tied to the corpus line) left the real
-      // BestTime line counted beside it with no warning.
+      // Skipped only when it replaces THIS line.
       if (x.replacesLine === c.id || x.isCredit) continue;
       if (lookalikeLinesOf(x).includes(c.id) && fits(c.cadence, x.cadence)) {
         possibleDoubles.push({ codeLineId: c.id, codeLabel: c.label, expenseId: x.id, expenseLabel: x.product ? `${x.vendor}, ${x.product}` : x.vendor });
@@ -1628,16 +1279,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     .filter((l) => l.origin !== 'expense' && !l.counted)
     .map((l) => ({ id: l.id, label: l.label, byExpenseIds: l.replacedBy || [] }));
 
-  // A bill still marked as charged whose last charge outran its end date
-  // (THE END OF A BILL): a subscription charged on or after it, which renewed
-  // after all, or a usage bill charged later than its last bill was
-  // expected, which needs checking against the invoice. It is counted as
-  // running and named, so the date is cleared or moved, or the row stopped.
-  // The cadence and the day a usage bill's last bill was expected by go with
-  // it, so the screen words each case on its own: a usage charge after the
-  // end date is listed only once it is later than that day (second review
-  // 2026-10-06), and the screen never calls it use past the end date, which
-  // the dates cannot show (review 2026-10-06).
   const chargedPastEnd = expenses
     .filter((x) => x.active && endOf(x, today) === 'renewed')
     .map((x) => ({
@@ -1678,9 +1319,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   };
 }
 
-// What GET /api/admin/costs carries for the Costs tab: the same arithmetic,
-// reduced to the figures that panel shows. One function, so the two tabs
-// cannot disagree about a total.
+// What GET /api/admin/costs carries for the Costs tab: the same arithmetic, reduced to
+// the figures that panel shows.
 function costsLedger({ expenses, reconciled, month, readError = null }) {
   const pic = buildCostPicture({ expenses: expenses || [], reconciled, month });
   const usd = (c) => Math.round(c) / 100;
@@ -1704,9 +1344,6 @@ function costsLedger({ expenses, reconciled, month, readError = null }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// STRIPE
-// ---------------------------------------------------------------------------
 
 function stripeMode() {
   const k = typeof process.env.STRIPE_SECRET_KEY === 'string' ? process.env.STRIPE_SECRET_KEY.trim() : '';
@@ -1724,9 +1361,7 @@ function configuredPriceIds() {
     { env: 'STRIPE_PRICE_ROOST_MONTHLY', product: 'roost', plan: 'monthly', id: plain(process.env.STRIPE_PRICE_ROOST_MONTHLY) },
     { env: 'STRIPE_PRICE_ROOST_YEARLY', product: 'roost', plan: 'yearly', id: plain(process.env.STRIPE_PRICE_ROOST_YEARLY) },
     { env: 'STRIPE_PRICE_ROOST_FOUNDING', product: 'roost', plan: 'founding', id: plain(process.env.STRIPE_PRICE_ROOST_FOUNDING) },
-    // Retired prices still billed to existing venues. No plan of their own:
-    // they count under Roost and are checked for existence, not against a
-    // stated price.
+    // Retired prices still billed to existing venues.
     ...legacyRoostPrices().map((id) => ({ env: 'STRIPE_PRICE_ROOST_LEGACY', product: 'roost', plan: 'legacy', id })),
   ];
 }
@@ -1794,9 +1429,8 @@ function couponOf(discount, coupons) {
   return undefined;
 }
 
-// Recurring revenue from one subscription, in cents a month, after the
-// discounts still running on it. `once` coupons are left out on purpose: they
-// take one invoice off and are not part of what recurs.
+// Recurring revenue from one subscription, in cents a month, after the discounts still
+// running on it.
 function subscriptionMonthly(sub, coupons, nowSec) {
   const items = sub && sub.items && Array.isArray(sub.items.data) ? sub.items.data : [];
   let base = 0;
@@ -1811,11 +1445,8 @@ function subscriptionMonthly(sub, coupons, nowSec) {
     currency = currency || p.currency || null;
     recurring = recurring || p.recurring || null;
   }
-  // Stacked discounts apply one after another in the order Stripe lists
-  // them (review 2026-10-03: $20 off then 50% off a $100 plan is $40, and
-  // this used to take every percentage first and read $30). A discount on a
-  // single item is not modelled, so a subscription carrying one is counted
-  // as unpriced rather than at a figure that ignores it.
+  // A discount on a single item is not modelled, so a subscription carrying one is
+  // counted as unpriced rather than at a figure that ignores it.
   let unreadableDiscount = items.some((it) => it && Array.isArray(it.discounts) && it.discounts.length > 0);
   let cents = base;
   for (const d of (sub && Array.isArray(sub.discounts) ? sub.discounts : [])) {
@@ -1893,9 +1524,6 @@ function summarizeSubscriptions(subs, { roles, coupons = new Map(), nowSec = Mat
   return { ...out, webProAccounts };
 }
 
-// Money that moved through the Stripe balance this month, by what it was.
-// Payouts and transfers move money that was already counted, so they are
-// left out; anything unrecognised is kept, added at its net, and named.
 function summarizeBalance(transactions) {
   const agg = { grossCents: 0, refundsCents: 0, disputesCents: 0, feesCents: 0, otherCents: 0, otherCategories: [], charges: 0, refunds: 0, nonUsd: 0 };
   const other = new Map();
@@ -1959,9 +1587,6 @@ function invoiceProduct(inv, roles) {
 
 // Sales tax on an invoice, in cents, whichever shape the API version gives it
 // (total_taxes on current versions, total_tax_amounts or tax on older ones).
-// With STRIPE_AUTOMATIC_TAX on, checkout charges price plus tax, and the
-// charge's balance amount carries that tax: it is owed to the state, not
-// revenue.
 function invoiceTaxCents(inv) {
   const sumOf = (list) => list.reduce((t, x) => t + (Number(x && (x.amount !== undefined ? x.amount : x.tax_amount)) || 0), 0);
   if (Array.isArray(inv.total_taxes)) return sumOf(inv.total_taxes);
@@ -1983,9 +1608,6 @@ function summarizeInvoices(invoices, { roles, month }) {
     const paidAt = inv.status_transitions && inv.status_transitions.paid_at;
     if (!Number.isFinite(paidAt) || paidAt < month.startUnix) continue;
     if (String(inv.currency || '').toLowerCase() !== 'usd') { nonUsd += 1; continue; }
-    // Marked paid outside Stripe: the money never entered the balance this
-    // revenue is read from, so subtracting its tax took tax that was never
-    // added (review 2026-10-03: a $108 invoice paid by check read as -$8).
     if (inv.paid_out_of_band === true) { outOfBand += 1; continue; }
     const b = byProduct[invoiceProduct(inv, roles)];
     const paid = Number(inv.amount_paid) || 0;
@@ -2160,22 +1782,14 @@ async function readStripe(month) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// REVENUECAT
-// ---------------------------------------------------------------------------
 
 function rcKeyFrom(value) {
   const raw = typeof value === 'string' ? value.trim() : '';
   return raw.length >= RC_MIN_KEY_LENGTH ? raw : null;
 }
 
-// TWO KEYS, BECAUSE REVENUECAT HAS TWO APIS. The per-account reads below go
-// through API v1 with REVENUECAT_SECRET_API_KEY, the same key the entitlement
-// check uses (services/proBilling.js). The project-wide figures, products and
-// offering go through API v2, which RevenueCat says a v1 key does not work
-// with: that is the 403 this panel used to show. They read
-// REVENUECAT_V2_SECRET_API_KEY, a separate read-only v2 key, so turning the
-// panel on never means swapping out the key that grants Pro.
+// The per-account reads below go through API v1 with REVENUECAT_SECRET_API_KEY, the same
+// key the entitlement check uses (services/proBilling.js).
 const rcKey = () => rcKeyFrom(process.env.REVENUECAT_SECRET_API_KEY);
 const rcV2Key = () => rcKeyFrom(process.env.REVENUECAT_V2_SECRET_API_KEY);
 
@@ -2214,10 +1828,7 @@ function micros(obj) {
 const RC_V2_KEY_WORDS = 'REVENUECAT_V2_SECRET_API_KEY must be a RevenueCat API v2 secret key with read access to charts and metrics and to project configuration.';
 const RC_V2_UNSET_WORDS = 'REVENUECAT_V2_SECRET_API_KEY is not set, so RevenueCat\'s project-wide figures and the offering are not read. They need a RevenueCat API v2 secret key with read access to charts and metrics and to project configuration. REVENUECAT_SECRET_API_KEY stays the v1 key the entitlement check uses.';
 
-// WHICH PROJECT. REVENUECAT_PROJECT_ID names it when set. Unset, the hub uses
-// the one project the key can see, and refuses to pick when it can see more
-// than one: figures from somebody else's project under Flock's name would be
-// worse than no figures.
+// REVENUECAT_PROJECT_ID names it when set.
 async function rcProjectFor(key) {
   const configured = plain(process.env.REVENUECAT_PROJECT_ID);
   if (configured) return { id: configured, name: null };
@@ -2426,11 +2037,8 @@ function tallySubscribers(bodies, { month, nowMs }) {
       const cents = Math.round(amount * 100);
       t.mrrCents += plan === 'yearly' ? cents / 12 : cents;
       if (inMonth(bought, month)) t.monthChargedCents += cents;
-      // THE PRICE AN APP STORE PRODUCT CHARGES, from full-price periods only:
-      // an introductory offer is a different price on purpose. The newest
-      // purchase is the one kept, and every distinct live price is kept too,
-      // because two subscribers paying different amounts for one product is
-      // itself a finding.
+      // The price an app store product charges, from full-price periods only: an
+      // introductory offer is a different price on purpose.
       if (store === 'app_store' && (!s.period_type || s.period_type === 'normal')) {
         const seen = appStorePrices[productId] || { amountCents: null, currency, purchasedAtMs: -Infinity, amounts: new Set() };
         seen.amounts.add(cents);
@@ -2497,9 +2105,6 @@ async function readRevenueCat(month, premiumIds) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// PRICING: what Stripe and RevenueCat will charge, beside what the code says
-// ---------------------------------------------------------------------------
 
 const money = (cents, currency = 'USD') => {
   if (!Number.isFinite(cents)) return 'no amount';
@@ -2559,9 +2164,6 @@ function buildPricing({ stripe, revenuecat, venuePriceUsd }) {
       verdict: 'mismatch',
       env: envName,
       liveCents: p.unitAmountCents,
-      // What Stripe charges is only a price per plan period when it bills in
-      // dollars on that period: a yearly price behind the monthly variable read
-      // as $29.99 a month made the break-even 8 subscribers instead of 57.
       liveUsable: p.currency === 'USD' && p.interval === want && (!p.intervalCount || p.intervalCount === 1),
       priceId: p.id,
       words: `${label} ${planWords(s.plan)}: ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`,
@@ -2690,9 +2292,6 @@ function buildPricing({ stripe, revenuecat, venuePriceUsd }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// HEALTH
-// ---------------------------------------------------------------------------
 
 async function readHealth(db = pool, now = new Date()) {
   let collector;
@@ -2740,35 +2339,8 @@ async function readHealth(db = pool, now = new Date()) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// PEOPLE: signups, first-week activation, weekly active, plans
-// ---------------------------------------------------------------------------
-//
-// The Overview had no user numbers at all, and the two the Research tab shows
-// count every role, so a venue owner or an admin read as a user. These count
-// people accounts only: role 'user', not banned. Every figure is a count; no
-// id, name or email leaves the database, per NOTHING PERSONAL above.
-//
-// WHY NOT POSTHOG. Capture there waits on analytics consent
-// (frontend/src/services/api.js), so its funnels only see the people who said
-// yes. The database holds every signup and every action.
-//
-// THE TIMES. users.created_at, flocks.created_at and event_time, messages,
-// direct messages, votes and flock_members.joined_at are naive TIMESTAMP
-// columns holding UTC wall time (the pool pins TimeZone=UTC,
-// config/database.js), so each window compares them with `now` read as UTC
-// wall time. served_predictions.served_at and guest_rsvps.created_at are
-// TIMESTAMPTZ and compare with `now` directly. `now` is a parameter, not the
-// database's NOW(), so the hub's own clock decides every window.
-//
-// ROLLING WEEKS. "Last 7 days" is counted back from now, and "the 7 before"
-// from there, rather than by calendar day: at nine in the morning a calendar
-// week holds six days and a morning, and would read as a drop every day. The
-// daily bars are New York calendar days, today so far, and say so.
-//
-// Held nowhere: like the other database reads, a new signup shows on the next
-// load. The five statements run side by side, and each is static SQL, so the
-// sqlParameterTypes suite prepares every one against the real schema.
+// Every figure is a count; no id, name or email leaves the database, per NOTHING PERSONAL
+// above.
 
 const PEOPLE_DAYS = 14;
 // First-week activation: accounts from 8 to 37 days old, so each has had a
@@ -2799,11 +2371,7 @@ const PEOPLE_SIGNUPS_WEEKS_SQL = `SELECT COUNT(*) FILTER (WHERE u.created_at >= 
           AND u.created_at >= ($1::timestamptz AT TIME ZONE 'UTC') - INTERVAL '14 days'
           AND u.created_at < ($1::timestamptz AT TIME ZONE 'UTC')`;
 
-// $1 now, $2 the youngest age in days, $3 the oldest, $4 the first-week
-// window in days. An account counts once it created a plan, or accepted one,
-// inside that window after it signed up. A plan's creator is also its first
-// accepted member, so either path alone would do; both are asked so a plan
-// made by one route that skipped the member row still counts.
+// $1 now, $2 the youngest age in days, $3 the oldest, $4 the first-week window in days.
 const PEOPLE_ACTIVATION_SQL = `SELECT COUNT(*)::int AS cohort,
               COUNT(*) FILTER (WHERE EXISTS (
                 SELECT 1 FROM flocks f
@@ -2823,10 +2391,6 @@ const PEOPLE_ACTIVATION_SQL = `SELECT COUNT(*)::int AS cohort,
           AND u.created_at <= ($1::timestamptz AT TIME ZONE 'UTC') - make_interval(days => $2::int)
           AND u.created_at > ($1::timestamptz AT TIME ZONE 'UTC') - make_interval(days => $3::int + 1)`;
 
-// $1 now. Anyone who did one of these in the window: sent a flock message or
-// a DM, voted on a venue in a plan or a DM, made a plan or accepted one, or
-// was served a crowd forecast (a venue card or the vote list, signed in).
-// Counted once however many they did.
 const PEOPLE_ACTIVE_SQL = `WITH acts AS (
        SELECT m.sender_id AS user_id, m.created_at AS at FROM messages m
         WHERE m.created_at >= ($1::timestamptz AT TIME ZONE 'UTC') - INTERVAL '14 days'
@@ -2858,16 +2422,7 @@ const PEOPLE_ACTIVE_SQL = `WITH acts AS (
         AND u.is_banned IS NOT TRUE
         AND a.at < ($1::timestamptz AT TIME ZONE 'UTC')`;
 
-// $1 now. Plans people made; plans whose time came in the last 7 days and how
-// many of them had been confirmed (the sweep turns a confirmed plan whose time
-// has passed into a completed one, and an unconfirmed one into a cancelled
-// one); and guests answering a plan's share link without an account. Plans
-// are counted when a people account made them.
-//
-// A plan the host called off after confirming it is cancelled, so its status
-// alone reads as never confirmed; confirmed_at (migration 102) says it was.
-// A guest answer a moderator took down (is_hidden, migration 005) is not
-// counted, the filter every guest read and broadcast uses.
+// Plans are counted when a people account made them.
 const PEOPLE_PLANS_SQL = `WITH plans AS (
        SELECT f.id, f.created_at, f.event_time, f.status, f.confirmed_at
          FROM flocks f
@@ -2968,32 +2523,8 @@ async function readPeople(db = pool, now = new Date()) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// CROWD DATA: what BestTime's key endpoint says, and the plan the code recorded
-// ---------------------------------------------------------------------------
-//
-// services/besttimeAccount.js makes the one read-only request, the same one
-// scripts/ml/besttimeAccountStatus.js makes, and screens BestTime's answer for
-// the two keys it echoes. What this adds is the block: not_connected when
-// BESTTIME_API_KEY is unset (nothing is asked), error with a reason in our own
-// words when BestTime did not answer usefully, and ok with the key's health,
-// the two undocumented counters under BestTime's own names, and any other plan
-// or quota field it reported. Never the key, and never BestTime's text about a
-// failure: the reason is built from the HTTP status or the error code alone.
-//
-// The endpoint reports no plan, no admission count and no cycle date, so the
-// plan terms beside it come from the code (statedBestTimePlan) and are labelled
-// as stated. The admissions used, and so the admissions left, are not shown as
-// numbers at all: nothing here can read them, and the besttime.app dashboard
-// can. The collector's own rows are the Health block's read, which the screen
-// shows beside this one rather than this block reading them a second time.
-//
-// THE PLAN ENDED ON 2026-11-25, when the subscription was cancelled and
-// BestTime began refusing the key. The cost line carries that day (endedOn),
-// and an ended plan goes out with it and with no allowance, cycle or reset
-// date: a cap and a cycle worked out from today would describe a plan that is
-// not running. A new subscription takes endedOn off the line and brings them
-// back.
+// Never the key, and never BestTime's text about a failure: the reason is built from the
+// HTTP status or the error code alone.
 
 const BESTTIME_TIMEOUT_MS = 10000;
 const BESTTIME_REPORTED_MAX = 20;
@@ -3071,76 +2602,6 @@ function statedBestTimePlan(now = new Date()) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// THE MODEL: what makes the crowd numbers, and how the served ones are doing
-// ---------------------------------------------------------------------------
-//
-// THE METRIC. The share of served forecasts within one crowd band of what was
-// then observed, scored the way scripts/ml/MODEL-METRICS.md scores its band
-// table: a score lands in the band crowdEngine.getLabel prints for it (Quiet,
-// Not Busy, Steady, Busy, Packed), and a forecast counts when its band is the
-// observed band or the one next to it (band_off_by_one in
-// train/eval_two_head.py). The goal is 85% of them. That is NOT the blended
-// 85% training figure MODEL-METRICS.md section 2 retires, which mostly scores
-// weekly rows whose label equals the baseline by construction; nothing here
-// reads that figure.
-//
-// THE EXACT LEVEL BESIDE IT (review 2026-10-06). Within one band rewards
-// hedging on this target: MODEL-METRICS.md ("Within one band on live
-// readings") measured a constant "Not Busy" beating every served
-// configuration on it, and says never to quote it alone. So the same pairs
-// are also counted when the band is the observed band itself (band_exact),
-// withheld under the minimum with the rest, and the card prints the two
-// together, the way the site does ("named the exact crowd level of the
-// reading, ... landed within one level").
-//
-// WHAT COUNTS. A served_predictions row made from the venue's own data
-// (prediction_method 'ml'). That label is the corpus path whichever arithmetic
-// ran: with CROWD_SERVE_MODE=curve_offset, which production serves, it is the
-// venue's own weekly curve plus its live offset and the nowcast, and no model
-// runs; only in model mode is it the trained model's number. mlPredictor keeps
-// the one label on purpose, and qualifies the row's model_version instead
-// ('2.6.0-starling+curve_offset', servedModelVersion), so the check counts how
-// many of its pairs the curve made (from_curve) and the card names what made
-// them rather than calling every 'ml' row the model's. A row tagged
-// rule_engine_category_table is not counted: that is the category table's
-// typical level for a venue with no curve of its own (mlPredictor
-// CROWD_NO_CURVE_FALLBACK), neither the venue's data nor the model. From the
-// venue card or the vote list, paired with the collector's
-// live reading (ml_training_data, realtime, label_source 'live') of the same
-// venue at the same venue-local weekday and hour, taken within
-// MODEL_PAIR_WINDOW_HOURS of the serve. The same weekday and hour recur only a
-// week apart, so inside that window the reading can only be that hour on that
-// day. That keeps a vote-list serve honest too: its clock came from the caller
-// (migration 038). A clock off by more than the window names an hour whose
-// reading is not inside it, so the serve pairs with nothing; one off by less
-// names the hour the forecast was actually scored for, and meets that hour's
-// reading, which is still a forecast checked against its own hour. Its venue
-// facts came from the caller as well; a caller who skews their own serves can
-// only move this figure, which is an operator's read and feeds no
-// calibration. ONE PAIR PER VENUE AND HOUR: the vote list records a serve on
-// every scroll, and forty serves of one venue-hour are one forecast checked
-// once, not forty. The newest serve in the hour stands for it.
-//
-// THE MINIMUM. Below MODEL_MIN_SAMPLE venue-hours, or across fewer than
-// MODEL_MIN_DAYS days, the share is withheld, count and all, and the screen
-// says there are not enough observations yet. They are the floors the offline
-// evaluation keeps (train/quick_eval.py): fewer than 100 rows is too few to be
-// meaningful, and fewer than five days is too few date blocks for an interval
-// anyone should trust, because one night's weather or event moves every
-// reading taken that night.
-//
-// WHY HELD FOR AN HOUR RATHER THAN PRECOMPUTED. The join reads a month of
-// serves against the live readings, more than a dashboard should run on every
-// load, and the readings it needs landed once an hour, from the collector on
-// the Railway BESTTIME service at :07, until the BestTime subscription was
-// cancelled on 2026-11-25; since then the cron fires and BestTime refuses
-// every live call, so no new readings land. That collector is the existing
-// hourly job, and it is a separate service with its own deploys; the
-// in-process heartbeat (services/collectionHeartbeat.js) watches the rows, not
-// the model. Either would have to write the figure somewhere this process
-// reads, so an hour's hold in the hub's own cache gives the same freshness
-// with no new table and costs a query only when somebody opens the Overview.
 
 const MODEL_TTL_MS = 60 * 60 * 1000;
 const MODEL_WINDOW_DAYS = 30;
@@ -3150,11 +2611,8 @@ const MODEL_MIN_DAYS = 5;
 const MODEL_GOAL_PCT = 85;
 const MODEL_META_PATH = path.join(__dirname, '..', 'scripts', 'ml', 'models', 'model_metadata.json');
 
-// The band ladder, read off crowdEngine.getLabel rather than restated, so a
-// re-cut of the ladder (the last was 2026-08-28) moves this metric with it. A
-// cut is the last score of a band, and a score's band is how many cuts it
-// exceeds, exactly as band_of in train/eval_two_head.py counts it. Scores are
-// whole numbers from 0 to 100 in both tables this is applied to.
+// A cut is the last score of a band, and a score's band is how many cuts it exceeds,
+// exactly as band_of in train/eval_two_head.py counts it.
 function crowdBandLadder() {
   const { getLabel } = require('./crowdEngine');
   const cuts = [];
@@ -3169,9 +2627,7 @@ function crowdBandLadder() {
   return { cuts, bands };
 }
 
-// The ladder, or the reason there is none. A ladder with fewer than two cuts
-// would score almost any forecast as near enough, so it is refused rather
-// than trusted.
+// The ladder, or the reason there is none.
 function safeLadder() {
   try {
     const ladder = crowdBandLadder();
@@ -3186,9 +2642,6 @@ function safeLadder() {
 }
 
 // $1 the window in days, $2 the ladder's cuts, $3 the pairing window in hours.
-// Postgres pairs and counts; six counts and the model versions seen are all
-// that leave the database. strpos rather than LIKE, whose _ would match any
-// character.
 const SERVED_BAND_ACCURACY_SQL = `WITH served AS MATERIALIZED (
        SELECT sp.id, sp.venue_place_id, sp.score, sp.model_version,
               sp.local_day, sp.local_hour, sp.served_at
@@ -3276,42 +2729,21 @@ async function readServedBandAccuracy(db = pool, { windowDays = MODEL_WINDOW_DAY
     // the share above, never after it alone: see THE EXACT LEVEL BESIDE IT.
     exactBand: enough ? exact : null,
     exactPercent: enough ? Math.round((exact / matched) * 1000) / 10 : null,
-    // How many of the pairs the venue's own curve made (curve_offset); the
-    // rest the trained model made. Says what was scored, not how well, so it
-    // stands under the minimum like matched does.
+    // How many of the pairs the venue's own curve made (curve_offset); the rest the
+    // trained model made.
     fromCurve: Math.min(count(row.from_curve), matched),
-    // Up to sixteen: each serving switch that changes a number names itself
-    // in the version (mlPredictor servedModelVersion: +curve_offset,
-    // +month_support, +zero_curve, +nowcast), so one artifact can serve eight
-    // versions and a window across a ship holds two artifacts', and five cut
-    // the list the card counts.
     versions: Array.isArray(row.versions)
       ? row.versions.filter((v) => typeof v === 'string' && v).slice(0, 16).map((v) => v.slice(0, 60))
       : [],
   };
 }
 
-// HOW OFTEN A VENUE'S OWN DATA ANSWERS. The share above scores only the numbers
-// made from the venue's own data ('ml', see WHAT COUNTS), so it cannot say
-// whether that is nine in ten of the numbers people see or one in twenty, the
-// rest coming from the rule engine (or the category table, with
-// CROWD_NO_CURVE_FALLBACK on). served_predictions records what answered
-// every card it served to a signed-in person (routes/crowd.js
-// recordServedPredictions), so the split is one GROUP BY over the rows it
-// already keeps, on its served_at index. The Costs tab's counter
-// (mlPredictor.predictionCoverage) answers a different question: it counts
-// every hour of a forecast strip, in memory, since the last deploy. This
-// counts cards served, over a week that survives a deploy, and the screen says
-// which is which. Held for MODEL_TTL_MS with the check above, for the same
-// reason: it is a dashboard read over a week of rows.
+// The Costs tab's counter (mlPredictor.predictionCoverage) answers a different question:
+// it counts every hour of a forecast strip, in memory, since the last deploy.
 const MODEL_COVERAGE_DAYS = 7;
 const MODEL_COVERAGE_METHODS_MAX = 20;
 
-// $1 the window in days, $2 the most methods to name. A method nobody wrote
-// down is named 'unknown' rather than dropped, so the parts add up to the
-// whole. Counts, and how many venues each touched, are all that leave.
-// from_curve is how many of a method's serves the venue's own curve made (see
-// WHAT COUNTS); only 'ml' rows carry the qualifier.
+// $1 the window in days, $2 the most methods to name.
 const MODEL_COVERAGE_SQL = `SELECT COALESCE(sv.prediction_method, 'unknown') AS method,
               COUNT(*)::int AS served,
               COUNT(DISTINCT sv.venue_place_id)::int AS venues,
@@ -3345,11 +2777,6 @@ async function readModelCoverage(db = pool, { windowDays = MODEL_COVERAGE_DAYS }
   const total = byMethod.reduce((sum, m) => sum + m.served, 0);
   const ml = (byMethod.find((m) => m.method === 'ml') || { served: 0 }).served;
   const mlRow = rows.find((row) => String(row.method || 'unknown').slice(0, 60) === 'ml');
-  // A fallback is anything standing in for the venue's own data: the rule
-  // engine, or, with CROWD_NO_CURVE_FALLBACK on, the category table's typical
-  // level at a venue with no curve (rule_engine_category_table). The owner's
-  // own live report is not one (it outranks the venue's data on purpose), and
-  // neither is a serve whose method was not recorded.
   const fallbacks = byMethod.filter((m) => !['ml', 'owner_report', 'unknown'].includes(m.method));
   return {
     status: 'ok',
@@ -3366,12 +2793,8 @@ async function readModelCoverage(db = pool, { windowDays = MODEL_COVERAGE_DAYS }
   };
 }
 
-// The version serving now. The predictor's own loaded metadata when it has
-// loaded a model (mlPredictor.predictionCoverage, the read the Costs tab uses);
-// otherwise the artifact the server would load, model_metadata.json on disk,
-// labelled as not loaded. Read on every build, not held: it is one in-memory
-// read, and a hold would keep saying "not loaded" for an hour after the model
-// warmed up.
+// Read on every build, not held: it is one in-memory read, and a hold would keep saying
+// "not loaded" for an hour after the model warmed up.
 async function readModelVersion({ predictor = null, metaPath = MODEL_META_PATH } = {}) {
   let coverage = null;
   try {
@@ -3405,13 +2828,7 @@ async function readModelVersion({ predictor = null, metaPath = MODEL_META_PATH }
   }
 }
 
-// WHICH ARITHMETIC MAKES THE NUMBERS NOW (review 2026-10-06): the two serving
-// switches as the predictor reads them (mlPredictor.predictionCoverage, the
-// same in-memory read readModelVersion makes). mode is 'curve_offset' (the
-// venue's own curve and live offset, no model run), 'model' (the trained
-// model's number) or null when the predictor could not say; nowcast says
-// whether the newest earlier reading is blended in. Configuration, not a
-// meter, so it is read on every build like the version.
+// Configuration, not a meter, so it is read on every build like the version.
 function readServing({ predictor = null } = {}) {
   try {
     const p = predictor || require('./mlPredictor');
@@ -3446,47 +2863,9 @@ function buildModelBlock({ version, accuracy, ladder, coverage = null, serving =
   };
 }
 
-// ---------------------------------------------------------------------------
-// NET AND BREAK-EVEN
-// ---------------------------------------------------------------------------
 
-// WHY A FIGURE IS MISSING, in codes the screen turns into words:
-//   stripe             Stripe was not read: no key, or it did not answer
-//   stripe_tax         automatic tax is on and this month's invoices were not
-//                      read, so the tax inside the charges is unknown
-//   stripe_tax_refunded  taxed charges and refunds in the same month: a refund
-//                      takes its tax back out, and which charges it hit is not read
-//   stripe_partial     Stripe answered with more entries than the hub pages
-//                      through, and a missing page can move a total either way
-//   app_store          RevenueCat was not read
-//   app_store_partial  RevenueCat answered for some Pro accounts and not for
-//                      others, or there were more Pro accounts than it is asked
-//                      about
-//   stripe_unpriced    a live Stripe subscription has a price or a discount the
-//                      read could not work out, or bills in another currency,
-//                      so recurring revenue would be short by what it pays
-//   app_store_unpriced a live App Store subscription carries no dollar price
-//                      in RevenueCat: recurring revenue waits for it, and so
-//                      does this month's App Store part when it was charged
-//                      this month
-//   expenses           the expense list could not be read
-// A figure with a source missing is null, never a smaller number that looks
-// whole. The one exception is revenueThisMonthCents, which carries Stripe alone
-// when only the App Store is missing, because the screen says so beside it.
-// A subscription nobody could price was the same kind of hole: it was tallied
-// as a count and left out of every sum, and nothing said a total was short.
-//
-// WHERE THE APP STORE FIGURES COME FROM (appStoreFrom). They are read from each
-// account that is Pro in this database now (readRcSubscribers), the only read
-// that splits RevenueCat's record by store. An account that paid through Apple
-// this month and has since been deleted, or whose Pro has since ended, is not
-// in them, and with no Pro account left the read asks nothing and the App
-// Store part is zero. RevenueCat's project revenue (overview.monthRevenueUsd)
-// does count them, but it is every store at once, web sales included, and
-// those are already in the Stripe half, so it cannot stand in for the App
-// Store part without counting the web twice. The screen shows it apart as a
-// cross-check, and labels the App Store part as what it is wherever it adds it
-// in: current Pro accounts only, never the month's complete App Store revenue.
+// The one exception is revenueThisMonthCents, which carries Stripe alone when only the
+// App Store is missing, because the screen says so beside it.
 function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreComplete = null, pricing }) {
   const stripeOk = stripe && stripe.status === 'ok';
   const balance = stripeOk && stripe.balance && stripe.balance.status === 'ok' ? stripe.balance : null;
@@ -3511,16 +2890,10 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
   const appRevenueGap = appGap || (appStore && appStore.unpricedThisMonth > 0 ? 'app_store_unpriced' : null);
   const appRecurringGap = appGap || (appStore && appStore.unpriced > 0 ? 'app_store_unpriced' : null);
 
-  // Sales tax collected this month is subtracted: the balance counts what the
-  // customer paid, tax included. With automatic tax on and the invoices
-  // unread, the tax is unknown, so the revenue is too.
+  // Sales tax collected this month is subtracted: the balance counts what the customer
+  // paid, tax included.
   const invoicesRead = stripeOk && stripe.invoices && stripe.invoices.status === 'ok' && !stripe.invoices.truncated ? stripe.invoices : null;
   const taxOn = String(process.env.STRIPE_AUTOMATIC_TAX || '').toLowerCase() === 'true';
-  // A refund in the month takes the tax back out of the balance too, and the
-  // hub cannot tell which refunded charges carried tax, so subtracting every
-  // invoice's tax would take refunded tax out twice: then it is unknown.
-  // With tax on, ANY refund this month can return tax from an earlier
-  // month's charge, which this month's invoices do not show.
   const taxRefunded = !!(balance && balance.refunds > 0 && (taxOn || (invoicesRead && (invoicesRead.taxCents || 0) > 0)));
   // Only said when the balance itself was read: with Stripe unread, that is
   // the reason, not the tax.
@@ -3553,15 +2926,9 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
     const statedBecause = !record || record.verdict === 'unchecked' ? 'stripe_prices_unread' : 'no_monthly_price';
     return stated ? { cents: Math.round(stated.usd * 100), source: 'stated', statedBecause } : null;
   };
-  // No burn, no break-even: a count worked from a partial burn would be a
-  // smaller number that looks whole.
-  // Credits can put a month's burn below zero, and no count below zero is
-  // needed to cover it.
+  // No burn, no break-even: a count worked from a partial burn would be a smaller number
+  // that looks whole.
   const need = (netPerUnit) => (burnCents !== null && netPerUnit > 0 ? Math.max(0, Math.ceil(burnCents / netPerUnit)) : null);
-  // The App Store price, which Apple sets apart from the web one: the price
-  // RevenueCat reports, else the newest App Store charge, else the code's
-  // stated price (review 2026-10-03: the App Store count was worked from the
-  // web price, which would be wrong the day the two differ).
   const appPriceFor = (plan) => {
     const row = (pricing.appStore || []).find((a) => a.plan === plan);
     if (row && Number.isFinite(row.listCents) && row.listCents > 0) return { cents: row.listCents, source: 'app_store' };
@@ -3574,9 +2941,8 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
   const roostPrice = priceFor('roost', 'monthly');
   const proWebNet = proPrice ? stripeNetMonthlyCents(proPrice.cents, { interval: 'month', interval_count: 1 }) : null;
   const proAppNet = proAppPrice ? proAppPrice.cents * keep : null;
-  // Apple takes 15% under the Small Business Program, and from a
-  // subscriber's second year on either way. Nothing here can see which
-  // applies, so the conservative 30% leads and this sits beside it.
+  // Apple takes 15% under the Small Business Program, and from a subscriber's second year
+  // on either way.
   const keepSmall = 1 - APPLE_SMALL_BUSINESS_PCT / 100;
   const proAppNetSmall = proAppPrice ? proAppPrice.cents * keepSmall : null;
   const roostNet = roostPrice ? stripeNetMonthlyCents(roostPrice.cents, { interval: 'month', interval_count: 1 }) : null;
@@ -3623,35 +2989,14 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
   };
 }
 
-// ---------------------------------------------------------------------------
-// ONLY YOU CAN DO THESE: the operator's own steps, checked where the server can
-// ---------------------------------------------------------------------------
-//
-// Some of what this page depends on is a switch no code here can throw: a
-// variable on the Railway service, a key made in RevenueCat's dashboard, an
-// agreement signed with Apple. This block lists those steps. Where the server
-// can see the answer it checks it on every build of the hub and says done or
-// to do, with the fix. Where it cannot, because Apple and BestTime keep the
-// answer behind their own sign-ins, the step carries no state at all and the
-// screen marks it for the operator to check.
-//
-// NOTHING SECRET LEAVES. A check reads a variable and sends back whether it is
-// set, never what it holds. The database step sends which network the pool's
-// host is on and the NAME of the variable that chose it, never the host, the
-// port, the user or the password, and its fix is a fixed string. Its round
-// trip is one SELECT 1 on a pooled connection, held under the vendor reads'
-// rules (cachedRead).
+// This block lists those steps.
 
 const PRIVATE_DB_HOST_SUFFIX = '.railway.internal';
 const DB_PRIVATE_NETWORK_FIX = 'railway variables --service Flock-app- --set PGHOST=postgres.railway.internal --set PGPORT=5432';
 const DB_ROUND_TRIP_SQL = 'SELECT 1';
 const REVENUECAT_DASHBOARD_URL = 'https://app.revenuecat.com/';
 
-// Which network the pool dials, by config/database.js's own rule: it hands
-// DATABASE_URL to node-postgres as the connection string, a host in that
-// string wins, and PGHOST is read only when DATABASE_URL is unset. A value that
-// will not parse counts as public, so the step never reads done on a guess.
-// Only the verdict and the variable's name leave this function.
+// A value that will not parse counts as public, so the step never reads done on a guess.
 function databaseNetwork(env = process.env) {
   const url = plain(env.DATABASE_URL);
   let host = null;
@@ -3668,11 +3013,8 @@ function databaseNetwork(env = process.env) {
   return { network: onPrivate ? 'private' : 'public', via: url ? 'DATABASE_URL' : 'PGHOST' };
 }
 
-// One SELECT 1 on a pooled connection, timed from the moment the query goes
-// out to the moment its answer is back. The checkout is not timed: opening a
-// connection costs far more than a query does, and the per-query trip is what
-// the private network changes. A failure is logged by its code alone, because
-// a connection error's message names the host and the user.
+// One SELECT 1 on a pooled connection, timed from the moment the query goes out to the
+// moment its answer is back.
 async function measureDatabaseRoundTrip(db = pool) {
   const code = (err) => (err && (err.code || err.name)) || 'unknown error';
   const noConnection = { status: 'error', reason: 'The server could not get a database connection to time, so there is no round trip to show.' };
@@ -3703,12 +3045,8 @@ async function measureDatabaseRoundTrip(db = pool) {
   }
 }
 
-// The webhook route's own answer to "is the secret configured": trimmed,
-// without a Bearer prefix, and at least 16 characters, or it refuses every
-// event. Asked rather than restated, so the step and the route cannot
-// disagree, and required at call time, as services/entitlements.js does, so
-// this service does not load a router when it loads. null when the route
-// could not be asked.
+// The webhook route's own answer to "is the secret configured": trimmed, without a Bearer
+// prefix, and at least 16 characters, or it refuses every event.
 function revenueCatWebhookConfigured() {
   try {
     return !!require('../routes/revenuecat').configuredSecret();
@@ -3718,9 +3056,7 @@ function revenueCatWebhookConfigured() {
   }
 }
 
-// The email webhook route's own reading of RESEND_WEBHOOK_SECRET, asked for the
-// same reason as the RevenueCat one above. null when the route could not be
-// asked.
+// null when the route could not be asked.
 function emailWebhookSecretStatus() {
   try {
     return require('../routes/emailWebhook').secretStatus();
@@ -3730,9 +3066,6 @@ function emailWebhookSecretStatus() {
   }
 }
 
-// What the last RevenueCat read did with the v2 key, from the block the hub
-// already built. The step is done once the key is set; this says whether
-// RevenueCat took it, so a refused key is never shown as simply done.
 function rcV2LastRead(revenuecat) {
   if (!revenuecat || revenuecat.status === 'not_connected') return 'not_asked';
   const o = revenuecat.overview;
@@ -3743,13 +3076,7 @@ function rcV2LastRead(revenuecat) {
   return null;
 }
 
-// THE MAPTILER READING, JUDGED. The meter (services/maptilerUsage.js) says
-// what was used and what the period is on pace for; this adds what the owner
-// acts on: which allowance is at 80% or past it, and whether the overage
-// reaches the spending limit, where MapTiler stops every key on the account
-// until the next billing period and every Flock map goes blank. The 80% line
-// is the one MapTiler's own warning email uses. Both the reading so far and
-// the pace count, so a pool already past 80% warns before a pace exists.
+// The 80% line is the one MapTiler's own warning email uses.
 const MAPTILER_NEAR_SHARE = 0.8;
 const MAPTILER_POOL_LABEL = {
   sessions: 'map sessions',
@@ -3790,13 +3117,8 @@ function judgeMaptilerUsage(usage) {
   };
 }
 
-// THE RESEND READING, JUDGED. The meter (services/resendUsage.js) says how
-// many emails today and this month have used of Resend's caps; this adds what
-// the owner acts on. At 80% of a cap the window is near it, and at 100% Resend
-// sends nothing more (signup verifications and password resets included)
-// until that window resets. The reset is said as a New York clock time, the
-// hub's own zone, rounded up to the minute: Resend's daily window ends at
-// 23:59:59.999 UTC, so mail comes back at 8:00 PM in summer, not 7:59.
+// The meter (services/resendUsage.js) says how many emails today and this month have used
+// of Resend's caps; this adds what the owner acts on.
 const RESEND_NEAR_SHARE = 0.8;
 const RESEND_WINDOWS = ['daily', 'monthly'];
 
@@ -3845,9 +3167,7 @@ function judgeResendUsage(usage, now = new Date()) {
 
 const RC_V2_HOWTO = 'In RevenueCat, open Project settings, then API keys, and make a secret key for API v2 with read access to charts and metrics and to project configuration. Set it on the server as REVENUECAT_V2_SECRET_API_KEY, and leave REVENUECAT_SECRET_API_KEY as it is.';
 
-// expensesRead is { ok, rows }: whether the list was read, and how many bills
-// it returned. roundTrip is the cached SELECT 1 answer. revenuecat is the
-// block the hub built, read only for what it did with the v2 key.
+// roundTrip is the cached SELECT 1 answer.
 function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = null }) {
   const { network, via } = databaseNetwork();
   const onPrivate = network === 'private';
@@ -3886,9 +3206,7 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     webhookWords = 'REVENUECAT_WEBHOOK_SECRET is not set to a usable value, 16 characters or more, so the server refuses every webhook RevenueCat sends. Set a long random one on the server (openssl rand -hex 32 makes one), and put the same value in the Authorization header of RevenueCat\'s webhook, under Integrations, then Webhooks. The server cannot see RevenueCat\'s side.';
   }
 
-  // Stripe's webhook, in the words routes/stripeWebhook.js says at boot. Both
-  // variables set and a secret of the right shape is done; whether it is the
-  // endpoint's own secret shows only in Stripe.
+  // Stripe's webhook, in the words routes/stripeWebhook.js says at boot.
   const stripeProblems = billing.stripeWebhookSetupProblems();
   const stripeHookReady = billing.stripeConfigured() && billing.stripeWebhookConfigured() && stripeProblems.length === 0;
   let stripeHookWords;
@@ -3926,9 +3244,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     expensesWords = 'The expense list is empty, so the costs on this page count only the code\'s own lines and the reconciled bills. Paste the list into Import a list, at the bottom of the Expense list card.';
   }
 
-  // MapTiler's usage meter. Done once the token is present, as the other
-  // variable steps are; what MapTiler did with it on the last read is said
-  // beside it, so a refused token is never shown as simply done.
   const maptilerTokenSet = Boolean(plain(process.env.MAPTILER_SERVICE_TOKEN));
   let maptilerWords;
   if (!maptilerTokenSet) {
@@ -4005,17 +3320,13 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
       label: 'Error reporting',
       state: sentrySet ? 'done' : 'todo',
       optional: true,
-      // Both sentences describe what utils/serverFault.js actually does: every
-      // route's own caught 500 goes to Sentry with its stack when the DSN is
-      // set, and a burst of them raises an ops alert either way.
       words: sentrySet
         ? 'SENTRY_DSN is set, so server errors are collected in Sentry with their stack, including the ones a route catches and answers with a 500.'
         : `SENTRY_DSN is not set. Server errors reach the Railway logs, and ${SERVER_FAULT_ALERT_THRESHOLD} of them in ${Math.round(FAULT_WINDOW_MS / 60000)} minutes, or a background job that stops, raises an ops alert. What is missing is a stack trace for each error. Setting it needs no code change.`,
     },
     {
-      // Optional because whether a subscription is taxable, and where, is a
-      // question for the states and an accountant, not something the code
-      // can decide. What the server can say is whether checkout adds tax.
+      // Optional because whether a subscription is taxable, and where, is a question for
+      // the states and an accountant, not something the code can decide.
       id: 'sales_tax',
       label: 'Sales tax on web checkouts',
       state: taxOn ? 'done' : 'todo',
@@ -4027,9 +3338,7 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     },
   ].map((s) => ({ optional: false, fix: null, link: null, ...s, checkedBy: 'server' }));
 
-  // The steps the server cannot see. Each goes out with no state, so nothing
-  // downstream can print a done or a to do for it. The Apple rates are the
-  // cost model's, the same ones the App Store break-even is worked from.
+  // The steps the server cannot see.
   const { appleStandardPct, appleSmallBusinessPct } = costModel.RATES.stores;
   const yours = [
     {
@@ -4056,9 +3365,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
       words: 'Moving the developer account to the company\'s organization account is a request to Apple Developer Support. Apple verifies the company through its D-U-N-S Number.',
       link: { href: 'https://developer.apple.com/contact/', text: 'Apple Developer Support' },
     },
-    // The BestTime admissions step left this list on 2026-11-25, when the
-    // subscription was cancelled: there is no allowance left to count and no
-    // term to confirm with BestTime.
     {
       id: 'app_privacy_crash_data',
       label: 'App Privacy: crash data',
@@ -4093,9 +3399,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
   };
 }
 
-// ---------------------------------------------------------------------------
-// THE HUB
-// ---------------------------------------------------------------------------
 
 // predictor and modelMetaPath are seams for the suite: the route passes
 // neither, so the live mlPredictor and the artifact on disk are what answer.
@@ -4116,9 +3419,8 @@ async function buildMoneyHub({
 
   const ladder = safeLadder();
 
-  // Timed before the other reads start, so the SELECT 1 does not wait behind
-  // their answers on the event loop and time their work along with its own.
-  // Held like a vendor read; a failure is logged by its code alone.
+  // Timed before the other reads start, so the SELECT 1 does not wait behind their
+  // answers on the event loop and time their work along with its own.
   const roundTrip = await cachedRead(
     databaseRoundTripCacheKey(),
     () => measureDatabaseRoundTrip(db),
@@ -4136,11 +3438,8 @@ async function buildMoneyHub({
       return { ids: (r.rows || []).map((x) => Number(x.id)), total: Number(c.rows[0] && c.rows[0].n) || 0 };
     }, 'premium accounts'),
     safe(async () => {
-      // PAYING, so not on trial: the same line break-even's "Paying now"
-      // draws (live = active or past_due, trials counted apart). This count
-      // took trials in, so during a Roost trial the Overview and break-even
-      // gave two different numbers for paying venues (money hub audit
-      // 2026-10-03).
+      // PAYING, so not on trial: the same line break-even's "Paying now" draws (live =
+      // active or past_due, trials counted apart).
       const r = await db.query(
         `SELECT COUNT(*)::int AS n FROM venue_subscriptions
           WHERE granted_reason = 'paid'
@@ -4151,9 +3450,8 @@ async function buildMoneyHub({
     }, 'paying venues'),
     safe(() => require('./photoStore').photoSpendStatus(), 'photo ledger'),
     readHealth(db, now),
-    // BestTime's answer names no customer, but its failure text could quote
-    // the request, and the request carries the key: only the error's name is
-    // ever logged for it.
+    // BestTime's answer names no customer, but its failure text could quote the request,
+    // and the request carries the key: only the error's name is ever logged for it.
     cachedRead(besttimeCacheKey(), () => readBestTime(), { force, logMessage: false }),
     ladder.ok
       ? cachedRead(
@@ -4185,9 +3483,7 @@ async function buildMoneyHub({
       return { status: 'failed', reason: 'The Resend meter failed before it could answer.' };
     }),
     // The receipts the owner's Gmail forwarded and what each one changed
-    // (services/receiptInbox.js). Read every time, like the expense list, and
-    // it never throws: a failed read is a block with a reason. Required here,
-    // not at the top, because that file builds its rows with this one.
+    // (services/receiptInbox.js).
     require('./receiptInbox').readForHub(db, now),
   ]);
   const maptiler = judgeMaptilerUsage(maptilerRead);
@@ -4229,9 +3525,6 @@ async function buildMoneyHub({
   const expenses = expensesR.ok ? expensesR.value : [];
   const costs = buildCostPicture({ expenses, reconciled, month });
   const pricing = buildPricing({ stripe, revenuecat, venuePriceUsd });
-  // A list that could not be read leaves the Costs card showing what could be
-  // read, labelled, and leaves every net figure null: a total missing the
-  // tooling and company bills would read as the real one.
   const net = buildNet({
     stripe,
     revenuecat,
@@ -4287,21 +3580,15 @@ async function buildMoneyHub({
         photosBought: Number.isFinite(photoR.value.monthUsed) ? photoR.value.monthUsed : null,
         photosUsd: Number.isFinite(photoR.value.monthUsd) ? photoR.value.monthUsd : null,
       } : null,
-      // This billing period's MapTiler sessions and requests, the pace, and
-      // the allowances and spending limit they are judged against. Counts
-      // only; the token never leaves the meter.
+      // This billing period's MapTiler sessions and requests, the pace, and the
+      // allowances and spending limit they are judged against.
       maptilerUsage: maptiler,
-      // Today's and this month's emails against Resend's caps (100 a day and
-      // 3,000 a month on the free plan), with an alert per window at 80% and
-      // at the cap. Counts only; the key never leaves the meter.
+      // Today's and this month's emails against Resend's caps (100 a day and 3,000 a
+      // month on the free plan), with an alert per window at 80% and at the cap.
       resendUsage: resend,
     },
     expenses: {
       status: expensesR.ok ? 'ok' : 'error',
-      // Each row says where it stands against its end date today (THE END OF
-      // A BILL): 'ending', 'ended', 'renewed' when a later charge outran the
-      // date, or null for a bill that renews. A usage row with an end date
-      // also says the day its last bill was expected by.
       rows: expenses.map((x) => {
         const end = endOf(x, month.todayYmd);
         return { ...x, endState: end === 'none' ? null : end, lastBillBy: lastBillByOf(x) };
@@ -4312,10 +3599,6 @@ async function buildMoneyHub({
       cadences: EXPENSE_CADENCES,
       codeLines: codeLineOptions(),
     },
-    // What came in from email: the new bills waiting for an answer, the
-    // receipts to check (by sender and subject only), the latest ones read,
-    // and how many emails were dropped since this process started. Never a
-    // receipt's body, which is not kept.
     emailReceipts,
     net,
     pricing,

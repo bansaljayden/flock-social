@@ -1,49 +1,4 @@
-/**
- * THE FIRST FIVE MINUTES: what a brand new account meets, and what it is told.
- *
- * Three separate defects, one test file, because all three sit on the same
- * path: open the app, make an account, confirm the address, look at a screen
- * with nothing on it yet.
- *
- * 1. THE LOCATION PROMPT AT BOOT. The Discover map layer is deliberately never
- *    unmounted so a tab switch is instant, and it was also never mounted late:
- *    it rendered on the first commit of the signed-in shell behind
- *    `visibility: hidden`. A hidden component is a mounted component, so
- *    MapLibreMapView ran its init effect at boot and that effect calls
- *    getUserLocation() whenever no initialCenter is passed. The iOS location
- *    dialog therefore landed on the Nest tab, seconds after signup, with no map
- *    on screen. iOS allows one location prompt per install and a denial is
- *    permanent, so that spent the only ask the app will ever get at the moment
- *    it could explain itself least. It is the same defect
- *    pushPermissionMoment.test.js pins for notifications, and the same one the
- *    "Load venues on mount" effect was rewritten to avoid; both of those fixes
- *    covered their own call site and this was the other boot path into the same
- *    dialog.
- *
- * 2. THE CONFIRMATION LINK CAME BACK TO SILENCE. The confirmation page
- *    (components/auth/VerifyEmailPage.js; it used to be the API's GET) spends
- *    the token and goes to PUBLIC_WEB_URL/?email_verified=<outcome>.
- *    index.js lists email_verified in APP_INTENT_PARAMS so that URL boots the
- *    app, and then nothing read the parameter. All four outcomes rendered the
- *    same screen, so a link that had expired was indistinguishable from one that
- *    had worked, and the one instruction that helps, ask for another, never
- *    reached the only person who needed it.
- *
- * 3. A FAILED LIST READ CLAIMED THE ACCOUNT WAS EMPTY. The flocks fetch answered
- *    a failure with setFlocks([]), which is the same state as an account with no
- *    plans, so a dropped request printed "No flocks yet" on the primary screen
- *    and "No conversations yet" on Messages. The rule is already written down at
- *    pastFlocks, at Blocked accounts and on every venue dashboard list.
- *
- * These are SOURCE assertions on purpose, and comments are stripped before every
- * one of them, so a sentence describing the fix can never stand in for the fix.
- * The failure mode in each case is a future edit putting the old shape back, and
- * no behavioural test of the happy path would notice.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** What a brand new account meets, and what it is told. */
 
 const fs = require('fs');
 const path = require('path');
@@ -52,33 +7,14 @@ const SRC = path.join(__dirname, '..');
 const REPO = path.join(SRC, '..', '..');
 
 const APP = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
-// The map component moved to components/map/MapLibreMapView.js on 2026-09-13
-// and is a fetched chunk now. The LATCH that decides when it mounts is still
-// App.js's, which is the half of this file's subject that matters most, so the
-// two are read separately: the latch from App.js, the init effect from here.
 const MAP = fs.readFileSync(path.join(SRC, 'components', 'map', 'MapLibreMapView.js'), 'utf8');
-// The Messages tab moved to screens/ChatListScreen.js on 2026-09-13 and is a
-// fetched chunk now. The loaders and their error flags are still App.js's, so
-// only the last block below, which asserts on what the LIST renders from them,
-// reads this instead.
+// The loaders and their error flags are still App.js's, so only the last block below,
+// which asserts on what the LIST renders from them, reads this instead.
 const CHAT_LIST = fs.readFileSync(path.join(SRC, 'screens', 'ChatListScreen.js'), 'utf8');
 const AUTH_ROUTES = fs.readFileSync(path.join(REPO, 'backend', 'routes', 'auth.js'), 'utf8');
 const INDEX = fs.readFileSync(path.join(SRC, 'index.js'), 'utf8');
 
-// Comments are prose, not behaviour. Every slice below runs through this first
-// so an assertion can only ever be satisfied by code.
-//
-// Two rules only, and the one that is NOT here is the lesson. A rule for JSX
-// comment nodes, /\{\s*\/\*[\s\S]*?\*\/\s*\}/, looks tighter and is far worse:
-// it has to find `*/` followed by `}`, and App.js holds JSX comments that end
-// `*/ }` with code between, so one of them paired with a closing brace 90,000
-// characters later and deleted the region this file was written to assert on.
-// The tests still passed, because everything they looked for had been deleted
-// along with it. Stripping the comment BODY leaves a bare `{}` behind, which is
-// inert in JSX and cannot satisfy any assertion below.
-//
-// Line comments are only dropped when they begin the line, which leaves
-// "https://" inside a string alone.
+// Comments are prose, not behaviour.
 function codeOnly(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -100,13 +36,6 @@ describe('the location prompt waits for a map to be on screen', () => {
     const shell = codeOnly(region(
       APP,
       'const isExploreVisible =',
-      // The Discover tab left App.js on 2026-09-13 for screens/ExploreScreen.js
-      // and is a fetched chunk now, so the layer mounts it as a lazy component
-      // behind a Suspense boundary instead of handing a builder to ScreenSlot,
-      // through the ExploreScreenView wrapper so the boundary's "Try again"
-      // can reach a re-armed lazy (screenBoundaryCoverage pins why). The LATCH
-      // this test is about did not move, and this anchor is only here to
-      // close the region at the same place it always closed.
       '<ExploreScreenView {...exploreScreenProps} />'
     ));
 
@@ -115,26 +44,18 @@ describe('the location prompt waits for a map to be on screen', () => {
     expect(shell).toMatch(/if \(isExploreVisible\) exploreEverVisibleRef\.current = true/);
     expect(shell).toMatch(/const exploreMounted = exploreEverVisibleRef\.current/);
 
-    // And the render actually reads it. Without this line the latch exists and
-    // the map still mounts at boot, which is exactly the state this file was
-    // written about.
+    // And the render actually reads it.
     expect(shell).toMatch(/\{exploreMounted && \(/);
   });
 
   it('the map still locates itself once it is mounted', () => {
-    // The fix is about WHEN the component mounts. If the init effect ever stops
-    // asking, opening Discover shows a map of the whole country and no fix has
-    // been made, it has been moved.
+    // The fix is about WHEN the component mounts.
     const init = codeOnly(region(
       MAP,
       'const MapLibreMapView = React.memo(',
       'const rehydrateAfterStyleSwap'
     ));
-    // Asserted as a property rather than as one spelling. The expression grew a
-    // second skip on 2026-08-26 (the Settings "Location services" switch, which
-    // used to report a state it did not enforce), and a test pinned to the exact
-    // characters would have called that a regression when the behaviour it
-    // guards was untouched.
+    // Asserted as a property rather than as one spelling.
     expect(init).toMatch(/await getUserLocation\(\)/);
     expect(init).toMatch(/initialCenter/);
     // The two legitimate reasons not to ask, and only those two: the caller
@@ -159,11 +80,8 @@ describe('the location prompt waits for a map to be on screen', () => {
 });
 
 describe('the confirmation link says what happened', () => {
-  // Every outcome that can arrive in ?email_verified=, read off the two places
-  // that send one rather than copied from them. The confirmation page sends
-  // the answer to its button press; the API's GET, which now only forwards
-  // older links to that page, sends one of its own for a token that is not
-  // even the right shape.
+  // Every outcome that can arrive in ?email_verified=, read off the two places that send
+  // one rather than copied from them.
   const VERIFY_PAGE = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'VerifyEmailPage.js'), 'utf8');
   const page = codeOnly(VERIFY_PAGE);
   const verifyHandler = codeOnly(region(
@@ -179,9 +97,6 @@ describe('the confirmation link says what happened', () => {
   const frontendOutcomes = [...copyBlock.matchAll(/^\s*([A-Za-z0-9_]+):\s*'/gm)].map((m) => m[1]);
 
   it('the backend really does redirect with a set of outcomes', () => {
-    // Guards the regexes above: if the page or the handler is rewritten into a
-    // shape they cannot read, this goes red instead of every assertion below
-    // passing over an empty list.
     expect(backendOutcomes.length).toBeGreaterThanOrEqual(4);
     expect(backendOutcomes).toContain('1');
     expect(backendOutcomes).toContain('expired');
@@ -221,9 +136,7 @@ describe('the confirmation link says what happened', () => {
     // signed in sends the person back to the app they signed up in.
     expect(app).toMatch(/const linkText = \(linkNote === EMAIL_VERIFIED_COPY\[1\] && !authUser && !isNativeShell\(\)\)\s*\? EMAIL_VERIFIED_SIGNED_OUT_COPY\s*: linkNote;/);
     expect(APP).toMatch(/const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed\. Go back to the Flock app, or sign in here\.';/);
-    // Two render sites: the signed-out auth screens already had one, and the
-    // signed-in tree is the one that was silent. The link can be opened in a
-    // browser that is already signed in.
+    // The link can be opened in a browser that is already signed in.
     expect(app.match(/\{notice\}/g).length).toBeGreaterThanOrEqual(2);
     expect(app).toMatch(/\{notice\}\s*<FlockAppInner/);
   });
@@ -245,8 +158,6 @@ describe('the confirmation link says what happened', () => {
 
   it('index.js still boots the app for that URL rather than the marketing page', () => {
     // The whole redirect lands on "/", which is the marketing site on the web.
-    // Without email_verified in this list the app never renders and no notice
-    // can be shown by any of the code above.
     expect(codeOnly(INDEX)).toMatch(/APP_INTENT_PARAMS = \[[^\]]*'email_verified'/);
   });
 });

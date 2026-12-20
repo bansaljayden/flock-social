@@ -1,8 +1,5 @@
-// "Best time to go" on the live demo told a visitor at 8:49 PM to go at 4 PM,
-// and told them "Now is good" next to a red 86% / Very Busy dial. These lock
-// both doors: the recommendation only ever points forward, it only ever agrees
-// with the score printed beside it, and it reads the venue's clock rather than
-// whatever hour the server happens to be in.
+// "Best time to go" on the live demo told a visitor at 8:49 PM to go at 4 PM, and told
+// them "Now is good" next to a red 86% / Very Busy dial.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
@@ -40,8 +37,6 @@ function forecast(startHour, scores) {
 }
 
 // Score every hour of the day, dead in the afternoon and packed at night.
-// This is the shape that produced the bug: 4 PM is the quietest hour of the
-// day, and it is behind you by 8:49 PM.
 function typicalNight() {
   const byHour = {
     6: 10, 7: 15, 8: 20, 9: 22, 10: 25, 11: 45, 12: 60, 13: 55,
@@ -90,12 +85,8 @@ test('a forward window can only ever name hours it actually contains', () => {
   const byHour = typicalNight();
   const fullDay = forecast(20, Array.from({ length: 24 }, (_, i) => byHour[(20 + i) % 24]));
   const rec = recommendBestTime(fullDay, RESTAURANT, null, null, true, { currentHour: 20, currentScore: 86 });
-  // ROUND 14 CORRECTION. This test used to assert '11 PM', on the reasoning
-  // that "10 PM and 11 PM are what is left before close". That reasoning was
-  // wrong: RESTAURANT has closeHour 23, so the doors lock at 11:00 PM and the
-  // hour bucket labelled "11 PM" (11:00-11:59) is closed time. Sending someone
-  // to a restaurant at its closing time is the same class of mistake as sending
-  // them backwards in time. 10 PM (40) is the last hour you can actually eat.
+  // Sending someone to a restaurant at its closing time is the same class of mistake as
+  // sending them backwards in time.
   assert.equal(rec.hourLabel, '10 PM');
   assert.equal(rec.dayOffset, 0);
   assert.equal(rec.text, '10 PM');
@@ -135,9 +126,7 @@ test('no busy score ever produces enthusiastic copy, whatever the forecast', () 
     [95, 95, 95, 95, 95, 95, 95, 95],   // pinned
   ];
   for (const scores of shapes) {
-    // 65 left this list with the 2026-08-28 reband: it labels Steady now, a
-    // normal evening, and Steady copy is allowed to be warm. The invariant
-    // guards BUSY scores, which start at 70.
+    // The invariant guards BUSY scores, which start at 70.
     for (const current of [72, 81, 86, 95]) {
       const rec = recommendBestTime(forecast(20, scores), { types: ['bar'], openHour: 16, closeHour: 2 },
         null, null, true, { currentHour: 20, currentScore: current });
@@ -150,9 +139,7 @@ test('no busy score ever produces enthusiastic copy, whatever the forecast', () 
 });
 
 test('the recommendation follows the score the card renders, not the first forecast entry', () => {
-  // The exact contradiction from the screenshot. The 6 AM entry is quiet, the
-  // venue is at 86% right now. Reading entry 0 as "now" is what produced
-  // "Now is good" beside a red dial.
+  // The exact contradiction from the screenshot.
   const byHour = typicalNight();
   const fullDay = forecast(6, Array.from({ length: 24 }, (_, i) => byHour[(6 + i) % 24]));
   assert.equal(fullDay[0].score, 10, 'entry 0 is 6 AM and it is dead quiet');
@@ -304,12 +291,6 @@ test('the peak window is never handed back as the best time', () => {
 });
 
 test('peak after midnight uses the same day convention as the best-time line', () => {
-  // ROUND 14 CORRECTION. This test used to assert 'Tomorrow 1 AM'. That is the
-  // opposite of what recommendBestTime does with the same hour: at 8 PM it
-  // calls 1 AM tonight, because the hours before 5 AM belong to the night
-  // before. The two lines sit inches apart on one card, so the card was
-  // printing "Peak: Tomorrow 1 AM" above "Best time to go: 2 AM" for the same
-  // night. One convention, shared by both.
   const fullDay = forecast(20, [40, 45, 50, 55, 60, 95, 70, 65]); // peak at 1 AM
   const peak = findPeakTime(fullDay, { types: ['bar'], openHour: 16, closeHour: 6 });
   assert.equal(peak.text, '1 AM');
@@ -352,21 +333,7 @@ test('no recommendation copy uses an em dash', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// LEVEL STAYS THE MODEL, SHAPE BECOMES THE BASELINE (2026-08-20)
-//
-// scripts/ml/HOUR-RANKING-EVAL.md measured the two claims separately. On the
-// published 0-100 LEVEL the model beats Google's popular-times curve (MAE
-// 29.42 vs 31.48, within-10 20.7% vs 19.2%). On ORDERING two hours inside one
-// venue-night it does not: 62.7% against the curve's 63.1%, with a venue-block
-// bootstrap of the difference at -0.49pp, CI95 [-0.88, -0.12].
-//
-// So the number on the dial stays the model's and every "which hour is better"
-// decision moved onto `baselineScore`, the smoothed popular-times anchor
-// mlPredictor already adds its delta to. These tests pin that split: the copy
-// must keep reading the model's level while the ranking reads the curve, and
-// neither may quietly take the other's job.
-// ---------------------------------------------------------------------------
+// scripts/ml/HOUR-RANKING-EVAL.md measured the two claims separately.
 
 const { HOUR_ORDERING_MIN_GAP, TIE_MARGIN, NO_QUIET_HOUR } = require('../services/crowdEngine');
 
@@ -385,18 +352,15 @@ function dualForecast(startHour, entries) {
 const OPEN_ALL_EVENING = { types: ['bar'], openHour: 16, closeHour: 2 };
 
 test('the two noise floors are different numbers and neither is the other', () => {
-  // TIE_MARGIN is derived from the model's LEVEL error; HOUR_ORDERING_MIN_GAP
-  // is derived from the measured ORDERING coin-flip band. Collapsing them back
-  // into one constant is the defect this change fixed.
+  // TIE_MARGIN is derived from the model's LEVEL error; HOUR_ORDERING_MIN_GAP is derived
+  // from the measured ORDERING coin-flip band.
   assert.equal(HOUR_ORDERING_MIN_GAP, 10,
     'the measured coin-flip band: under 10 true points, ordering is 53% for both predictors');
   assert.notEqual(HOUR_ORDERING_MIN_GAP, TIE_MARGIN);
 });
 
 test('hours are ordered by the baseline curve, not by the model score', () => {
-  // 10 PM is the quietest hour on the MODEL and the busiest on the CURVE.
-  // Before this change the card sent you to 10 PM. The curve is the predictor
-  // measured to order hours better, so 11 PM is the answer.
+  // The curve is the predictor measured to order hours better, so 11 PM is the answer.
   const fullDay = dualForecast(20, [
     [80, 80], // 8 PM  = now
     [70, 75], // 9 PM
@@ -435,9 +399,6 @@ test('a claim inside the measured coin-flip band is not made at all', () => {
 });
 
 test('the old 5-point margin no longer licenses a recommendation', () => {
-  // Exactly the case the previous rule shipped and the measurement calls a
-  // coin flip: a 6-point gap. It cleared TIE_MARGIN; it does not clear the
-  // ordering floor.
   const six = dualForecast(20, [[70, 70], [64, 64]]);
   const rec = recommendBestTime(six, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 70 });
@@ -446,9 +407,7 @@ test('the old 5-point margin no longer licenses a recommendation', () => {
 });
 
 test('the words about NOW still come from the model score the card prints', () => {
-  // The curve is flat, so no hour is named. What is said instead has to be
-  // chosen from the published level, which is the half the model wins: a venue
-  // at 92 cannot be described as a good time to show up.
+  // The curve is flat, so no hour is named.
   const flat = dualForecast(20, [[92, 70], [90, 68], [91, 69]]);
   const packed = recommendBestTime(flat, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 92 });
@@ -462,10 +421,8 @@ test('the words about NOW still come from the model score the card prints', () =
   assert.equal(quiet.text, 'Now is good');
 });
 
-// "It stays that way" is a claim about the hours left today, so it follows
-// their level (site audit 2026-10-03: the demo card said it over its own chart
-// dropping to Busy). Each curve below is flat on the ordering axis, so no hour
-// is named and the sentence is the whole answer.
+// Each curve below is flat on the ordering axis, so no hour is named and the sentence is
+// the whole answer.
 test('the clause after "Packed now" follows the level of the hours left today', () => {
   const ask = (entries) => recommendBestTime(dualForecast(20, entries), OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 92 }).text;
@@ -475,10 +432,7 @@ test('the clause after "Packed now" follows the level of the hours left today', 
 });
 
 test('user reports move the level and never the shape', () => {
-  // Three verified reporters push the published score from 60 to 85. That is a
-  // LEVEL correction and it changes the sentence. It must not change which
-  // hour is quietest, because a report about right now says nothing about
-  // Google's curve at 11 PM.
+  // Three verified reporters push the published score from 60 to 85.
   const evening = dualForecast(20, [[60, 60], [58, 55], [50, 40]]);
   const before = recommendBestTime(evening, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 60 });
@@ -489,9 +443,8 @@ test('user reports move the level and never the shape', () => {
 });
 
 test('one rule-engine hour puts the whole night back on model ordering', () => {
-  // A mixed strip must not be ranked half on one number and half on another:
-  // that is a third predictor nobody measured. The all-or-nothing rule sends
-  // the entire candidate set back to model scores.
+  // A mixed strip must not be ranked half on one number and half on another: that is a
+  // third predictor nobody measured.
   const mixed = dualForecast(20, [[80, 80], [70, 75], [40, 90], [65, 50]]);
   mixed[2] = { ...mixed[2], baselineScore: null, predictionMethod: 'rule_engine_no_baseline' };
   const rec = recommendBestTime(mixed, OPEN_ALL_EVENING, null, null, true,
@@ -502,8 +455,6 @@ test('one rule-engine hour puts the whole night back on model ordering', () => {
 
 test('a forecast with no baseline anywhere behaves as it always did', () => {
   // Every existing caller and every test above hands in score-only entries.
-  // They must keep getting the model ordering, now hedged at the measured
-  // floor rather than the level margin.
   const plain = forecast(20, [70, 68, 45, 66]);
   const rec = recommendBestTime(plain, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 70 });
@@ -541,9 +492,6 @@ test('a shortlist of one is named whatever its spread, because it is not a ranki
 });
 
 test('the peak window is chosen on the same axis the ranking uses', () => {
-  // If the peak came off model scores while the ranking came off the curve,
-  // recommendBestTime would be excluding hours its own ordering never called
-  // busy. 10 PM is the model's peak; 8 PM is the curve's.
   const evening = dualForecast(19, [
     [40, 45], // 7 PM
     [50, 92], // 8 PM: the curve's peak
@@ -570,19 +518,11 @@ test('the best-time line never names an hour the peak window covers', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// NOW AGAINST LATER, ON THE SERVED SCALE (2026-10-14, HOUR-RANKING-EVAL.md
-// section 10). With the strip served as curve + offset, its later hours are
-// their curve plus one shift, and "now" is the number the card shows (the
-// reading an hour old when there is one). The decision compares the two on the
-// same scale; which later hour is quietest is still the curve's answer.
-// ---------------------------------------------------------------------------
+// The decision compares the two on the same scale; which later hour is quietest is still
+// the curve's answer.
 
 const { orderingAxis, servedCurveShift } = require('../services/crowdEngine');
 
-// A strip as predictHourlyForecast serves it under CROWD_SERVE_MODE=curve_offset:
-// each later hour is round(curve + shift), tagged venue_pattern_live, and the
-// current hour carries the reading an hour old (live_reading_1h).
 function servedStrip(startHour, curves, shift, nowReading) {
   return curves.map((curve, i) => ({
     hour: label(startHour + i),
@@ -613,9 +553,7 @@ test('the shift is read off an hour the curve + offset arithmetic made, and only
 });
 
 test('a quiet room right now is not sent to a later hour its curve calls quieter', () => {
-  // The curve says 8 PM is 70 and 10 PM is 45, so curve against curve names
-  // 10 PM. The venue read 30 an hour ago and runs 10 under its curve: 10 PM
-  // is expected at 35, which is not quieter than now by the floor.
+  // The curve says 8 PM is 70 and 10 PM is 45, so curve against curve names 10 PM.
   const strip = servedStrip(20, [70, 60, 45], -10, 30);
   const rec = recommendBestTime(strip, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 30 });
@@ -628,9 +566,8 @@ test('a quiet room right now is not sent to a later hour its curve calls quieter
 });
 
 test('a room busier than its curve right now is told when it eases, named off the curve', () => {
-  // The curve is flat around 50 at 8 and 9 PM and 40 at 11 PM: curve against
-  // curve, 10 points is inside the floor and nothing is named. The room read
-  // 80 an hour ago; 11 PM on the served scale is 40 + 5 = 45, well clear.
+  // The curve is flat around 50 at 8 and 9 PM and 40 at 11 PM: curve against curve, 10
+  // points is inside the floor and nothing is named.
   const strip = servedStrip(20, [50, 52, 48, 40], 5, 80);
   const rec = recommendBestTime(strip, OPEN_ALL_EVENING, null, null, true,
     { currentHour: 20, currentScore: 80 });

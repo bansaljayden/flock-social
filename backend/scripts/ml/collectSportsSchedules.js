@@ -1,45 +1,7 @@
-// ---------------------------------------------------------------------------
-// COLLECT GAME SCHEDULES FOR THE CROWD MODEL (TheSportsDB)
-// ---------------------------------------------------------------------------
-// Fills ml_sports_events (migration 057) with every game involving a tracked
-// Philadelphia team, HOME OR AWAY, for the seasons asked for. Home or away is
-// the point, not an accident: the expanded scope in RETRAIN.md records that
-// sports bars fill for road games on TV too, so the model's flag is "is this
-// team playing at all tonight", with home-ness kept as its own column for the
-// arena-distance features layered on top.
-//
-//   node scripts/ml/collectSportsSchedules.js --verify          (one call, key check, writes nothing)
-//   node scripts/ml/collectSportsSchedules.js --seasons=2025-2026,2026-2027
-//   node scripts/ml/collectSportsSchedules.js                   (default: the seasons covering the frozen corpus plus now)
-//
-// It also refreshes itself: collectRealtime.js calls refreshSportsIfDue()
-// at the end of every hourly run, which pulls the seasons in play today
-// (currentSeasons) whenever the table's newest row is more than 20 hours
-// old, so in practice once a day. Serving (mlPredictor.sportsFeatureValues)
-// and training both read ml_sports_events, and a table nobody refreshes
-// serves "no game" on game nights. That path never throws; a SportsDB
-// outage is a log line, never a lost crowd collection.
-//
-// Costs: SPORTSDB_API_KEY is a flat $9/mo subscription with a 100 req/min
-// limit; a full run here is a few dozen requests total, so there is no bill
-// to guard, only politeness (250ms between calls). This is deliberately a
-// SEPARATE spend class from BestTime: running this touches no BestTime
-// credits and no BestTime endpoints.
-//
-// Team ids are resolved by NAME at runtime through searchteams.php rather
-// than hardcoded from anyone's memory, then pinned by league sanity checks.
-// League season schedules come from eventsseason.php and are filtered to
-// games where a tracked team appears on either side.
-//
-// NCAA (the Lehigh corridor angle in RETRAIN.md) is NOT collected yet:
-// SportsDB's college coverage on this tier is unverified, and the scope doc
-// says to verify it against real pulls before building on it. When that
-// happens it is a new entry in TRACKED, not a new script.
-// ---------------------------------------------------------------------------
+// Serving (mlPredictor.sportsFeatureValues) and training both read ml_sports_events, and
+// a table nobody refreshes serves "no game" on game nights.
 
 // Requiring this module does nothing: no .env load, no pool, no request.
-// The collector requires it for refreshSportsIfDue, and the CLI's setup
-// lives in cli() below, behind require.main.
 const { sleep } = require('./config');
 
 // Read at call time, not at load, so a key set after the module loaded
@@ -51,27 +13,17 @@ function apiKey() {
 const BASE = 'https://www.thesportsdb.com/api/v1/json';
 const PAUSE_MS = 250;
 // The hourly collector refreshes when the newest row is older than this.
-// 20 hours rather than 24 so a daily refresh that ran a little late one day
-// does not slip a whole extra hour every day after it.
 const FRESH_HOURS = 20;
-// The daily refresh's whole budget: about 30 requests at a 250 ms pause
-// normally take well under a minute, and the hourly collector has to be done
-// before the next tick.
 const REFRESH_BUDGET_MS = 3 * 60 * 1000;
 
-// The five Philadelphia pro teams from the RETRAIN.md scope. search is the
-// exact string handed to searchteams.php; league is a sanity pin so a
-// same-named team in some other competition cannot slip in.
+// The five Philadelphia pro teams from the RETRAIN.md scope.
 const TRACKED = [
   { key: 'eagles', search: 'Philadelphia Eagles', league: 'NFL', code: 'NFL' },
   { key: 'sixers', search: 'Philadelphia 76ers', league: 'NBA', code: 'NBA' },
   { key: 'phillies', search: 'Philadelphia Phillies', league: 'MLB', code: 'MLB' },
   { key: 'flyers', search: 'Philadelphia Flyers', league: 'NHL', code: 'NHL' },
-  // league is SportsDB's exact strLeague for matching; code is what the
-  // table stores. The full MLS string is 28 characters against a
-  // VARCHAR(16) column, which killed the first pull's insert.
+  // league is SportsDB's exact strLeague for matching; code is what the table stores.
   { key: 'union', search: 'Philadelphia Union', league: 'American Major League Soccer', code: 'MLS' },
-  // The Lehigh corridor's fall signal, verified on this tier 2026-08-30:
   // both schools carry NCAA Division 1 football (their rivalry is the
   // biggest sports event in that market). College BASKETBALL coverage is
   // patchy on this tier (no Villanova hoops at all), so it stays out until
@@ -81,9 +33,8 @@ const TRACKED = [
   { key: 'lafayette_fb', search: 'Lafayette', league: 'NCAA Division 1', code: 'NCAAF' },
 ];
 
-// Seasons whose games can overlap the corpus (Mar 10 to Aug 29 2026 weekly
-// window, realtime Mar to May 2026) plus the season now in progress. NFL and
-// MLS use single-year season strings; the winter leagues span two.
+// Seasons whose games can overlap the corpus (Mar 10 to Aug 29 2026 weekly window,
+// realtime Mar to May 2026) plus the season now in progress.
 const DEFAULT_SEASONS = {
   NFL: ['2025', '2026'],
   NBA: ['2025-2026', '2026-2027'],
@@ -95,14 +46,8 @@ const DEFAULT_SEASONS = {
   'NCAA Division 1': ['2026'],
 };
 
-// The seasons in play on a given date, computed so they never go stale the
-// way a hardcoded list does. The football seasons are named for the year
-// they start (September) and run into the next year's February, so January
-// and February still belong to last year's season. The winter leagues span
-// two years and open their new schedule over the summer, so from July on
-// the upcoming season is the one worth pulling. Everything else is played
-// within one calendar year. Months are 1 based and read in UTC; a day's
-// slip at a boundary costs nothing because the refresh runs daily.
+// The seasons in play on a given date, computed so they never go stale the way a
+// hardcoded list does.
 function currentSeasons(league, now = new Date()) {
   const y = now.getUTCFullYear();
   const month = now.getUTCMonth() + 1;
@@ -111,15 +56,10 @@ function currentSeasons(league, now = new Date()) {
   return String(y);
 }
 
-// One request's whole life, headers AND body. A response that keeps
-// trickling an unfinished body would otherwise hold the hourly collector
-// open until its three-hour watchdog, and Railway skips the cron ticks a
-// still-running run overlaps.
+// One request's whole life, headers AND body.
 const REQUEST_TIMEOUT_MS = 15000;
 
-// The whole refresh's budget, set by refreshSportsSchedules for the length
-// of one call. Every request checks it first, so a slow but never-failing
-// SportsDB cannot stretch the refresh past it one 15 s request at a time.
+// The whole refresh's budget, set by refreshSportsSchedules for the length of one call.
 let activeDeadline = Infinity;
 
 async function get(pathAndQuery) {
@@ -137,11 +77,6 @@ async function resolveTeam(t, pauseMs = PAUSE_MS) {
   if (!hit) {
     throw new Error(`Could not resolve ${t.search} in ${t.league} (got: ${teams.map((x) => `${x.strTeam}/${x.strLeague}`).join(', ') || 'nothing'})`);
   }
-  // SportsDB's own venue records carry the arena coordinates, which is the
-  // free stadium list the scope doc counts on, but they live one hop away:
-  // the team record holds idVenue, and lookupvenue.php answers with a
-  // "lat, lon" string in strMap (probed live 2026-08-29; the team record
-  // itself carries no coordinate fields on this tier).
   let stadiumLat = null;
   let stadiumLon = null;
   if (hit.idVenue) {
@@ -170,11 +105,6 @@ async function resolveTeam(t, pauseMs = PAUSE_MS) {
   };
 }
 
-// strMap arrives in TWO formats across SportsDB's own venue records,
-// probed live 2026-08-30: decimal ("39.901111, -75.171944", the Sixers and
-// Flyers arena) and degrees-minutes-seconds ("39°54′21″N 75°9′59″W",
-// the other three). Both parse; anything else returns null and costs the
-// distance feature, never the run.
 function parseStrMap(raw) {
   const str = String(raw || '').trim();
   let m = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(str);
@@ -188,13 +118,8 @@ function parseStrMap(raw) {
   return null;
 }
 
-// The stored date and time are the MARKET's (America/New_York), derived
-// from the UTC instant whenever one exists. The API's dateEventLocal is the
-// HOST venue's wall clock, and a late West Coast start crosses Eastern
-// midnight: gameNights queries an Eastern date and the feature builder joins
-// Pennsylvania observation dates, so a host-local date lands that game on
-// the wrong market night (code review, 2026-09-01). The API fields remain
-// the fallback when no instant is available.
+// The stored date and time are the MARKET's (America/New_York), derived from the UTC
+// instant whenever one exists.
 const MARKET_DATE_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 const MARKET_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'America/New_York', hour12: false,
@@ -202,9 +127,7 @@ const MARKET_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
 });
 
 function eventInstant(ev) {
-  // strTimestamp is the UTC instant when present. The date/time pair is the
-  // LOCAL wall clock of the event and stays stored as-is; deriving the
-  // instant from it would be the naive-timestamp landmine.
+  // strTimestamp is the UTC instant when present.
   if (ev.strTimestamp) {
     const d = new Date(ev.strTimestamp.endsWith('Z') ? ev.strTimestamp : `${ev.strTimestamp}Z`);
     if (!Number.isNaN(d.getTime())) return d;
@@ -212,13 +135,7 @@ function eventInstant(ev) {
   return null;
 }
 
-// Resolve the tracked teams, then one schedule pull per (league, season),
-// filtered to tracked teams on EITHER side, so shared leagues (two tracked
-// teams meeting each other) are fetched once and written once per team
-// perspective. seasonsFor(league) answers the seasons to pull for a
-// SportsDB league name. Throws on any SportsDB or database failure; the
-// callers decide whether that is fatal (the CLI) or a log line (the daily
-// refresh).
+// seasonsFor(league) answers the seasons to pull for a SportsDB league name.
 async function refreshSportsSchedules(pool, seasonsFor, log = console.log, { pauseMs = PAUSE_MS, budgetMs = Infinity } = {}) {
   activeDeadline = Date.now() + budgetMs;
   try {
@@ -277,9 +194,8 @@ async function refreshWithinBudget(pool, seasonsFor, log, pauseMs) {
                raw_status = EXCLUDED.raw_status,
                collected_at = NOW()`,
             [
-              // Two tracked teams meeting each other is one event id; the
-              // suffix keeps one row per team perspective without
-              // inventing a second real event.
+              // Two tracked teams meeting each other is one event id; the suffix keeps
+              // one row per team perspective without inventing a second real event.
               `${ev.idEvent}:${t.key}`,
               entry.code,
               season,
@@ -305,24 +221,15 @@ async function refreshWithinBudget(pool, seasonsFor, log, pauseMs) {
   return { written, total: rows[0].n };
 }
 
-// THE DAILY REFRESH, called at the end of every hourly collector run.
-// Skips without a key (says so, because a missing key is otherwise
-// invisible) and while the table's newest row is younger than FRESH_HOURS,
-// so the SportsDB requests happen about once a day. NEVER throws: the
-// collector's crowd readings are already committed by the time this runs,
-// and nothing about a schedule refresh may fail that run. Every outcome is
-// returned as a status for the tests and logged for the operator.
+// The daily refresh, called at the end of every hourly collector run.
 async function refreshSportsIfDue(pool, { now = new Date(), log = console.log, pauseMs = PAUSE_MS } = {}) {
   try {
     if (!apiKey()) {
       log('[ML:Sports] Schedule refresh skipped: SPORTSDB_API_KEY is not set on this service.');
       return { status: 'no_key' };
     }
-    // Fresh means EVERY tracked league was refreshed recently, judged by the
-    // STALEST league's newest row. The table's overall newest row is not
-    // enough: a refresh that wrote the NFL and then failed on the NBA would
-    // look fresh for a day while the NBA stayed stale. A league with no rows
-    // at all counts as due, so its next refresh retries it.
+    // The table's overall newest row is not enough: a refresh that wrote the NFL and then
+    // failed on the NBA would look fresh for a day while the NBA stayed stale.
     const { rows } = await pool.query('SELECT league, MAX(collected_at) AS last FROM ml_sports_events GROUP BY league');
     const lastByLeague = new Map(rows.map((r) => [r.league, r.last ? new Date(r.last) : null]));
     const expected = [...new Set(TRACKED.map((t) => t.code))];
@@ -371,10 +278,7 @@ async function cli() {
   const seasonsArg = process.argv.find((a) => a.startsWith('--seasons='));
 
   if (verifyOnly) {
-    // One request, no writes: proves the key is live and premium. The shared
-    // public test key cannot see V2 or full premium data, but this V1 search
-    // works on both, so the check is "did we get OUR key's answer", which is
-    // simply that the call succeeds under this key path at all.
+    // One request, no writes: proves the key is live and premium.
     const t = await resolveTeam(TRACKED[1]);
     console.log(`[ML:Sports] Key OK. Resolved ${t.search}: team ${t.teamId}, league ${t.leagueId} (${t.league}), arena "${t.stadium}" at ${t.stadiumLat},${t.stadiumLon}.`);
     return;

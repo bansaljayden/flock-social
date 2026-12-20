@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE SERVER RECORDS WHAT IT PUBLISHES (migration 032).
-//
-// venue_feedback.predicted_score is the denominator of every calibration
-// feature, and until this change it was whatever the CLIENT said we predicted.
-// The fix has two halves: routes/crowd.js writes every score it serves into
-// served_predictions, and routes/feedback.js prefers that record over the
-// client's claim (__tests__/feedbackRoute.test.js pins the read half). This
-// file pins the WRITE half, because a read that joins against a table nothing
-// writes is the old hole with better paperwork:
-//
-//   * the detail card records, on the fresh path AND the cache path — a cached
-//     card puts the same number on the same screen;
-//   * the vote-list batch records, one multi-row UPSERT per request;
-//   * batch junk place ids are dropped BEFORE the write — batch ids are
-//     deliberately unvalidated for scoring, but a junk id minting rows here
-//     is unbounded table growth, twenty ids per free POST;
-//   * the write is fire-and-forget: its failure never fails the card.
-// ===========================================================================
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -153,9 +133,6 @@ test('the detail card records the score it served, keyed to the caller', async (
 
   assert.equal(servedWrites.length, 1, 'exactly one served_predictions write per card');
   const w = servedWrites[0];
-  // APPEND-ONLY. An ON CONFLICT upsert here would collapse the night's serve
-  // history to "most recent", and the feedback join plus "what did Flock tell
-  // users that night" both need the history (see the note in routes/crowd.js).
   assert.doesNotMatch(w.sql, /ON CONFLICT/i, 'the serve log must be append-only, not last-serve-wins');
   const [userId, placeIds, scores] = w.params;
   assert.equal(userId, CURRENT_USER.id, 'recorded against the caller, nobody else');
@@ -205,10 +182,6 @@ test('the batch records every shaped id in ONE statement and drops the junk ones
 });
 
 test('the batch records WHICH model served each row, the same as the card does', async () => {
-  // Was a literal null on this path for as long as the column existed, and
-  // this is the path the map pins are served on: 723 of the last fortnight's
-  // 731 ML serves in production had no model version at all, which made them
-  // unattributable to any artifact when the time came to evaluate it.
   const good = pid('Version1');
   const r = await call('POST', '/api/crowd/batch', {
     venues: [{ place_id: good, name: 'Bar Versioned', types: ['bar'] }],
@@ -223,11 +196,6 @@ test('the batch records WHICH model served each row, the same as the card does',
 });
 
 test('a number a serving switch made is recorded as ml, under the version that names the switch', async () => {
-  // CROWD_SERVE_MODE and CROWD_NOWCAST_ENABLED keep predictionMethod 'ml' (the
-  // corpus path answered, not the rule engine) and qualify modelVersion with
-  // what changed the number. That qualifier is the only record of the mode, so
-  // it has to reach served_predictions.model_version on both write paths, and
-  // the method has to stay 'ml' so the admin card still counts the serve.
   const real = mlPredictor.predictBusyness;
   mlPredictor.predictBusyness = async (...a) => ({
     ...(await real(...a)),
@@ -252,10 +220,8 @@ test('a number a serving switch made is recorded as ml, under the version that n
 });
 
 test('a duplicated place id in one batch is one serve, not many', async () => {
-  // The batch route accepts the same place id many times in one body (its
-  // header documents that as the clock oracle). Twenty copies of one venue in
-  // one POST are one screen moment — recording each would let a single free
-  // request write twenty log rows per venue, forever.
+  // The batch route accepts the same place id many times in one body (its header
+  // documents that as the clock oracle).
   const place = pid('Dup1');
   const r = await call('POST', '/api/crowd/batch', {
     venues: [
@@ -279,21 +245,7 @@ test('a failing write never fails the card — fire-and-forget means it', async 
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-// ===========================================================================
-// WHICH DOOR, AND WHAT CLOCK (migration 038).
-//
-// 032 recorded the score and nothing about how it was arrived at, and
-// routes/feedback.js then read "the server wrote this row" as "the server
-// chose this number". On two of the three write paths that is false. The
-// batch route scores venues out of a CLIENT-ASSEMBLED body, so a caller can
-// post a real bar with rating 1.0 and a 4am utcOffsetMinutes, watch the server
-// publish ~5 and record it as its own, then report the room packed and hand
-// the calibration layer a forged pair wearing server provenance.
-//
-// The read half is pinned in __tests__/feedbackRoute.test.js. This is the
-// write half, and it has to hold or that one is checking a column nothing
-// fills in.
-// ===========================================================================
+// Which door, and what clock (migration 038).
 const paramNames = (sql) => {
   const cols = /INSERT INTO served_predictions \(([^)]*)\)/.exec(sql);
   return cols ? cols[1].split(',').map((s) => s.trim()) : [];
@@ -308,9 +260,8 @@ const columnValues = (w, column) => {
 };
 
 test('a detail card scored on the venue clock is stamped detail, with that clock', async () => {
-  // The Google fake returns utcOffsetMinutes: null for every place, so the
-  // card falls back to the caller's clock — that case is the next test. Here
-  // the venue answers with an offset, which is the ordinary case in production.
+  // The Google fake returns utcOffsetMinutes: null for every place, so the card falls
+  // back to the caller's clock — that case is the next test.
   const realJson = global.fetch;
   global.fetch = (url, opts) => {
     const u = String(url);
@@ -322,24 +273,12 @@ test('a detail card scored on the venue clock is stamped detail, with that clock
   };
   try {
     const place = pid('Stamped1');
-    // The caller's hour has to be one the venue clock cannot also be, and this
-    // test pins the venue to UTC (utcOffsetMinutes: 0) above, so a hardcoded
-    // hour makes the assertion depend on when the suite is run. It was 4, and
-    // for the sixty minutes a day that UTC is in hour 4 the venue clock landed
-    // on 4 as well, the substitution became invisible, and the final assertion
-    // failed on a correct route. Twelve hours away from the current UTC hour is
-    // a different hour at every hour, so the caller's clock and the venue's are
-    // guaranteed to disagree and the substitution is always observable.
     const callerHour = (new Date().getUTCHours() + 12) % 24;
     const r = await call('GET', `/api/crowd/${place}?localHour=${callerHour}&localDay=2`);
     assert.equal(r.status, 200, r.text);
 
     const w = servedWrites[0];
     assert.deepEqual(columnValues(w, 'source'), ['detail']);
-    // AND the recorded clock is the one the CARD shipped, which is the venue's
-    // own — NOT the localHour=4 the caller asked for. That substitution is the
-    // whole reason the stamp is trustworthy: with the offset in hand the route
-    // overwrites the caller's hour before it scores anything.
     assert.deepEqual(columnValues(w, 'local_hour'), [r.body.venueClock.hour]);
     assert.deepEqual(columnValues(w, 'local_day'), [r.body.venueClock.day]);
     assert.notEqual(r.body.venueClock.hour, callerHour, 'the venue clock replaced the caller-supplied hour');
@@ -349,11 +288,8 @@ test('a detail card scored on the venue clock is stamped detail, with that clock
 });
 
 test('a detail card with no venue offset is stamped detail_client_clock, not detail', async () => {
-  // Google gave us no utcOffsetMinutes (the module-level fake), so the hour
-  // the card was scored on is the hour the CALLER named — and the hour is the
-  // single biggest lever on a crowd score. The venue facts are still Google's,
-  // which is why this is its own value rather than 'batch', but it is outside
-  // the trusted allowlist all the same.
+  // The venue facts are still Google's, which is why this is its own value rather than
+  // 'batch', but it is outside the trusted allowlist all the same.
   const place = pid('ClientClk');
   const r = await call('GET', `/api/crowd/${place}?localHour=4&localDay=2`);
   assert.equal(r.status, 200, r.text);
@@ -366,11 +302,8 @@ test('a detail card with no venue offset is stamped detail_client_clock, not det
 });
 
 test('the CACHE path stamps the clock the cached card was scored on, not the request URL', async () => {
-  // The route's `localHour`/`localDay` locals hold the caller's query values
-  // until Google's offset overwrites them — and the cache-hit path answers
-  // BEFORE that fetch. Recording those locals would write the requester's
-  // asserted hour onto a card that was scored on a different one, which is a
-  // forged clock introduced by the fix rather than by an attacker.
+  // The route's `localHour`/`localDay` locals hold the caller's query values until
+  // Google's offset overwrites them — and the cache-hit path answers BEFORE that fetch.
   const place = pid('CacheClk');
   const r1 = await call('GET', `/api/crowd/${place}?localHour=4&localDay=2`);
   assert.equal(r1.status, 200, r1.text);
@@ -388,9 +321,6 @@ test('the CACHE path stamps the clock the cached card was scored on, not the req
 });
 
 test('THE FORGERY: every batch row is stamped batch, whatever the body claims', async () => {
-  // The attacker's own request. A real bar, handed to the server with the
-  // rating, review count and clock that produce the lowest score they can
-  // reach — then reported packed twelve hours later.
   const bar = pid('ForgedBar');
   const r = await call('POST', '/api/crowd/batch', {
     localHour: 4,
@@ -432,10 +362,7 @@ test('a mixed batch is all batch — one honest-looking row cannot carry the oth
 });
 
 test('the source column is written from an allowlist, so an unknown value records NULL', () => {
-  // Belt and braces at the WRITE as well as the read. The columns are
-  // CHECK-constrained, so an unrecognised string is a 23514 that loses the row
-  // — but more importantly, "unknown" and "trusted" must never be one typo
-  // apart in either direction.
+  // Belt and braces at the WRITE as well as the read.
   const { SERVE_SOURCES, clockField } = require('../routes/crowd').__test;
   assert.ok(SERVE_SOURCES.has('detail'));
   assert.ok(SERVE_SOURCES.has('batch'));

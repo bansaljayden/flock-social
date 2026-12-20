@@ -1,9 +1,4 @@
-/**
- * The theme listener takes the pull's own values. It used to re-read storage,
- * so a write the pull could not make (storage at quota) left the old mode
- * there and every pull put the screen back in it (code review 12,
- * 2026-10-07).
- */
+/** The theme listener takes the pull's own values. */
 import React from 'react';
 import { render, act } from '@testing-library/react';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';

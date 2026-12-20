@@ -1,29 +1,16 @@
 /**
- * BILL SHARE ARITHMETIC.
- *
- * This lived at the top of screens/ChatDetail.js, and App.js imported it from
- * there as a named export. That one static named import was enough to pin the
- * entire 3,700-line chat screen into the boot chunk, because a module cannot
- * be code-split while something reads a value out of it synchronously. Five
- * lines of arithmetic were holding ~20 KB gzipped on the critical path of
- * every app launch.
- *
- * It belongs here anyway. src/lib is where the app's pure math lives, it has
- * no React in it, and both readers of this function are reducers rather than
- * anything to do with drawing a chat.
+ * This lived at the top of screens/ChatDetail.js, and App.js imported it from there as a
+ * named export.
  */
 
 /**
- * What a share still owes once its settlement is taken back: the share, less
- * the credit carried on it, never below zero.
+ * What a share still owes once its settlement is taken back: the share, less the credit
+ * carried on it, never below zero.
  *
  * GET serves every settled row with `outstanding: 0`, and the socket reducers
  * that flipped the settled flag alone left that zero in place, so a $100 share
  * whose settlement was withdrawn read "Settle Up - $0.00" (audit, 2026-09-05). Both reducers, in ChatDetail and in App.js, now
  * recompute through this one function so they cannot drift apart again.
- *
- * A share with no numeric `amount` is not something this can compute, so it
- * hands back whatever the server said rather than inventing a number.
  */
 export const owedOn = (s) => {
   if (typeof s?.amount !== 'number') return s?.outstanding;
@@ -32,29 +19,21 @@ export const owedOn = (s) => {
 };
 
 /**
- * Whether a bill is an ESTIMATE: a ghost-commit shell that nobody has posted,
- * whose every figure is the group budget rather than anything anybody paid.
+ * Whether a bill is an ESTIMATE: a ghost-commit shell that nobody has posted, whose every
+ * figure is the group budget rather than anything anybody paid.
  *
  * `hasPayer: false` does not say that on its own. It is also a real bill whose
  * payer deleted their account (bill_splits.paid_by is ON DELETE SET NULL), and
  * that bill keeps its total and its rows: somebody rang it up and people may
  * already have paid on it. Reading it as an estimate put "~$40 each" off the
  * budget over a $180 dinner and "Nobody has paid yet" over rows marked paid.
- * GET /api/billing/:flockId tells the two apart with `estimate`, which is false
- * on that bill. A body without the field is read the old way, as an estimate:
- * an older server, and the stand-in the chat draws before a shell exists.
- *
- * A quarantined bill is never drawn as an estimate either (see isQuarantinedBill).
  */
 export const isEstimateBill = (bill) => !!bill && bill.hasPayer === false && bill.estimate !== false
   && bill.quarantined !== true;
 
 /**
- * Whether a bill is QUARANTINED: one from before August 27, when an early
- * version of the pre-commit could copy one person's budget answer into it.
- * The server sends its members' names and no amount, total, flag or count, and
- * refuses every change to it, so it is drawn as a bill whose amounts are no
- * longer shown, with nothing to settle, commit or edit.
+ * Whether a bill is QUARANTINED: one from before August 27, when an early version of the
+ * pre-commit could copy one person's budget answer into it.
  */
 export const isQuarantinedBill = (bill) => !!bill && bill.quarantined === true;
 

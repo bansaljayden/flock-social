@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// HOW LONG BIRDIE'S MODEL THINKS (routes/ai.js BIRDIE_THINKING_LEVEL).
-//
-// Production runs Birdie on gemini-3.7-flash, which reasons before it writes,
-// and nothing set how much: on the Birdie eval (scripts/birdie/birdieEval.js)
-// 17 of 59 answers died on the twelve-second per-call deadline while the model
-// thought. Every Gemini 3 call now asks for the low level, and a 2.x model,
-// which sets thinking with a budget instead, is sent nothing.
-//
-// Pinned through the real route with Gemini faked: the level is on the chat
-// AND on every send, because a per-call config replaces the chat's outright
-// (the SDK does `params.config ?? this.config`), so a send that dropped it
-// would think at the default again.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

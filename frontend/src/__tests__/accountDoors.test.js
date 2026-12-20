@@ -16,11 +16,7 @@ test('a password change keeps the replacement token', () => {
 
 test('an email change mails the new address and says what happened', () => {
   const form = read('components/EditProfileForm.js');
-  // This form is the ONLY sender of the new address's link: routes/users.js
-  // clears both verified columns and deliberately does not mail, so a swallowed
-  // failure here is an account that can never make a plan again and a screen
-  // that says a link is on its way. The call is awaited and all three answers
-  // the route can give are rendered.
+  // The call is awaited and all three answers the route can give are rendered.
   expect(form).toMatch(/if \(data\.emailVerificationRequired\) \{\s*[\s\S]{0,800}?applyResendResult\(await resendVerificationEmail\(\)\);/);
   expect(form).not.toMatch(/resendVerificationEmail\(\)\.catch\(\(\) => \{\}\)/);
   // A 200 is not a send. The route reports verificationSent separately.

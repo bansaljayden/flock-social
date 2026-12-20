@@ -1,12 +1,4 @@
 // "Open in": the choice of maps app behind every Directions button.
-//
-// App Review rejected 1.0 under Guideline 4 on 2026-10-07 because every way
-// from the app to a map went to Google Maps, and asked for the option to
-// launch Apple Maps. lib/mapsLinks.js builds the links and decides their
-// order; this is the sheet that offers them. App.js mounts the one
-// MapsChooserHost and hands it DialogBehavior (focus, Tab and Escape), the
-// same way the extracted screens receive it, and any button anywhere calls
-// openMapsChooser.
 import React from 'react';
 import { mapsChoices } from '../../lib/mapsLinks';
 
@@ -33,9 +25,8 @@ export function openMapsChooser({ place, googleUrl } = {}) {
   try {
     choices = mapsChoices({ place, googleUrl });
   } catch {
-    // The Apple link could not be built (encodeURIComponent throws on text it
-    // cannot encode). That loses Apple Maps only: Google's link needs nothing
-    // from the place, so it is still offered and the tap still opens a map.
+    // The Apple link could not be built (encodeURIComponent throws on text it cannot
+    // encode).
     choices = mapsChoices({ googleUrl });
   }
   if (choices.length === 0) return false;
@@ -46,9 +37,6 @@ export function openMapsChooser({ place, googleUrl } = {}) {
   return openInNewWindow(choices[0].url);
 }
 
-// Takes the sheet down. App.js calls it when an SOS alarm arrives: the sheet
-// sits above every overlay, so the alarm would be drawn under it, and Escape
-// would go to the alarm, the newest dialog, and dismiss it unseen.
 export function closeMapsChooser() {
   if (present) present(null);
 }

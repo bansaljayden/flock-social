@@ -1,23 +1,14 @@
 /**
- * A NEW ACCOUNT'S YOU SCREEN IS NOT A TALLY OF NOTHING (2026-11-06).
- *
- * A tester's new account read "0 Flocks, 0 Friends, 0 Streak" with a lit
- * flame beside the zero, and a dash for Reliable. The flame is lit only for a
- * streak above zero, and when every read has landed and every number is zero
- * or not there yet the four tiles give way to one line, the rule the Nest's
- * stat line keeps. A read still out keeps its bar and a failed read its dash.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=youScreenEmptyStats
+ * A tester's new account read "0 Flocks, 0 Friends, 0 Streak" with a lit flame beside the
+ * zero, and a dash for Reliable.
  */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
 const { render, screen, within } = require('@testing-library/react');
 
-// Plain functions, not jest.fn: the suite resets mock implementations before
-// each test, which would leave the reads the screen makes on mount answering
-// undefined.
+// Plain functions, not jest.fn: the suite resets mock implementations before each test,
+// which would leave the reads the screen makes on mount answering undefined.
 jest.mock('../services/api', () => ({
   deleteAccount: () => Promise.resolve(),
   trackNotificationPermission: () => {},
@@ -54,9 +45,6 @@ const ProfileSettings = require('../screens/ProfileSettings').default;
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
-// Every parameter the screen takes, read off its signature, each with a
-// neutral value of the kind its name says (accountReconfirmInPlace.test.js
-// builds its harness the same way).
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));

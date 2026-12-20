@@ -1,81 +1,4 @@
-/**
- * ADD FRIENDS SCREEN
- *
- * One of the two doors on the empty Nest, and the screen a brand new account
- * opens within seconds of signing up. A compact navy header (back, the title,
- * Invite) over a segmented control with four tabs: Search (the default),
- * Requests, Contacts (only where an address book can be read) and QR code.
- * It is a drill-in, like a chat or a plan: there is no tab bar under it, and
- * the back arrow and a swipe from the left edge are the way out.
- *
- * WHY IT WAS REBUILT (2026-11-23)
- *
- * On an iPhone the old screen gave 306 of its 852 points to chrome (a 190pt
- * header and the app's tab bar under it), drew the friend requests above every
- * tab, and kept all four tabs in one scroll box that was never reset. So the
- * top half of every tab looked the same, the search field and the friend code
- * box sat below the fold or under the keys, and a tab opened wherever the last
- * one was left. In the dark theme, which turns on by itself in the evening,
- * the QR code had no light border and the app's own scanner could not read it.
- * The measurements and the decisions are in the Add Friends audit of that day.
- * What changed:
- *
- *   - Requests, incoming and sent, live on their own tab and nowhere else.
- *   - Search is field first: the field is sticky at the top of the scroller
- *     and the results come straight under it. With nothing typed it shows
- *     People you may know, which used to be a tab of its own that a new
- *     account always found empty.
- *   - The QR code is on a white tile with the standard quiet zone, in both
- *     themes, and is never inverted. It carries what the server says: the
- *     JSON every build's scanner reads, then the link once the build that
- *     reads links is the one in the App Store.
- *   - Every field stays above the keyboard (hooks/useScrollBoxKeyboard.js),
- *     Return does something on every field that has one, and a drag in the
- *     scroller or a tap on blank space puts the keys away.
- *   - No button shows a success tick before the server has answered.
- *
- * WHY THIS ONE IS A STATIC IMPORT
- *
- * Add Friends is one of the two calls to action on the empty home screen, and
- * the phone opening it is usually on a bar network. When it left App.js on
- * 2026-08-26 three production builds were measured: behind React.lazy it would
- * have saved 4.33 kB gzipped and cost one more round trip at the exact moment
- * a new account taps Add Friends, which is hundreds of milliseconds when it
- * works and an empty Suspense fallback when it does not. It stayed a static
- * import. The QR generator is the one part that is lazy (below).
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The state and the handlers behind this screen live in FlockAppInner, which
- * does not unmount when the person leaves, so a typed search, a contacts
- * result and a pending request survive a trip elsewhere. Each value comes in
- * as a parameter, so the whole dependency surface of this file is its
- * parameter list plus its imports, and a name it reads and does not receive
- * is an undefined identifier the build refuses rather than a prop that is
- * silently undefined at runtime (extractionEquivalence.test.js holds the
- * parameter list and App.js's addFriendsProps to the same set).
- *
- * THE ADDRESS BOOK
- *
- * The system prompt for the address book still fires only from the Continue
- * tap on the card that explains what leaves the phone, never from an effect or
- * a tab change, because iOS asks once per install and a denial stands until
- * the person walks into Settings. Opening the tab reads the permission without
- * prompting (App.js), and the card's state follows that reading.
- *
- * NOTIFICATIONS
- *
- * A request that is waiting on somebody is the first thing most accounts are
- * ever waiting on, and the answer to it is a push (friend_accepted,
- * routes/friends.js). The app asked for notifications only inside a plan's
- * chat and in Settings, and almost nobody got as far as a plan's chat, so
- * almost no account had a device to ring. So the chat's row is here too,
- * under the header, while a request this person sent is still waiting. Same
- * rules as the chat's: the system prompt is reached from the Continue tap and
- * from nothing else, the row is not drawn once the phone has answered, and a
- * tap on it is remembered on the device (the one flag both rows share, so the
- * question is put once and not once per screen).
- */
+// Add friends: search, requests, contacts and your code.
 import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -92,23 +15,10 @@ import { getNotificationStatus, pushSetupStatus, requestNotificationPermission }
 // How many numbers one contacts check sends, for the "Check the next N" button.
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
 
-/* The QR GENERATOR is lazy. qrcode.react carries its own encoder and webpack
-   gives it a chunk of its own, which was 53% of this route's gzipped weight for
-   one element behind a tab the visitor has to tap. This screen is one of the
-   chunks warmScreenChunks prefetches on idle, so that weight would have been
-   real traffic on every session. In the iPhone app the chunk ships inside the
-   app, so the code still draws with no network. */
+/* The QR GENERATOR is lazy. */
 const QRCodeSVG = React.lazy(() => import('qrcode.react').then((m) => ({ default: m.QRCodeSVG })));
 
-/* THE CODE'S TILE. White, with dark modules, in BOTH themes. The dark theme
-   used to put the code in a dark frame with no light margin, and html5-qrcode,
-   the app's own scanner, read none of those renders (0 of 162 in the audit's
-   simulation, and a live scan sat for 12 seconds and gave up). Never inverted:
-   the decoder does not read light modules on a dark ground. Level M with the
-   standard four module quiet zone: the payload is short (the old JSON, or the
-   link once the server switches to it, lib/friendCode.js friendQrText), so M
-   gives a 29 or 33 module code, about 5pt a module at 208, against 4.4pt for
-   the old 41 module code at level H and 180. */
+/* White, with dark modules, in BOTH themes. */
 const QR_SIZE = 208;
 const QR_PAPER = '#ffffff';
 const QR_INK = '#1e293b';
@@ -116,20 +26,11 @@ const QR_INK = '#1e293b';
 /* One contacts check sends at most this many numbers (services/contacts.js). */
 const CHECK_RUN = CONTACT_BATCH_SIZE * MAX_BATCHES;
 
-/* A friend code is printed and read in capitals, so a code typed into the box
-   is shown in capitals. A pasted link, invite or old QR text keeps its own
-   case: the reader that takes a code out of any of them (lib/friendCode.js,
-   through handleAddByCode) does the normalising. Declared here so its identity
-   holds still across renders: SearchInputLocal watches this function alongside
-   the value it was handed, and a new one on every render would wake that
-   effect every time. */
+/* A friend code is printed and read in capitals, so a code typed into the box is shown in
+   capitals. */
 const codeCase = (value) => (/[\s:/{]/.test(value) ? value : value.toUpperCase());
 
-/* The QR mark on the scan button. Icons.js has no QR glyph, so it is drawn here
-   in the set's own terms: a 24 unit box, currentColor, round caps and joins,
-   and the set's stroke for its size (one unit of stroke per 10.5 of size, as
-   Icons.js sw() works it out). Four viewfinder corners round three finder
-   squares and a dot, the mark iPhone uses for scanning a code. */
+/* The QR mark on the scan button. */
 const qrScanMark = (color, size) => (
   <span className="flock-icon-wrap" aria-hidden="true" style={{ color, display: 'inline-flex' }}>
     <svg className="flock-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={Math.round(Math.min(4.5, Math.max(1, size / 10.5)) * 100) / 100} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -147,10 +48,7 @@ const initialOf = (name) => {
 
 const count = (n) => (Number(n) || 0).toLocaleString();
 
-/* THE SHAPES. One field style, one row shape and one group for the whole
-   screen: the old screen had three field looks on three tabs, a card per
-   person, and four heading styles. Tokens only, so both themes come from
-   index.css. */
+/* Tokens only, so both themes come from index.css. */
 const FIELD = {
   width: '100%', height: '44px', boxSizing: 'border-box', padding: '0 12px',
   borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)',
@@ -170,9 +68,7 @@ const FACE_IMG = { width: '40px', height: '40px', borderRadius: 'var(--r-pill)',
 const ROW_TEXT = { flex: 1, minWidth: 0 };
 const ROW_NAME = { margin: 0, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const ROW_META = { margin: '2px 0 0', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-// What somebody wrote with their request. Wrapped, so it can be read before the
-// answer, and cut after six lines, so one long message cannot push every other
-// request off the screen; an accept puts the whole of it in the chat.
+// What somebody wrote with their request.
 const ROW_MESSAGE = {
   margin: '4px 0 0', fontSize: 'var(--t-label)', lineHeight: 1.4, color: 'var(--text-secondary)', overflowWrap: 'anywhere',
   display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 6, overflow: 'hidden',
@@ -312,10 +208,7 @@ export default function AddFriends({
     const leave = () => setCurrentScreen('main');
     const edgeBack = useEdgeSwipeBack(leave);
 
-    // THE INVITE BUTTONS WAIT FOR THE CODE THEY SEND, and only while it is on
-    // its way. A read that failed used to leave all three disabled for good,
-    // with the retry on the QR tab alone, so a tap after a failure reads the
-    // code again and says so.
+    // The invite buttons wait for the code they send, and only while it is on its way.
     const inviteWaiting = !myFriendCode && !myFriendCodeFailed;
     const onInvite = () => {
       if (myFriendCode) { handleInviteFriend(); return; }
@@ -323,24 +216,16 @@ export default function AddFriends({
       loadAddFriendsData();
     };
 
-    // THE TABS. Contacts only appears where an address book can actually be
-    // read: contactsAvailable() in services/contacts.js is true inside the iOS
-    // app and false in a browser without the Contacts Picker.
     const tabs = [
       { id: 'username', label: 'Search' },
       { id: 'requests', label: 'Requests' },
       ...(contactsSupported ? [{ id: 'contacts', label: 'Contacts' }] : []),
       { id: 'qr', label: 'QR code' },
     ];
-    // A tab that is not on screen must not be the one rendering. Quick Add was
-    // a tab until 2026-11-23 and its id may still be remembered; its people are
-    // on Search now. Contacts without an address book goes to Search too.
+    // A tab that is not on screen must not be the one rendering.
     const activeTab = tabs.some((t) => t.id === addFriendsTab) ? addFriendsTab : 'username';
 
-    // THE SCROLLER, and what keeps its fields above the keys. Each tab opens at
-    // its own top: one box holds all four, and it used to keep the last tab's
-    // scroll, so a tab opened part way down with its heading cut off. A layout
-    // effect, so the new tab's first paint is already at the top.
+    // The scroller, and what keeps its fields above the keys.
     const scrollRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     const codeRef = React.useRef(null);
@@ -369,10 +254,8 @@ export default function AddFriends({
       if (el && typeof el.focus === 'function') el.focus();
     };
 
-    // THE SCANNER'S "TYPE THE CODE INSTEAD". The scanner is drawn at the App
-    // root; when that is used, App.js counts it in focusCodeFieldRequest and
-    // the code box here takes focus, on the QR tab. Only a change counts, so
-    // arriving on the screen never focuses anything by itself.
+    // The scanner is drawn at the App root; when that is used, App.js counts it in
+    // focusCodeFieldRequest and the code box here takes focus, on the QR tab.
     const seenCodeFocusRequest = React.useRef(focusCodeFieldRequest);
     const wantsCodeFocus = React.useRef(false);
     React.useEffect(() => {
@@ -390,10 +273,6 @@ export default function AddFriends({
       revealInBox(scrollRef.current, codeKeepRef.current || field);
     }, [activeTab, focusCodeFieldRequest]);
 
-    // LOOK UP'S ANSWER, BROUGHT INTO VIEW. Look up puts the keypad away first
-    // (lookUp below), so the answer lands on a screen the person can read;
-    // this scrolls it up from under the bottom edge when it arrives. Only a
-    // new answer moves anything: opening the tab on an old one does not.
     const lookupShown = React.useRef({ users: phoneLookupUsers, error: phoneLookupError });
     React.useEffect(() => {
       const before = lookupShown.current;
@@ -406,10 +285,6 @@ export default function AddFriends({
     // The count on the Requests tab, worked out once in App.js.
     const requestsBadge = Math.max(0, Number(requestsTabBadge) || 0);
 
-    // LET FRIENDS FIND YOU. The switch moves on the tap and is dimmed and deaf
-    // to a second tap until the server has answered, like the one in Settings;
-    // the card stays for the rest of the visit once it has been shown, so
-    // turning the switch on does not make it vanish under the finger.
     const [findMePending, setFindMePending] = React.useState(null);
     const [findMeShown, setFindMeShown] = React.useState(false);
     React.useEffect(() => {
@@ -430,11 +305,6 @@ export default function AddFriends({
       }
     };
 
-    // WHEN A CONTACTS CHECK CAN RUN AGAIN. The server says when the allowance
-    // comes back (retryAt); the button waits for it, and wakes by itself when
-    // the time comes rather than staying grey until something else redraws.
-    // A check refused before it had checked anything leaves no result, only
-    // that time (contactsRetryAt), and Continue waits for it the same way.
     const retryAt = contactsResult ? contactsResult.retryAt : contactsRetryAt;
     const retryAtMs = retryAt ? new Date(retryAt).getTime() : NaN;
     const [, setClock] = React.useState(0);
@@ -447,12 +317,6 @@ export default function AddFriends({
     }, [retryAtMs]);
     const waitingForRetry = Number.isFinite(retryAtMs) && retryAtMs > Date.now();
 
-    // WHO EACH PERSON IS TO YOU. friendStatuses is App.js's one record of a
-    // relationship (accepted, pending for one you sent, incoming for one sent
-    // to you, none once a request is cancelled, declined or withdrawn);
-    // someone whose request is waiting on the Requests tab is incoming here
-    // too; and a contacts match carries the server's word from when the check
-    // ran, which counts only while App.js has written nothing about them.
     const incomingIds = new Set(pendingRequests.map((r) => r.id));
     const relationOf = (user) => {
       const known = friendStatuses[user.id];
@@ -463,11 +327,6 @@ export default function AddFriends({
       return told === 'accepted' || told === 'pending' || told === 'incoming' ? told : 'none';
     };
 
-    // THE REQUESTS LIST AS THE PERSON LEFT IT. A request declined in the last
-    // few seconds is off pendingRequests but still on the screen, in the place
-    // it had (App.js keeps where, `at`), saying Declined with its own Undo.
-    // Put back newest first: each place was counted with the older declines
-    // already out of the list.
     const decliningRows = (Array.isArray(decliningRequests) ? decliningRequests : []).filter((r) => !incomingIds.has(r.id));
     const requestRows = pendingRequests.map((request) => ({ request, declining: false }));
     [...decliningRows].reverse().forEach((request) => {
@@ -483,11 +342,8 @@ export default function AddFriends({
     };
     const card = { ...styles.card, marginTop: '16px', marginBottom: 0 };
 
-    /* ONE ROW SHAPE FOR EVERY PERSON ON THE SCREEN: the face, which opens the
-       person card (and its block and report, which is where someone needs them
-       most for a request from a stranger), the Flock name, one quiet line, and
-       the actions. Flock name and photo only: a contacts match never shows
-       anything the phone knows about the contact. */
+    /* Flock name and photo only: a contacts match never shows anything the phone knows
+       about the contact. */
     const personRow = (user, { index = 0, meta = null, message = null, actions = null } = {}) => (
       <div key={user.id} style={message ? { ...ROW, padding: '10px 12px' } : ROW}>
         {index > 0 && <span aria-hidden="true" style={HAIRLINE} />}
@@ -503,9 +359,7 @@ export default function AddFriends({
       </div>
     );
 
-    // What a row offers, by relationship. No success tick on any of these:
-    // Add marks Pending at once and puts the button back if the server says
-    // no, and Accept says accepted when the server has.
+    // What a row offers, by relationship.
     const relationActions = (user, { message = false } = {}) => {
       const relation = relationOf(user);
       return (
@@ -534,9 +388,6 @@ export default function AddFriends({
       <InviteFriendButton colors={colors} onClick={onInvite} waiting={inviteWaiting} />
     );
 
-    // THE FIELDS' OWN BUTTONS. Each one hands over the value the box shows, so
-    // a tap that lands inside the box's short publish delay still sends every
-    // character, and each puts the keys away first so the answer is seen.
     const addCode = async (typed) => {
       if (friendCodeLoading) return;
       const value = typeof typed === 'string' ? typed : (codeRef.current ? codeRef.current.value : friendCodeInput);
@@ -544,11 +395,6 @@ export default function AddFriends({
       if (codeRef.current) codeRef.current.blur();
       const added = await handleAddByCode(String(value).trim());
       if (!added) return;
-      // Emptied once the code is added, and only while the box still shows
-      // it: read from the box itself, which also holds keystrokes it has not
-      // published yet, so a code typed or pasted while the answer was on its
-      // way stays. With the QR tab left meanwhile there is no box, and what it
-      // last published is what it would come back with.
       if (codeRef.current) {
         if (friendCodeFrom(codeRef.current.value) === added) setFriendCodeInput('');
       } else {
@@ -563,9 +409,6 @@ export default function AddFriends({
       handleLookupByNumber(String(value).trim());
     };
 
-    // AWAITED, INSIDE A CATCH: a refused clipboard write (denied permission, a
-    // document that is not focused, both routine in a WKWebView) must not
-    // become an unhandled rejection under the word "copied".
     const copyCode = async () => {
       try {
         await navigator.clipboard.writeText(myFriendCode);
@@ -575,9 +418,6 @@ export default function AddFriends({
       }
     };
 
-    // The confirm-your-email line, said once at the top of whichever tab is
-    // open: the server refuses every friend action until the link is opened,
-    // and this says so before a tap fails rather than after.
     const emailLine = emailUnconfirmed && EmailConfirmLine
       ? (React.isValidElement(EmailConfirmLine) ? EmailConfirmLine : <EmailConfirmLine />)
       : null;
@@ -589,9 +429,8 @@ export default function AddFriends({
 
     return (
       <div key="add-friends-container" ref={edgeBack} className="screen-enter" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
-        {/* HEADER. Navy in both themes, so the status strip above it stays navy
-            (services/systemBars.js). One 44pt row, the segmented control, and
-            10pt of navy under it: 90pt, where it was 131 plus a tab bar. */}
+        {/* Navy in both themes, so the status strip above it stays navy
+            (services/systemBars.js). */}
         <div style={{ background: colors.navyBg, flexShrink: 0, paddingBottom: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', height: '44px', padding: '0 calc(var(--nest-gutter) - 10px) 0 4px' }}>
             <button aria-label="Back" className="hit44 af-on-navy" onClick={leave} type="button" style={{ width: '44px', height: '44px', flexShrink: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowLeft('white', 20)}</button>
@@ -601,9 +440,7 @@ export default function AddFriends({
               {Icons.share('white', 18)} Invite
             </button>
           </div>
-          {/* Text only, so it reads as one control and not as a second tab
-              bar. The chosen segment's colours are index.css's (.af-seg-tab),
-              white in light and cream in dark, with navy words. */}
+          {/* Text only, so it reads as one control and not as a second tab bar. */}
           <div role="tablist" aria-label="Ways to add friends" style={{ display: 'flex', gap: '2px', height: '36px', boxSizing: 'border-box', padding: '2px', margin: '0 var(--nest-gutter)', borderRadius: 'var(--r-pill)', backgroundColor: 'rgba(255,255,255,0.14)' }}>
             {tabs.map((tab, i) => {
               const selected = tab.id === activeTab;
@@ -636,15 +473,8 @@ export default function AddFriends({
           </div>
         </div>
 
-        {/* KNOW WHEN THEY ANSWER. The notifications row of a plan's chat
-            (screens/ChatDetail.js), under the same conditions: there is
-            something to notify about, the phone has not already answered, and
-            the row has not been tapped before on this device. Here "something
-            to notify about" is a request this person sent that is still
-            waiting, which is exactly what the line under the title promises
-            and what the server sends (friend_accepted). iOS gives one prompt
-            per install and a denial is permanent, so the prompt is reached
-            from the button and never from an effect or a tab change. */}
+        {/* iOS gives one prompt per install and a denial is permanent, so the prompt is
+            reached from the button and never from an effect or a tab change. */}
         {outgoingRequests.length > 0 && notifStatus !== 'granted' && notifStatus !== 'denied'
           && notifStatus !== 'unsupported' && !notifAskDismissed && (
           <div style={{ padding: '10px var(--nest-gutter)', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -658,9 +488,9 @@ export default function AddFriends({
             <button
               type="button"
               className="hit44 glass-btn glass-navy"
-              // No confirmClick here, unlike the chat's row: no button on this
-              // screen draws a tick before there is an answer, and the answer
-              // to this one is the phone's.
+              // No confirmClick here, unlike the chat's row: no button on this screen
+              // draws a tick before there is an answer, and the answer to this one is the
+              // phone's.
               onClick={() => {
                 dismissNotifAsk();
                 requestNotificationPermission().then((token) => {
@@ -697,11 +527,9 @@ export default function AddFriends({
           {/* TAB: Search */}
           {activeTab === 'username' && (
             <div>
-              {/* The field is the first thing on the tab and stays at the top
-                  of the scroller, and while a query is typed nothing sits
-                  between it and the results. With the keys up the hook brings
-                  it to the top (data-kb-keep="top") so the results get the
-                  room. */}
+              {/* The field is the first thing on the tab and stays at the top of the
+                  scroller, and while a query is typed nothing sits between it and the
+                  results. */}
               <div data-kb-keep="top" style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'var(--bg-primary)', margin: '0 calc(-1 * var(--nest-gutter))', padding: '12px var(--nest-gutter) 8px' }}>
                 <div style={{ position: 'relative' }}>
                   <span aria-hidden="true" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', display: 'flex', pointerEvents: 'none' }}>{Icons.search(query ? 'var(--text-primary)' : 'var(--text-tertiary)', 16)}</span>
@@ -791,9 +619,7 @@ export default function AddFriends({
           {/* TAB: Requests */}
           {activeTab === 'requests' && (
             <div>
-              {/* A failed read of the requests is said, with a retry, and never
-                  rendered as "no requests" (friends audit, 2026-09-05). Plain
-                  text, no bird: an error must not read like an empty inbox. */}
+              {/* Plain text, no bird: an error must not read like an empty inbox. */}
               {pendingRequestsError && (
                 <div role="status" style={ERROR_ROW}>
                   <p style={ERROR_TEXT}>{pendingRequestsError}</p>
@@ -811,10 +637,6 @@ export default function AddFriends({
                   <div style={GROUP}>
                     {requestRows.map(({ request: req, declining }, i) => personRow(req, declining ? {
                       index: i,
-                      // Declined, for the few seconds it can still be taken
-                      // back, in the place the request had. Its own Undo, so a
-                      // toast that comes after cannot take it away (App.js
-                      // handleDeclineFriendRequest).
                       meta: 'Declined.',
                       actions: <button type="button" className="hit44" aria-label={`Undo declining ${req.name || 'this request'}`} onClick={() => handleUndoDecline(req.id)} style={LINK_BUTTON}>Undo</button>,
                     } : {
@@ -822,10 +644,8 @@ export default function AddFriends({
                       message: req.first_message || null,
                       actions: (
                         <>
-                          {/* No success tick on the tap: the row leaves at
-                              once, and "accepted" is said when the server has
-                              said it. A decline waits five seconds, with an
-                              Undo on this row, before it is sent. */}
+                          {/* No success tick on the tap: the row leaves at once, and
+                              "accepted" is said when the server has said it. */}
                           <button aria-label="Accept friend request" onClick={() => handleAcceptFriendRequest(req.id)} type="button" className="hit44 glass-btn glass-navy" style={pill}>Accept</button>
                           <button aria-label="Decline friend request" className="hit44" onClick={() => handleDeclineFriendRequest(req.id)} type="button" style={GHOST}>{Icons.x('var(--text-secondary)', 14)}</button>
                         </>
@@ -835,11 +655,9 @@ export default function AddFriends({
                 </>
               )}
 
-              {/* What you sent. Read when the screen opens, so it can land a
-                  moment after the rest: two rows in its shape until then,
-                  under its own heading, where nothing it pushes can move. A
-                  read that failed is said there, with a retry, like the
-                  requests' own above, never left to read as nothing sent. */}
+              {/* Read when the screen opens, so it can land a moment after the rest: two
+                  rows in its shape until then, under its own heading, where nothing it
+                  pushes can move. */}
               {(outgoingRequests.length > 0 || outgoingRequestsLoaded === false || outgoingRequestsError) && (
                 <>
                   <h2 style={BAND}>Sent</h2>
@@ -883,32 +701,14 @@ export default function AddFriends({
           )}
 
           {/* TAB: Contacts */}
-          {/* ------------------------------------------------------------------
-              The address book card has these states, and every one of them is
-              load-bearing.
+          {/*
+             The address book card has these states, and every one of them is
+             load-bearing.
 
-              1. BEFORE THE TAP. This card IS the pre-prompt. iOS asks for the
-                 address book once per install and a denial stands until the
-                 person walks into Settings, so the explanation comes before
-                 the system dialog rather than after it, and its one button
-                 reads Continue (App Store Guideline 5.1.1(iv)). Nothing on
-                 this screen speaks to the contacts service until it is
-                 pressed. An unconfirmed email gets a sentence in its place:
-                 the server would refuse the check after the one prompt had
-                 been spent.
               2. DENIED. Where the switch is, a way there (Open Settings, in
                  the app), and Try again, which reads the permission again and
                  can never raise a second prompt: iOS does not ask twice.
-              3. MATCHES. Flock name and photo, nothing else. The server never
-                 says which uploaded number produced which person, and a row
-                 that named the contact would rebuild the enumeration oracle
-                 that refusal exists to prevent.
-              4. NOBODY MATCHED, which is the ordinary answer at launch. It is
-                 said as what the server knows: only people who turned on
-                 being found by their number can be found.
-              Under it: being findable yourself, a number typed by hand (no
-              permission needed), and the invite.
-              ------------------------------------------------------------------ */}
+          */}
           {activeTab === 'contacts' && (() => {
             // WHICH CARD. contactsPermission is the permission as App.js last
             // read it without asking (null until it has); contactsDenied and
@@ -918,8 +718,6 @@ export default function AddFriends({
             // raises the system dialog, so the only card offered is the one
             // that explains it first: a Try again on the refused or failed
             // card would raise the dialog with no explanation in front of it.
-            // (On the web the browser asks every time and reports 'prompt'
-            // throughout, so there a refusal stands as it was.)
             const inApp = typeof handleOpenAppSettings === 'function';
             const willPrompt = inApp && contactsPermission === 'prompt';
             const denied = contactsPermission === 'denied'
@@ -931,20 +729,12 @@ export default function AddFriends({
             const sent = result && result.sent != null ? Number(result.sent) || 0 : checked;
             const notReached = result && result.notReached != null ? Number(result.notReached) || 0 : Math.max(0, total - sent);
             const unreadable = result && result.unreadable != null ? Number(result.unreadable) || 0 : 0;
-            // How far through the book the checks have got. A big book is
-            // checked over several runs, each carrying on where the last one
-            // stopped, so this counts from the start of the book, not from the
-            // start of the last run.
             const reached = Math.max(0, total - notReached);
             // Every number it looked at was one it could not read as a phone
             // number, so nothing was compared with anybody.
             const nothingReadable = !!result && checked === 0 && notReached === 0;
             const matches = [...contactsUsers].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
-            // The one line of counts. "Checked 600 of 1,240" while the book is
-            // bigger than the checks so far, and numbers the server could not
-            // read are counted on their own: they were looked at, and they are
-            // not waiting for a later check.
             const countLine = !result || total === 0 ? '' : [
               notReached > 0
                 ? `Checked ${count(reached)} of ${count(total)} ${total === 1 ? 'number' : 'numbers'}.`
@@ -983,7 +773,7 @@ export default function AddFriends({
             return (
               <div>
                 {/* The list is feed-shaped, so the wait draws the rows it is
-                    about to fill rather than a spinner (DESIGN-STANDARD rule 10). */}
+                    about to fill rather than a spinner (house rule 10). */}
                 {contactsLoading && (
                   <SkeletonStatus label="Checking your contacts" style={{ marginTop: '16px' }}>
                     <div style={GROUP}>
@@ -1030,17 +820,12 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* STATE 1: before the tap. Nothing above this line has spoken
-                    to the contacts service, so the system prompt has not fired
-                    and cannot fire until the button below is pressed. */}
+                {/* Nothing above this line has spoken to the contacts service, so the
+                    system prompt has not fired and cannot fire until the button below is
+                    pressed. */}
                 {!contactsLoading && !denied && !unavailable && !contactsResult && (
                   <div style={card}>
                     <h2 style={CARD_TITLE}>Find friends from your contacts</h2>
-                    {/* Every clause here is something services/contacts.js and
-                        backend/routes/friends.js actually do: the projection is
-                        phones only, matching is gated on the other person's own
-                        opt-in, and a number belonging to a non-user is never
-                        written down. */}
                     <p style={CARD_BODY}>Flock sends only phone numbers, checks them against people who chose to be findable, and keeps nothing. Names and everything else stay on your phone.</p>
                     {emailUnconfirmed ? (
                       <p style={{ ...NOTE, margin: 0 }}>Once your email is confirmed, you can check your contacts here.</p>
@@ -1075,9 +860,8 @@ export default function AddFriends({
                   </>
                 )}
 
-                {/* STATE 4: nobody matched. Said as what the server knows, with
-                    the counts, never as a claim about every number on the
-                    phone. */}
+                {/* Said as what the server knows, with the counts, never as a claim about
+                    every number on the phone. */}
                 {!contactsLoading && !denied && result && matches.length === 0 && (
                   <div style={{ ...card, textAlign: 'center' }}>
                     <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 10px' }} />
@@ -1094,11 +878,8 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* LET FRIENDS FIND YOU. A check of somebody else's contacts
-                    only finds people who turned this on, and it is off until
-                    they do, two screens deep in Settings. So it is offered here,
-                    beside the check, whenever it is off. Opt-in only: nothing
-                    here ever turns it on without the tap. */}
+                {/* A check of somebody else's contacts only finds people who turned this
+                    on, and it is off until they do, two screens deep in Settings. */}
                 {(phoneDiscoverable === false || (findMeShown && phoneDiscoverable !== null)) && (
                   <div style={card}>
                     <h2 style={{ ...CARD_TITLE, marginBottom: '12px' }}>Let friends find you</h2>
@@ -1112,11 +893,8 @@ export default function AddFriends({
                           <span aria-hidden="true" style={{ position: 'absolute', top: '2px', left: findMeOn ? '22px' : '2px', width: '20px', height: '20px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-card-solid)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
                         </button>
                       </div>
-                      {/* The server refused a number that IS on file: it has no
-                          area code, or is another country's national form. The
-                          toast says so; this is the way to fix it, which the
-                          card had none of, so the only thing left to do was tap
-                          the switch again and be refused again. */}
+                      {/* The server refused a number that IS on file: it has no area
+                          code, or is another country's national form. */}
                       {phoneDiscoveryNeedsNumber && !findMeOn && (
                         <button type="button" className="hit44 glass-btn glass-secondary" onClick={() => openEditProfile()} style={{ ...SECONDARY, marginTop: '12px' }}>Fix your number</button>
                       )}
@@ -1127,19 +905,14 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* BY NUMBER. The half that needs no permission, so it works
-                    in every state above, including the one where the address
-                    book is closed for good. data-kb-keep: with the keys up the
-                    field, Look up and the answer come up above them together. */}
+                {/* The half that needs no permission, so it works in every state above,
+                    including the one where the address book is closed for good. */}
                 <div data-kb-keep="" ref={byNumberRef}>
                   <h2 style={{ ...BAND, marginTop: '24px' }}>By number</h2>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    {/* The number is typed into the box and reaches App.js on a
-                        pause; Look up and Return hand over what the box shows,
-                        so neither can look up a number one digit short. The
-                        phone pad has no Return key, so Look up is the way out:
-                        it puts the pad away, and the answer is brought into
-                        view when it lands. */}
+                    {/* The number is typed into the box and reaches App.js on a pause;
+                        Look up and Return hand over what the box shows, so neither can
+                        look up a number one digit short. */}
                     <SearchInputLocal aria-label="Phone number" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="search" inputRef={phoneRef} initialValue={phoneLookupInput}
                       onCommit={(value) => { setPhoneLookupInput(value); setPhoneLookupError(''); setPhoneLookupUsers(null); }}
                       onKeyDown={(e) => { if (!isReturn(e)) return; e.preventDefault(); const typed = e.currentTarget.value; e.currentTarget.blur(); lookUp(typed); }}
@@ -1167,20 +940,13 @@ export default function AddFriends({
                     </div>
                   )}
 
-                  {/* "Not on Flock" would be a false statement about somebody
-                      who has an account and simply has not opted in to being
-                      found by their number. The server cannot tell those two
-                      apart on purpose, so neither may this line. */}
+                  {/* "Not on Flock" would be a false statement about somebody who has an
+                      account and simply has not opted in to being found by their number. */}
                   {!phoneLookupError && phoneLookupUsers && phoneLookupUsers.length === 0 && (
                     <BirdNote layout="row" bird={WARM_BIRD} size={48} body="Nobody on Flock has that number, or they have not turned on being found by it." style={{ marginTop: '10px' }} />
                   )}
                 </div>
 
-                {/* INVITE. One link, never one per contact: a per-contact invite
-                    would need the server to say which number produced which
-                    person, which is the one thing find-by-phone refuses to
-                    answer. The share sheet picks the recipient, and Flock never
-                    learns who it was. */}
                 <button type="button" className="hit44" onClick={onInvite} disabled={inviteWaiting}
                   style={{ ...LINK_BUTTON, display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '44px', marginTop: '12px', opacity: inviteWaiting ? 0.5 : 1, cursor: inviteWaiting ? 'default' : 'pointer' }}>
                   {Icons.share('var(--accent-purple-text)', 15)} Not on Flock yet? Invite a friend
@@ -1199,18 +965,14 @@ export default function AddFriends({
                       <QRCodeSVG value={qrValue} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title={`QR code for ${myFriendCode || 'your Flock code'}`} style={{ display: 'block' }} />
                     </React.Suspense>
                   ) : myFriendCodeFailed ? (
-                    // The code comes from the server, so a failed read is said,
-                    // with a retry, inside the tile, instead of a square that
-                    // waits for ever. The tile is white in both themes, so the
-                    // words are the code's own ink.
+                    // The code comes from the server, so a failed read is said, with a
+                    // retry, inside the tile, instead of a square that waits for ever.
                     <div role="status" style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
                       <p style={{ margin: 0, fontSize: 'var(--t-label)', color: QR_INK, textAlign: 'center' }}>Your code did not load.</p>
                       <button type="button" className="hit44" onClick={() => loadAddFriendsData()} style={{ ...RETRY, backgroundColor: QR_PAPER, color: QR_INK, border: '1px solid #d1d5db' }}>Try again</button>
                     </div>
                   ) : (
-                    /* The tile's square while the server mints the code. No
-                       pattern in it: a QR-looking square would be a code that
-                       scans to nothing. */
+                    /* The tile's square while the server mints the code. */
                     <SkeletonStatus label="Loading your Flock code">
                       <SkeletonBlock width={QR_SIZE} height={QR_SIZE} radius={0} />
                     </SkeletonStatus>
@@ -1225,9 +987,7 @@ export default function AddFriends({
                   </div>
                 ) : null}
 
-                {/* The code itself, which copies, and Share, which sends the
-                    link. One row, in the place they will take, so nothing below
-                    moves when the code lands. */}
+                {/* The code itself, which copies, and Share, which sends the link. */}
                 {myFriendCode ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
                     <button type="button" className="hit44" aria-label={`Copy your code, ${myFriendCode}`} onClick={copyCode}
@@ -1254,10 +1014,7 @@ export default function AddFriends({
                 {qrScanMark('currentColor', 18)} Scan a friend's code
               </button>
 
-              {/* HAVE A CODE? Return sends it, Add sends it, and both put the
-                  keys away. The box takes a pasted link or a whole invite as
-                  well as a bare code (maxLength 64), and the reader behind
-                  handleAddByCode finds the code in any of them. */}
+              {/* Return sends it, Add sends it, and both put the keys away. */}
               <div data-kb-keep="" ref={codeKeepRef}>
                 <h2 style={{ ...BAND, marginTop: '24px' }}>Have a code?</h2>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -1280,9 +1037,7 @@ export default function AddFriends({
             </div>
           )}
 
-          {/* The keyboard's room: the hook sizes this while the keys are up.
-              Outside every tab, and no style prop, so React never resets the
-              height the hook wrote. */}
+          {/* The keyboard's room: the hook sizes this while the keys are up. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
       </div>

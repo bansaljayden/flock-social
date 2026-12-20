@@ -12,10 +12,7 @@ import {
 
 const DESCRIPTION = 'Owl is a small thermal vision model that counts the people in a room and identifies no one. The abstract of the research paper, and the paper itself.';
 
-// The word the title's second block starts at. The title is set as two
-// blocks, so the break between them is in the markup and not the browser's to
-// choose; OwlPaperPage.css says why, and sizes the blocks. The word occurs
-// once in the title, which owlPaperPage.test.js holds.
+// The word the title's second block starts at.
 export const TITLE_SECOND_BLOCK = 'People';
 
 function TitleInBlocks({ title }) {
@@ -30,11 +27,8 @@ function TitleInBlocks({ title }) {
   );
 }
 
-// Owl's paper on a page of its own: the title, who wrote it, the abstract and
-// the PDF, in that order and with nothing to click before the abstract can be
-// read. owlPaper.js says why it is a page and not a section of /research.
-// Reached from /research; set on that page's stylesheets, so its way home is
-// the wordmark in the top bar.
+// Owl's paper on a page of its own: the title, who wrote it, the abstract and the PDF, in
+// that order and with nothing to click before the abstract can be read.
 export default function OwlPaperPage() {
   const menu = useSiteMenu();
   // Everything behind the open menu goes inert, as on the landing page.

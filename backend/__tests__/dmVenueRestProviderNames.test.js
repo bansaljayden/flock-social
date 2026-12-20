@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A REAL VENUE IS NOT PROFANITY ON THE DM FALLBACK EITHER.
-//
-// dm_pin_venue and dm_vote_venue screen a venue name and address that arrive
-// with a Google place id as Google's text (utils/moderation.js
-// moderateVenueText), so "Hell's Kitchen" and "Dick's Sporting Goods" pin and
-// vote. Their REST twins, PUT /api/dm/:userId/pinned-venue and POST
-// /api/dm/:userId/venue-votes, which the app falls back to when its socket is
-// down, still ran the full list, so the same venue was refused only on a bad
-// connection, with "That doesn't fit our community guidelines" and nothing to
-// rephrase. Flock create, edit and vote were moved over in the first-session
-// audit; these two were not.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

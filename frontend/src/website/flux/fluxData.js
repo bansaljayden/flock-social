@@ -1,13 +1,5 @@
-// The Flux case for /flux: how each part looks, the exploded layout, and the
-// assembly the page's one slider scrubs through. Ported from
-// flock-sensor/enclosure/viewer/index.html at 39ffb5e2 (the table camera, its
-// clamp and the lens cover's flap, spring, servo and horn, which come out below
-// the body in the exploded view), the viewer the sensor's own renders come
-// from. No three.js in here, so the timeline can be tested on its own
-// (fluxPages.test.js).
-//
-// Offsets are in the box's millimetres, as in flux_cad.py: X across, Y front
-// to back (+y toward the back), Z up.
+// The Flux case for /flux: how each part looks, the exploded layout, and the assembly the
+// page's one slider scrubs through.
 
 // The box: size, its 12 degree lean on the stand and how far the stand lifts it.
 export const BOX = { w: 182.9, h: 175.2, d: 74.375, tilt: 12, lift: 20.46 };
@@ -96,9 +88,8 @@ export function isCable(name) { return /^Cable: /.test(name); }
 // it: they travel with the sheet, as in the repo viewer's last step.
 const BACK_CABLES = /^Cable: (back |4G modem|PD board to Pi)/;
 
-// The exploded layout: the repo viewer's "Exploded" view, which the labelled
-// picture flux-exploded.png was rendered from. Front to back in the order the
-// parts go together; anything not listed stays where it is.
+// Front to back in the order the parts go together; anything not listed stays where it
+// is.
 export const EXPLODED = {
   'Sensor pill (cream)': [0, -70, 0], 'Flux wordmark (cream)': [0, -55, -6],
   '7 inch touchscreen': [0, 100, 0], 'Anker A1336 battery': [0, 165, 0],
@@ -116,11 +107,7 @@ const BACK = ['Back sheet (navy)', 'Back engraving', 'CHARGE port', 'USB port', 
 const ONTO_BACK = ['SIM7600G-H 4G HAT', 'Active Cooler', 'Raspberry Pi 5', 'Pi 5 ports', 'RPi5 PD Power board (52Pi)'];
 const STAND = { 'Stand (printed, cream)': [0, 0, -40], 'Stand screw (1/4-20 x 5/8)': [0, 0, -60] };
 
-// The slider runs from 0 to STEPS.length - 1. Position 0 is the exploded
-// layout; whole number k is the end of step k; the last is the box on its
-// stand. `still` is the render the slider shows at that stop where the 3D
-// does not run. The first stop covers the repo's steps 1 and 2: the
-// exploded view already has the camera, door counter and light in the chin.
+// The slider runs from 0 to STEPS.length - 1.
 export const STEPS = [
   { title: 'Pulled apart', caption: 'Every part of the case, laid out front to back.', still: 'flux-exploded' },
   { title: 'The body', caption: 'Brass inserts melt into the printed body. The thermal camera, the door counter and the status light screw in from inside, and the lens cover’s flap, spring and servo go in behind the front.', still: 'flux-step2' },
@@ -154,9 +141,10 @@ export function progress(u, k) { return ease(u - (k - 1)); }
 
 const sheetAt = (u) => mix(SHEET, ZERO, progress(u, 6));
 
-/** Where a part sits at slider position u, in millimetres from where it sits
- *  in the finished box, and whether it shows. A part the model gains later
- *  and this file does not know stays in place. */
+/**
+ * Where a part sits at slider position u, in millimetres from where it sits in the
+ * finished box, and whether it shows.
+ */
 export function partAt(name, u) {
   if (isCable(name)) {
     // The sheet's own cables appear once the boards are on it; the rest go
@@ -204,9 +192,6 @@ export function markAt(name, u) {
   return ours ? Math.sin(Math.PI * clamp01(t)) : 0;
 }
 
-/** Camera aim at slider position u: from the exploded picture's angle round
- *  to the finished box's three-quarter view, as directions in the box's
- *  frame, plus the field of view and the framing zoom. */
 export const VIEW_APART = { dir: [1.0, -0.42, 0.42], fov: 26, zoom: 0.9 };
 export const VIEW_DONE = { dir: [0.62, -1.0, 0.42], fov: 32, zoom: 1 };
 export function viewAt(u) {

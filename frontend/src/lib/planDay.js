@@ -1,16 +1,4 @@
-/**
- * A DAY ON PLANS, IN THE ORDER IT HAPPENS.
- *
- * The server sorts the saved events of a day by their clock time, but Plans
- * shows more than those: the person's flocks are added on this side, and an
- * event typed a second ago sits at the end of the list. A 6 PM flock was drawn
- * under an 8 PM event, and "Coming up" offered a brunch at ten in the evening.
- *
- * A row is { date: 'YYYY-MM-DD', time: '8:00 PM' | 'TBD' | '', minutes? }.
- * A flock carries `minutes` (its own clock time), because its label is written
- * in the phone's language and cannot be read back in general. A saved event has
- * only its label, which this app writes as "8:00 PM".
- */
+/** A row is { date: 'YYYY-MM-DD', time: '8:00 PM' | 'TBD' | '', minutes? */
 
 /** Minutes after midnight, or null when the row has no time. */
 export const minutesOf = (event) => {

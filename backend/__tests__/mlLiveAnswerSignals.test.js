@@ -1,24 +1,3 @@
-// ---------------------------------------------------------------------------
-// WHAT BESTTIME'S LIVE ANSWER SAYS ABOUT ITSELF IS STORED WITH THE READING.
-//
-// The live call returns analysis.hour_start (the hour the live value is
-// measured for), venue_info.venue_open ('Open' / 'Closed') and
-// venue_info.venue_current_localtime (the vendor's clock). bestTimeService
-// used to read analysis.hour_analysis and analysis.venue_open, keys the live
-// response does not have, so both were null on every call and nothing stored
-// them anyway. Pinned here:
-//
-//   * the collector's mapping of each field, including every value it must
-//     refuse rather than guess (liveAnswerColumns);
-//   * that storeReading writes the three columns, and that the collector
-//     declares them itself before its first insert (it deploys with the
-//     BESTTIME service and can run before the main service boots 094);
-//   * migration 094: additive, ASCII, the same three columns;
-//   * the export carries them as columns 46-48, empty rather than invented.
-//
-// No database, no network. Run: node --test  (from backend/)
-// ---------------------------------------------------------------------------
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

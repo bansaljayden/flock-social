@@ -1,21 +1,4 @@
-// ---------------------------------------------------------------------------
-// EXPORT ml_sports_events FOR THE FEATURE BUILDER
-// ---------------------------------------------------------------------------
-// prepare_features.py reads flat files, not the database, so the game
-// schedule crosses the same bridge training_data.csv does. One row per
-// tracked-team game with exactly the fields the sports feature family needs.
-//
-//   node scripts/ml/train/exportSportsEvents.js       (from backend/)
-//
-// Writes scripts/ml/train/sports_events.csv. Reads the database, writes a
-// file, touches no external API.
-//
-// READ-ONLY, ENFORCED BY THE SERVER. The retrain runbook runs this against
-// production right after export_training_data.js, under the same rule: the
-// connection opens with default_transaction_read_only=on, so a write from this
-// process fails with 25006 instead of reaching the table. It only ever ran a
-// SELECT; this makes the rule the runbook states a property of the connection.
-// ---------------------------------------------------------------------------
+// Reads the database, writes a file, touches no external API.
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '..', '.env') });
 

@@ -1,9 +1,3 @@
-/**
- * A FAILED BIRDIE CALL DOES NOT COST A CHIRP (chat audit, 2026-09-05).
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/birdieRefund.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

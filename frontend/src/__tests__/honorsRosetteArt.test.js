@@ -1,16 +1,3 @@
-/**
- * THE HONORS ROSETTE: TWO SMALL FILES, DRAWN AT ITS PAINTED SIZE, NEVER READ ALOUD.
- *
- * /about's Honors list has a painted rosette beside it (generated art,
- * 2026-11-07: a navy ribbon with the fairywren in its medallion, no words in
- * it). This holds the two files to WebP at 66 x 96 and 132 x 192 (1x and 2x of
- * the painted size) and to a byte budget, and holds the <img> to being
- * decorative, since the list beside it already says what the honor is.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test honorsRosetteArt --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 

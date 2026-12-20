@@ -1,9 +1,5 @@
-/* /research, on the landing page's stylesheet (.lp tokens, Fraunces display,
-   Hanken body, navy chapters on off-white stock); the bar and the menu come from
-   SiteNav.js. This file only adds what the landing page has no part for: the
-   paper card, the stats grid and two plain bar charts drawn in HTML so they
-   stay sharp on a phone. Design rules (DESIGN-STANDARD): ruled layouts, type carries it, no
-   gradients, no badges, no reveal animations. */
+/* /research, on the landing page's stylesheet (.lp tokens, Fraunces display, Hanken body,
+   navy chapters on off-white stock); the bar and the menu come from SiteNav.js. */
 
 .rs { background: var(--paper); color: var(--ink-2); min-height: 100vh; }
 .rs main:focus { outline: none; }
@@ -11,12 +7,6 @@
 
 /* Hero */
 .rs-hero { padding-top: clamp(48px, 7vw, 88px); }
-/* em, not ch. `ch` is the width of the "0" in whatever face is painting, so a
-   16ch measure was 369px in Fraunces but 294px in the metric-matched fallback
-   the headline waits in (LandingPage.css): at 412px the h1 wrapped to three
-   lines, snapped to two when the font arrived, and everything under it jumped
-   39px, the page's whole 0.03 CLS (measured 2026-10-03). 9.8em is the same
-   369px in Fraunces, and em does not change on a font swap. */
 .rs-hero h1 { max-width: 9.8em; margin: 0 0 18px; }
 .rs-hero-note {
   max-width: 46rem;
@@ -66,16 +56,7 @@
 /* A row of buttons under a paper's citation; they wrap when the row is too
    narrow for all of them. */
 .rs-paper-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-/* The research page's rows (.rs-paper-lines) are three lines: the summary,
-   then each paper with its archive link (arXiv, Zenodo) beside it, so a reader
-   can see which link goes with which paper. Each pair takes a whole line and
-   never breaks apart. The wider pair, the forecast's, is 346px (254 + 10 +
-   82): in a line narrower than that every button tightens, which brings it to
-   296px, and in a line narrower still each paper's label takes two lines
-   beside its link. Left to wrap on their own the pairs split unevenly: on a
-   390px phone (a 335px line) Owl's fits and the forecast's does not, so arXiv
-   dropped to a line of its own while Zenodo stayed beside its paper. The line
-   is the container because its width, not the screen's, decides. */
+/* Each pair takes a whole line and never breaks apart. */
 .rs-paper-lines { container-type: inline-size; }
 .rs-paper-pair { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; min-width: 0; }
 .rs-paper-pair > .lp-btn { flex: none; }
@@ -155,10 +136,7 @@
 .rs-val { font-size: 13.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rs-bar.us .rs-val { color: var(--ink); font-weight: 700; }
 
-/* Thank you: a credits page set as type, two columns where there is room. The
-   count sources are the longer list, so they get a column to themselves and
-   the thermal sets, Roboflow and the software share the other. No rules
-   between rows; the bold set name starts each one. */
+/* Thank you: a credits page set as type, two columns where there is room. */
 .rs-thanks h2 { margin-bottom: 12px; }
 .rs-thanks-lead {
   max-width: 62ch;
@@ -222,12 +200,7 @@
   .rs-thumb img { width: 96px; }
   .rs-row { grid-template-columns: minmax(0, 1fr); }
 }
-/* Phones stack the page above its citation. Beside a 96px page the buttons
-   had 256px on a 430px phone, and a paper with its archive link needs 296.
-   Stacked, the title has the whole width, and near 387px of it (a 445px
-   screen) it is two lines in the fallback face and three in Fraunces, so the
-   lines under it jumped 24px when the face arrived. 18em keeps it at three
-   lines in both, as it is on every narrower phone. */
+/* Phones stack the page above its citation. */
 @media (max-width: 480px) {
   .rs-paper { grid-template-columns: minmax(0, 1fr); }
   .rs-thumb img { width: 112px; }

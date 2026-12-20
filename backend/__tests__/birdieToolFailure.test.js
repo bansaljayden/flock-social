@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A BIRDIE TOOL THAT THROWS TELLS THE MODEL "lookup_failed", NOTHING MORE.
-//
-// routes/ai.js runs the tools Gemini asks for and hands each result back as
-// the next message. When a tool threw, the catch handed back the error's own
-// text, `{ error: err.message }`, and the model reads a tool result as
-// material for its answer. So a Postgres failure ("relation ... does not
-// exist", "password authentication failed for user ...") or a fetch failure
-// naming an internal host could be quoted to the person asking about their
-// friends. The log is where that text belongs.
-//
-// Pinned through the real route, with Gemini and Postgres faked: the tool
-// result is exactly { error: 'lookup_failed' }, the raw text appears nowhere
-// in anything Gemini was sent, the real error is still logged, and the turn
-// still answers.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

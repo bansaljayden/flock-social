@@ -1,280 +1,24 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// Export ML training data from PostgreSQL to CSV for the Python training
-// pipeline. Splits whole CITIES into a holdout file (Miami, Tokyo, Barcelona);
-// there is no row-level split anywhere, by design — see PRE-RETRAIN-AUDIT.md.
-//
-// THIS SCRIPT IS READ-ONLY AND IS RUN AGAINST PRODUCTION.
-// It used to open with
-//     ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS label_source ...
-// i.e. DDL on the live Railway database, executed by a script whose entire job
-// is to read. It is gone. Optional columns are probed through
-// information_schema and selected as NULL when absent, the connection is opened
-// with `default_transaction_read_only=on`, and every statement runs inside an
-// explicit `BEGIN READ ONLY`. A stray write is now a 25006 error from the
-// server rather than a silent schema change, and that is pinned by
-// __tests__/mlExportContracts.test.js.
-//
-// ---------------------------------------------------------------------------
-// THE HOUR AXIS (migration 023) — WHY THIS FILE REFUSES RATHER THAN FILTERS
-//
-// `ml_training_data.hour` held two different clocks until 023: collectWeekly.js
-// wrote BestTime's `day_raw` ARRAY INDEX (its day runs 06:00-05:59, so stored
-// slot 18 was the venue's midnight) while collectRealtime.js wrote the true
-// venue-local hour. 023 rotated every weekly row onto the venue-local axis and
-// stamped `hour_axis`. A row that does not declare `hour_axis = 'venue_local'`
-// is therefore a row whose `hour` is six hours away from what the column means.
-//
-// Such a row must never reach the CSV: it would corrupt its own delta label,
-// the (venue, dow, hour) baseline group it lands in, and the category baselines
-// prepare_features.py ships to production in model_metadata.json. So the export
-// REFUSES to run while any weekly row is undeclared — the same refusal, for the
-// same reason, as buildBaselines.refreshCollectedBaselines(). Silently dropping
-// those rows would produce a smaller, apparently-fine corpus and hide a
-// half-applied migration.
-//
-// ---------------------------------------------------------------------------
-// baseline_busyness IS THE NUMBER PRODUCTION SERVES, NOT A SECOND DEFINITION
-//
-// This is a DELTA model: the ONNX graph predicts `busyness - baseline` and
-// services/mlPredictor.js reconstructs `score = baseline + clamp(delta)`, where
-// its baseline comes from `ml_venue_baselines` — written from exactly one
-// aggregate, buildBaselines.js's FRESH_SQL:
-//
-//     ROUND(AVG(busyness_pct)) over ml_training_data rows with
-//       collection_mode = 'weekly' AND hour_axis = 'venue_local'
-//       AND busyness_pct IS NOT NULL, grouped by (place_id, dow, hour)
-//
-// The aggregate below is that statement, verbatim, and
-// __tests__/mlExportContracts.test.js proves the equality row by row against a
-// table built by buildBaselines itself. Any other definition means the model
-// learns deltas against one anchor and production adds them to a different one,
-// which is a systematic error on every prediction and is invisible to the ship
-// gate (the gate compares `baseline + delta` against `baseline`, so an error
-// shared by both sides cancels).
-//
-// WHAT THIS REPLACED, AND WHY. An earlier change computed the anchor leave-one-out over
-// BOTH collection modes: `(SUM - own busyness) / (n - 1)` over every weekly AND
-// realtime row in the slot. Three things were wrong with it, and only the third
-// was visible at the time:
-//
-//   1. It mixed the modes. Production's anchor contains no realtime reading at
-//      all, so a realtime row's training anchor — part live observations of the
-//      same slot on OTHER dates — was a number the serving path can never
-//      compute. Those sibling observations are near-labels: strictly MORE
-//      leakage than the self-inclusion an earlier change removed, and it inflated every
-//      holdout number that mattered.
-//   2. After migration 024 collapsed the duplicate rows, a weekly slot holds
-//      exactly ONE weekly row, so `n = 1` for every weekly-only slot and the
-//      leave-one-out anchor became 0 — which prepare_features.py's
-//      `baseline_busyness > 0` serving filter then drops. The v2.3.1 blend's
-//      weekly "anchor" rows (weight 0.05, the thing that stops the model
-//      predicting a deviation on every ordinary night) would have vanished from
-//      the corpus silently. Nothing would have failed; the model would just
-//      have been v2.3.0 again.
-//   3. It was described in this file as "identical definition to the refresh in
-//      collectRealtime.run()". That refresh no longer exists — collectRealtime
-//      now calls buildBaselines.refreshCollectedBaselines(), which has always
-//      carried the `collection_mode = 'weekly'` filter this file lacked.
-//
-// SELF-INCLUSION, honestly. A WEEKLY row's anchor is its own busyness value,
-// because that value IS what buildBaselines stores for the slot. That is an
-// identity, not a leak: the delta label is exactly 0, which is precisely the
-// "most moments are typical" anchor v2.3.1 wants at weight 0.05, and those rows
-// are never served. A REALTIME row's anchor contains no realtime label
-// whatsoever — not its own, not another date's — so on the population the model
-// actually serves there is now no label leakage at all. That is strictly
-// stronger than an earlier change, and both halves are pinned by the contract test.
-//
-// ---------------------------------------------------------------------------
-// label_source AND vendor_forecast_pct ARE CARRIED, NOT FEATURISED
-//
-// Migration 025 put two columns on ml_training_data that nothing downstream
-// could see, because the export contract did not name them. They are named now,
-// and the contract is 44 columns. What they are for, and what they are NOT for:
-//
-//   label_source         the RAW column collectRealtime.js writes: 'live' or
-//                        'forecast', NULL on every one of the 457,402 rows
-//                        collected before 2026-08-15.
-//   vendor_forecast_pct  BestTime's own forecast for the SAME moment, handed to
-//                        us in the same response as the live reading and thrown
-//                        away until an earlier change. NULL on all 3,912,357 existing
-//                        rows. Costs no extra API call.
-//
-// label_provenance was already exported and is DERIVED from label_source (see
-// labelProvenance below: weekly rows are named by mode, an unrecognised or
-// absent source becomes 'unknown'). Carrying the raw column alongside the
-// derived one is not duplication — it is what makes the derivation checkable
-// from the CSV alone. prepare_features.py recomputes label_provenance from
-// (is_realtime, label_source) and refuses when the two disagree, so a masked or
-// out-of-domain value can no longer arrive as a silent 'unknown'.
-//
-// vendor_forecast_pct is what makes a 'live' label FALSIFIABLE. On a 'forecast'
-// row it equals busyness_pct by construction; on a 'live' row it is the
-// counterfactual, and the gap between them is the distance between our label and
-// a vendor's model of it — the quantity WITHIN-CITY-EVAL.md section 9 wanted and
-// could not produce.
-//
-// NEITHER IS A MODEL FEATURE, AND vendor_forecast_pct MUST NEVER BECOME ONE
-// NAIVELY. Two independent reasons, and the second is the hard one:
-//
-//   1. Both are empty on the whole corpus today, so a feature built from either
-//      would be a constant column — a dead slot, and the last run already
-//      carried 11 of 106. A NULL filled with 0 would be worse than dead: it
-//      asserts "BestTime forecast 0% busy" on 3.9M rows where the truth is that
-//      nobody asked.
-//   2. On a 'forecast' row vendor_forecast_pct IS the label. Feeding it in on
-//      the day the corpus does carry it would hand the model the answer on every
-//      forecast-sourced row — the same leakage class as popular_times and as the
-//      category baselines. If it is ever used it has to be as a residual, on a
-//      slice the model is not scored against, and that decision needs data that
-//      does not exist yet.
-//
-// So: exported, available, excluded from the feature set at both ends, and
-// reported on every run so the moment coverage stops being zero is visible.
-//
-// ---------------------------------------------------------------------------
-// venue_feedback AS A LABEL SOURCE (RETRAIN.md "next lever 1")
-//
-// Every label in this corpus comes from one vendor. A model trained on it can
-// only be rewarded for agreeing with BestTime, so the part of BestTime that is
-// wrong is indistinguishable from the part that is right. `venue_feedback` is
-// the one label source in this product that is not BestTime: a human who was at
-// the venue saying what it was like. That is the entire point of this path, and
-// the reason it is built now rather than when the rows arrive.
-//
-// FEEDBACK AS A FEATURE IS ALREADY SHIPPED AND IS A DIFFERENT THING. The
-// per-venue aggregate joined below (avg_user_crowd / user_feedback_count /
-// avg_prediction_error, consumed by prepare_features.add_user_feedback_features)
-// is a DESCRIPTION OF A VENUE attached to a row whose label came from BestTime:
-// "people who reported on this place tend to say X". Feedback as a LABEL is the
-// y of the row itself. Putting the same report on both sides is the textbook
-// leak — and here it is worse than the textbook case, because
-// avg_prediction_error is literally `mapped(crowd_level) - predicted_score`,
-// i.e. the candidate label minus a model output. A feedback-labelled row that
-// also carried that venue's feedback aggregate would be handed its own answer
-// with a venue-level smoother on it. So the rows this path emits carry EMPTY
-// feedback-feature fields; see feedbackCellToTrainingRow.
-//
-// THE MAPPING IS THE HARD PART, AND IT IS NOT SOLVED. See the long block above
-// FEEDBACK_CROWD_MAP_ENV. Short version: `crowd_level` is a 3-point human
-// perception (Quiet / Moderate / Very Busy) and `busyness_pct` is BestTime's
-// per-venue percentage of that venue's own typical peak. No function from the
-// first to the second can be justified from anything in this repository, and
-// nothing in this file invents one. The path is therefore OFF by default and
-// refuses to emit a row unless an operator supplies a mapping explicitly.
-//
-// IT ALSO CANNOT REACH TRAINING YET, ON PURPOSE. prepare_features.py pins
-// label_source to {'', 'live', 'forecast'} and recomputes label_provenance from
-// it, so a 'user_report' row raises CorpusContractError by name. That is the
-// correct interlock, not an oversight: the sample-weight tier for human reports
-// lives in prepare_features.py, this file may not edit it, and a row that
-// arrived without one would land in the `1.0` branch — a coarse human report
-// outranking every BestTime live observation in the corpus. An earlier change and an earlier change both exist because a label silently sat at weight 1.0. See the HANDOFF
-// comment at the labelProvenance() call site.
-//
-// ---------------------------------------------------------------------------
-// THE CORPUS STOPPED CONVERTING "WE DID NOT LOOK" INTO "NOTHING WAS
-// THERE", AND THE HONEST ANSWER IS A COLUMN BESIDE THE FEATURE, NOT A SENTINEL
-// INSIDE IT.
-//
-// The serving path was fixed first: getNearbyEvents now returns `observed` and
-// an `unavailableReason`, and services/ownerReportContext.js writes NULL rather
-// than a fabricated false (migration 044). This file was undoing that at the
-// corpus boundary. Three places did it:
-//
-//   1. ownerLabelExport.js mapped a NULL context to `false` twice over
-//      (`ctx_has_nearby_event === true`), so the very NULLs 044 exists to
-//      preserve arrived in training as negative observations.
-//   2. The feedback path hardcoded has_nearby_event: false with a comment
-//      directly above it reading "NO WEATHER, NO EVENTS". The code stated
-//      plainly that it was asserting something it had not checked.
-//   3. rowToCsv wrote every boolean as `x ? 1 : 0`, so even a correct NULL
-//      upstream would have been flattened on the way out.
-//
-// AND THE ORIGINAL, WHICH IS NOT FIXABLE. scripts/ml/enrichWithEvents.js has
-// had this bug since migration 006 created has_nearby_event as `BOOLEAN DEFAULT
-// false`: its no-event branch writes exactly the column defaults, so "the
-// matcher looked and the street was quiet" is byte-identical to "the matcher
-// never ran" and to "ml_events holds no events for this city at all". Measured
-// on 2026-08-20: 3,912,357 rows, 3,688,137 false, 224,220 true, 0 NULL, and 22
-// of 34 cities hold ZERO true rows: 2,194,300 rows, 56.1% of the corpus.
-// Philadelphia contributes 144,665 of them without a single nearby event.
-// Migration 045 gives that script somewhere to record provenance going FORWARD.
-// The existing rows are not retrospectively separable and nothing here pretends
-// otherwise; they export with events_observed empty, which is exactly what is
-// known about them. See MODEL-METRICS.md.
-//
-// WHY A COLUMN AND NOT A VALUE. There is no in-distribution way to say
-// "unknown" to the model that ships today: prepare_features.py ends with
-// fillna(0) over the feature columns and every tree splits has_nearby_event at
-// 0.5, so a sentinel would be train/serve skew invented in the name of honesty
-// (mlPredictor.js makes the same argument at its own vector, and
-// __tests__/eventUnknownVsZero.test.js pins it). So the feature columns keep
-// their no-information values through the existing imputation, the CSV writes
-// the empty field rather than a 0 so the raw corpus stays honest, and
-// events_observed carries the fact into the pickles as a CARRIED column, where
-// the next retrain can weight on it, evaluate on the observed slice alone, or
-// drop the 22 cities. Those are decisions that need the fact recorded and do not need it
-// featurised.
-//
-// EMPTY IS NOT ZERO. Both columns are written as an EMPTY FIELD when the row
-// does not carry a value, and 0 is a legal vendor forecast (a venue nobody is
-// at). pandas reads the empty field as NaN and prepare_features.py never
-// fillna(0)s a carried column — only feature columns — so "we never asked" and
-// "the vendor said nobody is there" stay different facts all the way through.
-// ---------------------------------------------------------------------------
+// Export ML training data from PostgreSQL to CSV for the Python training pipeline.
 
 const fs = require('fs');
 const path = require('path');
 
 const { CITIES, getSeason, isHoliday, isSchoolBreak } = require('../config');
-// An earlier change — the owner slider's readings as labels. The whole path (query,
-// owner-median anchor, floors, census) lives in its own module; this file only
-// wires it into the per-city loop and lends it the two things with one owner:
-// rowToCsv (the 44-column contract) and BASELINE_AGGREGATE_SQL (the anchor).
 const ownerLabels = require('./ownerLabelExport');
 
 const HOLDOUT_CITIES = ['miami', 'tokyo', 'barcelona'];
 
-// the five levels the etype_* one-hots are built over, in
-// prepare_features.EVENT_TYPE_VOCABULARY and in mlPredictor.buildFeatureMap
-// alike; __tests__/mlTrainingContracts.test.js pins the three lists equal. This
-// file does NOT map anything onto it. The CSV carries nearest_event_type as
-// stored, the census in preflight() says which values fall outside the list,
-// and prepare_features.py owns the two legacy aliases (concert, film) and the
-// refusal for anything else. A value normalised here would leave the raw
-// corpus looking cleaner than it is.
+// This file does NOT map anything onto it.
 const EVENT_TYPE_VOCABULARY = ['music', 'sports', 'arts', 'family', 'other'];
 
-// Mirrors buildBaselines.HOUR_AXIS_VENUE_LOCAL, collectWeekly's literal and the
-// value migration 023 stamps. Deliberately a copy rather than a require: this
-// module must stay importable without touching the collectors.
+// Mirrors buildBaselines.HOUR_AXIS_VENUE_LOCAL, collectWeekly's literal and the value
+// migration 023 stamps.
 const HOUR_AXIS_VENUE_LOCAL = 'venue_local';
 
-// ---------------------------------------------------------------------------
-// HARVESTED VENUES ARE LEFT OUT UNLESS ASKED FOR (2026-09-28)
-//
-// scripts/ml/harvestVenueFilter.js adds venues from BestTime's Venue Filter as
-// ml_venues rows with besttime_status 'harvested': about a million weekly rows
-// for one market, against the tens of thousands of training rows a market
-// holds today, all on the NULL google_types / price_level signature a Google
-// listing never has. Exported silently, they would retrain the model on a
-// corpus nobody chose, and they would enter prepare_features.py's neighbour
-// table while services/mlPredictor.js keeps them out of its neighbour box: the
-// two sides of log_neighbor_count and neighbor_baseline_same_hour would be
-// computed over different venues. So they are excluded here by default, the
-// same exclusion serving applies (mlPredictor.HARVESTED_STATUS), and a retrain
-// that is meant to measure them says so: `--include-harvested` on the command
-// line, `includeHarvested: true` to runExport. Every run prints how many
-// venues and rows the choice covered. The same literal is harvestVenueFilter's
-// HARVEST_STATUS; __tests__/harvestedIsolation.test.js pins the three together.
-// ---------------------------------------------------------------------------
+// Every run prints how many venues and rows the choice covered.
 const HARVESTED_STATUS = 'harvested';
 const INCLUDE_HARVESTED_FLAG = '--include-harvested';
-// Keeps the quarantined windows' live rows (services/labelQuarantine.json) in
-// the export, for an analysis; prepare_features.py refuses such a file unless
-// FLOCK_ALLOW_QUARANTINED_LABELS=true.
 const INCLUDE_QUARANTINED_FLAG = '--include-quarantined';
 const labelQuarantine = require('../../../services/labelQuarantine');
 
@@ -284,19 +28,11 @@ function harvestedClause(alias, includeHarvested) {
   return includeHarvested ? '' : `AND ${alias}.besttime_status IS DISTINCT FROM '${HARVESTED_STATUS}'`;
 }
 
-// Rows per FETCH from the server-side cursor. The export is ~4M rows; a plain
-// pool.query() materialises every one of them as a JS object before a single
-// byte is written (see runExport).
+// Rows per FETCH from the server-side cursor.
 const FETCH_SIZE = 20000;
 
-// Local calendar date at the venue when the row was observed. Realtime rows
-// only — weekly rows are a synthetic "typical week", their insert time is
+// Realtime rows only — weekly rows are a synthetic "typical week", their insert time is
 // meaningless as an observation date.
-//
-// collectRealtime.js stamps `observed_date` on every row it writes (and
-// migration 024's realtime unique key is defined on it), so the STORED value is
-// authoritative and this recomputation is only the fallback for rows written
-// before that column existed.
 const dateFmtCache = {};
 function observedDate(row) {
   if (row.collection_mode !== 'realtime') return '';
@@ -323,9 +59,7 @@ function observedDate(row) {
   return dateFmtCache[tz].format(new Date(row.collected_at)); // YYYY-MM-DD
 }
 
-// The production baseline, as one aggregate. Kept as a named constant so the
-// contract test can assert it against buildBaselines.FRESH_SQL instead of
-// trusting the comment above.
+// The production baseline, as one aggregate.
 const BASELINE_AGGREGATE_SQL = `
         SELECT v2.google_place_id, t2.day_of_week, t2.hour,
                ROUND(AVG(t2.busyness_pct)) AS baseline
@@ -337,25 +71,12 @@ const BASELINE_AGGREGATE_SQL = `
           AND v2.city = $1
         GROUP BY v2.google_place_id, t2.day_of_week, t2.hour`;
 
-// `optional` names the columns this query may select only if the database has
-// them. A fresh database (or one whose server has not booted the current
-// migration chain) is missing label_source / observed_date, and a missing
-// column is a hard SQL error — which is what the ALTER TABLE this file used to
-// run was papering over.
+// `optional` names the columns this query may select only if the database has them.
 function cityQuery(city, optional = {}, { includeHarvested = false } = {}) {
-  // `column` is the ml_training_data column preflight() probed for; `alias` is
-  // what the row object is keyed on. They differ for observed_date, which is
-  // selected as stored_observed_date so rowToCsv can tell a stored value from
-  // the collected_at fallback.
+  // `column` is the ml_training_data column preflight() probed for; `alias` is what the
+  // row object is keyed on.
   const has = (column, expr, alias = column) =>
     (optional[column] === false ? `NULL AS ${alias}` : expr);
-  // THE MOMENT A ROW DESCRIBES, for the feedback cutoff further down: the
-  // start of its venue-local hour when it carries a date (every live reading),
-  // else the hour it was collected (weekly snapshots, and realtime rows written
-  // before observed_date existed). The venue's zone is used only when Postgres
-  // knows the name, so a malformed ml_venues.timezone falls back to the
-  // collection hour instead of aborting a read-only export run against
-  // production (the same guard migration 021 puts on that column).
   const rowHourStart = optional.observed_date === false
     ? "date_trunc('hour', t.collected_at)"
     : `CASE WHEN t.observed_date IS NOT NULL AND tz.name IS NOT NULL
@@ -500,124 +221,42 @@ function escapeCsv(val) {
   return str;
 }
 
-// honest provenance for the label.
-//   weekly   — synthetic "typical week" snapshot (sample weight 0.05)
-//   live     — BestTime reported live foot traffic (full confidence)
-//   forecast — BestTime's own forecast, used because live was unavailable
-//   unknown  — realtime row collected before label_source existed; we cannot
-//              tell live from forecast retroactively, so it keeps the old
-//              treatment rather than silently reweighting the whole corpus.
-//   user_report — an earlier change: the label is a verified human report out of the
-//              venue_feedback table,
-//              not a BestTime number at all. Named rather than left to fall
-//              through to 'unknown', because 'unknown' is the weight-1.0 pool.
-//
-// HANDOFF — prepare_features.py MUST change before a 'user_report' row can
-// train, and this file does not make that change (it belongs to the Python pipeline):
-//   1. LABEL_SOURCE_VALUES must gain 'user_report', and derive_label_provenance
-//      must recognise it, or enforce_label_contract raises on the first row.
-//   2. The sample-weight ladder must gain a tier for it. Today the ladder is
-//      `is_realtime != 1 -> 0.05, forecast -> 0.3, else 1.0`, so a user_report
-//      row would take the ELSE branch and outrank every live BestTime
-//      observation in the corpus on the strength of a 3-point tap. The tier
-//      argued for in the report is 0.15: above a weekly snapshot (which is not
-//      about the moment at all) and below a vendor forecast (which is at least
-//      denominated in the label's own units).
-// Until both land, a 'user_report' row stops prepare_features.py by name. That
-// interlock is deliberate and must not be softened from this side.
+// HANDOFF — prepare_features.py MUST change before a 'user_report' row can train, and
+// this file does not make that change (it belongs to the Python pipeline): 1.
 function labelProvenance(row) {
   if (row.collection_mode !== 'realtime') return 'weekly';
   if (row.label_source === 'live' || row.label_source === 'forecast') return row.label_source;
   if (row.label_source === FEEDBACK_LABEL_SOURCE) return FEEDBACK_LABEL_SOURCE;
-  // an owner-slider reading (owner-median anchored — see
-  // ownerLabelExport.js). Named for the same reason user_report is: 'unknown'
-  // is the weight-1.0 pool, and one self-interested reporter falling into it
-  // would outrank every live BestTime observation in the corpus. The handoff
-  // tier argued for it is OWNER_LABEL_WEIGHT (0.10); prepare_features.py
+  // The handoff tier argued for it is OWNER_LABEL_WEIGHT (0.10); prepare_features.py
   // refuses the value by name until its ladder gains that tier.
   if (row.label_source === ownerLabels.OWNER_LABEL_SOURCE) return ownerLabels.OWNER_LABEL_SOURCE;
   return 'unknown';
 }
 
-// the RAW label_source column, passed through without laundering.
-//
-// labelProvenance() above MASKS: a weekly row reports 'weekly' whatever the
-// column says, and anything outside {live, forecast} reports 'unknown'. Both
-// masks are correct for the derived column and both destroy evidence, which is
-// why the raw one now travels beside it. A value outside the domain must reach
-// the CSV rather than be silently normalised here: migration 025's CHECK is
-// what stops one being written, and a row carrying one is proof that the CHECK
-// is not on the database this corpus came from. prepare_features.py raises on
-// it by name.
-//
-// NULL becomes the empty field — never a string 'null', never 'unknown'. The
-// 457,402 legacy rows are unrecoverable (migration 025's header proves it), and
-// an empty field is the only honest thing to write for them.
+// labelProvenance() above MASKS: a weekly row reports 'weekly' whatever the column says,
+// and anything outside {live, forecast} reports 'unknown'.
 function labelSource(row) {
   const v = row.label_source;
   if (v === null || v === undefined) return '';
   return String(v);
 }
 
-// a boolean the export may not fabricate.
-//
-// rowToCsv used to write every boolean as `x ? 1 : 0`, which silently turned
-// NULL into 0. On the event columns that is the whole defect this round is
-// about: a row whose event state was never looked up became a row asserting
-// that nothing was happening. NULL now writes the EMPTY field, exactly as
-// vendorForecastPct does for numbers, and pandas reads it as NaN.
-//
-// Safe for the vendor rows: ml_training_data.has_nearby_event has been
-// `BOOLEAN DEFAULT false` since migration 006 and holds zero NULLs across all
-// 3,912,357 rows, so nothing that used to write 0 starts writing empty. What
-// changes is what the NEW writers may say. enrichWithEvents.js writes NULL on
-// the branches it cannot measure from migration 045 onward, and the feedback
-// and owner paths below carry their unknowns through instead of flattening them.
+// NULL now writes the EMPTY field, exactly as vendorForecastPct does for numbers, and
+// pandas reads it as NaN.
 function boolField(v) {
   if (v === null || v === undefined) return '';
   return v ? 1 : 0;
 }
 
-// WHETHER THE EVENT COLUMNS ON THIS ROW ARE A MEASUREMENT.
-//
-// This is a CARRIED column, not a feature, and the distinction is the whole
-// design. prepare_features.py ends with fillna(0) over the feature columns and
-// every tree in the shipped model splits has_nearby_event at 0.5, so there is
-// no in-distribution way to tell THIS model "unknown". A sentinel (-1, NaN
-// held through, a fractional base rate) would be a value it has never seen,
-// which is the `?? 20` mistake mlPredictor.js documents at length. So the
-// feature keeps its no-information value and the honesty lives in a column
-// beside it, where a future retrain can weight on it, slice on it or drop the
-// rows, and where the imputation stays visible instead of being laundered into
-// an observation.
-//
-//   1   the event columns are a measurement, including the genuinely quiet
-//       night where they read false and 0
-//   0   they are not: no lookup could have answered for this row, and the event
-//       columns are empty rather than zero
-//   ''  nothing recorded which of the two it was. Every pre-045 vendor row and
-//       every pre-044 owner-context row is this, and they are NOT
-//       retrospectively separable. MODEL-METRICS.md carries the breakdown.
+// This is a CARRIED column, not a feature, and the distinction is the whole design.
 function eventsObserved(row) {
   const v = row.events_observed;
   if (v === null || v === undefined) return '';
   return v ? 1 : 0;
 }
 
-// BestTime's own forecast for the row's moment.
-//
-// The ONLY thing this function exists to guarantee is that a missing value and
-// a value of zero do not collapse into each other. 0 is a legal forecast — a
-// venue the vendor expects to be empty — and NULL means the collector never had
-// the number, which is true of every row in the corpus today. So NULL yields
-// the empty field and 0 yields '0'; a fillna(0) anywhere downstream would turn
-// 3.9 million "nobody asked" rows into 3.9 million "the vendor said empty".
-// A value that is not a number is NOT normalised to empty either. "The
-// collector never had a forecast" and "something wrote a value nothing can read"
-// are different problems with different fixes, and collapsing the second into
-// the first would hide it in the 3.9 million rows that are legitimately empty.
-// It is passed through so prepare_features.py's unparsable_vendor_forecast check
-// can name it. Neither end of this pipeline launders.
+// The ONLY thing this function exists to guarantee is that a missing value and a value of
+// zero do not collapse into each other.
 function vendorForecastPct(row) {
   const v = row.vendor_forecast_pct;
   if (v === null || v === undefined || v === '') return '';
@@ -625,105 +264,23 @@ function vendorForecastPct(row) {
   return Number.isFinite(n) ? n : String(v);
 }
 
-// ===========================================================================
-// ROUND 23 — venue_feedback rows as LABELS.
-//
-// Everything below produces objects of exactly the shape rowToCsv() already
-// consumes, so the 44-column contract cannot drift for these rows: there is one
-// row builder and one header, and a column added to the contract is written for
-// vendor and feedback rows by the same code.
-// ===========================================================================
 
-// The value written into the `label_source` column of the CSV for these rows,
-// and (via labelProvenance) into `label_provenance`. Deliberately NOT a value
-// migration 025's CHECK allows: nothing may ever write it into
-// ml_training_data. It exists only in the export.
+// The value written into the `label_source` column of the CSV for these rows, and (via
+// labelProvenance) into `label_provenance`.
 const FEEDBACK_LABEL_SOURCE = 'user_report';
 
-// One row per (venue, dow, hour, local date) needs at least this many DISTINCT
-// reporters. Not a number picked here: it is the threshold this product already
-// uses everywhere a human-derived figure becomes publishable —
-// crowdEngine's calibration floor, the budget ceiling, ghost commit. The
-// argument crowdEngine.js gives for it applies verbatim to a training label and
-// is stronger: crowd_level has three settings, so one report is a 60-point-wide
-// opinion, and three is the first count at which one outlier is outvoted rather
-// than being the whole signal.
+// One row per (venue, dow, hour, local date) needs at least this many DISTINCT reporters.
 const MIN_FEEDBACK_REPORTERS = 3;
 
-// The feedback candidates are grouped in memory rather than streamed through a
-// cursor, because verified feedback is orders of magnitude smaller than the
-// 3.9M-row vendor corpus and grouping in SQL would need a window function whose
-// correctness is much harder to test than the JS below. This cap is what stops
-// that assumption from becoming an out-of-memory crash in silence: crossing it
-// REFUSES the run and says to move the grouping into SQL.
+// This cap is what stops that assumption from becoming an out-of-memory crash in silence:
+// crossing it REFUSES the run and says to move the grouping into SQL.
 const FEEDBACK_ROW_CAP = 2000000;
 
 const FEEDBACK_ENABLE_ENV = 'FLOCK_EXPORT_FEEDBACK_LABELS';
 const FEEDBACK_CROWD_MAP_ENV = 'FLOCK_FEEDBACK_CROWD_MAP';
 
-// ---------------------------------------------------------------------------
-// WHY THERE IS NO DEFAULT MAPPING, AND WHY A WRONG ONE WOULD BE WORSE THAN NONE
-//
-// `venue_feedback.crowd_level` is 1 / 2 / 3, rendered in the app as
-// "Quiet" / "Moderate" / "Very Busy". `busyness_pct` is BestTime's number for a
-// venue-hour. Four reasons no function between them can be justified from
-// anything that exists in this repository today:
-//
-//   1. THEY ARE NOT THE SAME QUANTITY. busyness_pct is normalised per venue
-//      against that venue's own typical peak — 100 means "as busy as this place
-//      gets", not "full". A human answering "Very Busy" is reporting perceived
-//      crowding against their own expectations, with no venue normalisation in
-//      it at all. A quiet neighbourhood bar at its Saturday peak is busyness
-//      100 and will be reported "Moderate" by most people who go there. That
-//      error is not noise; it correlates with venue capacity and category, so
-//      it would enter the model as a systematic bias on exactly the venues the
-//      corpus is thinnest on.
-//   2. THE CONSTANTS THAT LOOK LIKE A MAPPING ARE A DISPLAY CONVENTION.
-//      `crowdEngine.CROWD_LEVEL_TO_SCORE = {1:20, 2:50, 3:80}` (mirrored in the
-//      SQL of mlPredictor.getVenueFeedback and in the aggregate join in this
-//      file) exists to blend a human report into a 0-100 number shown on a
-//      card. Its own comment defends the SPAN, because the calibration guard
-//      rails are derived from it — not the values. Reusing it as ground truth
-//      would promote a UI constant to a measurement, which is the same move as
-//      the 85%-confidence figure MODEL-METRICS.md exists to stop.
-//   3. IT CANNOT BE FITTED, BECAUSE THE CALIBRATION PAIRS DO NOT EXIST. The
-//      honest way to get this mapping is to measure it: take moments where a
-//      verified report and a BestTime observation describe the same
-//      (venue, dow, hour, date) and read off the conditional distribution of
-//      busyness_pct given crowd_level. There are zero verified feedback rows
-//      today, so there are zero such pairs. A mapping asserted before the pairs
-//      exist can never be checked against the pairs afterwards, because the
-//      model trained on it will have already moved.
-//   4. THE DELTA LABEL MAKES A POINT MAPPING ACTIVELY POISONOUS. This is a
-//      delta model: prepare_features trains on `busyness_pct - baseline`. With
-//      only three possible label values, `delta = map(level) - baseline` is,
-//      across a corpus whose baselines span 0-100, dominated by `-baseline`. Its
-//      correlation with the baseline is -1 by construction. The model has
-//      several features from which the baseline is largely recoverable
-//      (category_baseline, refined_category_baseline, the smoothed neighbour
-//      hours, neighbor_baseline_same_hour), so on this subpopulation the
-//      loss-minimising thing to learn is "predict minus the baseline" — and
-//      that is a rule about our own anchor, learned from human reports, that
-//      would then be applied to every venue the model serves.
-//
-// WHAT WOULD MAKE IT JUSTIFIABLE, smallest change first (see the report):
-//   a. venue_feedback needs the venue-local calendar DATE of the report, so a
-//      report and a BestTime observation of the same moment can be joined and
-//      the mapping measured. It is derivable today from
-//      `created_at AT TIME ZONE ml_venues.timezone` — which is what this file
-//      does — but only for venues in ml_venues; a stored column would cover
-//      the rest and would not depend on a join.
-//   b. Better, and it removes the mapping problem instead of measuring it:
-//      ask the venue-relative question. "Compared to a normal Friday here, was
-//      it quieter / about the same / busier?" is a report about the DELTA,
-//      which is what the model actually predicts, and it needs no absolute
-//      scale and no per-venue normalisation. It is a copy change to one sheet
-//      in App.js plus one column. Its sign is checkable against BestTime the
-//      day the first pair lands, which is more than any 0-100 mapping offers.
-//
-// So: an operator who has done the measurement supplies the mapping explicitly
-// and it is recorded in the run log. Nothing here fills it in.
-// ---------------------------------------------------------------------------
+// `venue_feedback.crowd_level` is 1 / 2 / 3, rendered in the app as "Quiet" / "Moderate"
+// / "Very Busy".
 const FEEDBACK_MAP_REQUIRED_MESSAGE =
   `REFUSED: ${FEEDBACK_ENABLE_ENV} is set but ${FEEDBACK_CROWD_MAP_ENV} is not. `
   + 'There is no default and there must not be one. crowd_level is a 3-point human '
@@ -756,9 +313,6 @@ function parseFeedbackCrowdMap(raw) {
   }
   const keys = Object.keys(parsed).sort();
   // Exactly the domain of the CHECK constraint on venue_feedback.crowd_level.
-  // A partial map is refused rather than treated as "skip the missing level":
-  // silently dropping every "Very Busy" report would bias the corpus toward
-  // quiet nights, which is the direction that flatters the metrics.
   if (keys.join(',') !== '1,2,3') {
     throw new Error(
       `${FEEDBACK_CROWD_MAP_ENV} must have exactly the keys "1", "2", "3" `
@@ -791,36 +345,7 @@ function feedbackExportRequested(env = process.env) {
   return v === '1' || v === 'true' || v === 'yes';
 }
 
-// ---------------------------------------------------------------------------
-// THE CLOCK. venue_feedback.day_of_week / hour are BUCKET KEYS on the VENUE's
-// wall clock (routes/feedback.js venueLocalDayHour), and migration 021
-// backfilled every row that predated that fix. ml_training_data.hour has been
-// on the venue-local clock since migration 023. So the two agree — but that is
-// a claim about two migrations having run, and PRE-RETRAIN-AUDIT finding 13
-// named exactly this as the risk in doing what this file now does ("that is a
-// fourth clock; do not do it until finding #0.1 is resolved"). It is resolved,
-// and it is CHECKED rather than assumed: 021's own predicate is "the stored
-// keys disagree with created_at rendered in the venue's zone", which is a fixed
-// point of the current write path, so a single disagreeing row proves 021 has
-// not run on this database and the export REFUSES.
-//
-// The join to pg_timezone_names is not decoration either: `AT TIME ZONE` raises
-// on a zone string Postgres does not know, and one typo'd row in ml_venues
-// would otherwise abort the whole query. Rows it excludes are counted by the
-// census as `no_usable_timezone` rather than disappearing.
-//
-// THE REPORT'S MOMENT (migration 136, 2026-11-06). A report its plan's window
-// counts is bucketed under the plan's start on the venue's clock
-// (routes/feedback.js, the plan window), because "How was it?" is about the
-// night and now counts when answered the morning after.
-// observed_at holds that instant and created_at still says when it was typed,
-// so the date and the bucket check read observed_at where it is set. Without
-// that, every morning-after report would be dated a day late and fail the
-// clock check as if migration 021 had not run. `observedAt` says whether the
-// column exists: naming a column the database lacks is a hard SQL error, so
-// runExport probes for it (columnsPresent) and a database before 136 reads
-// created_at alone, which is every row it can hold.
-// ---------------------------------------------------------------------------
+// ml_training_data.hour has been on the venue-local clock since migration 023.
 function feedbackMomentSql(alias, observedAt) {
   return observedAt
     ? `COALESCE(${alias}.observed_at, ${alias}.created_at)`
@@ -887,16 +412,8 @@ function feedbackCandidateQuery(city, { includeHarvested = false, observedAt = f
   };
 }
 
-// Group candidate rows into one training row per (venue, dow, hour, date), one
-// vote per reporter.
-//
-// ONE VOTE PER ACCOUNT, for the reason crowdEngine.usableCalibrationReports
-// gives: a single account that filed six reports for the same venue-hour used
-// to arrive as six independent voices, which both cleared any sample floor by
-// itself and pushed the blend weight up the ladder. Newest report per user_id
-// wins — an account revising its own opinion is one opinion. A NULL user_id
-// counts individually, matching that function; venue_feedback.user_id CASCADEs
-// on account deletion so no such row exists today.
+// Group candidate rows into one training row per (venue, dow, hour, date), one vote per
+// reporter.
 function groupFeedbackCells(rows) {
   const cells = new Map();
   for (const row of rows) {
@@ -914,11 +431,7 @@ function groupFeedbackCells(rows) {
   return [...cells.values()];
 }
 
-// Every exclusion reason this path can produce. Two kinds, and the difference
-// is the whole doctrine:
-//   ABSENCE  — the row is fine, we just cannot place it. Counted, logged, skipped.
-//   CORRUPT  — the row contradicts something the schema or a migration
-//              guarantees. Stops the run; a counted skip would hide it.
+// Every exclusion reason this path can produce.
 const FEEDBACK_EXCLUSION_REASONS = {
   no_observation_date: { kind: 'absence', why: 'created_at (and observed_at) is NULL, so the venue-local date of the report is unknowable and the row cannot be dated, holiday-stamped or joined to a moment' },
   no_venue_attributes: { kind: 'absence', why: 'the venue has no ml_training_data row, so it has no venue_category — it is in none of the category-baseline cells and cannot be featurised' },
@@ -964,23 +477,8 @@ function feedbackCellToTrainingRow(cell, crowdMap) {
       price_level: meta.price_level,
       rating: meta.rating,
       review_count: meta.review_count,
-      // NO WEATHER, NO EVENTS. Nothing recorded either at the moment the report
-      // describes, and both are unrecoverable after the fact. Empty, never 0:
-      // 0°C and "no reading" are different facts, and recover_weather_codes
-      // already treats a missing reading honestly (weather_unknown).
-      // KNOWN BLOCKER, stated rather than papered over: prepare_features.py
-      // ends with a fillna(0) over the feature columns, which WOULD assert 0°C
-      // and drive the climate-anomaly feature hard negative on every one of
-      // these rows. That imputation has to become provenance-aware before a
-      // user_report row may train. It is in the handoff.
-      //
-      // is_raining, event_nearby and has_nearby_event used to be
-      // written `false` here while the comment above them said "empty, never
-      // 0". They were the fabrication the comment was warning about: a hard
-      // negative observation on three channels nobody checked, asserted by the
-      // same block that says it checked nothing. They are empty now, and
-      // events_observed = 0 states positively that no event lookup happened
-      // for these rows rather than leaving it to be inferred.
+      // Nothing recorded either at the moment the report describes, and both are
+      // unrecoverable after the fact.
       temperature: null,
       humidity: null,
       wind_speed: null,
@@ -1000,24 +498,12 @@ function feedbackCellToTrainingRow(cell, crowdMap) {
       total_nearby_attendance: null,
       nearest_event_type: null,
       baseline_busyness: meta.baseline_busyness,
-      // A human report is an observation of ONE MOMENT, not a synthetic typical
-      // week, so is_realtime=1 is the truthful value of that column and the
-      // weekly 0.05 pool would be a lie about what the row is. What separates
-      // this row from a BestTime live reading is label_provenance, which is
-      // what the weight ladder is keyed on.
       collection_mode: 'realtime',
       busyness_pct: busyness,
       city: meta.city,
       google_types: meta.google_types,
       latitude: meta.latitude,
       longitude: meta.longitude,
-      // THE FEEDBACK-AS-FEATURE CHANNEL IS OFF FOR THESE ROWS. The per-venue
-      // aggregate contains the very reports that produced this label, and
-      // avg_prediction_error is `mapped(crowd_level) - predicted_score`, i.e.
-      // this row's own label minus a model output. Empty rather than 0 so the
-      // CSV records "not supplied"; prepare_features will read NaN and fill it
-      // with the same 0 a venue with no feedback gets, which is the correct
-      // encoding of "this channel says nothing about this row".
       avg_user_crowd: null,
       user_feedback_count: null,
       avg_prediction_error: null,
@@ -1029,10 +515,6 @@ function feedbackCellToTrainingRow(cell, crowdMap) {
   };
 }
 
-// The census. Runs on EVERY export whether the path is enabled or not, for the
-// same reason the round-20 provenance census does: the number that matters is
-// the day it stops being zero, and the only way that day gets noticed is if the
-// export says so out loud every time.
 async function feedbackCensus(db, hasVerifiedColumn, { observedAt = false } = {}) {
   if (!hasVerifiedColumn) {
     return { available: false };
@@ -1186,26 +668,7 @@ function liveHourStart(row) {
   return Number.isInteger(n) && n >= 0 && n <= 23 ? n : '';
 }
 
-// The corpus contract, 48 columns, in exactly this order. (45 until
-// 2026-09-26, when migration 094's three live-answer columns were appended on
-// the same carried-not-featurised terms as the three before them.)
-//
-// prepare_features.py's EXPORT_COLUMNS is the same list and the two are pinned
-// against each other by __tests__/mlPipelineContracts.test.js and
-// __tests__/mlExportContracts.test.js. rowToCsv() above must emit one field per
-// entry here, in this order — a column added to one and forgotten in the other
-// shifts every field after it and still produces a file pandas will read.
-//
-// An earlier change's two additions are APPENDED, deliberately. Every column an older
-// reader knows keeps its index, so the growth cannot silently re-point a
-// positional consumer; and a pre-round-20 CSV fails require_export_columns by
-// NAME rather than by arriving one field short somewhere in the middle. An earlier change's events_observed is appended for the same reason and on the same terms:
-// carried, never featurised, and its absence is an error rather than a silent
-// training run on a corpus whose negatives cannot be checked.
-//
-// Keep this a flat array of single-quoted literals with no comments inside it:
-// the contract tests parse it out of the source text, and any other quoted
-// string between the brackets would be read as a column name.
+// The corpus contract, 48 columns, in exactly this order.
 const HEADER = [
   'venue_id',
   'day_of_week', 'hour', 'month', 'season',
@@ -1286,10 +749,8 @@ async function preflight(db, log = console.log) {
     undeclaredWeekly = undeclared;
   }
 
-  // Not a refusal: FLOCK_CALENDAR_POLICY=drop is a legitimate (if unreleasable)
-  // way to run without these. But prepare_features.py raises on the first
-  // undated row, and finding that out AFTER a full export is an hour wasted, so
-  // the count is reported here.
+  // Not a refusal: FLOCK_CALENDAR_POLICY=drop is a legitimate (if unreleasable) way to
+  // run without these.
   const { rows: [calendarGaps] } = await db.query(
     `SELECT COUNT(*)::bigint AS total,
             COUNT(*) FILTER (WHERE month IS NULL OR month = 0)::bigint AS no_month,
@@ -1298,14 +759,8 @@ async function preflight(db, log = console.log) {
       WHERE busyness_pct IS NOT NULL`
   );
 
-  // An earlier change coverage census. Not a refusal and it must never become one: BOTH
-  // columns are empty on 100% of the corpus today, and a gate on them would
-  // block every retrain until a new collection run finishes. It is a REPORT,
-  // because the number that matters is the day it stops being zero — and the
-  // only way that day is noticed is if the export says so out loud every time.
-  //
-  // Restricted to realtime rows because that is the only population either
-  // column describes; a weekly row leaving both NULL is the design, not a gap.
+  // Restricted to realtime rows because that is the only population either column
+  // describes; a weekly row leaving both NULL is the design, not a gap.
   const provenance = await labelCoverage(db, optional);
   const rt = Number(provenance.realtime_rows);
   if (rt > 0) {
@@ -1346,14 +801,6 @@ async function preflight(db, log = console.log) {
     }
   }
 
-  // the venue_feedback census. Same doctrine as the round-20 block
-  // above — a REPORT, never a gate, because it is zero on the corpus today and
-  // a gate on it would block every retrain until the product has users.
-  //
-  // `verified` came in with migration 003. Without it there is no way to tell a
-  // presence-verified report from a Sybil one, and every other reader in the
-  // codebase (routes/crowd.js, mlPredictor, the aggregate join above) filters on
-  // it — so its absence disables the label path rather than widening it.
   const feedbackColumns = await columnsPresent(db, 'venue_feedback');
   const feedback = await feedbackCensus(db, feedbackColumns.has('verified'), {
     observedAt: feedbackColumns.has('observed_at'),
@@ -1374,11 +821,8 @@ async function preflight(db, log = console.log) {
     }
   }
 
-  // migration 044's provenance column on the owner-context side. The
-  // owner query names it directly, and naming a column that does not exist is a
-  // hard SQL error, so it is probed rather than assumed, same rule as the
-  // ml_training_data optionals. A database on 036 but not 044 exports owner
-  // rows with the provenance field empty, which is the truth about them.
+  // A database on 036 but not 044 exports owner rows with the provenance field empty,
+  // which is the truth about them.
   const ownerContextColumns = await columnsPresent(db, 'venue_owner_report_context');
   const ownerContext = { events_observed: ownerContextColumns.has('events_observed') };
   if (ownerContextColumns.size > 0 && !ownerContext.events_observed) {
@@ -1387,13 +831,8 @@ async function preflight(db, log = console.log) {
       + 'may be a Ticketmaster answer or may be a timeout, and nothing recorded which.');
   }
 
-  // every distinct nearest_event_type in the labelled corpus, and
-  // which of them the model's one-hot cannot describe. eventService.js wrote
-  // 'concert' for the Music segment and 'film' for Film until 2026-09-04, and
-  // collectRealtime.js copied it into this column from 2026-09-01, so 1,964
-  // live rows carried a level that has no etype slot. prepare_features.py maps
-  // those two by their exact reading and refuses any other; this is where the
-  // export says so before a two-hour run rather than after.
+  // prepare_features.py maps those two by their exact reading and refuses any other; this
+  // is where the export says so before a two-hour run rather than after.
   const eventTypes = await eventTypeCensus(db);
   if (eventTypes.values.length > 0) {
     log(`[Export] Event types: ${eventTypes.values.map((v) => `${v.type} (${v.rows})`).join(', ')}.`);
@@ -1409,9 +848,8 @@ async function preflight(db, log = console.log) {
   return { optional, undeclaredWeekly, calendarGaps, provenance, feedback, events, ownerContext, eventTypes };
 }
 
-// one GROUP BY over the labelled rows that carry a type. A few
-// thousand rows carry one, so the aggregate is cheap even though the scan is
-// the same full pass the other censuses make.
+// A few thousand rows carry one, so the aggregate is cheap even though the scan is the
+// same full pass the other censuses make.
 async function eventTypeCensus(db) {
   const { rows } = await db.query(
     `SELECT nearest_event_type AS type, COUNT(*)::bigint AS rows
@@ -1425,21 +863,8 @@ async function eventTypeCensus(db) {
   return { values, outside };
 }
 
-// One pass, both counts, and NULL-safe against a database missing either
-// column: a column that does not exist cannot be named in SQL at all, so the
-// absent case selects a literal 0 rather than erroring the way the removed
-// ALTER TABLE used to paper over.
-//
-// COST, stated rather than assumed: this is a second sequential scan of
-// ml_training_data (~1 GB, 3.9M rows) on top of the calendar-gap count above,
-// so a handful of seconds ahead of a two-hour export. It is deliberately not
-// folded into that query — the two answer unrelated questions and this one has
-// to build its column list conditionally — and a handful of seconds is not a
-// reason to make either harder to read or to test.
-//
-// COUNT(vendor_forecast_pct), not a SUM over a truthiness test: COUNT of a
-// column counts NON-NULLS, so a stored forecast of 0 is counted. A row where
-// the vendor predicted an empty venue is a row that HAS a forecast.
+// COUNT(vendor_forecast_pct), not a SUM over a truthiness test: COUNT of a column counts
+// NON-NULLS, so a stored forecast of 0 is counted.
 async function labelCoverage(db, optional) {
   const named = optional.label_source
     ? `COUNT(*) FILTER (WHERE label_source IN ('live', 'forecast'))::bigint`
@@ -1457,22 +882,6 @@ async function labelCoverage(db, optional) {
   return row;
 }
 
-// An earlier change event-provenance census, per city, on every export.
-//
-// The number this reports is the one the corpus was missing for its entire
-// life, and it is not a number any single-row check could have surfaced: a city
-// where EVERY row says has_nearby_event = false is not a quiet city, it is a
-// city whose events were never collected, and the only way to see that is to
-// group. 22 of 34 cities were in that state on 2026-08-20.
-//
-// A REPORT, never a refusal, for labelCoverage's reason: events_observed is
-// NULL on 100% of the corpus until enrichWithEvents.js next runs, so a gate
-// would block every retrain on a fact about the past that cannot be changed.
-// What it must do is be impossible to miss.
-//
-// COST: one more sequential scan of ml_training_data with a hash aggregate over
-// 34 groups, seconds against a two-hour export, deliberately not folded into the
-// calendar-gap query because the two answer unrelated questions.
 async function eventProvenanceCensus(db, optional) {
   const observed = optional.events_observed
     ? `COUNT(*) FILTER (WHERE t.events_observed IS TRUE)::bigint`
@@ -1506,15 +915,8 @@ async function eventProvenanceCensus(db, optional) {
   };
 }
 
-// fs.WriteStream.write() returns false when its buffer is full and the rest is
-// held in memory until the OS catches up. The old loop ignored that and ran
-// synchronously, so an entire city's CSV — hundreds of MB — accumulated in the
-// process before a single byte reached the disk. Await the drain.
-//
-// BOTH listeners are removed on either outcome. A `once('error', reject)` that
-// is only removed when it fires accumulates one dead listener per drain — tens
-// of thousands of them over a 600 MB file, a MaxListenersExceededWarning at
-// eleven, and an array that grows for the whole run.
+// fs.WriteStream.write() returns false when its buffer is full and the rest is held in
+// memory until the OS catches up.
 function write(stream, chunk) {
   if (stream.write(chunk)) return null;
   return new Promise((resolve, reject) => {
@@ -1536,15 +938,7 @@ function finished(stream) {
 
 let cursorSeq = 0;
 
-// Stream one city through a server-side cursor. `pool.query()` buffers the
-// WHOLE result set as JS objects before returning — for the largest city that
-// is hundreds of thousands of ~40-field objects, and the failure mode is an
-// out-of-memory crash two thirds of the way through a two-hour export.
-// THE LABEL QUARANTINE (services/labelQuarantine.json, 2026-11-27). A realtime
-// row labelled live and dated inside a quarantined window is a value the
-// provider made from its own forecast, so the export leaves it out of both
-// files and counts it; prepare_features.py refuses a file that still holds one.
-// --include-quarantined keeps them, for an analysis that knows what they are.
+// Stream one city through a server-side cursor.
 function isQuarantinedRow(row) {
   return row.collection_mode === 'realtime'
     && labelSource(row) === 'live'
@@ -1592,18 +986,8 @@ async function exportCity(pool, city, stream, optional, onRows,
   return written;
 }
 
-// ---------------------------------------------------------------------------
-// The export itself.
-//
-// PARTIAL OUTPUT IS THE ENEMY. prepare_features.py's contract check reads the
-// HEADER and the column count — a CSV truncated by a full disk, a killed
-// process or a dropped connection passes that check and trains a model on a
-// silently shortened corpus. So both files are written to `.partial` paths and
-// renamed only after the streams have flushed, and the final paths are deleted
-// FIRST so a failed run leaves no file at all rather than the previous run's.
-// ---------------------------------------------------------------------------
-// How many venues and labelled rows the harvested choice covers, read before
-// anything is written so the log says what the CSV does and does not hold.
+// How many venues and labelled rows the harvested choice covers, read before anything is
+// written so the log says what the CSV does and does not hold.
 async function harvestedCensus(db) {
   const { rows: [r] } = await db.query(
     `SELECT COUNT(DISTINCT v.id)::bigint AS venues, COUNT(t.id)::bigint AS rows
@@ -1621,10 +1005,7 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
   const trainTmp = `${trainPath}.partial`;
   const holdoutTmp = `${holdoutPath}.partial`;
 
-  // FIRST, before anything can fail: the previous run's files go. A refusal or
-  // a crash must never leave a readable training_data.csv behind — it has the
-  // right header and the right 44 columns, so prepare_features.py accepts it,
-  // and the retrain silently runs on the corpus the last export saw.
+  // FIRST, before anything can fail: the previous run's files go.
   for (const p of [trainPath, holdoutPath, trainTmp, holdoutTmp]) {
     fs.rmSync(p, { force: true });
   }
@@ -1670,9 +1051,8 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
       : `its live rows are left out. ${INCLUDE_QUARANTINED_FLAG} keeps them for an analysis.`));
   const cityCounts = {};
 
-  // Resolved BEFORE a single byte is written: an operator who set the
-  // flag without a mapping must find out in the first second, not after a
-  // two-hour vendor export.
+  // Resolved BEFORE a single byte is written: an operator who set the flag without a
+  // mapping must find out in the first second, not after a two-hour vendor export.
   const feedbackEnabled = feedbackExportRequested();
   let crowdMap = null;
   const feedbackCounters = newFeedbackCounters();
@@ -1693,10 +1073,6 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
       + 'labelProvenance(). That interlock is why this cannot silently reach training.');
   }
 
-  // An earlier change — owner-slider readings, same shape as the feedback path: env-
-  // gated, censused every run either way, and refused downstream by name until
-  // prepare_features.py gains the 'owner_report' tier (OWNER_LABEL_WEIGHT,
-  // 0.10 — the handoff in ownerLabelExport.js owns the argument).
   const ownerEnabled = ownerLabels.ownerExportRequested();
   const ownerCounters = ownerLabels.newOwnerCounters();
   const ownerCensusResult = await ownerLabels.ownerCensus(pool);
@@ -1782,9 +1158,7 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
       }
     }
 
-    // A corrupt row is never a counted skip. Reported AFTER every city so the
-    // message names all of them at once instead of one per re-run, and thrown
-    // before the .partial files are renamed, so a refused run leaves no CSV.
+    // A corrupt row is never a counted skip.
     if (feedbackCounters.corrupt.length > 0) {
       const byReason = {};
       for (const c of feedbackCounters.corrupt) byReason[c.reason] = (byReason[c.reason] || 0) + 1;
@@ -1885,9 +1259,7 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
   };
 }
 
-// The pool is built HERE, not at module load. Requiring this file used to run
-// dotenv against backend/.env — which points at the live Railway database — and
-// construct a pg Pool as a side effect of an `import`.
+// The pool is built HERE, not at module load.
 function createPool() {
   require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env') });
   if (!process.env.DATABASE_URL && process.env.PGHOST) {
