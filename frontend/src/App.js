@@ -27,7 +27,7 @@ import { hasVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 // The reasoning, and everything the token has to survive, is in the service.
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
-import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, deleteCalendarEvent } from './services/api';
+import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
 import { liftReaders } from './services/flockReaders';
@@ -116,6 +116,7 @@ import NestDock, { NEST_DOCK_EXTRA, contentBelow } from './components/nest/NestD
 import { birdieChips, fullChatChips, BUSY_NOW, SPOT_TONIGHT, HEAD_OUT, BILL } from './lib/birdieChips';
 import { pickHero, whenLine, shortWhen, alsoLine, comingGroups, stillOpen, showComingLabels, cardTime } from './lib/nestTime';
 import { inDayOrder } from './lib/planDay';
+import { inkOf } from './lib/eventCategory';
 import { heroAction, heroFaces, heroNames, heroStatus, placeLine, planChip } from './lib/nestHero';
 
 
@@ -5958,6 +5959,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [newEventVenue, setNewEventVenue] = useState('');
   const [newEventTime, setNewEventTime] = useState('');
   const [newEventCategory, setNewEventCategory] = useState('social');
+  // The saved event the form is changing and the day it is on; null while the form adds one.
+  const [calendarEdit, setCalendarEdit] = useState(null);
+  const [newEventDate, setNewEventDate] = useState('');
+  const calendarEditRef = useRef(null);
+  calendarEditRef.current = calendarEdit;
+  const closeEventForm = useCallback(() => {
+    if (calendarEditRef.current) setNewEventCategory('social');
+    setShowAddEvent(false);
+    setCalendarEdit(null);
+    setNewEventTitle('');
+    setNewEventVenue('');
+    setNewEventTime('');
+  }, []);
 
   // Load persisted calendar events when Plans is opened (server is source of truth).
   const [calendarLoading, setCalendarLoading] = useState(true);
@@ -8141,9 +8155,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     })
     .filter(Boolean) : NO_FLOCK_EVENTS), [calendarSourceFlocks, colors.navy]);
 
+  const plansRows = useMemo(
+    () => [...calendarEvents.map(e => ({ ...e, color: inkOf(e.color, colors) })), ...flockCalendarEvents],
+    [calendarEvents, flockCalendarEvents, colors],
+  );
   const getEventsForDate = useCallback(
-    (dateStr) => inDayOrder([...calendarEvents, ...flockCalendarEvents].filter(e => e.date === dateStr)),
-    [calendarEvents, flockCalendarEvents],
+    (dateStr) => inDayOrder(plansRows.filter(e => e.date === dateStr)),
+    [plansRows],
   );
 
   const removedTempCalendarIdsRef = useRef(new Set());
@@ -8198,9 +8216,32 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const removeCalendarEvent = useCallback((event) => {
     if (!event) return;
     setCalendarEvents(prev => prev.filter(e => e.id !== event.id));
+    if (calendarEditRef.current?.id === event.id) closeEventForm();
     if (typeof event.id !== 'number') { removedTempCalendarIdsRef.current.add(event.id); return; }
     deleteSavedCalendarEvent(event);
-  }, [deleteSavedCalendarEvent]);
+  }, [deleteSavedCalendarEvent, closeEventForm]);
+
+  // A refused change leaves the form open, so what was typed is still there to send again.
+  const saveCalendarEvent = useCallback((event, fields) => {
+    const close = () => { if (calendarEditRef.current?.id === event.id) closeEventForm(); };
+    calendarWritesRef.current += 1;
+    return updateCalendarEvent(event.id, fields).then((saved) => {
+      calendarWritesRef.current += 1;
+      setCalendarEvents(prev => prev.map(e => (e.id === event.id ? saved : e)));
+      close();
+    }).catch((err) => {
+      calendarWritesRef.current += 1;
+      if (err?.sessionExpired) return;
+      if (err?.status === 404) {
+        setCalendarEvents(prev => prev.filter(e => e.id !== event.id));
+        close();
+        showToast('That event was already removed.', 'error');
+        return;
+      }
+      const lead = "That change didn't save.";
+      showToast(`${lead} ${userMessage(err, 'Try again.')}`, 'error');
+    });
+  }, [showToast, closeEventForm]);
 
   // Every reader in this file already guards.
   const addMessageToFlock = useCallback((flockId, message) => {
@@ -16162,8 +16203,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           calendarError,
           calendarLoading,
           calendarMonth,
+          closeEventForm,
           colors,
           confirmClick,
+          calendarEdit,
           feedScroll,
           flocksError,
           flocksLoading,
@@ -16176,15 +16219,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           loadCalendar,
           loadFlocks,
           newEventCategory,
+          newEventDate,
           newEventTime,
           newEventTitle,
           newEventVenue,
           removeCalendarEvent,
+          saveCalendarEvent,
           selectedDate,
           setCalendarMonth,
           setCurrentScreen,
           setCurrentTab,
+          setCalendarEdit,
           setNewEventCategory,
+          setNewEventDate,
           setNewEventTime,
           setNewEventTitle,
           setNewEventVenue,

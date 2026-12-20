@@ -69,8 +69,10 @@ const Plans = ({ events = [], day, open = false, onRemember = () => {} }) => {
       calendarError=""
       calendarLoading={false}
       calendarMonth={calendarMonth}
+      closeEventForm={() => setShowAddEvent(false)}
       colors={{}}
       confirmClick={() => {}}
+      calendarEdit={null}
       feedScroll={feedScroll}
       flocksError=""
       flocksLoading={false}
@@ -150,10 +152,10 @@ test('an empty day does not sit under the open form, and the box still remembers
 });
 
 /* ── App.js ─────────────────────────────────────────────────────────────── */
-test('a list read before an add or a remove does not replace it', () => {
+test('a list read before an add, a change or a remove does not replace it', () => {
   expect(APP).toMatch(/if \(calendarWritesRef\.current !== writes\) return read\(\);/);
   expect(APP).toMatch(/\.\.\.prev\.filter\(e => typeof e\.id !== 'number'\)\]\);/);
-  expect(APP.match(/calendarWritesRef\.current \+= 1;/g)).toHaveLength(6);
+  expect(APP.match(/calendarWritesRef\.current \+= 1;/g)).toHaveLength(9);
 });
 
 test('removing an event that is already gone leaves it gone', () => {

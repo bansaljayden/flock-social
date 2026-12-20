@@ -64,6 +64,58 @@ test('Add on Plans shows its form, and what is added is listed in time order', a
   expect(errors).toEqual([]);
 });
 
+test('an event on Plans can be changed, and a save that fails keeps what was typed', async ({ page }) => {
+  const errors = await land(page, 'plansedit');
+  const plans = page.getByRole('button', { name: 'Plans', exact: true });
+  const nextMonth = async () => {
+    await plans.click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+  };
+  await nextMonth();
+  await page.getByRole('button', { name: '10', exact: true }).click();
+
+  const tag = randomTag(5);
+  await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+  await page.getByRole('textbox', { name: 'Event title' }).fill(`Dinner ${tag}`);
+  await page.getByLabel('Time', { exact: true }).fill('18:30');
+  await page.getByRole('button', { name: 'Dining', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+
+  await page.getByRole('button', { name: `Edit Dinner ${tag}` }).click();
+  const title = page.getByRole('textbox', { name: 'Event title' });
+  await expect(title).toHaveValue(`Dinner ${tag}`);
+  await expect(page.getByLabel('Time', { exact: true })).toHaveValue('18:30');
+  await expect(page.getByRole('button', { name: 'Dining', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await title.fill(`Late dinner ${tag}`);
+  await page.getByRole('textbox', { name: 'Venue (optional)' }).fill('The corner table');
+  await page.getByLabel('Time', { exact: true }).fill('20:45');
+  await page.getByRole('button', { name: /^12(,|$)/ }).click();
+  await expect(page.getByLabel('Day', { exact: true })).toHaveValue(/-12$/);
+
+  const saves = (url) => /^\/api\/calendar\/\d+$/.test(url.pathname);
+  await page.route(saves, (route) => route.abort('connectionrefused'));
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText("That change didn't save.")).toBeVisible();
+  await expect(title).toHaveValue(`Late dinner ${tag}`);
+  await page.unroute(saves);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  const moved = page.getByRole('button', { name: `Edit Late dinner ${tag}` });
+  await expect(moved).toBeVisible();
+  await expect(title).toHaveCount(0);
+
+  await page.reload();
+  await nextMonth();
+  await page.getByRole('button', { name: /^12, has plans/ }).click();
+  await expect(moved).toBeVisible();
+  await expect(page.getByText(/8:45.PM/).first()).toBeVisible();
+  await expect(page.getByText('The corner table').first()).toBeVisible();
+  await page.getByRole('button', { name: /^10(,|$)/ }).click();
+  await expect(moved).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('the keyboard does not cover the Plans form', async ({ page }) => {
   const errors = await land(page, 'planskeys');
   await page.getByRole('button', { name: 'Plans', exact: true }).click();

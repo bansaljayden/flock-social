@@ -56,7 +56,8 @@ test('the detail sheet says when the rest did not load, and keeps the distance',
 });
 
 test('the add form says what it needs, and the server names its limits', () => {
-  expect(calendarScreen).toMatch(/disabled=\{!newEventTitle\.trim\(\)\}/);
+  expect(calendarScreen).toMatch(/const canSubmit = !!newEventTitle\.trim\(\) &&/);
+  expect(calendarScreen).toMatch(/disabled=\{!canSubmit\}/);
   expect(calendarScreen).toMatch(/maxLength=\{120\} initialValue=\{newEventTitle\}/);
   expect(calendar).toMatch(/Keep the title under 120 characters/);
 });
