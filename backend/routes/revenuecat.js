@@ -5,22 +5,11 @@ const proBilling = require('../services/proBilling');
 
 const router = express.Router();
 
-// RevenueCat authenticates with a static shared secret in an Authorization
-// header. It is NOT a signature over the body, and nothing about the payload is
-// verified: whoever holds the header value can send any event they like about
-// any account they like. That single fact sets the shape of everything below.
-//
-//   * Body integrity is not a thing that exists to be checked. A "mutated body
-//     with a valid signature" is not a distinct attack here, and neither is a
-//     replayed request: an attacker who can replay one captured request already
-//     holds the header it carried, and with the header they can forge a fresh
-//     request instead. A nonce cache or a timestamp window would bound nothing
-//     the secret does not already bound. Order is a real limit, only without
-//     the API key; see the foot of this file.
-//
-// Constant time, because /api/revenuecat is deliberately mounted with no rate
-// limiter (webhook retries must never be throttled) and there is therefore
-// nothing at all slowing down somebody timing this compare byte by byte.
+// RevenueCat sends a static shared secret in the Authorization header, not a signature over the
+// body: whoever holds it can send any event about any account, so checking the body or a timestamp
+// would add nothing.
+// Compared in constant time, because this route has no rate limiter (webhook retries must never be
+// throttled).
 function constantTimeEquals(presented, expected) {
   const a = Buffer.from(presented, 'utf8');
   const b = Buffer.from(expected, 'utf8');
@@ -118,19 +107,9 @@ function noteRefusal(reason) {
 // client reads (frontend/src/services/purchases.js -> entitlements.active['pro']).
 const PRO_ENTITLEMENT = process.env.REVENUECAT_ENTITLEMENT_ID || 'pro';
 
-// users.id is SERIAL, i.e. int4. `parseInt` on its own says nothing about that
-// range, so `{"app_user_id": "99999999999"}` reached `WHERE id = $2` as
-// 99999999999 and came back a Postgres 22003 — a 500. RevenueCat treats a 5xx as
-// a delivery failure and retries it, so a payload that can NEVER succeed is
-// retried on their schedule until they give up, and the 500 sits in our logs
-// looking like an outage. A caller-supplied id outside the column's range is a
-// client error and has to be answered as one, the first time.
-//
-// Strict digits, too. `parseInt('4242junk')` is 4242, which means a mangled id
-// silently resolved to a REAL user's row and flipped their is_premium. The one
-// producer of this field is our own client calling Purchases.logIn(userId) with
-// the numeric Flock user id, so a value that is not exactly digits is not an id
-// we should be guessing at.
+// users.id is an int4, so an id past its range is a client error and not a 500, which would make
+// RevenueCat retry it until it gives up. Digits only, too: parseInt('4242junk') is 4242, a real
+// account. Our own client sends the numeric user id (Purchases.logIn).
 const MAX_INT4 = 2147483647;
 function userIdFrom(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -292,14 +271,9 @@ router.post('/webhook', async (req, res) => {
         return res.json({ ok: true, ignored: 'sandbox' });
       }
 
-      // An id on BOTH sides keeps its entitlement and is never revoked on the
-      // way through. A subscriber's alias set is "every app_user_id this SDK has
-      // been logged in as", so an overlap is ordinary rather than exotic. The
-      // two statements below are separate and not in one transaction, so
-      // revoking first and granting second left that account reading
-      // is_premium = false in between — and every entitlement check in
-      // services/entitlements.js is a fresh read with no cache, so a request
-      // landing in that window showed a paying subscriber the upgrade sheet.
+      // An id on both sides keeps its entitlement: an alias set is every app_user_id the SDK has
+      // been logged in as, so an overlap is ordinary. The two statements below are separate, and
+      // revoking first would show a paying subscriber the upgrade sheet in between.
       const receiving = new Set(getting);
       const revoking = giving.filter((id) => !receiving.has(id));
 
@@ -383,23 +357,11 @@ router.post('/webhook', async (req, res) => {
 
 module.exports = router;
 
-// The one write that asks RevenueCat. Used by the webhook above whenever the
-// API key is configured (through syncFresh, below), by routes/stripeWebhook.js,
-// and by routes/pro.js right after a web checkout so the buyer lands in the app
-// already Pro.
-//
-// One sync per account at a time, and the last one reads last. Every caller
-// writes an absolute is_premium, and two of them can overlap: Stripe's
-// checkout.session.completed beside RevenueCat's own webhook for the same
-// purchase, or a refund's event beside a retried renewal. Unserialised, a
-// slow read taken before the refund could commit after a fast read taken
-// after it and leave a refunded account Pro, with no later event left to
-// correct it. (An earlier version read a "no" twice and never re-read a
-// "yes", which narrowed the window in one direction and left it open in the
-// one that gives Pro away.) So the read happens INSIDE a transaction that
-// holds a per-account advisory lock: a second sync for the same account waits
-// for the first to commit, then reads RevenueCat itself and writes that, so
-// the last write is always the freshest read.
+// The one write that asks RevenueCat: used by the webhook when the API key is set, by
+// routes/stripeWebhook.js, and by routes/pro.js after a web checkout.
+// The read happens inside a transaction that holds a per-account advisory lock, because every
+// caller writes an absolute is_premium: without it, a slow read from before a refund could commit
+// after a fresh one and leave the account Pro.
 const PREMIUM_SYNC_LOCK_NAMESPACE = 81431;
 
 async function syncPremiumFromRevenueCat(userId) {

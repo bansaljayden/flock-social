@@ -1158,12 +1158,14 @@ describe('the read loop', () => {
 
 describe('App.js reads the tables for the dashboard and hands them down', () => {
   const APP = read('App.js');
-  const start = APP.indexOf("// The same sensor's tables, for the same place");
-  const effect = APP.slice(start, APP.indexOf('// The tab a dashboard opens on is the one it was left on', start));
-  const reopen = APP.slice(APP.indexOf('// The tab a dashboard opens on is the one it was left on'), APP.indexOf('// Seed venueInfo from onboarding data'));
+  const start = APP.indexOf('React.useLayoutEffect(() => {\n    setOwnerTables(undefined);');
+  const reopenAt = APP.indexOf("React.useLayoutEffect(() => {\n    if (currentScreen === 'venueDashboard' && venueTab === 'tables'");
+  const effect = APP.slice(start, reopenAt);
+  const reopen = APP.slice(reopenAt, APP.indexOf('if (!pushTablesIntent || !authUser) return;', reopenAt));
 
   test('the read and the reopen rule are found, so the checks below are reading something', () => {
     expect(start).toBeGreaterThan(-1);
+    expect(reopenAt).toBeGreaterThan(start);
     expect(effect).toContain('React.useEffect(');
     expect(reopen).toContain('React.useLayoutEffect(');
   });

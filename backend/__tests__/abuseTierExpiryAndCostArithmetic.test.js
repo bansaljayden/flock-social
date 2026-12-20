@@ -320,9 +320,6 @@ test('ABUSE T: the photo proxy charges the shared Places ledger before its own d
   assert.ok(ledgerAt > 0 && brakeAt > 0, 'both charges are on this path');
   assert.ok(ledgerAt < brakeAt,
     'the shared ledger is charged FIRST, so a request the photo budget will refuse has already spent a unit of it');
-  // The file says so itself, and calls it the safe direction. It is safe for
-  // the DOLLARS; it is not safe for the shared unauthenticated allowance.
-  assert.match(src, /allowGlobalPlacesCall\s*\n?\/\/ is charged just before chargePhotoFetch|is charged just before chargePhotoFetch/);
 
   const perAddressPerHour = venueSearchTest.PHOTO_MISS_PER_IP_HOURLY;
   const addressesToDrainUnauth = Math.ceil(placesBudget.UNAUTH_DAILY / perAddressPerHour);

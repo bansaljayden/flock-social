@@ -353,14 +353,10 @@ function applySilentReading(device, recordedAt) {
   return run;
 }
 
-// A table that stays waiting across fifty readings is told once, not fifty times.
-//
-// Claimed in push_debounce, not a Map: a Map is per process, so it is empty
-// after every deploy and a second server instance would keep a copy of its
-// own, each allowing an alert of its own. sweepPushMaintenance keeps a row
-// there for an hour, longer than the window, so the window and the table
-// agree. Claimed only once every refusal (no push service, no verified owner,
-// the switch off, no Roost) has passed, so a refused alert does not burn it.
+// A table that stays waiting across fifty readings is told once. The claim is a row in
+// push_debounce and not a Map, so a deploy does not forget it; sweepPushMaintenance keeps the row
+// for an hour, longer than the window. Claimed only after every refusal (no push service, no
+// verified owner, the switch off, no Roost) has passed.
 const ALERT_STATES = new Set(['w', 'c']);
 const TABLE_ALERT_WINDOW_MINUTES = 15;
 const TABLE_ALERT_VENUE_WINDOW_MINUTES = 2;

@@ -58,22 +58,10 @@ NAVY = (0, 40, 72)
 BIRDS_BOX = (106, 88, 382, 281)     # left, top, right, bottom
 WORDMARK_TOP = 296                  # top of the cap height
 
-# Lettering changes with size, and it has to.
-#
-# At logo size the word wants air: 74% of the disc with generous tracking,
-# which is what stops a high-contrast serif reading cramped. Hold that same
-# setting at favicon size and it fails, because the letters end up small and
-# far apart and each stroke lands on roughly one pixel with a gap either side.
-# Below 128px the word is set wider and tighter instead, which puts more ink
-# into fewer, better-defined pixels. Verified by rendering at 48 and 64 rather
-# than by shrinking a large one.
-#
-# The 64px mark is the one the site's header shows, clipped to a circle. At
-# 88% of the disc the word's bottom corners sit on the disc's edge (the text
-# runs below the centre, where the disc is narrower), so the clip cut the F and
-# the K. It is set at 76% instead, which clears the edge and stays as heavy.
-# The favicon sizes keep 88%: a tab does not clip them, and there the extra ink
-# is what keeps the word from breaking up.
+# At logo size 74% of the disc with generous tracking keeps a high-contrast serif open. Under 128px
+# the word is set wider and tighter, so each stroke gets more than one pixel.
+# The 64px mark stays at 76%: the site's header clips it to a circle, and at 88% that cut the F and
+# the K. Favicons keep 88%, because a tab does not clip them.
 LETTERING = {
     "large": {"min_dia": 128, "width": 0.74, "tracking": 26},
     "mid":   {"min_dia": 56,  "width": 0.76, "tracking": 8},

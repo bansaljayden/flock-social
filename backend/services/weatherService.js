@@ -69,15 +69,9 @@ const WX_DAILY = 950;
 const WX_PER_MINUTE = 55;
 const WX_PER_USER_HOURLY = 40; // only applied when a userId is supplied
 
-// routes/publicCrowd.js (the marketing demo) and routes/badge.js (the
-// embeddable SVG). Each keeps its own per-IP gate and its own daily request
-// ceiling, and both of those ceilings are 600 (publicCrowd allowDemo's
-// dayCount, and badge's BADGE_DAILY), so between them the doors with nobody
-// behind them could ask for 1200 readings against a WX_DAILY of 950. That is
-// the entire day, spent by callers nobody can identify, after which this
-// function refuses every authenticated crowd score, advisor card and Monday
-// digest until UTC midnight and each of them silently loses its weather factor
-// rather than failing.
+// routes/publicCrowd.js and routes/badge.js have no account behind them, and each allows 600
+// requests a day, together more than WX_DAILY. This is their share, so they cannot spend the
+// readings that signed-in crowd scores, advisor cards and the Monday digest need.
 const WX_UNAUTH_DAILY = 650;
 
 let wxDayKey = new Date().toISOString().slice(0, 10);

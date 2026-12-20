@@ -1051,10 +1051,11 @@ describe('the settings read', () => {
 
 describe('App.js reads the rest of the tab for the dashboard and hands it down', () => {
   const APP = read('App.js');
-  const tabStart = APP.indexOf("// The tables tab's own reads");
-  const settingsStart = APP.indexOf('// The tables settings, read once each time the Settings tab opens');
+  const effectOn = (tab) => APP.indexOf(`React.useEffect(() => {\n    const pid = ownerVenuePlaceId;\n    if (!pid || currentScreen !== 'venueDashboard' || venueTab !== '${tab}'`);
+  const tabStart = effectOn('tables');
+  const settingsStart = effectOn('settings');
   const tabEffect = APP.slice(tabStart, settingsStart);
-  const settingsEffect = APP.slice(settingsStart, APP.indexOf('// The tab a dashboard opens on is the one it was left on', settingsStart));
+  const settingsEffect = APP.slice(settingsStart, APP.indexOf('React.useLayoutEffect(', settingsStart));
 
   test('both effects are found, so the checks below are reading something', () => {
     expect(tabStart).toBeGreaterThan(-1);

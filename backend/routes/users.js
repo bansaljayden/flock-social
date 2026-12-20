@@ -116,15 +116,8 @@ const DETECTED_MIME = {
   webp: 'image/webp',
 };
 
-// multer's other ceilings default to Infinity: `fields`, `parts` and `files` are
-// all unbounded unless they are named. `fileSize` therefore bounded the FILE at
-// 5 MB and bounded the REQUEST at nothing at all: a single multipart body of
-// ordinary text fields (`name=a&name=a&...`, no file part at all) is accumulated
-// into `req.body` by multer's own field handler, one allocation per field, until
-// the client stops sending. That is a gigabyte of heap on a Railway container
-// with a few hundred megabytes of it, from one connection, and the billed-image
-// limiter in server.js cannot help: it refuses REQUESTS, and this is one
-// request. The dyno OOMs and every user is offline while it restarts.
+// multer leaves `fields`, `parts` and `files` unlimited unless they are named, so `fileSize` alone
+// would let one request of text fields fill the heap.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -148,22 +141,11 @@ const upload = multer({
   },
 });
 
-// The avatar ceiling, and the number the user is told Cap the STORED data URL, not just
-// the raw upload.
+// The ceiling on the stored data URL, not only on the raw upload.
 const MAX_AVATAR_DATA_URL_BYTES = 600 * 1024;
 
-// routes/stories.js runs the identical convention.
-//
-// What was wrong is that the conversion lived in someone's head: two literals,
-// no arithmetic between them, so neither could be moved safely and neither a
-// reader nor a test could tell whether they still agreed. It is written down
-// now, and it is written down including the prefix, which is the part that
-// bites here. Base64 is 4 bytes out for every 3 in, so the naive inverse of
-// 600 KB is exactly 450 KB — and a 450 KB photo encodes to exactly 614,400
-// bytes, which is the ceiling to the byte, so `data:image/jpeg;base64,` on the
-// front pushes it over and the advertised number would be one a user cannot
-// actually use. Taking the prefix off first, then rounding the photo size DOWN
-// to a round number, leaves the slack the sentence promises.
+// The photo size the message names, worked out from the stored ceiling as routes/stories.js does:
+// base64 is 4 bytes for every 3, the data: prefix comes off first, and it rounds down to 50 KB.
 const DATA_URL_PREFIX_BYTES = 'data:image/jpeg;base64,'.length; // the longest of the four
 const advertisedPhotoKb = (ceilingBytes) =>
   Math.floor(Math.floor((ceilingBytes - DATA_URL_PREFIX_BYTES) / 4) * 3 / 1024 / 50) * 50;
@@ -210,15 +192,8 @@ router.get('/profile', async (req, res) => {
 // per-user probe budget, like the friend probe in routes/friends.js.
 const cardProbeBudget = createUserBudget({ name: 'card-probe', hourly: 120, daily: 400 });
 
-// The budget above closed `GET /:id/card`. It did not close the CLASS, because
-// `GET /search` answers the same question — "who is behind this identity, and
-// what are they called?" — and answers it more efficiently, since it does not
-// require guessing an id. Everything else about that route was already right
-// (LIKE metacharacters escaped, `q` capped at users.name's width, blocked pairs
-// mutually invisible, caller excluded, no email in the projection) and none of
-// it is a ceiling. Iterating `q` over two-character substrings is 676 requests,
-// well inside one 15-minute apiLimiter window, and each 200 returns up to 20
-// {id, name, avatar}. For any realistic user base that is the whole table.
+// GET /search answers the same question without needing an id: two-character searches would list
+// the whole user table, 20 people at a time. Hence its own budget.
 const searchProbeBudget = createUserBudget({ name: 'search-probe', hourly: 90, daily: 300 });
 
 // GET /api/users/:id/card - Mini profile card for any user: id, name, avatar, bio.
@@ -319,15 +294,9 @@ function hasFreshSession(req, now = Date.now()) {
   return now - issuedAt <= REAUTH_WINDOW_MS;
 }
 
-// Asking for a password creates a place to GUESS a password. Nothing else in
-// this file counted attempts, and the API limiter is 300 requests / 15 min PER
-// IP, which is not a limit at all for someone with a stolen token and a handful
-// of cloud addresses: they could sit on DELETE /api/users/me and brute force
-// the account password (8 characters, one uppercase, one digit), which is worth
-// far more than the account itself because people reuse it. Each guess also
-// costs the server a full bcrypt round, so an unbounded guesser is a CPU drain
-// on top. routes/auth.js does exactly this for /login; this is the
-// same primitive for the two proofs in this file.
+// Counts attempts at the password and sign-in proofs in this file. Without it somebody holding a
+// stolen token could guess the account's password on DELETE /api/users/me, and each guess costs a
+// bcrypt round. The same as /login (routes/auth.js).
 const ATTEMPT_MAX_KEYS = 20000;
 // Evict down to 90%, not to the ceiling. Stopping exactly at the ceiling makes
 // a map held AT the ceiling sort itself on every single record(), which is a
@@ -404,15 +373,8 @@ function tooManyProofs(res, lockedMs, extra = {}) {
 // metered by. Nobody changes their number five times an hour.
 const phoneChangeAttempts = attemptLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
 
-// The phone branch got this treatment and the email branch beside it did not,
-// even though the email uniqueness check answers the strictly more valuable
-// question: "does an account exist at this address?" That is the same oracle
-// POST /api/auth/signup answers, and signup is behind the 10/min auth limiter
-// precisely because of it — while PUT /api/users/profile sits behind the general
-// API limiter at 3000/15min, roughly 200/min. So the profile form was a ~20x
-// cheaper way to enumerate Flock's user base by address than the endpoint that
-// was rate limited for exactly that reason, and the "already in use" 400 and the
-// 200 are both answers.
+// "Already in use" tells the caller an account exists at that address, which is what signup answers
+// behind its 10-a-minute limit, so a change of email here is limited too.
 const emailChangeAttempts = attemptLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
 const TOO_MANY_EMAIL_CHANGES_MESSAGE =
   'You have changed your email address several times already. Try again later.';
@@ -720,15 +682,9 @@ router.put('/profile',
 
       const { name, email, phone, interests, bio, current_password, new_password } = req.body;
 
-      // ARRAY-SHAPED FIELDS WALK PAST express-validator. Given
-      // `{"phone": ["+12025550122"]}` the chain runs per ELEMENT, every element
-      // passes isMobilePhone, and req.body.phone is still an array afterwards —
-      // sanitizers write back element by element and never collapse it. It then
-      // goes to pg as an array parameter for a text column, which stores the
-      // literal `{"+12025550122"}`: a value that is not a phone number, is
-      // still matched digit-for-digit by find-by-phone, and can overflow
-      // VARCHAR(20) into a 500. The same shape hits name, email and the two
-      // password fields (bcrypt throws on a non-string, which is another 500).
+      // Scalars only: a chain runs once per element, so `{"phone": ["+12025550122"]}` passes
+      // isMobilePhone and is still an array here, which Postgres would store as the text
+      // `{"+12025550122"}` and bcrypt would throw on.
       for (const [field, value] of Object.entries({ name, email, phone, bio, current_password, new_password })) {
         if (value !== undefined && value !== null && typeof value !== 'string') {
           return res.status(400).json({ error: `Invalid ${field.replace('_', ' ')}` });
@@ -794,26 +750,15 @@ router.put('/profile',
       // Check email uniqueness if changing email
       const changingEmail = Boolean(email) && String(email).trim() !== sanitizedAddress(user.email);
       if (changingEmail) {
-        // The same block all three account-creation paths in routes/auth.js
-        // apply. Without it a throwaway address that signup refused was one
-        // profile save away: create the account on an address you keep, then
-        // move it to the disposable one here. Applied only to a CHANGE: the form sends the current
-        // address on every save, so a rule at the validator refused every
-        // name, bio and phone edit on an account whose domain joined the list
-        // after it signed up, and there was no address such a person could
-        // type to get their own account back.
+        // The disposable-address rule the account-creation paths in routes/auth.js apply. Only on a
+        // change: the form sends the current address on every save, and a rule on that would block
+        // every edit for an account whose domain joined the list later.
         if (isDisposableEmail(email)) {
           return res.status(400).json({ error: 'Temporary email addresses cannot be used. Use an address you keep.' });
         }
-        // PERMANENT EMAIL SQUAT. Nothing here ever verified that the
-        // caller owns the address they are moving to, and an OAuth row needs no
-        // password to reach this handler at all. So: sign in with your own
-        // Google account, set email = victim@gmail.com, and the victim can
-        // never join Flock — Google 409s, Apple 409s, password signup says
-        // "already registered". The claim logic in routes/auth.js
-        // deliberately refuses to claim a row that already carries an
-        // oauth_provider, so that squat is the exact case it cannot break, and
-        // no admin route exists to undo it.
+        // An account that signs in with Google or Apple cannot change its address here. Nothing
+        // proves the caller owns the new one, so it could be used to hold somebody else's, and
+        // sign-up never takes a row back once it carries an oauth_provider.
         if (user.oauth_provider) {
           return res.status(400).json({
             error: 'This account signs in with Google or Apple, so its email is managed by that provider and cannot be changed here.',
@@ -878,15 +823,10 @@ router.put('/profile',
         }
         phoneChangeAttempts.record(req.user.id);
 
-        // banned_identities.phone_hash is WRITTEN on the
-        // deletion of a banned account but was never READ anywhere — every
-        // rejectIfBannedIdentity call in routes/auth.js passes only email and
-        // oauth identifiers, and the phone-set path never consulted the
-        // tombstone. So a banned user could re-attach the same number under a
-        // fresh email and regain contact-sync discovery. Consult it here, where
-        // a phone is actually set, after the verification and re-auth gates so
-        // the check runs against a number this account can genuinely hold, and
-        // after metering so it is not a cheaper "is this number banned?" oracle.
+        // A banned account's phone number stays banned after the account is deleted
+        // (banned_identities.phone_hash), so it cannot be attached to a new one and found by
+        // contact sync again. Checked after the verification and metering above, so this is not a
+        // cheap way to ask whether a number is banned.
         if (await rejectIfBannedIdentity(res, { phone })) return;
 
         const digits = canonicalPhone(phone);
@@ -1558,14 +1498,9 @@ router.put('/payment-methods',
     freeText(body('zelle_identifier').optional({ nullable: true }), 'Zelle identifier')
       .isLength({ max: 255 })
       .withMessage('Zelle identifier too long')
-      // A real Zelle identifier is an email address or a US phone number, and
-      // this string is rendered on OTHER members' bill screens ("send $X to
-      // <this> via Zelle" in routes/billing.js) — so a link stored here is a
-      // phishing line delivered under the app's own voice. freeText already
-      // stripped markup; this refuses the link shapes that survive stripping:
-      // a scheme, a www. prefix, or any path separator. Deliberately a
-      // NEGATIVE rule rather than an email-or-phone shape check, so no odd but
-      // harmless identifier someone already stored becomes unsaveable.
+      // A Zelle identifier is an email or a US phone number, and it is shown on other members' bill
+      // screens, so a link here would be phishing in the app's own voice. freeText has stripped
+      // markup; this refuses a scheme, a www. prefix or a path separator, and nothing else.
       .custom((v) => {
         if (typeof v === 'string' && /[\/\\]|www\.|https?:/i.test(v)) {
           throw new Error('A Zelle identifier is an email address or phone number, not a link.');
@@ -2147,16 +2082,9 @@ const HAND_ON_OWED_PLANS_SQL = `UPDATE flocks f
  WHERE f.id = heir.flock_id
 RETURNING f.id, heir.user_id AS heir_id, heir.heir_name`;
 
-// A report names two accounts, whoever filed it and whoever it is about, and
-// the deletion cleared them in two statements: the reports this account
-// filed, then the reports filed about it. Two people who had reported each
-// other and deleted their accounts at the same moment each took the report
-// they had filed in the first statement, then waited in the second for the
-// one the other had filed, and Postgres broke the cycle with 40P01: one of
-// them was told the deletion failed, for nothing either could see. Every
-// report naming the account, from either side, is now locked in one pass in
-// id order, so the second deletion waits for the first before it holds any
-// of them, and they queue instead.
+// A report names two accounts, so two people who reported each other and delete at the same moment
+// would each lock one report and wait on the other. Every report naming the account, from either
+// side, is locked in one pass in id order, so the second deletion waits for the first.
 const ACCOUNT_REPORT_LOCKS_SQL = `SELECT id FROM content_reports
    WHERE reporter_id = $1 OR reported_user_id = $1
    ORDER BY id
@@ -2208,16 +2136,12 @@ function alertAppleTokenNotRevoked() {
   })).catch(() => {});
 }
 
-// Hard-deletes the user row; ON DELETE CASCADE removes their flocks (all but
-// the ones HAND_ON_OWED_PLANS_SQL gives to another member first), memberships,
-// messages, DMs, friendships, budgets, trusted contacts, device tokens, settings,
-// etc. (a few FKs are ON DELETE SET NULL, which de-attribute content rather than
-// delete it). Required for Apple Guideline 5.1.1(v) and Google Play's account-
-// deletion policy. Irreversible.
-//
-// Registered at the TOP of this file against authenticateAllowBanned (function
-// declaration, hoisted) so the banned-user exemption is a property of this one
-// route rather than a string match every DELETE in the API could trip.
+// Hard-deletes the user row; ON DELETE CASCADE removes their flocks (except those
+// HAND_ON_OWED_PLANS_SQL gives to another member first), memberships, messages, DMs, friendships,
+// budgets, contacts, device tokens and settings, and a few keys are set NULL. Required by Apple
+// 5.1.1(v) and Google Play. Irreversible.
+// Registered at the top of this file against authenticateAllowBanned, so the banned-user exemption
+// belongs to this one route.
 async function deleteAccount(req, res) {
   // Set while this deletion holds the account's checkout queues (see
   // holdAccountCheckouts); the finally below lets them go on every way out.
@@ -2398,15 +2322,9 @@ async function deleteAccount(req, res) {
       // is ON DELETE CASCADE), and with them what OTHER people wrote in them.
       await client.query(PRESERVE_REPORTED_HOSTED_CONTENT_SQL, [req.user.id]);
 
-      // Decided on a row re-read INSIDE the transaction and
-      // locked, not on the copy fetched at the top of this handler. Between the
-      // two reads sit a bcrypt compare and, for an Apple account, a network call
-      // to Apple's revocation endpoint — hundreds of milliseconds to seconds in
-      // which a moderator's ban can commit. On the stale copy that ban is
-      // invisible, so the account deletes clean and the tombstone is never
-      // written: the ban is lost by losing a race, which is the same one-tap ban
-      // reset this block exists to prevent, just harder to hit on purpose. FOR
-      // UPDATE makes the ban and this decision serialize instead of interleave.
+      // Decided on the row as it is now, locked inside the transaction. Since the first read there
+      // has been a bcrypt compare and perhaps a call to Apple, and a ban that landed in that time
+      // must still leave its tombstone.
       const locked = await client.query(
         `SELECT id, email, phone, password, oauth_provider, oauth_id, apple_refresh_token, is_banned, banned_at, email_verified, verified_email, apple_refresh_client_id
            FROM users WHERE id = $1 FOR UPDATE`,
@@ -2469,18 +2387,9 @@ async function deleteAccount(req, res) {
       releaseCheckouts = null;
     }
 
-    // The row is gone, so every REST call 401s on the next
-    // request — but a Socket.io connection authenticates ONCE at the handshake
-    // and then lives on the TCP connection. Without this, a deleted account's
-    // live socket stays subscribed to `user:{id}` and keeps emitting on the
-    // rooms it already joined until the SESSION_RECHECK_MS sweep in
-    // sockets/handlers.js gets to it, which is up to a minute of a deleted
-    // account still being present in the product. Every other path in the app
-    // that ends a session calls this (the OAuth claims, the squat eviction, the
-    // password reset, /logout-all, the password change above); the one that ends
-    // the ACCOUNT did not. A missing io is a documented no-op, so this can never
-    // turn a completed deletion into an error — and it deliberately runs AFTER
-    // the COMMIT, so a rolled-back deletion never disconnects anyone.
+    // The row is gone, so REST calls get a 401, but a socket signs in once at the handshake and
+    // would stay subscribed to `user:{id}` until the next session check. After the COMMIT, so a
+    // deletion that rolled back disconnects nobody. A missing io does nothing.
     const io = req.app.get('io');
     revokeUserSessions(io, req.user.id);
 

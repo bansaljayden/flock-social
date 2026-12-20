@@ -12,14 +12,9 @@ function safeVenuePhotoUrl(url) {
   return null;
 }
 
-// The result of this file goes into `venue_data JSONB`, and jsonb is stricter
-// about text than a text column is: a NUL byte is `22P05 unsupported Unicode
-// escape sequence` and an unpaired surrogate is `invalid unicode surrogate
-// pair`, both of which surface as a 500 on sending a message rather than as a
-// bad venue card. Control characters are removed before the length clamp, and
-// a surrogate left dangling BY that clamp is dropped after it — slicing at a
-// fixed character count cuts emoji in half, and a venue name ending in one at
-// exactly the limit is ordinary input, not an attack.
+// jsonb refuses what a text column takes: a NUL byte or half of an emoji would turn a message with
+// a venue card into a 500. Control characters go before the length clamp, and a surrogate left
+// dangling by the clamp goes after it.
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const DANGLING_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;

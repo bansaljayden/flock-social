@@ -61,16 +61,9 @@ async function forecastAccess(userId, { count, premium, placeId } = {}) {
   if (premium != null) {
     pro = premium;
   } else {
-    // Branch on `known`, not just the boolean (services/entitlements.js): a
-    // lookup that FAILED is not "this user has not paid". Reading it as free
-    // tier metered a paying subscriber during a database blip and then showed
-    // them the lock for the plan they already bought. A THROW rather than a
-    // policy field, deliberately: the policy object's key set is pinned to
-    // exactly {locked, remaining, limit} (it is spread toward clients in
-    // gateForecast), and an "unavailable" flag a caller forgets to check
-    // degrades straight back into the bug this exists to fix. The throw lands
-    // before the meter is read or spent, so an unknown state never charges a
-    // view; routes answer it as a retryable 503.
+    // A lookup that failed is not "this user has not paid" (services/entitlements.js). It throws
+    // before a view is counted, and the routes answer a retryable 503. Not a policy field: the
+    // policy's keys are exactly {locked, remaining, limit}, because it is spread toward clients.
     const state = await getPremiumState(userId);
     if (!state.known) throw new EntitlementUnavailableError(state.reason);
     // The first week is metered like Pro. Metering only: nothing here grants
@@ -316,15 +309,9 @@ function placesRefusal(res, userId, cost = 1) {
 }
 
 
-// `confidence` is a single integer, and it is two entirely different quantities
-// depending on which branch of services/mlPredictor.js produced it:
-//
-// Rebuilt field by field rather than spread, the same rule gateForecast above
-// follows for the policy object and for the same reason: what mlPredictor
-// attaches is an internal object and this is a client contract. A field added
-// to the predictor's block therefore does NOT reach clients until it is added
-// here on purpose — which is the intended direction, since the cost of a field
-// arriving by accident is a claim nobody decided to make.
+// `confidence` means different things depending on which branch of services/mlPredictor.js produced
+// it, so what it measures is sent beside it. Built field by field: a field added to the predictor's
+// block reaches clients only when it is added here on purpose.
 const UNMEASURED_CONFIDENCE = Object.freeze({
   status: 'unmeasured',
   means: 'input_completeness',
@@ -438,17 +425,9 @@ async function fetchVenueFromGoogle(placeId, clientDay) {
 // All routes require auth
 router.use(authenticate);
 
-// SHAPED, not merely bounded — the last consumer in the repo to adopt the rule
-// routes/checkin.js, flocks.js, feedback.js, venueProfile.js, venueDashboard.js
-// and sockets/handlers.js all already enforce. Length alone was never the point:
-//   * MONEY. Both routes below spend a PAID Google Place Details call (and
-//     /alternatives spends two) on whatever string arrives. An id that cannot be
-//     a Google place id is an invoice line that can only ever return a 404, and
-//     rotating them is how you spend somebody's whole hourly budget on nothing.
-//   * ML DATA. The same unvalidated string is the key
-//     services/mlPredictor.js storeGoogleBaselines writes ml_venue_baselines
-//     rows under, and the key its baseline/feedback caches are keyed by, so junk
-//     ids become junk rows in the corpus the crowd model retrains from.
+// Shaped like a Google place id, not just bounded: both routes below spend a paid Place Details
+// call on this string, and it is the key mlPredictor's storeGoogleBaselines writes
+// ml_venue_baselines rows under.
 const placeIdParam = param('placeId').trim()
   .isLength({ min: 1, max: 200 }).withMessage('placeId is required')
   .bail()
@@ -690,16 +669,9 @@ router.get('/:placeId',
         // at send time (see the note above it).
         baselineData: crowdResult.baselineData || null,
         weather: weather ? { temp: weather.temp, conditions: weather.conditions } : null,
-        // services/mlPredictor.js estimateTmAttendance returns a Ticketmaster
-        // capacity when the payload happens to carry one, and otherwise a
-        // number picked by looking for "arena" / "stadium" / "garden" / "field"
-        // / "theatre" in the venue's NAME: 25000, 20000, 5000, 3000, 1500,
-        // 1000, or a 500 default. Those are fine as MODEL FEATURES, which is
-        // what they were built for, and they are trained against — a systematic
-        // guess feeding a fitted weight is a legitimate feature. They are not a
-        // headcount, and "20,000 people expected" on a card is a number a user
-        // would read as one. This project has a hard rule against showing
-        // people figures that are not real.
+        // estimateTmAttendance (services/mlPredictor.js) returns a capacity when the payload has
+        // one and otherwise a number guessed from the venue's name. Fine as a model input, never
+        // shown as a headcount.
         eventAlert: crowdResult.eventAlert
           ? {
             hasEvent: crowdResult.eventAlert.hasEvent,
@@ -782,23 +754,9 @@ router.post('/batch',
         user_ratings_total: intInRange(v?.user_ratings_total, 0, 100000000) ?? 0,
         price_level: intInRange(v?.price_level, 0, 4),
         types: Array.isArray(v?.types) ? v.types.filter((t) => typeof t === 'string').slice(0, 10) : [],
-        // These coordinates are floats the
-        // CALLER supplies, and services/mlPredictor.js keys two of its caches
-        // on them: eventCache on `lat.toFixed(3),lng.toFixed(3),<UTC hour>`
-        // (a paid Ticketmaster call per miss) and neighborCache on
-        // `lat.toFixed(3)_lng.toFixed(3)_place_id` (a bounding-box range scan
-        // over ml_venues per miss). Unbucketed, a caller who walks the FOURTH
-        // decimal place misses both caches on every item of every request,
-        // forever — twenty venues per POST, so twenty Ticketmaster calls and
-        // sixty database queries per request that can never be served from
-        // memory.
-        //
-        // 2 decimals, and that number is not chosen fresh here: it is the
-        // precision routes/publicCrowd.js has always applied to ITS caller
-        // coordinates ("~1km buckets = shared cache"), on the endpoint that is
-        // not even authenticated. This is the same defence on the
-        // authenticated door, which was the one without it. It collapses the
-        // key space by ~100x per axis, i.e. ~10,000x over the pair.
+        // The caller sends these, and two caches in services/mlPredictor.js key on them: a miss is
+        // a paid Ticketmaster call and a scan over ml_venues. Rounded to 2 decimals (about 1 km),
+        // as routes/publicCrowd.js does, so walking the fourth decimal cannot miss both every time.
         location: (v?.location && Number.isFinite(v.location.latitude) && Number.isFinite(v.location.longitude))
           ? {
             latitude: +(+v.location.latitude).toFixed(2),
@@ -816,17 +774,10 @@ router.post('/batch',
           crowdEngine.MIN_UTC_OFFSET_MINUTES,
           crowdEngine.MAX_UTC_OFFSET_MINUTES
         ),
-        // The venue's IANA zone, from the same search result as the offset
-        // (routes/venueSearch.js asks Google for both). The offset is the one
-        // in force when the list was fetched, and the app re-scores a list it
-        // still holds once its scores are half an hour old, so across the
-        // venue's own clock change the offset is an hour off while the card
-        // beside the list reads the zone. With the zone the clock below is
-        // right at any instant, and so is the event window (mlPredictor
-        // venueInstant). Anything but a zone name this runtime knows
-        // (validTimeZone: a string of at most 64 characters that ICU accepts)
-        // is NOT SUPPLIED, which is exactly what an older client that never
-        // sends the field gets.
+        // The venue's IANA zone, from the same search result as the offset. The offset is the one
+        // in force when the list was fetched, so across a clock change it is an hour off and the
+        // zone is not. Anything but a zone this runtime knows (validTimeZone) counts as not sent,
+        // which is what an older client gets.
         timeZone: validTimeZone(v?.timeZone),
       }));
       const now = new Date();
@@ -902,15 +853,9 @@ router.post('/batch',
         const clock = clocks[i];
         if (!canSee(v.place_id)) return lockedListRow(v, clock);
         try {
-          // `userId` is what gives the Ticketmaster leg of this fan-out a
-          // caller dimension. Before it, this route's only identified upstream
-          // was the ONE weather call; the twenty event calls it can trigger
-          // were charged to a process-wide counter with no user on it, so one
-          // account could spend everybody's daily allowance in about twenty
-          // seconds. See the block above allowEventFetch in
-          // services/mlPredictor.js. Charged per real upstream call rather
-          // than per request, so a cache hit — which bucketing above makes the
-          // common case — still costs nothing.
+          // `userId` gives the event calls a caller: without it one account could spend everybody's
+          // daily allowance (allowEventFetch in services/mlPredictor.js). Charged per real upstream
+          // call, so a cache hit costs nothing.
           const result = await mlPredictor.predictBusyness(v, weather, clock.at, { userId: req.user.id });
           const cal = buildCalibrationAdjustment(feedbackByVenue[v.place_id] || [], result.score);
           const boost = cal.feedbackUsed ? Math.min(15, cal.reportCount * 3) : 0;
@@ -966,18 +911,9 @@ router.post('/batch',
         p, ownerByPlace[p.placeId], { feedbackRows: feedbackByVenue[p.placeId] || [] }
       )));
 
-      // STAMPED 'batch', and that stamp is the point (migration 038). Every
-      // scoring input on this route arrives in the request body — the venue's
-      // rating, its review count, its coordinates, its utcOffsetMinutes — so
-      // the number recorded here is what the caller's own arithmetic produced,
-      // not something the server independently knows. Recording it is still
-      // right: this list is one of the two surfaces the post-hangout sheet
-      // reads a predicted_score off, and "what did Flock show" has to include
-      // it. Trusting it as provenance is not, and routes/feedback.js refuses
-      // these rows outright: post a real bar with rating 1.0 at a 4am offset,
-      // collect the ~5 the server publishes, then report it packed, and
-      // without this stamp the calibration layer swallows a forged pair with
-      // the server's name on it.
+      // Stamped 'batch' (migration 038). Every scoring input here comes from the request body, so
+      // the number is the caller's own arithmetic: recorded because the list did show it, and
+      // refused by routes/feedback.js as provenance.
       recordServedPredictions(req.user.id, published.filter((p) => !p.crowdLocked).map((p) => ({
         placeId: p.placeId,
         score: p.score,
@@ -1058,18 +994,9 @@ router.get('/:placeId/alternatives',
         return res.status(400).json({ error: 'Venue has no location data' });
       }
 
-      // An earlier change moved this endpoint onto the same predictor and the same
-      // calibration as GET /api/crowd/:placeId, so the two could not disagree
-      // about the same venue. It left the CLOCK behind: the card re-derives the
-      // hour from Google's utcOffsetMinutes and this route never did, so for any
-      // venue outside the viewer's zone the card scored 8 PM at the door while
-      // this scored 11 PM in the viewer's living room. Two consequences, and the
-      // second is the one that makes the calibration work above pointless here:
-      //   * `currentVenue.score` is the number this endpoint claims the card is
-      //     showing, and it was a different hour's answer;
-      //   * the feedback lookup below is keyed on (day_of_week, hour), so it was
-      //     reading a DIFFERENT weekly bucket than the card's. Three verified
-      //     reporters could move the card and leave this list untouched.
+      // Scored on the venue's clock, as the card does. On the viewer's clock `currentVenue.score`
+      // would be another hour's answer, and the feedback lookup below, keyed on (day_of_week,
+      // hour), would read a different bucket than the card's.
       const venueClock = crowdEngine.venueLocalNow(target.utcOffsetMinutes, now, target.timeZone);
       if (venueClock) {
         localHour = venueClock.hour;
@@ -1162,14 +1089,9 @@ router.get('/:placeId/alternatives',
           return res.status(502).json({ error: 'Could not load nearby venues right now', unavailable: true });
         }
       }
-      // `(searchData.places || [])` turned every upstream failure into
-      // an empty neighbour list, and an empty list is this endpoint's way of
-      // saying "we looked, and nothing near you is quieter". A quota, auth or
-      // Places outage is not that answer — it is "we could not ask". Same rule
-      // routes/publicCrowd.js adopted earlier for its two searches: only a
-      // genuine zero-result search returns 200 with an empty list. 502, matching
-      // the target-fetch failure a few lines up, since both are Google failing
-      // rather than this server.
+      // An empty list here means "we looked, and nothing near you is quieter", so a quota, auth or
+      // Places failure must not look like one. Only a search with no results answers 200 with an
+      // empty list; a failed one is a 502, like the target fetch above.
       if (!searchResponse.ok || searchData.error) {
         console.error('[Crowd] Alternatives search failed:',
           searchData.error?.message || searchData.error?.status || `HTTP ${searchResponse.status}`);
@@ -1312,14 +1234,9 @@ module.exports = router;
 // routes/ai.js imports this rather than keeping a second copy of the rule that decides who has
 // paid. No cycle: routes/ai.js is never required from here.
 module.exports.forecastAccess = forecastAccess;
-// THE confidence-measurement normalizer, for every route that publishes a
-// confidence. Exported for the same reason forecastAccess is, and against the
-// same failure: the fields that qualify this number were already written out
-// per-payload in three files, and the one thing that must NOT be per-payload is
-// the decision about whether a number may be called an accuracy. A private copy
-// in routes/ai.js or routes/publicCrowd.js is how one surface ends up
-// publishing 72 as a hit rate after this file stopped. (No cycle: neither of
-// those modules is ever required from here.)
+// What a confidence measures, for every route that publishes one. Exported so routes/ai.js and
+// routes/publicCrowd.js keep no private copy that could call a number an accuracy after this file
+// has stopped.
 module.exports.confidenceMeasurementFor = confidenceMeasurementFor;
 // THE definition of "which venue-hours may vote on this hour's number": the
 // 168-hour week's three neighbouring slots, wrap-aware (midnight's neighbour is

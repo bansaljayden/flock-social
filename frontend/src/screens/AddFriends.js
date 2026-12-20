@@ -701,23 +701,15 @@ export default function AddFriends({
           )}
 
           {/* TAB: Contacts */}
-          {/*
-             The address book card has these states, and every one of them is
-             load-bearing.
-
-              2. DENIED. Where the switch is, a way there (Open Settings, in
-                 the app), and Try again, which reads the permission again and
-                 can never raise a second prompt: iOS does not ask twice.
-          */}
+          {/* The address book card's states. Denied: where the switch is, a way there (Open
+              Settings, in the app), and Try again, which reads the permission again and can never
+              raise a second prompt, because iOS does not ask twice. */}
           {activeTab === 'contacts' && (() => {
-            // WHICH CARD. contactsPermission is the permission as App.js last
-            // read it without asking (null until it has); contactsDenied and
-            // contactsUnavailable are what the last check ran into, earlier in
-            // the session. A fresh reading outranks them. And in the app, a
-            // reading of 'prompt' means the next look at the address book
-            // raises the system dialog, so the only card offered is the one
-            // that explains it first: a Try again on the refused or failed
-            // card would raise the dialog with no explanation in front of it.
+            // Which card. contactsPermission is the permission as App.js last read it without
+            // asking (null until it has); contactsDenied and contactsUnavailable are what the last
+            // check ran into. A fresh reading outranks them. In the app, 'prompt' means the next
+            // look raises the system dialog, so the only card offered is the one that explains it
+            // first.
             const inApp = typeof handleOpenAppSettings === 'function';
             const willPrompt = inApp && contactsPermission === 'prompt';
             const denied = contactsPermission === 'denied'

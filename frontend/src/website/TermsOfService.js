@@ -373,31 +373,13 @@ export default function TermsOfService() {
         </p>
 
         <h3>9.6 Venue fees</h3>
-        {/* Every line here is something the code does (backend/services/
-            venueBilling.js, roostNotice.js, venueEntitlements.js):
-            verified-only checkout, the Stripe prices, one 14-day trial per
-            venue with a card, renewal and cancel through Stripe's portal from
-            Manage billing (never shown inside the iOS app), past_due keeping
-            the plan until Stripe's retries end and then cancelling, account
-            deletion cancelling the customer, comps that expire.
-
-            The paragraph for older venues keeps the promise this section used
-            to make: nothing charged before at least 30 days' notice at the
-            account's email. Its date is ROOST_PRICED_FROM and its 30 days are
-            ROOST_NOTICE_DAYS in venueEntitlements.js, and
-            backend/__tests__/roostNotice.test.js pins that the words here and
-            those constants agree.
-
-            The yearly renewal reminder is Stripe's own: "Send emails about
-            upcoming renewals" in the Stripe account's billing settings, with
-            upcoming renewal events 30 days ahead. Nothing here sends it and no
-            test can see the setting, so the sentence names Stripe as the
-            sender, and if that setting is ever switched off the sentence comes
-            out with it. The price-change line is a condition on a step no code
-            takes: Stripe charges each subscription the price it was created
-            with, and the only change anything here makes to a live one is
-            cancel_at_period_end. Whoever moves a plan to a new price owes the
-            email first, and until it has gone the old price stands. */}
+        {/* Every line here is something the code does: backend/services/venueBilling.js,
+            roostNotice.js and venueEntitlements.js. backend/__tests__/roostNotice.test.js holds the
+            date (ROOST_PRICED_FROM) and the 30 days (ROOST_NOTICE_DAYS) to those constants.
+            The yearly renewal reminder is a setting in the Stripe account ("Send emails about
+            upcoming renewals"), which no test can see: if it is switched off, the sentence comes
+            out. Nothing here moves a live plan to a new price, so whoever does owes the email
+            first. */}
         <p>
           A venue account, a claimed listing, replies to reviews and the 0 to 100 busyness
           report cost nothing. The paid plan is <strong>Roost</strong>: the forecast for your

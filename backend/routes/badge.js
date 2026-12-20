@@ -27,16 +27,9 @@ const router = express.Router();
 
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
-// This was `const cache = new Map()` with a read-time TTL check and nothing
-// else — no maxEntries, no sweep. Writes are gated behind "the venue exists in
-// venue_profiles AND verified = true", so in practice the stored key space is
-// the verified-venue set and it is small today. That is an argument about the
-// data, not a bound in the code: the day the verified set is large, or the day
-// somebody relaxes that WHERE clause, this map grows until the process dies,
-// and an expired entry that is never read again is never deleted. Give it the
-// bound its siblings have (services/weatherService.js, routes/venueSearch.js):
-// expire first, then oldest-first down to a low-water mark, with a
-// delete-before-set so a refreshed key moves to the END of insertion order.
+// Bounded like its siblings (services/weatherService.js, routes/venueSearch.js): expired first,
+// then oldest first down to a low-water mark, with delete-before-set so a refreshed key moves to
+// the end.
 const cache = new Map();
 const TTL = 15 * 60 * 1000;
 const BADGE_CACHE_MAX = 500;
@@ -68,24 +61,9 @@ function badgeCacheControl(placeId) {
   return `public, max-age=${hit ? secondsUntilReadingsExpiry(hit.ts, TTL, Date.now()) : 0}`;
 }
 
-// utils/placesBudget.js names this itself as "THE REMAINING HOLE": the paid
-// surfaces with no authenticated user charge GLOBAL_DAILY and nothing else, so
-// the shared 3000-call day is a denial lever for anyone who can show up often
-// enough. Of the three such doors, the public demo already carries a per-IP
-// gate (20/IP/hour) AND its own 600/day sub-ceiling, and the photo proxy
-// carries 300/IP/hour; the badge carried NEITHER. It had a 15-minute cache and
-// a verified-venue check, which bound how often ONE venue costs money but put
-// no ceiling at all on one address, and — before the shape gate below — no
-// ceiling on how many unauthenticated Postgres lookups one address could force
-// with 300-character junk.
-//
-// A per-account budget cannot apply where there is no account, so the honest
-// dimension here is the source address, in the same shape routes/publicCrowd.js
-// uses: expire first, evict LEAST CONSUMED first, never clear(). Consumption
-// order for the reason that file spells out — a flooder spends their allowance
-// and only then sprays fresh addresses, so their own entry is both the oldest
-// and the fullest, and any age-ordered drop deletes precisely the counter they
-// wanted gone.
+// A door with no account is limited by source address and by its own share of the day. Expired
+// entries are dropped first, then the least used, so a flood of fresh addresses evicts its own
+// counters and never a real one.
 const ANON = Object.freeze({ anonymous: true });
 
 const BADGE_IP_HOURLY = 120;
@@ -215,14 +193,8 @@ router.get('/:placeId.svg',
       if (!errors.isEmpty()) return res.status(400).send('');
       const placeId = req.params.placeId;
 
-      // Shape before anything that costs. `isLength({min:4,max:300})`
-      // was the only thing standing between an unauthenticated caller and a
-      // Postgres lookup: any 300-character string reached the query below, and a
-      // spray of distinct junk strings was a spray of distinct unauthenticated
-      // queries on the 20-connection primary pool. A non-shaped id cannot match
-      // a google_place_id row, so refusing it here loses nothing and costs
-      // nothing. 404 — the same answer an unknown venue already gets, so the
-      // refusal is not a new oracle for which ids are the right shape.
+      // Shape before anything that costs: an id that is not shaped like one cannot match a row, so
+      // refusing it here saves the query. 404, the answer an unknown venue gets.
       if (!isPlaceIdShaped(placeId)) return res.status(404).send('');
 
       // When this request starts making the badge, which is what its cached
@@ -304,15 +276,9 @@ router.get('/:placeId.svg',
       if (venue.isOpen === false) {
         svg = svgBadge('Closed right now', '#98937f');
       } else {
-        // Nobody is behind this call. The badge is a public SVG: allowBadgeMiss
-        // caps it per IP and at BADGE_DAILY, and the Places ledger has carried an
-        // unauthenticated share, but weather and Ticketmaster were
-        // charged against their global ceilings alone. BADGE_DAILY (600) and the
-        // demo's own 600 sum to 1200 against a WX_DAILY of 950, so the two doors
-        // with no account could take the whole weather day between them. The
-        // marker puts these in the unauthenticated bucket instead. See
-        // services/weatherService.js WX_UNAUTH_DAILY and services/mlPredictor.js
-        // EVENT_UNAUTH_DAILY.
+        // Nobody is signed in behind a badge, so its weather and event calls draw on the share kept
+        // for doors with no account (services/weatherService.js WX_UNAUTH_DAILY,
+        // services/mlPredictor.js EVENT_UNAUTH_DAILY) and cannot take the whole day.
         const weather = venue.location
           ? await getWeather(venue.location.latitude, venue.location.longitude, ANON).catch(() => null)
           : null;

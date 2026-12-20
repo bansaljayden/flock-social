@@ -69,14 +69,9 @@ function mentionsOver21(...texts) {
   return hasListWord(folded) || (hasPricedDrinks(folded) && !namesSoftDrink(folded));
 }
 
-// Only the deal itself can say its drinks are soft. The title and the
-// description are where an owner says what the deal is ("2-for-1 drinks",
-// "any iced latte or cold brew"), so a soft drink named there excuses the
-// price on the drinks. The time slot and the days hold a schedule. A soft
-// drink typed into one of them is odd at best and a way around the rule at
-// worst ("$5 drinks" with the days "Daily, sodas too"), and the rule errs
-// toward hiding, so those two boxes can make a deal a drink deal and can
-// never excuse one.
+// Only the title and the description can say a deal's drinks are soft ("any iced latte"). The time
+// slot and the days can make a deal a drink deal and can never excuse one: "$5 drinks" with the
+// days "Daily, sodas too" is still a drink deal.
 function promotionIsOver21(p) {
   if (!p) return false;
   const shown = foldTexts([p.title, p.description, p.time_slot, p.days]);

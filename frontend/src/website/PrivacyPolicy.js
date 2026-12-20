@@ -656,18 +656,12 @@ export default function PrivacyPolicy() {
                 We use PostHog to understand how Flock is used. It runs one way in the app and
                 another way on our website.
               </p>
-              {/* Each sentence below is something the code does. The app half:
-                  src/index.js mounts no analytics bar on the app routes;
-                  services/api.js sends nothing while signed out, reads
-                  GET /api/users/me/analytics before the first event for an
-                  account, holds everything until then, and drops it all when
-                  the answer is off; PostHog is started there with
-                  POSTHOG_SIGNED_IN_CONFIG, persistence 'memory', unless the
-                  device already holds an explicit yes; the switch in the You
-                  tab writes users.analytics_opt_out and, switched off, resets
-                  PostHog and clears its keys. The website half is the bar and
-                  the gate that was always there: no init and no capture
-                  without a yes, and the SDK is not even downloaded before it. */}
+              {/* Each sentence below is something the code does. In the app: no analytics bar
+                  (src/index.js); nothing sent while signed out, and everything held until GET
+                  /api/users/me/analytics has answered (services/api.js); PostHog started with
+                  persistence 'memory' unless the device holds an explicit yes; the switch in the
+                  You tab writes users.analytics_opt_out. On the website: no init and no capture
+                  without a yes, and the SDK is not downloaded before it. */}
               <p>
                 <strong>In the app</strong>, on your phone or in your browser, while you are
                 signed in, we record which screens you open and a short list of events we write

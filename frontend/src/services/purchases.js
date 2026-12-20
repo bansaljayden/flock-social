@@ -163,12 +163,10 @@ export const getProOffering = async () => {
 const INTRO_ELIGIBLE = 2;
 
 /**
- * Which of these App Store products this Apple ID can still start a free
- * trial on. A product carrying an introductory offer says nothing about the
- * customer: somebody whose trial in the subscription group is used up is
- * charged at once. Answers a Set of the eligible product ids; ineligible and
- * unknown are left out, so the sheet shows the plain price, which is what
- * RevenueCat advises for unknown. Never throws: a failed check is an empty set.
+ * Which of these App Store products this Apple ID can still start a free trial on: a product
+ * carrying an introductory offer says nothing about the customer. Answers a Set of the eligible
+ * product ids. Ineligible and unknown are left out, so the sheet shows the plain price, as
+ * RevenueCat advises. Never throws.
  */
 export const introEligibleProducts = async (productIds) => {
   const ids = Array.isArray(productIds) ? productIds.filter((id) => typeof id === 'string' && id) : [];

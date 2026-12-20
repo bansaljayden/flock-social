@@ -377,14 +377,9 @@ export function leaveFlock(flockId) {
 // --- Venue rooms (live sensor + check-in feed) ---
 
 /**
- * What a Set could not express is that `venue:{placeId}` is joined by two
- * independent effects in App.js. The map bottom sheet joins it for whatever
- * venue is active, keyed on that venue alone, so its claim outlives a change of
- * screen. The venue owner's dashboard joins the same room for the owner's own
- * place id while that screen is up. A verified owner who taps their own venue on
- * the map and then opens their dashboard is therefore holding one room twice,
- * which the server is perfectly happy about, since socket.join on a room you
- * already hold does nothing.
+ * `venue:{placeId}` is joined by two independent effects in App.js, the map's bottom sheet and the
+ * owner's dashboard, so joins are counted: an owner who taps their own venue and then opens the
+ * dashboard holds the room twice, and leaving one must not drop the other.
  */
 export function joinVenueRoom(placeId) {
   if (!placeId) return;
@@ -607,15 +602,10 @@ export function onDmOpened(callback) {
 }
 
 /**
- * `flock_read`: `{ flockId, userId, name?, lastDeliveredMessageId,
- * lastOpenedMessageId }`, one member's pair of watermarks.
- *
- * `name` is optional and often absent. The send-time delivery sweep in
- * backend/sockets/handlers.js updates every online member in one statement and
- * has their ids and nothing else, so it emits without a name. A client that
- * merges these on `userId` against the roster GET /api/flocks/:id/messages
- * handed it never needs one; a client that trusted the event to carry a name
- * would drop half its readers out of "Opened by 3".
+ * `flock_read`: `{ flockId, userId, name?, lastDeliveredMessageId, lastOpenedMessageId }`, one
+ * member's pair of watermarks. `name` is often absent (the send-time sweep in
+ * backend/sockets/handlers.js has only ids), so merge on `userId` against the roster GET
+ * /api/flocks/:id/messages gave.
  */
 export function onFlockRead(callback) {
   return register('flock_read', callback);
@@ -850,19 +840,10 @@ export function onGuestRsvp(callback) {
 // --- Moderation takedowns ---
 
 /**
- * A moderator took a piece of content down, or put it back.
- *
- * backend/routes/admin.js emits these AFTER the takedown transaction commits,
- * carrying { contentType, contentId, flockId } and nothing else — no moderator,
- * no reason, no reporter. contentType is one of the keys of TAKEDOWN_TARGETS
- * there: flock_message, dm, story, venue_review, venue_promotion, venue_event,
- * guest_rsvp. How far each one reaches differs by type, and the venue types
- * were WIDENED (backend commit fcb3236) after this note first claimed the
- * author or the owner was the whole audience:
- *
- *   venue_review                the author AND every socket in
- *                               venue_content:{placeId}, which is every card
- *                               currently showing that venue's reviews.
+ * A moderator took a piece of content down, or put it back: { contentType, contentId, flockId },
+ * with no moderator, reason or reporter. Sent by backend/routes/admin.js after the takedown
+ * commits. A venue's review, deal or event also goes to every open card of that venue
+ * (venue_content:{placeId}).
  */
 export function onContentRemoved(callback) {
   return register('content_removed', callback);

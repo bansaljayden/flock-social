@@ -105,16 +105,9 @@ router.post('/',
       const io = req.app.get('io');
       let friendIds = [];
       if (io) {
-        // Blocking does delete the friendship (routes/moderation.js), and for a
-        // while that was this route's only protection. A derived invariant is
-        // not an enforced one: that DELETE is a separate statement from the
-        // INSERT that creates the block, so anything that stopped it left a
-        // block and a friendship coexisting, and accepting a friend request
-        // that commits just after a block races to the same place. This payload
-        // carries the sender's NAME and their free-text NOTE, in real time, to
-        // somebody who pressed block. Every comparable list in the app
-        // (users.js search and suggested, the story feed) filters both here, so
-        // this one does too.
+        // Blocking deletes the friendship too, in a separate statement, so the two can briefly
+        // coexist. This sends a name and a free-text note in real time, so it filters blocks
+        // itself, like every comparable list.
         const friends = await pool.query(
           `SELECT CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END AS friend_id
            FROM friendships f

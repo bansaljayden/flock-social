@@ -399,30 +399,10 @@ async function seed(dbUrl) {
     price: '$$',
     price_level: 2,
     place_id: DEMO.venue.placeId,
-    // Without this the card falls through to /marks/venue-placeholder.webp, the
-    // painted wren, and every screenshot of the vote flow shipped showing a bird
-    // where a venue photo belongs. The Copper Finch is invented, so it has no
-    // Google Places photo to fetch.
-    //
-    // The image is drawn, and it has to be. The first version of this line
-    // pointed at a Places photo of a real Allentown bar, captured out of the
-    // running app and cropped into the repo. That is wrong three times over and
-    // none of them are about whether the business is recognisable: the photo is
-    // someone's copyrighted work, backend/services/photoStore.js documents that
-    // NO clause of the Maps terms permits caching Places photo bytes at all
-    // (which is why that cache expires by real DELETE and never writes a photo
-    // name), and a file committed here is served from flockcorp.com, shipped
-    // inside every Capacitor binary, and pushed to the repository, i.e.
-    // redistributed and cached for ever. These screenshots also feed the
-    // marketing site, so the photo would have been baked into those too.
-    //
-    // Its replacement, public/marks/venue-demo-bar.jpg, was a bar interior with
-    // the bottle shelves in view, which the App Store set cannot show either.
-    // So the card now points at the photo proxy with a ref of its own, and the
-    // rig answers that request, like every other venue photo, with a drawing
-    // from shot-art.mjs (the dining room). resolveVenuePhoto prefixes the API origin
-    // for paths beginning "/api/", which is what routes it there. Outside the
-    // rig the proxy finds no such ref and the card shows the painted wren.
+    // The Copper Finch is invented, so it has no Places photo, and a real bar's photo may not be
+    // kept here (backend/services/photoStore.js). The card asks the photo proxy for a ref of its
+    // own, which the rig answers from shot-art.mjs. Outside the rig no such ref exists and the card
+    // shows the placeholder.
     photo_url: '/api/venues/photo?ref=shots-copper-finch&maxwidth=400',
   };
   const msgs = [

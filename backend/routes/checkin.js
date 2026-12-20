@@ -12,14 +12,11 @@ const router = express.Router();
 // the database fails, and caches for five minutes, so a venue added seconds ago can take
 // that long to accept taps.
 
-// Real tags are ones we programmed: their URL carries an HMAC of the place id under
-// NFC_TAG_SECRET.
-//
-// Known limit, REPLAY: the signature has no time, nonce or device in it, so anyone who has
-// seen a signed URL can use it from anywhere, for good. The tags in the field cannot be re-cut,
-// so the real fixes are a secret per venue, or tags that compute a code per tap (NTAG 424 DNA
-// SUN). Until then read 'nfc' as "was probably there", never as proof. The signature is never
-// echoed back or logged.
+// Real tags are ones we programmed: their URL carries an HMAC of the place id under NFC_TAG_SECRET,
+// never echoed back or logged. Known limit: the signature has no time, nonce or device in it, so
+// anyone who has seen a signed URL can use it from anywhere. Read 'nfc' as "was probably there",
+// never as proof. A secret per venue, or tags that compute a code per tap (NTAG 424 DNA), would fix
+// it.
 
 // So a value under MIN_TAG_SECRET_LENGTH characters is treated exactly like an
 // unset one: no tap verifies and no tag can be minted. It refuses LOUDLY, once
@@ -198,20 +195,9 @@ function forgetTap(userId, placeId, ip, source) {
 // routes/sensors.js and exported as ML training data.
 const tapBudget = createUserBudget({ name: 'venue-checkin', hourly: 15, daily: 50 });
 
-// The GET is the app's only unauthenticated INSERT besides guest RSVP. Its
-// per-(ip, venue) dedupe bounds repeats at ONE venue, and the known-venue gate
-// bounds WHICH venues — but ml_venues is a curated list of thousands, so one IP
-// spending the general limiter's 3,000 requests / 15 min could still write on
-// the order of a hundred thousand NULL-user rows a day into a table nobody is
-// paying to store.
-//
-// Those rows are inert downstream today (routes/sensors.js counts
-// COUNT(DISTINCT user_id) WHERE user_id IS NOT NULL, and feedback + venue
-// reviews both join on user_id), so this is a storage and data-hygiene bound,
-// not a bypass fix. The number is set for that: 60 distinct venues an hour is
-// unreachable for an honest phone and comfortable even for a carrier-grade NAT
-// with many Flock users behind it, while still turning "unbounded" into
-// "bounded and small".
+// The GET inserts without an account, and its dedupe bounds repeats at one venue only. 60 different
+// venues an hour is more than an honest phone or a shared address reaches, and it keeps one address
+// from filling a table. These rows count for nothing downstream: every reader joins on user_id.
 const ANON_TAPS_PER_HOUR = 60;
 const ANON_BUDGET_WINDOW_MS = 60 * 60 * 1000;
 const ANON_BUDGET_MAX_IPS = 5000;

@@ -94,14 +94,8 @@ function createGuestCounter({ name, limit, windowMs, maxKeys }) {
     if (!entry || now > entry.resetAt) {
       entry = { count: 0, resetAt: now + windowMs };
       entries.set(k, entry);
-      // NOTE, because two other caches in this codebase do the opposite: there
-      // is deliberately no delete-before-set here. routes/checkin.js's tapCache
-      // and utils/places.js's venue cache both evict by AGE, so they have to
-      // delete first — a Map keeps an existing key's insertion position, which
-      // would make a frequently refreshed entry look permanently old. Nothing
-      // here reads insertion order: eviction sorts by CONSUMPTION, and the
-      // expiry pass is order-independent. Adding the dance would be a line that
-      // implies a rule this counter does not follow.
+      // No delete-before-set here, unlike routes/checkin.js's tapCache and utils/places.js, which
+      // evict by age: this evicts by use, and nothing reads insertion order.
     }
     if (entry.count >= limit) return false;
     entry.count += 1;
@@ -262,15 +256,10 @@ async function resolveLink(token) {
   return r.rows[0] || null;
 }
 
-// The member + guest vote tally this surface shows, grouped by venue name. No
-// voter identities are exposed on the guest surface, only counts.
-// A hidden (taken-down) guest RSVP contributes nothing anywhere, votes
-// included, so a moderator action fully removes them from the public surface.
-//
-// The same weighting members see (routes/venues.js): guest votes for a venue
-// count for at most the number of member votes cast on the whole flock. Without
-// it the guest page ranked by raw sums, so on a link-driven plan the venue
-// leading the guest page was not the venue leading the group's.
+// The vote counts this page shows, by venue name: counts only, never who voted, and a hidden guest
+// RSVP counts for nothing. Weighted as members see it (routes/venues.js): guest votes for a venue
+// count for at most the number of member votes cast on the flock, so both pages put the same venue
+// first.
 async function guestTalliesWeighted(flockId) {
   const [rows, membersCast] = await Promise.all([
     pool.query(
@@ -609,21 +598,10 @@ router.post('/:token/rsvp',
           }
         }
 
-        // The write holds the plan's row, and reads the answer it replaces
-        // under it. A guest's status is part of the budget: a present guest's
-        // amount is in the minimum, and their answer counts toward "everyone
-        // has answered" (routes/budget.js PRESENT_ANSWERS). The settle reads
-        // those in separate statements, and under Read Committed each takes
-        // its own snapshot, so an edit that took no lock could commit between
-        // two of them. A guest who had answered $10 and said out, coming back
-        // in while the last member's $100 settled it, was out of the minimum
-        // and in the count: four of four answered, $100 published and locked,
-        // over a person who could not pay it. The settles hold the plan's row
-        // FOR UPDATE; this takes its key share first (VOTE_PLAN_LOCK_SQL,
-        // which the new-guest insert below already takes, so a new guest
-        // never landed inside a settle either), and the edit lands wholly
-        // before a settle or wholly after it. The plan's row and then the
-        // guest's own is the order every guest write in this file takes.
+        // The plan's row first, then the guest's own: the order every guest write here takes. A
+        // settle reads the amounts and the answers in separate statements under that row lock, so
+        // an edit without it could land between them and publish a number over somebody who cannot
+        // pay it.
         let prior = null;
         let upd = null;
         let hiddenSince = false;
@@ -672,14 +650,10 @@ router.post('/:token/rsvp',
           if (prior && prior.status !== status && upd.rows[0].voted_venue) {
             await broadcastGuestVote(req.app.get('io'), link.flock_id, upd.rows[0].voted_venue);
           }
-          // "Everyone has answered" is a comparison against the population,
-          // and an 'in' guest saying out shrinks it: three members may have
-          // answered a budget that was waiting on exactly this person. The
-          // same settle, under the same lock, publishing the same way, or
-          // nothing (routes/budget.js). Never throws. It runs after the
-          // COMMIT, in a transaction of its own: turning the key share held
-          // above into the row lock a settle takes would deadlock against
-          // another guest's edit holding a key share of its own.
+          // A guest going from in to out can be what a budget was waiting on: the members may all
+          // have answered already. The same settle as routes/budget.js, under the same lock. It
+          // runs after the COMMIT, in its own transaction, because raising the key share held above
+          // to the settle's row lock would deadlock against another guest's edit. Never throws.
           if (prior && prior.status === 'in' && status === 'out') {
             await settleAfterPopulationChange(req.app.get('io'), link.flock_id);
           }
@@ -731,18 +705,11 @@ router.post('/:token/rsvp',
           }
           return res.json({ guestToken: replay.guest_token, status: replay.status });
         }
-        // Then the plan's row, the order the vote below takes: this route's
-        // own lock, the plan's key share, then the row it writes. The insert's
-        // foreign key takes the same key share, but only once the row has been
-        // written, so a plan deleted while the insert waited for it left the
-        // new row pointing at nothing. Postgres refused it (23503) and the
-        // guest was told "Could not save your RSVP" by a 500. Taken here
-        // instead, a plan deleted first leaves no row to lock, the insert
-        // below finds no open plan and writes nothing, and the answer is the
-        // 409 a closed plan gets. A key share conflicts only with the
-        // FOR UPDATE the deletes, joins, bills and budget settles take, and
-        // none of those takes guest_rsvp:, so whichever reaches the plan's
-        // row first finishes while the other waits holding nothing it needs.
+        // Then the plan's row, the order the vote below takes: this route's own lock, the plan's
+        // key share, then the row it writes. A plan deleted first leaves no row to lock, so the
+        // insert writes nothing and the answer is the 409 a closed plan gets. A key share conflicts
+        // only with the FOR UPDATE that deletes, joins, bills and settles take, and none of those
+        // takes guest_rsvp:, so there is no cycle.
         await client.query(VOTE_PLAN_LOCK_SQL, [link.flock_id]);
 
         const count = await client.query('SELECT COUNT(*)::int AS n FROM guest_rsvps WHERE flock_id = $1', [link.flock_id]);
@@ -899,15 +866,10 @@ router.post('/:token/vote',
         try {
           await client.query('BEGIN');
           await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))", [String(guestId)]);
-          // Then the plan's row, before any vote row, the order the member
-          // votes take (routes/venues.js VOTE_PLAN_LOCK_SQL has why). A plan
-          // delete locks the plan's row and then cascades through its guest
-          // votes. This switch deleted the guest's old vote first and reached
-          // the plan's row only through the new vote's foreign key, so each
-          // held what the other needed next, and Postgres failed whichever had
-          // waited longer with a deadlock, which could be the host's delete. A
-          // plan deleted while this waits leaves no row, and the insert below
-          // then writes nothing and is answered as a closed plan.
+          // Then the plan's row, before any vote row, the order the member votes take
+          // (VOTE_PLAN_LOCK_SQL in routes/venues.js has why). A plan delete locks the plan and
+          // cascades through its votes, so the other order deadlocks. A plan deleted while this
+          // waits leaves no row, and the insert below writes nothing.
           await client.query(VOTE_PLAN_LOCK_SQL, [link.flock_id]);
           await client.query(
             'DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3',
@@ -1080,15 +1042,9 @@ router.post('/:token/budget',
   }
 );
 
-// A POST that reads, because the guest token is a bearer credential and does
-// not go in a URL (never a query string: server logs, browser history, the
-// Referer header). It answers the two things a guest cannot get from the
-// public preview: their OWN budget row (theirs to see; nobody else's ever
-// crosses here), and, once the budget has settled, the group's banded number,
-// on the terms a member reads it: locked, over a crowd of three member
-// sharers, and only for a guest who is a visible 'in' answer on the plan. A
-// stranger with the link has no token to present, so the band never reaches
-// them.
+// A POST that reads, because the guest token is a credential and does not go in a URL. It answers
+// the guest's own budget row and, once the budget has settled, the group's banded number on the
+// terms a member reads it (three member sharers), and only for a visible 'in' answer.
 router.post('/:token/me',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1182,14 +1138,10 @@ router.post('/:token/me',
   }
 );
 
-// The night-of tap, from the link. The window is opened by
-// services/reconfirmSweep.js a few hours before a confirmed plan and closes at
-// the plan's time (utils/reconfirm.js decides both, in SQL). Inside it, every
-// person who is going says so again, once. A guest who is out has nothing to
-// reconfirm (409); a guest who already tapped gets the current count rather
-// than an error, because the count is what they came back for. Announced to
-// the members over the same fan-out a guest RSVP uses, so the chat's "4 of 7
-// still in" moves as the link is answered.
+// The night-of tap, from the link. services/reconfirmSweep.js opens the window a few hours before a
+// confirmed plan and it closes at the plan's time (utils/reconfirm.js). A guest who is out gets a
+// 409; one who already tapped gets the current count. Announced to members as a guest RSVP is, so
+// the chat's count moves.
 router.post('/:token/reconfirm',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1269,14 +1221,9 @@ router.post('/:token/reconfirm',
   }
 );
 
-// What it costs the flock. Anyone holding the link can join, which is the same
-// trust model the link already had for RSVPs and votes: the token IS the
-// credential, and a host who leaked it revokes and re-shares (routes/flocks.js
-// { regenerate: true }). What is different is that a member is a real account,
-// so the moderation stack that guests are outside of applies in full: bans
-// (authenticate refuses a banned account before this handler runs), blocks (the
-// ROSTER GATE below refuses the membership outright, and the join fan-out is
-// block-aware on top of it), reports, and the 13+ floor.
+// Anyone holding the link can join, as with RSVPs and votes: the token is the credential, and a
+// host who leaked it revokes and shares again (routes/flocks.js). Joining needs an account, so
+// bans, blocks (the roster gate below), reports and the age floor all apply.
 
 // A leaked link must not be able to pack a flock.
 const LINK_JOIN_MEMBER_CAP = 50;
@@ -1456,14 +1403,9 @@ router.post('/:token/join',
         }
 
         if (!planOver && !refused && !overCap) {
-          // The EXISTS clause is the last line of the unverified-account gate,
-          // written where the membership is actually minted. requireVerified
-          // above and the middleware deny list both already refuse this
-          // request, so in normal operation it never decides anything. It is
-          // here because "an unverified account is never an accepted member"
-          // must be a property of the write, not of two middlewares both
-          // continuing to be mounted. IS NOT FALSE, not = TRUE, for the reason
-          // routes/flocks.js records: a NULL must read as "not gated".
+          // The last line of the unverified-account gate, at the write itself. requireVerified and
+          // the middleware's deny list already refuse this request; this holds even if one of them
+          // is not mounted. IS NOT FALSE, so a NULL reads as not gated (routes/flocks.js).
           const ins = await client.query(
             `INSERT INTO flock_members (flock_id, user_id, status, joined_at)
              SELECT $1::int, $2::int, 'accepted', NOW()

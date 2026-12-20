@@ -230,17 +230,9 @@ function resolveRecordedAt(raw, nowMs) {
   return { ok: true, recordedAt: new Date(parsed), clientSupplied: true };
 }
 
-// POST /api/sensors/data
-// Pi sensor unit pushes a reading. Auth via x-api-key header (NOT JWT).
-//
-// `ir_beam_count: [10]` satisfies isInt, `noise_db: ["85.5"]` satisfies isFloat,
-// `recorded_at: ["2026-…"]` satisfies isISO8601. The value then stays an array
-// in req.body and node-postgres serialises it as an array literal against
-// INTEGER / DECIMAL(5,2) columns — 22P02, a 500 on the one endpoint whose whole
-// job is to keep answering while a Pi in a bar retries. Worse for the model:
-// resolveRecordedAt's guards below all run on `raw`, and Date.parse(["…"])
-// stringifies, so the clock rules were reading a shape they were never written
-// for. Shape first, on every field.
+// POST /api/sensors/data: a Pi pushes a reading, with an x-api-key header and no JWT. Scalars only,
+// on every field: a one-element array passes these validators and would reach an INTEGER or DECIMAL
+// column as a 500, on the route a Pi keeps retrying.
 router.post('/data',
   scalarOnly(body('ir_beam_count'), 'ir_beam_count').isInt({ min: 0, max: MAX_IR_PER_READING })
     .withMessage(`ir_beam_count must be an integer 0-${MAX_IR_PER_READING}`),
@@ -379,16 +371,11 @@ router.post('/data',
       // Only a live reading is "what is happening now".
       if (!filing.isBackfill) broadcastReading(req, device, req.body, filing, device.recorded_at);
 
-      // The live floor, for the venue's owner. Same window as the live figure
-      // (affectsLiveFigure, not isBackfill): a reading /current would serve is
-      // the newest word on the tables too, and an older one is history. Not
-      // awaited, never throws: both calls log their own failures, and the
-      // device already has its answer. Nothing of it reaches the public
-      // broadcast above; venue:{placeId} is a room anyone can join. A live
-      // reading with no tables string is a word on the floor as well: silence
-      // long enough forgets the unit's rows (SILENCE in sensorTables.js). A
-      // string that was sent and ignored is not silence, it is the bug the
-      // log names below, and the rows stay.
+      // The live floor, for the venue's owner, in the same window as the live figure
+      // (affectsLiveFigure): an older reading is history. Not awaited, and never throws. Nothing of
+      // it reaches the public broadcast above, because anyone can join venue:{placeId}. A reading
+      // with no tables string counts as silence, and enough silence forgets the unit's rows
+      // (SILENCE in sensorTables.js); a string that was sent and ignored does not.
       if (filing.affectsLiveFigure) {
         if (filing.tables) applyTableReading(device, filing.tables, device.recorded_at);
         else if (!tableField.ignored) applySilentReading(device, device.recorded_at);
@@ -625,16 +612,11 @@ router.get('/:placeId/tables',
   }
 );
 
-// { hours: [{ hour, occupied, total }], timeZone }, oldest first: one row per
-// hour that has at least one reading with tables, occupied the average count
-// of tables with a party at them (one decimal), total the tables watched that
-// hour. The hours are absolute instants; the browser folds them into averages
-// by local hour of day. timeZone is the venue's IANA zone when the server
-// knows it (the corpus row, services/tableHistory.js) and null when it does
-// not, so the dashboard can fold on the venue's clock where it has nothing
-// better and say which clock it used. Readings with no tables (older
-// firmware, an ignored string) are left out rather than counted as an empty
-// floor.
+// { hours: [{ hour, occupied, total }], timeZone }, oldest first, one row per hour that has a
+// reading with tables: occupied is the average count of tables with a party (one decimal), total
+// the tables watched. Hours are absolute instants, folded by the browser on timeZone, the venue's
+// IANA zone, or null when the server does not know it. Readings with no tables are left out, not
+// counted as an empty floor.
 const TABLE_HOURS_SQL = `
   SELECT hour,
          ROUND(SUM(occupied), 1) AS occupied,
@@ -700,19 +682,14 @@ router.get('/:placeId/tables/camera-looks',
   }
 );
 
-// { days, seatings, turn_minutes: { median, by_hour: [{ dow, hour, median,
-//   seatings }] }, waited_share, clear_minutes_median, full_hours: [{ dow,
-//   hour, share }], timeZone }. A turn is a party's time at a table, a clear
-// the time from its leaving to the table cleared, waited_share the share of
-// seatings whose party waited past the unit's wait limit, and full_hours the
-// hours of the week when every table was in use in at least half the
-// readings, counted only once an hour has readings on four dates and ten in
-// all (services/tableHistory.js says why; a window under four weeks has
-// none). dow is 0-6 (0 Sunday) and hour 0-23 on the venue's zone when the
-// server knows it, else UTC, and timeZone is then null (the IANA name
-// otherwise, as /tables/hours says it). Every median and the share are null
-// under twenty closed seatings (services/tableHistory.js says why), so the
-// dashboard can say "not yet known" instead of a number built on six tables.
+// { days, seatings, turn_minutes: { median, by_hour: [{ dow, hour, median, seatings }] },
+// waited_share, clear_minutes_median, full_hours: [{ dow, hour, share }], timeZone }.
+// A turn is a party's time at a table, a clear the time from its leaving to the table cleared, and
+// waited_share the share whose party waited past the unit's limit. full_hours are the hours of the
+// week with every table in use in at least half the readings (services/tableHistory.js has the
+// minimums). dow is 0 to 6 from Sunday, on timeZone, or on UTC when that is null.
+// Every median and the share are null under twenty closed seatings, so the dashboard says "not yet
+// known".
 router.get('/:placeId/tables/stats',
   authenticate,
   placeIdParam(),
@@ -730,16 +707,13 @@ router.get('/:placeId/tables/stats',
   }
 );
 
-// { updated_at, stale, by_party: [{ party, open_now, minutes, table }] } for
-// parties of 2, 4, 6 and 8, over the tables of the units heard from inside
-// the stale window. A table fits a party when its seats (the unit's count,
-// else the largest party seen there) are at least the party; a table with
-// neither fits up to four and above that nobody knows. open_now is true when
-// a free table is known to fit, with minutes 0 and that table's number; null
-// when tables are free but none is known to fit and one might, with minutes
-// null and table the lowest such table; else false, with minutes until the
-// soonest likely_free_at among the seated tables known to fit and that
-// table's number, both null when no such table or no turn-time history yet.
+// { updated_at, stale, by_party: [{ party, open_now, minutes, table }] } for parties of 2, 4, 6 and
+// 8, over the units heard from inside the stale window. A table fits when its seats (the unit's
+// count, else the largest party seen there) are enough; with neither it fits up to four, and above
+// that nobody knows.
+// open_now is true with that table's number when a free table is known to fit, null when one might,
+// and false otherwise, with the minutes until the soonest likely_free_at, or null when there is no
+// history yet.
 router.get('/:placeId/tables/waits',
   authenticate,
   placeIdParam(),
@@ -770,14 +744,11 @@ router.get('/:placeId/tables/incoming',
   }
 );
 
-// { show_in_app, alerts }: whether the venue's tables are shown in the Flock
-// app (venue_profiles.tables_in_app, migration 131) and whether the owner is
-// pushed when a table starts waiting or needs clearing (notification_prefs
-// key `tables`, the switch services/sensorTables.js reads before every
-// alert). Both default to true. NOT behind the plan gate, on purpose: a free
-// venue with tables may hide them from the app, and may silence alerts it is
-// not sent anyway. The verified owner only, decided by the statement itself:
-// no row for the caller and the place is the owner refusal.
+// { show_in_app, alerts }: whether the venue's tables show in the Flock app
+// (venue_profiles.tables_in_app, migration 131) and whether its owner is pushed when a table waits
+// or needs clearing (notification_prefs key `tables`). Both default to true. Not behind the plan
+// gate, so a free venue can still hide its tables. The verified owner only, decided by the
+// statement itself.
 router.get('/:placeId/tables/settings',
   authenticate,
   placeIdParam(),
@@ -826,21 +797,13 @@ router.put('/:placeId/tables/settings',
   }
 );
 
-// Any signed-in user. { open, total, party, fits_now, wait_minutes,
-// busy_hours: [{ dow, hour }], timeZone, updated_at, stale }: how many tables
-// are free of how many (the units heard from inside the stale window),
-// whether a party of `party` (1-30, 2 unless asked) can sit now (true, false,
-// or null when tables are free but none is known to seat the party and one
-// might), how long it likely waits otherwise (null without history, and null
-// whenever fits_now is not false), the hours of the week the tables are
-// usually all taken (the stats route's full_hours over 28 days, dow and hour
-// only) and the IANA zone those hours are on, null when they are UTC. NEVER a
-// table number, a per-table state or a unit id: the app is read by everyone,
-// and which table a party is at is the owner's business. A venue with no
-// fresh floor (none inside 24 hours) and a venue whose owner turned "show
-// tables in the Flock app" off are both a 404 in the same words, so the two
-// cannot be told apart from outside. Rate limited in server.js
-// (tablesPublicLimiter), like the other public venue reads.
+// Any signed-in user. { open, total, party, fits_now, wait_minutes, busy_hours: [{ dow, hour }],
+// timeZone, updated_at, stale }. fits_now is null when tables are free but none is known to seat
+// the party; wait_minutes is null unless fits_now is false and there is history; timeZone is null
+// when the hours are UTC.
+// Never a table number, a table's state or a unit id: which table a party is at is the owner's
+// business. No fresh floor (24 hours) and a venue that turned this off answer the same 404, so the
+// two cannot be told apart.
 const NO_TABLE_DATA = { error: 'No table data for this venue.' };
 
 const partyQuery = () => scalarOnly(query('party').optional({ nullable: true }), 'party')

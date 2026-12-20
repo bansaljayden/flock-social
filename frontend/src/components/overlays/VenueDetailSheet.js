@@ -39,18 +39,11 @@ function CreditedPhoto({ src, credit }) {
   );
 }
 
-// The header keeps its picture until the next one is ready to draw. The sheet
-// opens on the photo its caller had (a search row's, a pin's), and Place
-// Details answers a moment later with its own list, usually starting on a
-// different photo. Swapping the <img> on that answer blanked the header to
-// the theme colour until the new file downloaded: the beige flash a tester
-// recorded between the sheet opening and the photo coming back. So the photo
-// on screen stays, with its own credit, until the next one has decoded
-// (img.decode()), and then the two swap in one frame. A photo that fails to
-// load never replaces the one showing. With nothing showing yet, the
-// `fallback` (the header map) holds the place instead, and keeps it if the
-// photo never draws. The same hold covers
-// the arrows: the next photo appears when it can be drawn, not before.
+// The header keeps its picture until the next one is ready to draw. Place Details answers a moment
+// after the sheet opens, usually with a different first photo, and swapping the <img> at once would
+// blank the header while it downloads. So the photo on screen stays, with its credit, until the
+// next has decoded (img.decode()), and one that fails never replaces it. With nothing showing yet
+// the `fallback` (the header map) holds the place. The arrows work the same way.
 function SteadyPhoto(props) {
   const { src, credit, fallback } = props;
   // usableCredit builds a fresh object on every render, so the credit is
@@ -179,14 +172,11 @@ const VenueDetailSheet = ({
         const footerReturnsToChat = !pickingVenueForDm && !!venueDetailReturnTo;
         const footerHasDirections = !!(httpUrl(venueDetailModal.google_maps_url) || venueDetailModal.place_id);
         const directionsIsPrimary = footerReturnsToChat && footerHasDirections;
-        // Where the venue is, for Get Directions and the header map. Place
-        // Details sends location {latitude, longitude}; an older payload
-        // carried geometry.location. Until the details answer, or when they
-        // fail, the card holds the seed its caller passed, and only some seeds
-        // carry lat and lng: a plan's Details, the two MapLibreMapView builds,
-        // and a quieter place nearby that has a pin on the map. Without them
-        // Apple Maps searches for the name at its address (lib/mapsLinks.js)
-        // and the header keeps its plain box.
+        // Where the venue is, for Get Directions and the header map. Place Details sends location
+        // {latitude, longitude}, an older payload geometry.location. Until the details answer the
+        // card holds its caller's seed, and only some carry lat and lng; without them Apple Maps
+        // searches for the name at its address (lib/mapsLinks.js) and the header keeps its plain
+        // box.
         const at = venueDetailModal.location || (venueDetailModal.geometry && venueDetailModal.geometry.location) || {};
         const venueMapAt = { lat: at.latitude ?? at.lat ?? venueDetailModal.lat, lng: at.longitude ?? at.lng ?? venueDetailModal.lng };
         // A Places photo is drawn with its credit or not at all

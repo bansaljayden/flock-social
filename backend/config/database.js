@@ -54,19 +54,8 @@ pool.on('error', (err) => {
   console.error(`Unexpected database pool error: ${err && err.message}${code}`);
 });
 
-// This was `/TRUNCATE/i.test(queryText)` — an unanchored substring match over
-// the ENTIRE statement text, comments included. `routes/venueProfile.js`'s
-// UPDATE carries a long `--` comment explaining the jsonb merge, and one of its
-// sentences ends "...reaches Postgres truncated at that point." The substring
-// `truncat` is in `truncated`, so from 2026-08-14 (commit 7c696ed, which added
-// that comment) every single `PUT /api/venue-profile` was rejected here and
-// answered 500 "Failed to update venue profile". That is the venue settings
-// save AND the eighteen-field intake form behind it — the owner's whole write
-// path — dead, with the only evidence a `🛡️ BLOCKED dangerous query` line in
-// the Railway log that reads like an attack being stopped.
-//
-//   INSERT INTO venue_profiles (quirks) VALUES ('we truncate the tap list')
-//   SELECT * FROM t WHERE note <> 'DROP TABLE users'
+// The guard reads a statement with its string literals and comments blanked, so a word inside a
+// value or a note ("we truncate the tap list") is not taken for a command.
 function blankStringLiterals(sql) {
   let out = '';
   let i = 0;
@@ -102,15 +91,8 @@ function blankStringLiterals(sql) {
   return out;
 }
 
-// An unconditional DELETE is a TRUNCATE that spells itself differently, and the
-// guard blocked one and waved the other through. `DELETE FROM users` empties
-// the table this whole product is, from a `pool.query` call, with no error to
-// say it happened. Scoped by what it does NOT match: any WHERE (however it is
-// spelled, including a WHERE the statement inherits from a CTE), any USING
-// join, and anything where the DELETE is only a word inside a literal — which
-// is why this runs on the blanked text like every other rule. Measured against
-// every SQL string in routes/, services/, sockets/, middleware/, utils/ and
-// db/: 1,096 statements, zero matches, so no live route pays for it.
+// An unconditional DELETE empties a table as surely as a TRUNCATE. Any WHERE, any USING join and a
+// DELETE inside a literal are let through, which is why this runs on the blanked text.
 function isUnconditionalDelete(code) {
   if (!/\bDELETE\s+FROM\b/i.test(code)) return false;
   return code.split(';').some(

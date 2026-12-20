@@ -1,32 +1,8 @@
 #!/usr/bin/env bash
 #
-# The test suites, run before a push leaves this machine.
-#
-# WHY THIS EXISTS. `.github/workflows/tests.yml` ran these three suites on
-# every push to main. This repository is PRIVATE, so those minutes are billed,
-# and on 2026-09-05 the account hit a payment hold: every run since failed in
-# three seconds with "The job was not started because recent account payments
-# have failed or your spending limit needs to be increased". A workflow that
-# cannot start is not a gate, it is a red tick nobody can act on, so the push
-# triggers were turned off and the work moved here.
-#
-# This is EARLIER feedback than CI, not later. A workflow tells you a bad push
-# already happened; this refuses to let it leave.
-#
-# What it does not replace, and this is the honest cost of the move. The CI
-# job ran Node 20 while this machine runs Node 25, and that gap is the whole
-# reason its header argues for keeping it: the first run found 52 backend
-# failures that were green locally, none of them regressions, and two were
-# real defects that only a second runtime could see (a collector that wrote no
-# rows at midnight, and three suites that passed on a Node 21+ property of the
-# event loop). Running here cannot see that class at all. If Node 20 is ever
-# installed alongside, point the backend suite below at it and the gap comes
-# back for nothing.
-#
-# Scoped to what changed, because a five thousand test backend suite on every
-# frontend typo is a hook people learn to skip with --no-verify, and a hook
-# that is always skipped protects nothing.
-#
+# The test suites, run before a push leaves this machine and scoped to what changed. Actions minutes
+# are billed on this deployment source, so the workflow's push triggers are off and this is the
+# gate. It cannot see what only another Node version shows.
 # Skip deliberately with `git push --no-verify`.
 
 set -u
@@ -82,22 +58,8 @@ if touched "backend/" || touched "tools/flock-admin/" || touched "frontend/src/l
   # contends with itself when anything else is using the machine's cores, which
   # shows up as a file-level failure with no failing test inside it.
   echo "pre-push: backend suite (this one is long)"
-  # Run it, and if it fails run it once more.
-  #
-  # Not indulgence. The suite starts embedded PostgreSQL instances, and when
-  # the machine is still busy it fails at the FILE level: the file never gets
-  # far enough to run a test, so the tally reads "5373 pass, 3 fail" with three
-  # failures that name files and no test inside any of them. The frontend suite
-  # and the production build run immediately above this, and their workers are
-  # still exiting when this starts, which is precisely when it happens.
-  #
-  # A gate that refuses valid pushes is worse than the flake it is reporting,
-  # because the way people learn to get past it is --no-verify, and then it
-  # catches nothing at all. So a first failure buys a second run on a quieter
-  # machine rather than a refusal.
-  #
-  # A REAL failure still fails, it just costs twice. That is the right trade
-  # for the thing standing between a mistake and origin/main.
+  # Run it, and if it fails run it once more: the suite starts embedded PostgreSQL, which can die
+  # while the frontend workers are still exiting. A real failure still fails, it just costs twice.
   if ( cd backend && npm test ); then
     :
   else
@@ -107,21 +69,9 @@ if touched "backend/" || touched "tools/flock-admin/" || touched "frontend/src/l
   fi
 fi
 
-# DEPENDENCY SCAN. The fourth item on the security checklist, and the one that
-# had no automatic gate left.
-#
-# `npm audit --audit-level=high` lives in .github/workflows/tests.yml, but that
-# workflow carries continue-on-error AND has been workflow_dispatch-only since
-# the Actions billing hold, so in practice nothing has scanned dependencies on a
-# push for weeks. This restores it at no billing cost.
-#
-# BACKEND ONLY, on purpose. The frontend's advisories come through
-# react-scripts (webpack-dev-server), they are dev-only, they have no fix that
-# does not mean leaving CRA, and that is a decision already parked. Gating every
-# push on an advisory nobody can act on is how people learn to reach for
-# --no-verify, and then the gate catches nothing at all.
-#
-# --omit=dev because a production advisory is the one that ships.
+# Dependency scan. Backend only: the frontend's advisories come through react-scripts, are dev-only
+# and have no fix short of leaving it. --omit=dev, because a production advisory is the one that
+# ships.
 if touched "backend/"; then
   echo "pre-push: backend dependency audit"
   ( cd backend && npm audit --omit=dev --audit-level=high ) || FAILED="$FAILED backend-audit"

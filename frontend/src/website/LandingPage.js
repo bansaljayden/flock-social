@@ -660,16 +660,11 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ---------------- venues ----------------
-          Every line was checked against the backend. A free venue account:
-          GET /incoming-flocks (flocks with the venue in their vote, seven days
-          ahead), POST /promotions + GET /public-promotions/:placeId (deals on the
-          card), events through GET /public-events/:placeId (verified venues
-          only), and replies over public reviews. Roost, the venue plan, carries
-          GET /intelligence and the advisor (requirePro); nothing is charged
-          while VENUE_BILLING_ENABLED is off. There is no promoted placement and
-          no slow-night push: do not add either until a route does it.
-      */}
+      {/* Venues. A free account: GET /incoming-flocks (flocks with the venue in their vote, seven
+          days ahead), promotions, events (verified venues only) and replies to reviews. Roost adds
+          GET /intelligence and the advisor; nothing is charged while VENUE_BILLING_ENABLED is off.
+          There is no promoted placement and no slow-night push: do not add either until a route
+          does it. */}
       <section className="lp-sec lp-sec-navy lp-on-navy lp-venues" id="venues" aria-labelledby="lp-h-venues">
         <div className="lp-wrap lp-venues-in">
           <div className="lp-venues-copy">

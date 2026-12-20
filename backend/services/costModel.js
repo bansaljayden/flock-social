@@ -105,14 +105,11 @@ const RATES = {
     nextTierOverPer1kUsd: 0.90,
   },
 
-  // MapTiler, the map on Discover, the venue dashboard and the landing demo.
-  // Flex since 2026-10-07. The plan has two meters that matter here: map
-  // SESSIONS (one map load through MapTiler's own SDK, with unlimited tiles
-  // inside it) and API REQUESTS (every vector tile a plain MapLibre map loads,
-  // and 15 per static map image). Map and weather sessions share one pool;
-  // search and 3D sessions each have their own. Past an allowance the extra use
-  // bills automatically at the end of the billing period, up to the spending
-  // limit below, where every key stops until the next period.
+  // MapTiler, the map on Discover, the venue dashboard and the landing demo. Flex since 2026-10-07.
+  // Two meters matter: map sessions (a load through MapTiler's own SDK, tiles included) and API
+  // requests (every vector tile a plain MapLibre map loads, and 15 per static image). Extra use
+  // bills at the end of the period up to the spending limit below, where every key stops until the
+  // next one.
   maptiler: {
     checked: '2026-11-06',
     source: 'https://www.maptiler.com/cloud/pricing/',

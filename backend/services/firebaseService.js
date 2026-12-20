@@ -256,21 +256,13 @@ function isEnabled() {
   return senderOverride ? true : init();
 }
 
-// Every type below is part of the transactional push inventory documented in
-// services/pushHelper.js (the App Review 4.5.4 block). A new type must be
-// classified there before it ships: promotional or marketing pushes need
-// explicit opt-in consent UI and their own opt-out, which no type here has or
-// needs.
-//
-//   flock_votes_in     every other member of a plan the recipient HOSTS has
-//                      voted, and the plan is not locked in yet. One send per
-//                      plan, to the host only, triggered by the last vote
-//                      (routes/venues.js notifyHostVotesIn). It lands on the
-//                      vote panel, which is where the host's Confirm is.
-//   bill_reminder      the member who paid a plan's bill asked the recipient,
-//                      whose share is unsettled, to pay them back. Sent only
-//                      by that payer's own tap, at most once an hour per plan,
-//                      and it carries no amount (routes/billing.js /remind).
+// Every type here is in the push inventory in services/pushHelper.js (App Review 4.5.4). Add a new
+// one there before it ships: a promotional push needs its own opt-in and opt-out, and no type here
+// is one.
+// - flock_votes_in: everyone else in a plan the recipient hosts has voted and it is not locked in.
+//   Once per plan (routes/venues.js notifyHostVotesIn).
+// - bill_reminder: the payer's own tap, asking to be paid back. At most once an hour per plan, with
+//   no amount in it (routes/billing.js /remind).
 const FLOCK_SCOPED_TYPES = new Set([
   'flock_invite',
   'flock_message',
@@ -682,16 +674,12 @@ async function settleLate(userId, atDeadline, late) {
   }
 }
 
-// The answer above comes only once every device has answered, so it cannot
-// say which copy reached which device first; services/pushHelper.js needs
-// exactly that for an SOS, whose alarm and all-clear share one slot on each
-// device. `opts.onUncertain(deviceId)` is called, the same way, for a send
-// that failed without saying the copy never arrived: anything but a dead
-// token. firebase-admin retries a send by itself, and an attempt that landed
-// can still answer as a failure when its reply is lost. Both are told before
-// the answer resolves, and a throw from either is logged and never touches
-// the send. `opts.appsOnly` leaves browser registrations out of the send
-// entirely; sendBadgeToUser says why.
+// The answer comes only once every device has answered, and services/pushHelper.js needs to know
+// which copy reached which device first, because an SOS alarm and its all-clear share one slot. So
+// each delivery is told as it lands, and `opts.onUncertain(deviceId)` is told about a failure that
+// does not prove the copy never arrived (anything but a dead token), since firebase-admin retries
+// by itself. A throw from either is logged and never touches the send. `opts.appsOnly` leaves
+// browsers out (see sendBadgeToUser).
 async function sendToUserDevices(userId, perToken, opts = {}) {
   if (!senderOverride && !init()) return { sent: 0, failed: 0 };
 

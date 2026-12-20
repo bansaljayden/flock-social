@@ -119,14 +119,9 @@ async function findUserByEmail(email) {
   return result.rows[0] || null;
 }
 
-// THE ATTACK. Password signup never proved the person could read the mailbox
-// they typed. So an attacker pre-registered a victim's address, set their own
-// Venmo / Cash App / Zelle handles on it and seeded friendships from it. When
-// the victim later signed in with Google or Apple, the anti-squat claim
-// welded the victim's identity onto that row and cleared its password. The
-// victim woke up inside the attacker's account: the attacker's payment handles
-// were now theirs, the attacker was already an accepted friend, and every bill
-// split from that point on paid the attacker.
+// Why an address has to be proved: otherwise somebody could register another person's address, add
+// their own payment handles and friends, and wait for the real person to sign in with Google or
+// Apple and take the account over as it stood.
 const VERIFICATION_TTL_HOURS = 24;
 
 const RESEND_MIN_GAP_MS = 60 * 1000;
@@ -500,14 +495,8 @@ function maybePurgeResetRequests() {
   sweepInBackground('reset request', () => pool.query(
     "DELETE FROM password_reset_requests WHERE created_at < NOW() - INTERVAL '7 days'"
   ));
-  // The token rows themselves. Only rows that are ALREADY dead — spent, or past
-  // their expiry — and old enough that the check screen is done with them. The
-  // dead-state condition, not the age alone, is what makes this sweep unable to
-  // touch a live link: a row a reset could still consume has expires_at in the
-  // future by definition, so no retention boundary race exists — anything the
-  // DELETE can take has been un-consumable for at least the whole window minus
-  // the 60-minute TTL. Never touches used_at/expires_at semantics; it only
-  // removes rows those semantics have already finished with.
+  // Only rows that are already dead (used, or past expires_at) and old enough that the check screen
+  // is done with them, so this sweep cannot touch a live link.
   sweepInBackground('reset token', () => pool.query(
     `DELETE FROM password_resets
       WHERE (used_at IS NOT NULL OR expires_at <= NOW())
@@ -1196,15 +1185,9 @@ function underageBlocked(email, ip, now = Date.now()) {
 // and then went into a DATE column, where pg rejected it and the sign-in 500'd.
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}([T ].*)?$/;
 
-// The ONE place a client-supplied date of birth is turned into something safe
-// to store. The shape check above lived only inside
-// enforceDobOnLogin, so the Google and Apple ACCOUNT-CREATION branches took
-// `req.body.date_of_birth` straight off the body, ran it through ageFromDob —
-// which is `new Date(x)`, and `new Date(946684800000)` and
-// `new Date(['2000-01-01'])` both parse — and then handed the SAME raw value to
-// pg as a parameter for a DATE column, a 500 on sign-in from a body shape the
-// caller picks. Returns the trimmed string, or null meaning
-// "no usable date of birth was supplied".
+// The one place a client-supplied date of birth becomes something safe to store: the trimmed
+// string, or null for "no usable date". `new Date` alone parses a number or an array, and the raw
+// value would then reach a DATE column.
 function suppliedDob(raw) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -1267,15 +1250,9 @@ async function enforceDobOnLogin(user, req, res, { persist = true } = {}) {
   // A row the caller does not hold yet: the passing date waits for the call
   // after the claim (see `persist` above this function).
   if (!persist) return true;
-  // Guarded on date_of_birth IS NULL. Two concurrent sign-ins can
-  // both read the row while its date is NULL; if the other one supplied an
-  // under-13 date (persisting the actual knowledge above) and this one
-  // supplies a passing date, an unguarded write here OVERWROTE the child date
-  // — the knowledge the paragraph above promises cannot be un-known was
-  // erased by a request racing it, and this request then signed in. The guard
-  // makes the first write win. Losing it means somebody else's date landed
-  // between our read and this write, so re-read what landed and hold this
-  // sign-in to THAT date, exactly as the freeze at the top would have.
+  // Guarded on date_of_birth IS NULL, so of two sign-ins at once the first write wins and an
+  // under-13 date cannot be overwritten by a passing one. Losing it means a date landed between our
+  // read and this write, so read what landed and hold this sign-in to it.
   const persisted = await pool.query(
     'UPDATE users SET date_of_birth = $1 WHERE id = $2 AND date_of_birth IS NULL RETURNING date_of_birth',
     [supplied, user.id]
@@ -1387,14 +1364,9 @@ const loginValidation = [
     .isEmail().withMessage('Valid email required')
     .normalizeEmail()
     .isLength({ max: MAX_EMAIL }).withMessage('Valid email required'),
-  // The password ceiling is a smaller claim, and worth stating exactly. It is a
-  // credential this route only ever COMPARES, and the compare reads at most 72
-  // bytes, so refusing at 1024 changes the outcome for nobody except an account
-  // that SET a password wider than 1024 — which signup could accept until this
-  // round, so such an account is possible in principle. It is the same trade
-  // routes/users.js made on `current_password`, at a number chosen to be far past
-  // anything a password manager generates, and against ~0 live accounts. What it
-  // buys is that an unauthenticated caller cannot hand bcrypt a 64KB string.
+  // This route only compares the password, and the compare reads at most 72 bytes, so a ceiling of
+  // 1024 changes nothing for a real sign-in. It keeps an unauthenticated caller from handing bcrypt
+  // a 64 KB string.
   body('password').notEmpty().withMessage('Password is required')
     .isLength({ max: MAX_PASSWORD }).withMessage('Invalid email or password'),
 ];
@@ -1877,14 +1849,8 @@ router.post('/refresh', [
     }
     const result = await exchangeRefreshToken(req.body.refreshToken);
     if (!result.ok) {
-      // The reason goes to the log and never into the answer (one refusal for
-      // every dead credential, above). Only a replay or a fork logged anything
-      // before (services/refreshTokens.js); a revoked family, an expired or
-      // unknown credential and one from before a token_version bump were
-      // refused in silence. On 21 November four of five renewals sent at once
-      // from one address were answered 401 with no line at all, and the next
-      // day that browser was signed out, with no way to tell which (22
-      // November 2026).
+      // The reason goes to the log and never into the answer, which is the same for every dead
+      // credential.
       console.warn(`[auth] refresh refused: ${result.reason}${result.userId ? ` (user ${result.userId})` : ''}`);
       if (result.status === 403) {
         return res.status(403).json({ error: 'This account has been suspended for violating our community guidelines.' });
@@ -2003,16 +1969,9 @@ router.post('/logout-all', authenticate, async (req, res) => {
 
 // POST /api/auth/google — Google OAuth sign-in.
 
-// google-auth-library 10.x refuses an ID token in verifySignedJwtWithCertsAsync
-// with an Error whose message starts with what was wrong and then quotes the
-// token, its header or its whole payload, the address and the Google subject
-// included. Two of those messages ("Token used too late", "Invalid token
-// signature") reached the 401 at the bottom of the /google handler. The rest
-// (a key id Google does not publish, another app's audience, another issuer, a
-// token issued in the future, a missing iat) were answered 500 "Google sign-in
-// failed" and printed in full by its console.error: an unauthenticated 500
-// anyone could produce with a JWT of their own, which is the shape
-// guard's complaint again, with the payload in the log on top.
+// google-auth-library refuses a bad ID token with an Error whose message quotes the token or its
+// payload, address included, so the message is neither logged nor answered. Every refusal listed
+// here is a 401; failing to fetch Google's certificates is ours.
 const GOOGLE_CERT_FETCH_FAILURE = 'Failed to retrieve verification certificates';
 const GOOGLE_TOKEN_REFUSALS = Object.freeze([
   'Wrong number of segments in token',
@@ -2186,14 +2145,10 @@ router.post('/google', [
       if (info.aud !== process.env.GOOGLE_CLIENT_ID) {
         return res.status(401).json({ error: 'Google sign-in failed' });
       }
-      // The old comment at the success line below argued that an access token is
-      // "legitimately re-presentable" and that Google re-validates it live at
-      // tokeninfo, so replay protection was unnecessary here. Both halves of
-      // that are true and neither one addresses the consequence: every
-      // presentation reaches signUserToken, and every token signUserToken mints
-      // carries a FRESH `iat`. A fresh `iat` is the entire sudo-mode proof for
-      // an OAuth account (hasFreshSession in routes/users.js), and it gates
-      // DELETE /api/users/me, the phone-number change and the full data export.
+      // An access token is claimed once, like an ID token. Google re-checks it each time, but every
+      // session minted from it carries a fresh `iat`, and a fresh `iat` is what an account with no
+      // password proves itself with before deleting the account, changing the phone number or
+      // exporting its data (hasFreshSession in routes/users.js).
       const accessKey = googleAccessTokenKey(at);
       if (!accessKey) {
         return res.status(401).json({ error: 'Google sign-in expired, please try again' });

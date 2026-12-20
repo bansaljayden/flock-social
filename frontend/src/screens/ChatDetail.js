@@ -178,18 +178,9 @@ export function groupReactions(reactions) {
 }
 
 /**
- * How much of a bill is settled, RIGHT NOW.
- *
- * `GET /api/billing/:flockId` sends `fullySettled`, `settledCount` and
- * `shareCount`, and the sheet read them with `??`, which only falls back on
- * null or undefined. So after the first read those three were frozen: every
- * settle path afterwards rewrites `shares` and touches none of them, local
- * settle and unsettle included, and both socket handlers included. A three
- * person bill therefore read "1/3 settled" while the row turned green and the
- * "Everyone's settled up" toast arrived, and the All settled up panel never
- * rendered until the chat was left and re-entered. The same row contradicted
- * itself, too: the icon colour beside it used the raw `shares` test with no
- * `??` and was right while the sentence beside it was wrong.
+ * How much of a bill is settled, right now, counted from `shares`. The server's fullySettled,
+ * settledCount and shareCount are from the first read, and every settle path afterwards changes
+ * only `shares`.
  */
 const billTally = (bill) => {
   const shares = Array.isArray(bill?.shares) ? bill.shares : [];
@@ -212,13 +203,9 @@ const tallyOf = (r) => (r && Number.isFinite(Number(r.shareCount))
   : {});
 
 /**
- * The money words on one share row, and the figure Settle Up asks for.
- *
- * A figure the server withholds (a shell while the budget's number is not
- * being shown) arrives as null, and `null?.toFixed(2)` is undefined, which a
- * template prints as "$undefined" or a bare "$". So a figure that is not a
- * number is not printed; the row and the estimate say what the budget pill
- * says for the same state.
+ * The money words on one share row, and the figure Settle Up asks for. A figure the server
+ * withholds arrives as null and is not printed; the row says what the budget pill says for the same
+ * state.
  */
 const HIDDEN_FIGURE = 'no group number to show';
 const HIDDEN_TOTAL = 'not shown';

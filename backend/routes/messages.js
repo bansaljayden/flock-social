@@ -11,14 +11,9 @@ const VENUE_REJECTED_MESSAGE = "That venue card couldn't be shared.";
 const { isBlockedBetween, isBlockedOrBannedBetween, getInvisibleUserIds } = require('../utils/blocks');
 const { hasDmRelationship, invalidateDmRelationshipCache, NOT_CONNECTED_MESSAGE } = require('../utils/relationships');
 const { attachDmStatus, attachFlockStatus, flockRoster } = require('../utils/messageStatus');
-// CHAT_IMAGE_MAX_BYTES is the ONE ceiling on a chat photo's data: URL, defined
-// in sockets/handlers.js and imported (never re-declared) by everything that has
-// to agree with it: server.js sizes the JSON body limit from it, the socket
-// handler enforces it on the way in, and the two send routes below enforce it on
-// the REST twin. IMAGE_TOO_LARGE_MESSAGE / IMAGE_FORMAT_MESSAGE come from the
-// same place for the same reason — the user is shown these strings verbatim, and
-// two transports refusing the same photo with two different sentences reads as
-// two different products.
+// CHAT_IMAGE_MAX_BYTES is the one ceiling on a chat photo, defined in sockets/handlers.js:
+// server.js sizes the JSON body limit from it, and the socket and both send routes below enforce
+// it. The refusal sentences come from there too, so both transports say the same thing.
 const {
   emitToFlockExcludingBlocked,
   // Who may see a reply's quote, the rule the socket send_message fan-out applies.
@@ -78,14 +73,8 @@ const INT4_MAX = 2147483647;
 const IMAGE_DATA_URL_PREFIX = /^data:image\/(png|jpe?g|gif|webp);base64,/;
 const isChatImageUrl = (value) => value === '' || IMAGE_DATA_URL_PREFIX.test(value);
 
-// Both send routes required `message_text` with isLength({ min: 1 }), so an
-// image-only message was a 400 over REST while the socket transport accepted it
-// (sockets/handlers.js send_message: `!message_text && message_type !== 'image'`
-// is its whole test). These REST routes are the FALLBACK the socket client uses
-// when its connection is down — so sending a photo failed exactly when the
-// network was already struggling and the user was most likely to retry, and the
-// same photo went through the moment the socket reconnected. A transport
-// fallback that refuses what the primary accepts is not a fallback.
+// An image alone is a message, as on the socket. These routes are what the client falls back to
+// when the socket is down, so they must accept what it accepts.
 function messageBody(req) {
   const text = typeof req.body.message_text === 'string' ? req.body.message_text : '';
   const image = typeof req.body.image_url === 'string' ? req.body.image_url : null;
@@ -142,14 +131,9 @@ async function counterpartyIsBanned(viewerId, otherUserId) {
 const MAX_PINS = 3;
 
 /**
- * This flock's pins, in the order the bar pages through them.
- *
- * Same three filters as the reply quote, and for the same reason: a pin is
- * another path to a message's words. Scoped to the flock, hidden and unsent
- * parents dropped so a pin cannot outlive what it points at, and blocked
- * senders dropped so a pin is not how a blocked member's line reaches the
- * person who blocked them. The CASCADE in 068 covers a DELETED message; these
- * cover a message that still exists and must not be shown to this reader.
+ * This flock's pins, in the order the bar pages through them. A pin is another path to a message's
+ * words, so it gets the reply quote's filters: this flock only, no hidden or unsent message, no
+ * blocked sender. The CASCADE in migration 068 covers a deleted one.
  */
 async function readFlockPinRows(flockId, invisibleArr) {
   const result = await pool.query(prepared('flock-pins',
@@ -318,22 +302,9 @@ router.post('/flocks/:id/pins',
       try {
         await client.query('BEGIN');
         await client.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [flockId]);
-        // Live pins only. A pin whose message was unsent or taken down is
-        // dropped by every read (readFlockPinRows), so nobody can see it to
-        // unpin it, and counting it here left a flock stuck at "Only 3" with
-        // two pins on screen and no way to clear the third. Unsend and the
-        // moderator hide now delete the row as well; this is what keeps a
-        // row left over from before that, or from a delete that failed, from
-        // holding a seat.
-        //
-        // A banned sender's pin is not live either. A ban hides nothing in
-        // storage, but every member's invisible set carries every banned
-        // account (utils/blocks.js getInvisibleUserIds), so every read drops
-        // that pin and nobody is ever sent its id to unpin it. Counted, it
-        // held a seat for the whole flock for good, and three of them closed
-        // the bar. If the ban is lifted the pin shows again and the bar can
-        // hold four until somebody unpins one, which is rare and recoverable;
-        // a seat nobody can free is neither.
+        // Live pins only. Every read (readFlockPinRows) drops a pin whose message was unsent or
+        // taken down, or whose sender is banned, so nobody could see it to unpin it, and counted
+        // here it would hold one of the three seats for good.
         const existing = await client.query(
           `SELECT COUNT(*)::int AS n FROM pinned_messages
             WHERE flock_id = $1
@@ -911,15 +882,8 @@ router.get('/dm/messages/:id/image',
         // 404, not 403: a stranger must not learn the message id exists.
         return res.status(404).json({ error: 'Photo not found' });
       }
-      // The pair rules every other DM read in this file applies, and the one
-      // read that was missing them. After a block, either way, GET /dm/:userId
-      // answers an empty thread and reactions, votes and pins are refused, but
-      // this route checked only that the caller was in the conversation, so the
-      // blocked side could still pull the full resolution original of every
-      // photo in it by message id, from a cached thread or by counting. A banned
-      // counterpart's photos stayed readable here the same way while the thread
-      // read hid them. Same 404 as a stranger gets, and the same rule the flock
-      // twin above closed: a screen-level fix is not an access rule.
+      // The pair rules every other DM read applies: after a block either way, or a ban, the photos
+      // in the thread are refused too, with the 404 a stranger gets.
       const counterpart = dm.rows[0].sender_id === req.user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
       if (await isBlockedOrBannedBetween(req.user.id, counterpart)) {
         return res.status(404).json({ error: 'Photo not found' });
@@ -1908,19 +1872,11 @@ router.put('/dm/:messageId/read', param('messageId').isInt({ min: 1, max: INT4_M
     if (rejectInvalid(req, res)) return;
     const messageId = parseInt(req.params.messageId);
 
-    // Everything from that person up to this ID, not this one row. The app
-    // marks once per 1.5 s per open thread (the badge push fans out to every
-    // device) and sends the newest id it saw, so in a burst ("omg", then "look
-    // at this") only the last one was marked. The first stayed unread, went
-    // on the app icon while the thread was on screen and came back on the
-    // list's row after the next reload. Bounded by the named row's own sender
-    // and by its id, so a mark in one thread never reads another thread and
-    // never a message that had not arrived yet. The older rows are swept the
-    // way GET /dm/:userId sweeps on open, hidden ones included: nothing of
-    // theirs comes back (the answer is the named row's ack), and an unhide
-    // then restores a message already read instead of a badge. The named row
-    // itself keeps the takedown predicate, and the 404 below is still decided
-    // by it alone.
+    // Everything from that person up to this id, not this one row: the app marks at most once every
+    // 1.5 s per thread, with the newest id it saw, so a burst needs the earlier ones marked too.
+    // Bounded by the named row's sender and id, so a mark never reads another thread or a message
+    // that had not arrived. Hidden older rows are swept as well, as GET /dm/:userId does; the 404
+    // below is decided by the named row alone.
     const result = await pool.query(
       `UPDATE direct_messages SET read_status = TRUE
        WHERE receiver_id = $2
@@ -2023,15 +1979,8 @@ router.put('/dm/:userId/pinned-venue',
       );
 
       const venue = { venue_name, venue_address, venue_id, venue_rating, venue_photo_url, pinned_by: req.user.id };
-      /* The announcement is in the shape the client actually reads, which it
-         was not. This emitted `{ userId, venue }` while sockets/handlers.js
-         emits the fields FLAT alongside `withUserId`, and App.js's listener
-         gates on `data.withUserId` and then reads `data.venue_name`. Against
-         the nested payload that gate saw undefined, returned early, and the
-         update was dropped. So the comment below was half right: this route
-         told nobody, and adding an emit in a shape nothing parses did not
-         change that.
-      */
+      /* The flat shape sockets/handlers.js sends: App.js reads data.withUserId and then
+         data.venue_name, and drops anything nested. */
       const io = req.app.get('io');
       if (io) {
         io.to(`user:${otherUserId}`).emit('dm_venue_pinned', { ...venue, withUserId: req.user.id });

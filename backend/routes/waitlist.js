@@ -51,14 +51,8 @@ function refundWaitlistSend() {
 
 // POST /api/waitlist — no auth required
 router.post('/',
-  // Shape first, for the whole body. `{"email": ["a@b.com"]}` satisfies
-  // isEmail — express-validator expands an array field into one instance per
-  // element and validates each on its own, so a one-element array of a valid
-  // address passes every rule in the chain — and then STAYS an array in
-  // req.body, because normalizeEmail hands a non-string back untouched. The
-  // array reached node-postgres as the parameter for `waitlist.email`
-  // (VARCHAR(255)) and came back a 500. On the one unauthenticated write
-  // surface in the product, reachable by anyone with the marketing site open.
+  // Scalars first: isEmail passes `{"email": ["a@b.com"]}` and the array would reach waitlist.email
+  // as a 500, on a route anyone can call.
   requireScalarBody,
   body('email').trim().isEmail().normalizeEmail().withMessage('Valid email is required'),
   async (req, res) => {

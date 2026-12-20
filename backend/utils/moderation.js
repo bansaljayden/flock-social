@@ -1,13 +1,8 @@
-// LEGAL POSTURE (18 U.S.C. § 2258A — see MODERATION-LEGAL.md in the repo root):
-//   this screening is VOLUNTARY. § 2258A(f) imposes no duty to scan, and
-//   SafeSearch is NOT a CSAM detector — its 'adult' category cannot judge age,
-//   and Google's actual CSAM tooling (Content Safety API / CSAI Match) is a
-//   separate, vetted-access product this app does not use. The statutory duty
-//   (report to the NCMEC CyberTipline, preserve for one year) triggers on
-//   ACTUAL KNOWLEDGE, which on this app arrives through human reports and
-//   moderator review. What this file owes that pipeline is visibility: a hard
-//   adult flag from the screen must not be indistinguishable from a timeout in
-//   the logs. See the [CHILD-SAFETY] line in moderateImage.
+// This screening is voluntary (18 U.S.C. § 2258A(f) sets no duty to scan), and SafeSearch does not
+// detect CSAM: its 'adult' category cannot judge age. The duty to report to the NCMEC CyberTipline
+// and preserve for a year starts at actual knowledge, which here comes from reports and moderator
+// review (MODERATION-LEGAL.md). So a hard adult flag must not look like a timeout in the logs: see
+// [CHILD-SAFETY] in moderateImage.
 const { Filter } = require('content-checker');
 
 // Text screening only. Images go through Cloud Vision below.

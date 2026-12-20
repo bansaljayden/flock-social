@@ -104,14 +104,9 @@ router.get('/test-email', authenticate, async (req, res) => {
   }
 });
 
-// 1. Availability of the emergency path. Both routes call `latitude.toFixed(6)`
-//    while building the email. `toFixed` exists on numbers and nothing else, so
-//    a client sending coordinates as JSON strings ("40.712") or as an array
-//    threw a TypeError. On /alert that throw happens AFTER the alert row is
-//    committed, so the outer catch answered `500 Failed to send alert` having
-//    sent NOTHING to ANY trusted contact, and the claimed row then blocked the
-//    retry for a further 60 seconds. A type mismatch must degrade an SOS to
-//    "sent without a location", never to "not sent".
+// A type mismatch must cost an SOS its location, never the SOS. Both routes call toFixed on these,
+// which throws on a string, and on /alert that would happen after the alert row is committed, with
+// nothing sent.
 function readCoords(latitude, longitude) {
   const lat = typeof latitude === 'number' ? latitude
     : (typeof latitude === 'string' && latitude.trim() !== '' ? Number(latitude) : NaN);
@@ -122,10 +117,8 @@ function readCoords(latitude, longitude) {
   return { lat, lng };
 }
 
-// How sure are we. The alert email printed six decimal places of
-// latitude and a button reading "View Location on Map", and it printed exactly
-// that whether the fix came from GPS on a street corner or from a cell tower
-// through two floors of concrete. Six decimal places is eleven centimetres.
+// How sure the fix is, in metres, or null when the phone did not say. The email prints it, because
+// six decimal places look just as exact from a cell tower as from GPS.
 function readAccuracy(value) {
   const n = typeof value === 'number' ? value
     : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
@@ -452,22 +445,11 @@ function agoPhrase(ms) {
   return `${m} minute${m === 1 ? '' : 's'} ago`;
 }
 
-// The three things this route is not allowed to do (written down
-// because each one has been quietly proposed at least once).
-//
-// 3. It must not let one recipient take down another. A trusted contact has
-//    exactly one delivery channel — email, one message per contact — and there
-//    cannot be a second: a trusted contact has no Flock account and therefore
-//    no device token, which is why PrivacyPolicy.js tells users contacts get
-//    SOS alerts "by email only". The people on the sender's current plan are a
-//    separate leg with its own channel (alertFlockMembers below: a socket and a
-//    push), and the policy names that leg too. For the email leg the isolation
-//    that matters is per RECIPIENT, and
-//    it is Promise.allSettled below: a rejection, a provider error, or an
-//    address that can never be delivered to costs that contact and nobody else.
+// One recipient must not take down another. A trusted contact has one channel, email (no account,
+// so no device token), and Promise.allSettled below keeps a rejection or a dead address to that
+// contact.
 
-// Telling the people you are actually out with Everything above this reaches TRUSTED
-// CONTACTS, who are external people with no Flock account, by email.
+// The people on the sender's current plan, by socket and push (alertFlockMembers).
 const SOS_FLOCK_WINDOW_HOURS = 12;
 
 // The audience for BOTH directions of an SOS.
@@ -546,14 +528,10 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
     if (io) io.to(`user:${row.user_id}`).emit('safety_alert', payload);
   }
 
-  // Each push copy also names the alert it belongs to (alertId), for the
-  // server alone. The alarm and the all-clear share one lock-screen slot, so
-  // an alarm that reaches a phone after "I'm OK" puts "needs help" back over
-  // it. services/pushHelper.js therefore drops the alarm of an alert that has
-  // been stood down, whether it had not reached the provider yet, was waiting
-  // in the outbox for a retry, or failed at the provider after the stand-down;
-  // it knows which alarm to send again when a stale all-clear lands on it; and
-  // it strips this id before anything goes to a device.
+  // Each push names the alert it belongs to (alertId), for the server only; it is stripped before
+  // anything goes to a device. The alarm and the all-clear share one lock-screen slot, so
+  // services/pushHelper.js uses it to drop an alarm whose alert has been stood down, and to know
+  // which alarm to send again when a stale all-clear lands on it.
   const results = await Promise.allSettled(
     members.rows.map((row) => pushAlways(row.user_id, title, body, {
       ...payload,
@@ -1038,15 +1016,10 @@ function allowCancel(userId, now = Date.now()) {
   return true;
 }
 
-// An alert reached somebody when a contact's email was accepted or the flock
-// leg addressed anybody. contacts_alerted is confirmed sends only (see the
-// claim comment on /alert), so a claim row that reached nobody correctly does
-// not qualify: there is no message out there to withdraw. And an alarm the
-// FLOCK heard is an alarm that can be withdrawn, whether or not a single email
-// landed: the flock leg runs regardless of the
-// email verdict, so gating the all-clear on contacts_alerted left a
-// full-screen alarm on every flockmate's phone with no way to call it off
-// whenever the mail provider was down.
+// An alert reached somebody when a contact's email was accepted or the flock leg addressed anybody.
+// contacts_alerted counts confirmed sends only, and the flock leg runs whatever the email did, so
+// an all-clear gated on the emails alone would leave the alarm on flockmates' phones whenever the
+// mail provider was down.
 function reachedAnybody(row) {
   return (Number(row.contacts_alerted) || 0) > 0
     || (Array.isArray(row.flock_recipient_ids) && row.flock_recipient_ids.length > 0);
@@ -1113,14 +1086,11 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
   try {
     const { timezone } = req.body || {};
 
-    // The same per-user advisory lock the /alert claim takes, so a location
-    // follow-up is either claimed before this (and covered below) or refused
-    // after it: /alert refuses a follow-up to a withdrawn alert, and nothing
-    // reaches anyone after the person has said they are OK. Every alert in the
-    // window is marked, including one still sending, whose flock leg then
-    // stands itself down (alertFlockMembers). The mark is the person's word,
-    // not the mail provider's, so it is written before any all-clear is sent
-    // and stays even if every one of them fails.
+    // The same per-user advisory lock the /alert claim takes, so a location follow-up is either
+    // claimed before this (and covered below) or refused after it. Every alert in the window is
+    // marked, one still sending included, whose flock leg then stands itself down. Written before
+    // any all-clear goes out, and kept even if every one fails: it is the person's word, not the
+    // mail provider's.
     const client = await pool.connect();
     let found;
     let marked = [];

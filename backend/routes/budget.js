@@ -52,24 +52,18 @@ function settledCeiling(budgetLocked, cachedCeiling) {
   return bandCeiling(cachedCeiling);
 }
 
-// routes/venues.js closed exactly this shape for venue_votes earlier, where
-// a vote outlived its voter and skewed the tally the flock goes by. Same rule
-// here, and the stakes are higher, because the aggregate is also the privacy
-// control: >= 3 non-skipped submissions is what unlocks the reveal, and rows
-// left behind by departed accounts were carrying live flocks over that line.
+// Rows left by people who have gone do not count: three answers that are not skips are what shows
+// the number, so they have to be three people still in the plan. routes/venues.js counts votes the
+// same way.
 const MEMBER_SUBMISSIONS = `budget_submissions bs
            JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id
             AND bm.status = 'accepted'`;
 
-// A share link can answer the budget (routes/guest.js POST /:token/budget;
-// migration 071 adds budget_submissions.guest_rsvp_id). Two different
-// questions are asked of the rows, and they get two different fragments:
-//
-//   the "two people plus a throwaway" shape the MEMBERSHIP note closed, for
-//   free. So every threshold in this file, in routes/flocks.js and in
-//   routes/billing.js counts accounts only, and a guest never makes three:
-//   THIS fragment while the budget is open, and the crowd it settled over
-//   once it has (settledCrowdHolds, below), which is member rows too.
+// A share link can answer the budget (routes/guest.js POST /:token/budget; migration 071 adds
+// budget_submissions.guest_rsvp_id). Every threshold of three, here, in routes/flocks.js and in
+// routes/billing.js, counts accounts only, because a throwaway guest must not make three. This
+// fragment is who is present while the budget is open; once it has settled it is the crowd it
+// settled over (settledCrowdHolds, below).
 const PRESENT_ANSWERS = `budget_submissions bs
            LEFT JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id
             AND bm.status = 'accepted'
@@ -99,26 +93,11 @@ async function answeringPopulation(run, flockId) {
   return { total: members + guests, members, guests };
 }
 
-// Every threshold above asks "do three present members still share an
-// amount?", and before the settle that is the right question: nothing has
-// been published, and the number will be published over whoever is present
-// when it settles. After the settle it was the wrong question, and asking it
-// on every read leaked. The number is frozen by then (settledCeiling). It was
-// computed over the answers present at the settle and shown to everybody
-// present, so a departure can neither change it nor take it back from anyone
-// who saw it. What a departure could change was the answer to "still three?",
-// and the roster names who left. Three members share, the budget settles, one
-// of the three leaves, and the number vanished from every reader at once:
-// everybody watching had just been told that the person who left had shared
-// an amount rather than skipped. That is the bit publishableSkipCount stopped
-// publishing on reads, moving through isReady and the ceiling instead, and
-// withholding the number protected nobody, because everyone it could be about
-// had already been shown it.
-//
-// it publishes no number, and its isReady is what the creator's Lock is
-// gated on. `settledSharersOf` is the same count as a correlated subquery for
-// the statements that read many flocks at once (routes/flocks.js); flockRef is
-// always a column reference written in this codebase, never request input.
+// After the settle the number is frozen and everybody present has been shown it, so reads stop
+// asking "do three still share an amount?". When one of three left, a number that vanished told the
+// others that person had shared one. The count is of who shared when it settled.
+// settledSharersOf is the same count for statements that read many flocks (routes/flocks.js).
+// flockRef is always a column written in this codebase, never request input.
 const settledSharersOf = (flockRef) => `(SELECT COUNT(*) FROM budget_submissions bs
      WHERE bs.flock_id = ${flockRef} AND bs.skipped = false AND bs.user_id IS NOT NULL)`;
 const SETTLED_SHARERS_SQL = `SELECT COUNT(*)::int AS n FROM budget_submissions bs
@@ -138,14 +117,9 @@ async function settledNumberShown(run, flockId) {
   const r = await run(SETTLED_NUMBER_SHOWN_SQL, [flockId]);
   return !!(r && r.rows && r.rows[0] && r.rows[0].shown === true);
 }
-// The published number itself, or null wherever settledNumberShown says no.
-// An estimate bill (routes/billing.js GET) serves this and never the figure a
-// ghost commit stored. A stored figure is only as good as the day it was
-// written: the first versions of the ghost commit copied the cached column
-// while it was still the live, unbanded minimum, with no threshold in front of
-// it, so an old row can hold one person's exact answer. This is the number
-// every reader is allowed to show, banded again on the way out like every
-// other read of the column (settledCeiling).
+// The published number itself, or null wherever settledNumberShown says no. An estimate bill serves
+// this and never the figure a ghost commit stored, which in an old row can be one person's exact
+// answer. Banded on the way out like every read of the column (settledCeiling).
 async function shownCeiling(run, flockId) {
   const r = await run(SETTLED_NUMBER_SHOWN_SQL, [flockId]);
   const row = r && r.rows && r.rows[0];
@@ -210,20 +184,10 @@ async function settleIfComplete(client, flockId) {
   );
   const countRow = countResult.rows[0];
 
-  // Being inside the transaction is not what makes these reads agree. Under
-  // Read Committed every statement here (the minimum, the counts, the two
-  // population counts) takes a snapshot of its own, so a writer that commits
-  // between two of them is seen by one and not the other. What keeps that
-  // writer out is the plan's row, held FOR UPDATE by every caller of this
-  // function. The doors that move who is present or what they answered take
-  // that row, or its key share, before they write (the joins and the leave
-  // in routes/flocks.js; a guest's answer, a guest's RSVP, new or changed,
-  // and the link join in routes/guest.js), so each commits before the first
-  // read here or waits for this COMMIT. A guest's RSVP change once took
-  // nothing, and a guest coming back in between the minimum and the counts
-  // was counted as answering and left out of the number. A moderator's
-  // takedown of a guest row (routes/admin.js) hides it without taking the
-  // plan's row.
+  // Under Read Committed every statement here takes its own snapshot, so what makes them agree is
+  // the plan's row, held FOR UPDATE by every caller. Every door that moves who is present or what
+  // they answered takes that row first (routes/flocks.js, routes/guest.js). A moderator hiding a
+  // guest row (routes/admin.js) is the one that does not.
   const population = await answeringPopulation((q, p) => client.query(q, p), flockId);
   const totalMembers = population.total;
 
@@ -280,17 +244,10 @@ async function emitAnswer(io, flockId, payload, memberCount) {
     .catch((e) => console.error('budget_updated fan-out failed:', e.message));
 }
 
-// Push "Budget set!" on the settling answer, which happens at most once per
-// flock because the budget is locked from here on. Runs AFTER the response,
-// inside its own try/catch, and fans out with allSettled, for the reason
-// billing.js records: pushIfOffline is not guaranteed to hand back a promise,
-// so a synchronous throw here, while this sat before the response, landed in
-// the outer catch and answered a budget that had already settled in the
-// transaction with a 500 that a retry then refuses. The settle is committed by
-// this point, so a delivery failure must not unwind it, and a twenty-member
-// fan-out must not be twenty sequential Firebase round trips the answerer
-// waits on. `exceptUserId` is the member who just answered (they are looking
-// at it); a guest's answer has nobody to exclude.
+// Pushes "Budget set!" once per flock, because the budget is locked from here on. Runs after the
+// response in its own try/catch and fans out with allSettled: the settle is committed, so a failed
+// delivery must not turn it into a 500. `exceptUserId` is the member who just answered; a guest's
+// answer has nobody to leave out.
 async function pushBudgetSet(io, flockId, ceiling, exceptUserId) {
   if (!ceiling) return;
   try {
@@ -321,14 +278,9 @@ async function pushBudgetSet(io, flockId, ceiling, exceptUserId) {
 router.post('/:flockId/submit',
   [
     param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'),
-    // SHAPE. `amount: ["50"]` satisfied isFloat by coercion and stayed an array
-    // in req.body, then went into budget_submissions.amount (DECIMAL) as the
-    // literal '{50}' — 22P02, i.e. a 500 with the whole submit transaction
-    // rolled back. `skipped: ["false"]` was worse than a 500: isBoolean passed,
-    // `!!skipped` read the ARRAY as true, and a person who said "no, here is my
-    // budget" was recorded as having skipped. This is the anonymous
-    // budget-matching surface, where a wrong `skipped` moves the 3-submission
-    // privacy threshold that gates the ceiling.
+    // Scalars only: isFloat and isBoolean accept an array by coercion, so `amount: ["50"]` would
+    // reach a DECIMAL column and `skipped: ["false"]` would read as true, which moves the
+    // three-answer threshold.
     scalarOnly(body('amount').optional({ checkFalsy: true }), 'amount')
       .isFloat({ min: 0.01, max: 10000 }).withMessage('Amount must be between $0.01 and $10,000'),
     // isBoolean() Accepts the strings 'true', 'false', '0' and '1' — and `!!'false'` is
@@ -492,15 +444,10 @@ router.get('/:flockId',
       );
       const userSubmission = userResult.rows[0] || null;
 
-      // The reveal gate, on this route and on every other surface that
-      // publishes the same number (the flock list, the flock detail, the
-      // flock update, the guest's POST /:token/me, and the ghost commit and
-      // the shell read in routes/billing.js). budgetCeilingReadParity pins
-      // them answering alike. Open, it is three PRESENT member sharers, which
-      // is what the creator's Lock is gated on. Settled, it is the crowd the
-      // budget settled over (settledCrowdHolds), so a departure after the
-      // settle moves neither isReady nor the number: withdrawing them when a
-      // named member left told the room that member had shared an amount.
+      // The reveal gate, alike on every surface that publishes this number (budgetCeilingReadParity
+      // pins them). Open, it is three present member sharers; settled, the crowd it settled over
+      // (settledCrowdHolds), so somebody leaving afterwards moves neither isReady nor the number
+      // and is not named as a sharer.
       const isReady = flock.budget_locked
         ? await settledCrowdHolds((q, p) => pool.query(q, p), flockId)
         : nonSkipCount >= 3;
@@ -547,16 +494,9 @@ router.post('/:flockId/lock',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // This route read the flocks row on the id alone and only THEN compared
-      // creator_id, so a total outsider got 403 for a real flock and 404 for a
-      // made-up one. flocks.id is a SERIAL, so that difference walks the whole
-      // table one request at a time, and nothing on this route is rationed by a
-      // probe budget. GET /:flockId and /submit in this same file check
-      // membership FIRST and therefore answer a stranger identically whether
-      // the flock exists or not, which made this an inconsistency inside one
-      // file rather than a policy choice. routes/flocks.js states the rule at
-      // hasMembershipRow: "unless you hold a membership row, every flock looks
-      // like it does not exist".
+      // Membership first, so a stranger gets the same answer for a real flock and a made-up one.
+      // flocks.id counts up, and any difference here would walk the table. The rule is
+      // hasMembershipRow in routes/flocks.js.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]
@@ -603,14 +543,9 @@ router.post('/:flockId/lock',
         );
         if ((countResult.rows[0]?.n || 0) < 3) {
           await client.query('ROLLBACK');
-          // The threshold is three NON-SKIPPED submissions, because the ceiling
-          // is a MIN and revealing it over fewer than three amounts exposes one
-          // person's budget. The old wording said "at least 3 people have
-          // submitted" while the screen directly above the button said
-          // "4 of 4 submitted" — submissionCount counts skips and this does
-          // not. In a four-person flock where two skip, the creator was told
-          // everyone had answered AND that not enough people had answered, with
-          // nothing to explain the gap. State the actual rule.
+          // The rule is three answers that are not skips, because the ceiling is a minimum and over
+          // fewer than three it shows one person's budget. The message says so, since the screen
+          // above counts skips as submitted.
           return res.status(400).json({
             error: 'Budget locks once 3 people have shared an amount. Skips do not count.',
           });
@@ -856,17 +791,8 @@ router.post('/:flockId/remind',
       reminderCooldowns.set(cooldownKey, now);
       sweepReminderCooldowns(now);
 
-      // This route is creator-only and a creator is always an accepted member of
-      // their own flock (routes/flocks.js writes that row on create), so the
-      // person tapping "Remind everyone" was in their own result set whenever
-      // they had not filled in a number yet. That is not a corner case; chasing
-      // the people who are holding the budget up is exactly the moment an
-      // organiser has not got round to their own. So the reminder came back to
-      // the phone that sent it: a budget_reminder toast on the screen they were
-      // already looking at, and then a push. The push is pushAlways, which skips
-      // the presence gate on purpose because a creator asking for attention
-      // should not be swallowed by "they look online", so it really does buzz a
-      // device that is plainly in the sender's hand.
+      // The creator is left out: they are a member of their own flock, and the push skips the
+      // presence check, so the reminder would buzz the phone that sent it.
       const missingResult = await pool.query(
         `SELECT u.id, u.name FROM flock_members fm
          JOIN users u ON u.id = fm.user_id

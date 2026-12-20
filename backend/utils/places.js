@@ -43,15 +43,8 @@ async function isKnownVenue(placeId) {
   return known;
 }
 
-// Both halves of that were wrong for a cache an unauthenticated endpoint can
-// write to. NEGATIVE answers are cached too (deliberately — that is what stops
-// a spray of fabricated ids from becoming a query per request), so anyone can
-// push the map over the bound with shaped-but-unknown ids, and a wholesale
-// clear then throws away every genuine venue at once: the next tap at every
-// real venue in the country re-queries, on demand, at a moment the sprayer
-// chooses. Correctness never suffered — the answer is recomputed — but it is
-// the same "one caller can reset shared state for everyone" shape that
-// utils/probeBudget.js and the tap cache in routes/checkin.js both call out.
+// Negative answers are cached too, which stops made-up ids from costing a query each, so the map is
+// trimmed and never cleared: a clear would let anybody throw away every real venue at once.
 function rememberKnownVenue(placeId, known) {
   const now = Date.now();
   knownVenueCache.delete(placeId);

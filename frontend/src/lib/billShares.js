@@ -4,13 +4,9 @@
  */
 
 /**
- * What a share still owes once its settlement is taken back: the share, less the credit
- * carried on it, never below zero.
- *
- * GET serves every settled row with `outstanding: 0`, and the socket reducers
- * that flipped the settled flag alone left that zero in place, so a $100 share
- * whose settlement was withdrawn read "Settle Up - $0.00". Both reducers, in ChatDetail and in
- * App.js, now recompute through this one function so they cannot drift apart again.
+ * What a share still owes once its settlement is taken back: the share less the credit carried on
+ * it, never below zero. GET serves a settled row with `outstanding: 0`, so both reducers
+ * (ChatDetail and App.js) work it out again here.
  */
 export const owedOn = (s) => {
   if (typeof s?.amount !== 'number') return s?.outstanding;
@@ -19,14 +15,9 @@ export const owedOn = (s) => {
 };
 
 /**
- * Whether a bill is an ESTIMATE: a ghost-commit shell that nobody has posted, whose every
- * figure is the group budget rather than anything anybody paid.
- *
- * `hasPayer: false` does not say that on its own. It is also a real bill whose
- * payer deleted their account (bill_splits.paid_by is ON DELETE SET NULL), and
- * that bill keeps its total and its rows: somebody rang it up and people may
- * already have paid on it. Reading it as an estimate put "~$40 each" off the
- * budget over a $180 dinner and "Nobody has paid yet" over rows marked paid.
+ * Whether a bill is an estimate: a ghost-commit shell nobody has posted, whose every figure is the
+ * group budget. `hasPayer: false` does not say that by itself: a real bill whose payer deleted
+ * their account has none either, and it keeps its total and its rows.
  */
 export const isEstimateBill = (bill) => !!bill && bill.hasPayer === false && bill.estimate !== false
   && bill.quarantined !== true;
@@ -38,20 +29,11 @@ export const isEstimateBill = (bill) => !!bill && bill.hasPayer === false && bil
 export const isQuarantinedBill = (bill) => !!bill && bill.quarantined === true;
 
 /**
- * The one figure an estimate (see isEstimateBill) honestly stands for: a
- * per-person estimate. A posted bill has none, so it gets null, including one
- * whose payer has since deleted their account.
- *
- * Every share on a shell is the settled budget ceiling as it stood when that
- * person committed, and the shell's total is that times the head count at the
- * first commit. So the total is not a bill anybody rang up, the rows do not add
- * up to it, and nobody owes anything yet; the per-person estimate is the only
- * number that means something. The live settled ceiling comes first, because it
- * is what the budget sheet shows beside it and a shell row can be older than
- * it (a shell left over from before the budget was started over). The viewer's
- * own committed row is the fallback, and then nothing: a withheld figure is not
- * turned into one. The bill card and the chat header both read this, so they
- * cannot name two different amounts for one night.
+ * The one figure an estimate (isEstimateBill) stands for: a per-person estimate, and null for a
+ * posted bill. A shell's total is not a bill anybody rang up, and its rows do not add up to it.
+ * The live settled ceiling first, since a shell row can be older than it, then the viewer's own
+ * committed row, then nothing. The bill card and the chat header both read this, so they name one
+ * amount.
  */
 export const shellEstimate = (bill, viewerId, estimatedShare) => {
   if (bill && !isEstimateBill(bill)) return null;

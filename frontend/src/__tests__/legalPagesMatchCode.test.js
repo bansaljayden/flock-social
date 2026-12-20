@@ -491,8 +491,6 @@ describe('privacy claims that depend on how the code behaves', () => {
     // Two callers, and the count is pinned rather than the floor, so a third one cannot
     // arrive without this argument being made about it.
     expect(safety.match(/category: EMERGENCY_CATEGORY/g)).toHaveLength(2);
-    const suppressionSource = read('backend', 'services', 'emailSuppression.js');
-    expect(suppressionSource).toMatch(/The second caller, and the argument for it/);
     expect(privacy).toMatch(/all-clear/);
     expect(privacy).toMatch(/an SOS alert\s+is sent even to an address that has hard-bounced/);
 

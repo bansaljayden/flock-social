@@ -9,22 +9,11 @@ import useSheetDrag from '../hooks/useSheetDrag';
 import { SkeletonBar } from './ui/Skeleton';
 import Icons from './ui/Icons';
 
-// Flock Pro paywall bottom sheet. Sheet mechanics mirror ModerationSheet.js
-// (overlay, 440px max, 20px top radius, a grabber that pulls it closed,
-// sheetRise).
-//
-// Two stores, one sheet. Inside the iOS app Pro is Apple's in-app purchase,
-// through RevenueCat, and the CTA only renders when an offering actually
-// loaded (Apple 2.1). On the web the same sheet sells through Stripe: the
-// plans and prices come from GET /api/pro/status, exactly what /pro shows,
-// and the CTA goes to Stripe's hosted checkout. The App Store build
-// (REACT_APP_PURCHASES=iap) is the app whatever its bridge says, so `native`
-// below is the constant true there and the Stripe half is compiled out of it
-// (lib/purchasesBuild.js).
-//
-// Never a dead button, never an Alert, never "coming soon". Natively the
-// sheet never names the website: outside the US storefront that is steering
-// under guideline 3.1.1.
+// Flock Pro paywall sheet. Inside the iOS app Pro is Apple's in-app purchase through RevenueCat,
+// and the button renders only once an offering has loaded (Apple 2.1). On the web the same sheet
+// sells through Stripe, with the plans and prices from GET /api/pro/status.
+// Natively it never names the website: outside the US storefront that is steering (3.1.1). The App
+// Store build compiles the Stripe half out (lib/purchasesBuild.js).
 
 // The limits Pro lifts. The same numbers /pro's table prints (website/ProPage.js)
 // and the server enforces: FREE_DAILY_LIMIT / PREMIUM_DAILY_LIMIT in

@@ -87,16 +87,12 @@ function describePublishedArithmetic(result, { reportsBlended = false, ownerRead
   return reportsBlended ? `${served}_adjusted` : served;
 }
 
-// So `confidenceMeans` ships beside it and says which of the two it is.
-//
-// training_metrics_by_population.realtime_served.within_15 on v2.6.0-starling
-// (33.3%), on 2.8.0-starling the 37.4% measured on real readings, not that
-// artifact's served slice (92.6%, mostly readings the data provider generated
-// from its own weekly forecast), and on 3.0.0-starling the 38.1% measured the
-// same way, not its served slice (53.5%) or its blended figure (98.1%). The blended figure over all training rows
-// (87.3%, then 96.8%) is still not this number and still must not become it:
-// that population is mostly weekly rows whose label equals the baseline by
-// construction, so its hit rate measures the corpus rather than the model.
+// The number published as confidence; `confidenceMeans` ships beside it and says what it measures.
+// For a model number it is the share within 15 points:
+// training_metrics_by_population.realtime_served.within_15 on v2.6.0-starling (33.3%), and on 2.8.0
+// and 3.0.0 the figure measured on real readings (37.4%, 38.1%), not the artifact's served slice.
+// Never the blended figure over all training rows: most of those are weekly rows whose label is the
+// baseline itself.
 function publishedConfidence(engineConfidence, _support, feedbackBoost = 0) {
   const raw = Number(engineConfidence);
   const base = Number.isFinite(raw) ? raw : 0;
@@ -710,15 +706,10 @@ function generateHourlyForecast(venue, weather, startHour, count, baseTimestamp)
   const base = baseTimestamp ? new Date(baseTimestamp) : new Date();
   base.setHours(start, 0, 0, 0);
 
-  // The venue's own hours when it has a zone (venue.timeZone, the same field
-  // mlPredictor reads). `base + i hours` counts hours on a clock that never
-  // changes, so on 2027-03-14 a strip from 1 AM EST drew 1, 2 and 3 AM and 2 AM
-  // does not exist there: services/crowdAlerts.js takes its next three hours
-  // from this strip, and its peak could name that 2 AM. With the zone the hours
-  // are the ones the venue's clock shows (utils/venueZone.js zoneHourSlots, the
-  // walk the model's strip makes): 1, 3 and 4 AM that night, and the repeated
-  // 1 AM once in the autumn. The label is read off each scored timestamp. A
-  // venue with no usable zone keeps the old walk exactly.
+  // The venue's own hours when it has a zone (utils/venueZone.js zoneHourSlots, the walk the
+  // model's strip makes), so a clock change never draws an hour that does not exist there.
+  // services/crowdAlerts.js takes its next three hours from this strip. A venue with no usable zone
+  // counts hours from `base`.
   const zone = validTimeZone(venue && venue.timeZone);
   const zoned = zone ? zoneHourSlots(base, hours, zone) : [];
 
@@ -1304,15 +1295,10 @@ function findBestTime(hourlyForecast, venue, peakStartIdx, peakEndIdx, isOpen, o
   return recommendBestTime(hourlyForecast, venue, peakStartIdx, peakEndIdx, isOpen, options).text;
 }
 
-// The zone, when the venue has one. `timeZone` is Google's IANA
-// name for the venue (utils/venueZone.js). The offset is a snapshot from when
-// the payload was fetched, and payloads are cached: a Place Details entry for
-// ten minutes, a public demo card for twenty, a search result on a phone for as
-// long as the list stays open. Read across the venue's own clock change, the
-// snapshot is an hour wrong for as long as that copy lives. The zone is right
-// at any instant, so it wins when it is usable, and the offset stays the
-// fallback for a venue with none. The result also says which offset was in
-// force, so a payload publishing the clock can publish the offset that made it.
+// The venue's IANA zone wins when it has one (`timeZone`, utils/venueZone.js): the offset is a
+// snapshot from when the payload was fetched, payloads are cached, and across a clock change it is
+// an hour wrong. With no zone the offset is used. The result says which offset was in force, so a
+// payload can publish it.
 const MIN_UTC_OFFSET_MINUTES = -720;  // UTC-12:00
 const MAX_UTC_OFFSET_MINUTES = 840;   // UTC+14:00
 
@@ -1447,14 +1433,9 @@ function calibrationRowTime(row) {
   return Number.isFinite(ms) ? ms : null;
 }
 
-// The row carries user_id AND created_at. It did not always: routes/crowd.js
-// selected `crowd_level, predicted_score` and nothing else, so both protections
-// here degraded to "keep every row" in production while looking enforced in
-// this file. All three calibration SELECTs now project `user_id, created_at`
-// and bound the age in SQL with `created_at > NOW() - INTERVAL '28 days'`, and
-// the single-venue read additionally collapses to `DISTINCT ON (user_id)
-// ... ORDER BY user_id, created_at DESC` so its LIMIT 50 means fifty reporters
-// rather than fifty rows one account can own.
+// Each row carries user_id and created_at, which both protections here need; without them every row
+// would be kept. The three calibration SELECTs send them and bound the age to 28 days, and the
+// single-venue read takes one row per person.
 function usableCalibrationReports(feedbackRows, nowMs) {
   const cutoff = nowMs - CALIBRATION_MAX_AGE_MS;
   const byReporter = new Map();

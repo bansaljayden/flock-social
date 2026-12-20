@@ -67,14 +67,9 @@ export function dayLine(now = new Date()) {
   return `${nightWeekday(d)} ${part}`;
 }
 
-/*
- * A time never breaks from its AM or PM. "How busy is The Copper Finch at
- * 11:33 / PM?" wrapped at 390 with PM alone on the second line, because
- * Chromium's Intl writes an ordinary space there (some ICU builds write a
- * narrow no-break one, so it depended on the engine). Every time the Nest
- * writes joins its figures to its AM or PM with U+202F, the narrow no-break
- * space iOS's own clock uses, and a month keeps its day with U+00A0.
- */
+/* A time never breaks from its AM or PM: every time the Nest writes joins them with U+202F, the
+   narrow no-break space iOS's clock uses, and a month keeps its day with U+00A0. Chromium's Intl
+   writes an ordinary space there. */
 const NARROW_NBSP = '\u202f';
 const NBSP = '\u00a0';
 const timeOf = (d) => localeTime(d, [], { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, NARROW_NBSP);

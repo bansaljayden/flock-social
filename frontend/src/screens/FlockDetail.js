@@ -211,14 +211,8 @@ export default function FlockDetail({
     // A Google photo is drawn only where a tap reaches that sheet, which takes the place
     // id; with none the card has its map and no photo.
     const showVenuePhoto = !!(flock.venuePhoto && flock.venueId);
-    // Each fact once. The host was printed twice ("Hosted by" up
-    // top, "Created by" in Details), the time three times (a pill, "Time set"
-    // in the momentum meter, the When row) and the status twice, with the
-    // meter's "Ready" beside a "Planning" badge saying the opposite. Each now
-    // has one home: host and status in the header, the time in the header's
-    // pill, the head count on the Going row. The meter went, and the one
-    // thing it said that nothing else did, how many of the people asked are
-    // going, is that row's "3 of 5".
+    // Each fact once: host and status in the header, the time in the header's pill, and how many of
+    // the people asked are going on the Going row.
     const whenText = flock.eventTime
       ? localeDateTime(new Date(flock.eventTime), [], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : (flock.time && flock.time !== 'TBD' ? flock.time : null);
@@ -763,14 +757,8 @@ export default function FlockDetail({
             </>
           )}
 
-          {/* Lock it in, which is what is left of the Details list. Its rows
-              each repeated a fact this screen already shows: Created by was
-              the header's host, When was the header's time and Status was
-              the header's badge in other words ("Still Planning" under
-              "Planning"). The one thing the list held that nothing else did
-              is the control that moves a plan out of planning, so that stays
-              for the host of a plan still being made.
-          */}
+          {/* Lock it in: the control that moves a plan out of planning, for the host of a plan
+              still being made. */}
           {isCreator && !isConfirmed && !isCompleted && (
             <>
             <div style={{ height: '1px', background: 'var(--border-default)', margin: '0 -16px' }} />

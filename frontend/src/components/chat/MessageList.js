@@ -5,18 +5,9 @@ import { groupRows } from './groupRows';
 import './chat.css';
 
 /**
- * Bottom anchored, and it never moves the page under a reader who is looking at something
- * else.
- *
- * What this replaces. The `<div onScroll=...>` in `screens/ChatDetail.js` and
- * its twin in `screens/DmDetail.js`, together with the "Jump to latest" pill
- * they both carry and the `daySeparatorFor` call they both make per row.
- *
- *   3. Loading an older page keeps the reader on the message they were
- *      reading. The rows go on above them and the scroll offset is corrected
- *      by exactly the height that appeared, in a layout effect, before the
- *      browser paints. Without that, "Load earlier messages" throws the reader
- *      to a random point in last Tuesday.
+ * The message list: bottom anchored, and it never moves under a reader looking at something else.
+ * Loading an older page keeps them on the message they were reading: the scroll offset is corrected
+ * by the height that appeared, in a layout effect, before the browser paints.
  */
 
 /* The follow band, and why it is two numbers and not one. */

@@ -1,13 +1,8 @@
 const express = require('express');
-// The budget-ceiling threshold, asked the way every reader of the published
-// number asks it. The three readers here only ever publish a SETTLED ceiling,
-// so they ask the crowd the budget settled over (routes/budget.js,
-// settledSharersOf and settledCrowdHolds, with the reasoning above them):
-// member rows that shared an amount, present or not, never a guest's. The
-// three readers once disagreed with GET /api/budget/:id about a departed
-// sharer and were aligned on "withhold when they leave"; withholding then
-// turned out to be the leak, because the number blinking off as a named
-// member left told the room that member had shared. All of them now hold it.
+// These readers only publish a settled ceiling, so they ask the crowd the budget settled over
+// (routes/budget.js settledSharersOf and settledCrowdHolds): member rows that shared an amount,
+// present or not, never a guest's. Withholding the number when a sharer leaves would tell the room
+// that person had shared one.
 const { settledSharersOf, settledCrowdHolds } = require('./budget');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
@@ -46,14 +41,8 @@ const {
   // lock before the write and announced from after the COMMIT.
   readFlockAudience,
 } = require('../sockets/handlers');
-// PRIVACY: the ceiling this file serves is a CACHED column, and it is only as
-// banded as whatever last wrote it. bandCeiling is imported from the route that
-// owns the banding rule (see the long comment above it in budget.js) rather
-// than reimplemented here, because a second copy of the thresholds is exactly
-// how the two sides drift apart. Re-banding a banded value is a no-op, so this
-// costs nothing on rows written since 1fdea72 and repairs the ones written
-// before it (migration 027 backfills the column; this is the belt to its
-// suspenders, and it holds regardless of what wrote the row).
+// The ceiling served here is a cached column, only as banded as whatever last wrote it, so it goes
+// through budget.js's settledCeiling on the way out. Banding a banded value changes nothing.
 const { settledCeiling } = require('./budget');
 
 // The base an invite link is minted on.
@@ -150,15 +139,9 @@ const MAX_FLOCK_MEMBERSHIPS = 50;
 // A flock's ROWS are bounded separately, and by a different number.
 const MAX_FLOCK_ROWS = 200;
 
-// GET /api/flocks returns every flock the caller has ANY membership row in,
-// with no LIMIT, and each row carries a budget-threshold subquery, a host-block
-// EXISTS, two counts, and a member_previews subquery that runs its own
-// per-member NOT EXISTS against user_blocks. That is roughly five correlated
-// subqueries per flock, on the read the app issues every time it opens.
-//
-// Nothing bounded the row count. A user's own flocks grow slowly, but the list
-// also contains INVITES — rows somebody else created — and the flock list is
-// ordered by f.updated_at DESC, so a flood of fresh invites sorts to the top.
+// A person's own flocks grow slowly, but this list also holds invites, rows somebody else created,
+// and each row carries about five correlated subqueries. Newest first, so a flood of invites sorts
+// to the top.
 const FLOCK_LIST_LIMIT = 300;
 
 // Neither route bounded venue_name at all, so a 256-character venue name came
@@ -307,15 +290,10 @@ const OWN_SHARE_UNSETTLED_MESSAGE =
 const OWED_TO_YOU_MESSAGE =
   'People still owe you on this plan\'s bill. Settle it first, then you can leave.';
 
-// POST /api/billing/:flockId/create splits across the accepted members whose
-// account is not banned: a ban leaves the membership accepted, and a banned
-// account can never sign in to settle a share. member_count is the headcount
-// and still counts that member, so a preview dividing by it quoted "~$30.00
-// each" on a bill the server then posted at $40.00. The predicate is the
-// /create roster's own (`JOIN users u ON u.id = fm.user_id AND u.is_banned IS
-// NOT TRUE WHERE ... fm.status = 'accepted'`), and budgetBillIntegrity posts
-// a bill and checks the two agree. There is no block predicate, because a
-// member you have blocked is still billed. `flockIdCol` is a column this file
+// The members a bill would be split across. POST /api/billing/:flockId/create leaves out banned
+// accounts, which stay accepted but can never sign in to settle; member_count still counts them, so
+// a preview divides by this instead. Same predicate as /create's roster (budgetBillIntegrity checks
+// the two agree). Somebody you have blocked is still billed. `flockIdCol` is a column this file
 // names, never a request value.
 const billableCountOf = (flockIdCol) => `(SELECT COUNT(*) FROM flock_members bfm
                    JOIN users bu ON bu.id = bfm.user_id AND bu.is_banned IS NOT TRUE
@@ -709,14 +687,10 @@ router.get('/activity', async (req, res) => {
   }
 });
 
-// GET /api/flocks/history - Flocks the caller was an accepted member of that
-// have finished, one way or the other: status IN ('completed', 'cancelled'),
-// newest event first, capped at 50.
-//
-// Shape note for the frontend being built against this in parallel: each entry
-// is { id, name, status, event_time, venue_name, venue_address, venue_place_id,
-// members: [{ id, name, profile_image_url }] }. venue_place_id is flocks.venue_id
-// under the name the client-side venue code uses everywhere else.
+// GET /api/flocks/history: the finished flocks (completed or cancelled) the caller was an accepted
+// member of, newest event first, at most 50. Each is { id, name, status, event_time, venue_name,
+// venue_address, venue_place_id, members: [{ id, name, profile_image_url }] }; venue_place_id is
+// flocks.venue_id.
 router.get('/history', async (req, res) => {
   try {
     const result = await pool.query(
@@ -832,15 +806,8 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
       });
     }
 
-    // These were five separate awaits spread down the handler: the roster, the
-    // guest RSVPs, the member vote tally, the guest vote tally, and the
-    // caller's block set (which sat 120 lines below, beside the filter that
-    // consumes it). Not one of them reads another's result — four take only
-    // flockId and the block set takes only the caller's id — and every
-    // consumer of them (combineRsvpCounts, uniqueVoters, visibleMembers) ran
-    // after all five had resolved anyway. So the most-opened authenticated
-    // screen in the app paid five serial round trips for one round trip's
-    // worth of work.
+    // None of these five reads another's result, so they go out together: this is the most opened
+    // signed-in screen in the app.
     const [membersResult, guestsResult, votesResult, guestVotesResult, invisibleIds] = await Promise.all([
       pool.query(prepared('flock-detail-roster',
         `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url, u.reliability_score, fm.status, fm.attendance, fm.joined_at, fm.reconfirmed_at,
@@ -1076,15 +1043,9 @@ router.put('/:id',
       // window existed, so a plan that never had one costs nothing here.
       const leftConfirmed = status !== undefined && status !== null && status !== 'confirmed' && status !== 'completed';
       const mayCloseWindow = (event_time !== undefined && event_time !== null) || leftConfirmed;
-      // A new venue is one block. Every venue column was COALESCEd on its
-      // own, so a PUT naming a different venue without coordinates, a photo
-      // or a rating kept the old venue's: the host confirms Joe's Bar from a
-      // vote whose card carried no lat/lng, and every member gets a plan
-      // called Joe's Bar that points at Kome, with Kome's photo, Kome's
-      // weather and distances measured to Kome (and Kome's place id when the
-      // vote row had none, so Directions and check-in went there too). So
-      // when the body names a DIFFERENT venue, every venue column comes from
-      // the body, and what the body leaves out is cleared rather than kept.
+      // A new venue is one block. When the body names a different venue, every venue column comes
+      // from the body and what it leaves out is cleared, so a plan never keeps the last venue's
+      // pin, photo, rating or place id under the new name.
       const runFlockUpdate = (db) => db.query(
         `UPDATE flocks
          SET name = COALESCE($1, name),
@@ -1272,14 +1233,8 @@ router.put('/:id',
             "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
             [flockId, req.user.id]
           );
-          // No time string on purpose. event_time is a naive TIMESTAMP and
-          // this process runs in UTC, so the old string rendered the wrong
-          // hour and often the wrong weekday on every lock screen ("Sat,
-          // 1:00 AM" for a Friday 9 PM plan) while the app itself showed the
-          // correct client-local time one tap away. Until the venue's
-          // timezone is threaded here (ml_venues.timezone, the
-          // routes/safety.js pattern), the honest body names the plan and
-          // not the hour.
+          // No time in this push: event_time is a naive TIMESTAMP and this process runs in UTC, so
+          // it would print the wrong hour. The app shows the right one a tap away.
           const where = [updated.name, updated.venue_name].filter(Boolean).join(' at ');
           const bodyText = where ? `${where} is on.` : 'Your plan is on.';
           // allSettled so one member's failed delivery does not abort the rest.
@@ -1623,14 +1578,9 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });
     }
 
-    // And under the flock row lock, on one connection. POST /api/billing/
-    // :flockId/create takes `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`
-    // and then reads the accepted roster inside that transaction, and the
-    // bill it commits is divided across the roster it read. This UPDATE is
-    // the statement that puts somebody on that roster, and it ran on the
-    // pool, so it could commit between billing's read and billing's COMMIT:
-    // Cara accepts in that window, and a bill is committed that is split
-    // across everybody but her, on a plan whose roster now has her in it.
+    // Under the flock row lock, on one connection. POST /api/billing/:flockId/create holds the same
+    // lock while it reads the accepted roster, so a join cannot land between that read and its
+    // commit and be left off the bill.
     const guestTokens = carriedGuestTokens(req.body);
     let retiredGuestIds = [];
     let carriedVote = null;
@@ -1728,14 +1678,9 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       // Notify flock members that someone joined
       const io = req.app.get('io');
       if (io) {
-        // Per-member fan-out, not the `flock:{id}` room. A socket only joins
-        // that room while the flock's screen is open, so the host — who is the
-        // one waiting to hear "Bob is coming" and is almost never sitting on
-        // that screen — never got this. Same fix, and the same reasoning, as
-        // broadcastGuestRsvp in sockets/handlers.js: `user:{id}` is joined on
-        // connect, so it is a superset of the flock room and still delivers
-        // exactly once. Block-aware, so an accepted RSVP does not carry the
-        // joiner's name and photo to someone who blocked them.
+        // To each member's own room and not `flock:{id}`, which a socket joins only while the
+        // flock's screen is open: the host waiting to hear who is coming is rarely on it.
+        // Block-aware, so the joiner's name and photo do not reach somebody who blocked them.
         ownAvatar(req.user.id).then(async (userImage) => {
           const going = await goingCount((q, p) => pool.query(q, p), flockId);
           return emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_invite_responded', {
@@ -2060,21 +2005,10 @@ async function pushInvitesToOffline({ io, inviter, flockId, flockName, invited }
   }
 }
 
-// POST /api/flocks/:id/invite - Invite users to an existing flock
-//
-// flock chat (routes/messages.js), venue voting (routes/venues.js), budget
-// submission and the anonymous ceiling (routes/budget.js), bill splits
-// (routes/billing.js), the roster and member_count/going_count (this file), the
-// live socket rooms and every fan-out (sockets/handlers.js), reliability
-// scoring, mutual-flock friend suggestions, crowd alerts, stories audience. An
-// `invited` row buys none of them. What it buys is the invite card — the flock
-// name, venue, time and host name — plus a notification, which is precisely the
-// "READ and be reached" half the gate deliberately allows.
-//
-// This is the same shape routes/friends.js already has: a verified user may
-// send a friend request TO an unverified account (a `pending` row), and the
-// squatter can never accept it. Pending is not friendship; invited is not
-// membership.
+// POST /api/flocks/:id/invite - invite people to a plan that exists.
+// An `invited` row buys the invite card and a notification. Chat, votes, budget, bills, the roster
+// and the live rooms all need an accepted one, so an unverified account may be invited, like a
+// pending friend request.
 router.post('/:id/invite',
   // Inviting is a state-changing action on a flock the caller is a member of,
   // so it needs a verified actor for the same reason join and create do.
@@ -2506,20 +2440,11 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       await emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_member_left', {
         flockId: parseInt(flockId), userId: req.user.id, userName: req.user.name,
       }, audience ? { audience } : {}).catch((e) => console.error('flock_member_left fan-out failed:', e.message));
-      // Every other member's app drops a pin only on member_stopped_sharing,
-      // and after the DELETE the leaver's own stop and every later position
-      // are refused at the membership check, so a departure mid-share left
-      // their last position on every map in the plan. Told to the audience
-      // above and to everyone recorded as holding the pin, a member who has
-      // blocked them since included (sockets/handlers.js
-      // announceFlockShareEnded). That record also covers a position that
-      // arrived between the mark above and the COMMIT: it passed the
-      // membership check, was posted and recorded its audience, which this
-      // takes. It marks the share again first, so a tick still reading now
-      // is dropped, and every tick after the COMMIT is refused at the
-      // membership check. A leaver who was not sharing costs a stop that no
-      // app holds a pin for, told to the people hearing flock_member_left
-      // anyway. Never throws.
+      // Other members' apps drop a pin only on member_stopped_sharing, and after the DELETE the
+      // leaver's own stop is refused at the membership check. So it is sent here, to the audience
+      // above and to everyone recorded as holding the pin, blocked members included
+      // (sockets/handlers.js announceFlockShareEnded). It marks the share again first, so a
+      // position still being read is dropped. Never throws.
       await announceFlockShareEnded(io, req.user.id, flockId, audience ? { audience } : {});
     }
 
@@ -2680,17 +2605,9 @@ router.post('/:id/attendance',
           .filter(id => Number.isInteger(id) && id > 0 && id <= INT4_MAX && !memberSet.has(id)))];
 
         if (affectedUserIds.length > 0) {
-          // ── solo flocks earn nothing (self-credit audit) ──────────────────
-          // Both counts additionally require the flock to have at least TWO
-          // accepted members (mc.accepted_count >= 2). Without that bar the
-          // score was self-serviceable at zero social cost, two ways:
-          //   - create a flock at any venue with event_time = now, check in
-          //     (routes/checkin.js markFlockAttendance pre-sets
-          //     attendance = 'attended'), mark the flock completed, and mark
-          //     attendance — the tally counted the solo flock and the score
-          //     climbed with nobody else involved;
-          //   - skip the check-in entirely: the creator of a completed solo
-          //     flock can POST this very route naming themselves.
+          // Both counts also need two accepted members (mc.accepted_count >= 2): otherwise somebody
+          // could raise their own score with a flock of one, by checking in to it or by marking
+          // themselves attended here.
           const tally = await client.query(
             `SELECT t.uid,
                     COUNT(DISTINCT CASE

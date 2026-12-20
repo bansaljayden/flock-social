@@ -1438,14 +1438,9 @@ async function hasRecentHistory(placeId) {
   if (!placeId) return false;
   try {
     const { rows } = await pool.query(
-      // `source = 'detail'` for migration 038's reason, which this half of the
-      // check was missing. POST /api/crowd/batch writes
-      // served_predictions rows for a caller-named place id from caller-supplied
-      // scoring inputs, so without the allowlist any authenticated account could
-      // keep another venue's history chips lit up, and keep them lit after the
-      // venue itself had gone quiet. Every other reader of this table already
-      // takes 'detail' only. Allowlist rather than `<> 'batch'`: the pre-038
-      // rows carry NULL, and NULL <> 'batch' is NULL, never true.
+      // `source = 'detail'`, like every other reader of this table: batch rows are scored from what
+      // the caller sent for any place id, so they could keep another venue's history chips lit. An
+      // allowlist, because rows from before migration 038 carry NULL.
       `SELECT EXISTS (SELECT 1 FROM venue_owner_reports
                        WHERE google_place_id = $1 AND retracted = false
                          AND created_at >= NOW() - INTERVAL '7 days') AS readings,
@@ -1510,15 +1505,11 @@ async function availableIntents(ctx, userId) {
 // sentences and a phone that shows five shows a wall.
 const LEAD_CHIP_COUNT = 4;
 
-// A typed question goes to Google's Gemini with the venue's name, its numbers
-// and the details the owner filled in, notes included, which is personal data
-// sent to a third-party AI. The app asks before the first one, and the answer
-// is users.roost_ai_consent_at (migration 127), recorded by POST
-// /api/ai/roost-consent: this file has no write path. /question refuses
-// without it, before any meter is charged or any byte leaves, for every
-// client; /questions reports it so the app knows to ask. The chips are not
-// gated: they send the venue's computed numbers and a question id, no words
-// anybody typed (privacy policy, "Roost, the advisor for venue owners").
+// A typed question goes to Google's Gemini with the venue's name, its numbers and the details the
+// owner filled in, so the app asks first; the answer is users.roost_ai_consent_at (migration 127,
+// written by POST /api/ai/roost-consent). /question refuses without it before anything is metered
+// or sent. The chips are not gated: they send computed numbers and a question id, never typed
+// words.
 const ROOST_CONSENT_REQUIRED = 'ROOST_CONSENT_REQUIRED';
 const ROOST_CONSENT_MESSAGE = `${FEATURE_NAME} needs your OK before it sends a typed question to Google's Gemini.`;
 

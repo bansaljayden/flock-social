@@ -55,15 +55,9 @@ const EVENT_UNAUTH_DAILY = 900;
 // The unauthenticated slice of eventDayCount, charged IN ADDITION to it.
 let eventUnauthDayCount = 0;
 
-// WHY 200/HOUR AND 400/DAY and not something tighter. A cold area costs a real
-// session about twenty calls for a vote list, plus up to twenty-five for the
-// first venue card in that area (the card scores now plus a 24-hour forecast,
-// and each forecast hour is its own UTC hour slot in the cache key). Everything
-// after that in the same ~1 km bucket and the same hour is free. 200 an hour is
-// therefore roughly eight cold venue cards an hour, which is well past what
-// browsing looks like, and 400 a day leaves 2x headroom on top. Exceeding it
-// degrades gracefully: getNearbyEvents returns "no events", the prediction
-// still ships, nothing errors.
+// 200 an hour is about eight cold venue cards: a cold card costs up to twenty-five calls, a cold
+// vote list about twenty, and everything after that in the same ~1 km and hour is free. Past it
+// getNearbyEvents returns "no events" and the prediction still ships.
 const { createUserBudget } = require('../utils/probeBudget');
 const EVENT_USER_HOURLY = 200;
 const EVENT_USER_DAILY = 400;
@@ -73,16 +67,9 @@ const eventUserBudget = createUserBudget({
   daily: EVENT_USER_DAILY,
 });
 
-// WHY 1500/HOUR AND 5000/DAY, which are much larger numbers than anything else
-// in this file. The unit here is one uncached DATABASE lookup, not one request
-// and not one venue, and a single cold venue costs THREE of them. A batch of
-// twenty venues in an area this process has never seen is therefore up to 60
-// units, and a heavy hour of exploring genuinely new cities — say twenty such
-// cold lists, which is already well past browsing — is 1,200. 1,500 leaves
-// headroom on top of that and still cuts the walk from ~180,000 round trips an
-// hour to 1,500, a ~120x reduction. These are cheap indexed lookups, not paid
-// API calls, so the right ceiling is the one that a real session cannot reach
-// rather than the tightest one that still works.
+// The unit is one uncached database lookup, and a cold venue costs three. A heavy hour in new
+// cities is about 1,200, so 1,500 is out of reach of a real session and still stops a walk over
+// made-up place ids.
 const { isPlaceIdShaped } = require('../utils/places');
 const VENUE_LOOKUP_USER_HOURLY = 1500;
 const VENUE_LOOKUP_USER_DAILY = 5000;
@@ -489,15 +476,10 @@ function evaluateShipGate(meta) {
   };
 }
 
-// Two failure shapes. If the widths differ, onnxruntime throws on EVERY
-// prediction: the catch in predictBusyness swallows it into
-// 'rule_engine_fallback' and the product runs on the rule engine indefinitely
-// while the logs fill with one identical line per request — a total outage of
-// the ML path that looks like the ML path working. If the widths happen to
-// match but the ORDER does not, nothing throws at all and every number served
-// is confidently wrong; the order itself is unrecoverable from the graph, but
-// __tests__/mlPipeline.test.js pins feature_names against the sorted order
-// prepare_features.py emits, which is the half that can be checked.
+// Two failure shapes. If the widths differ, onnxruntime throws on every prediction, the catch in
+// predictBusyness turns it into 'rule_engine_fallback', and the model is out without looking out.
+// If they match and the order does not, nothing throws and every number is wrong;
+// __tests__/mlPipeline.test.js pins feature_names against the order prepare_features.py writes.
 function verifyModelShape(session_, meta) {
   const problems = [];
   const names = (meta && meta.feature_names) || null;
@@ -592,17 +574,12 @@ function readServedAccuracy(meta) {
   return { status: 'measured', percent, metric: 'within_15', population: 'realtime_served', rows };
 }
 
-// 3.0.0-starling: 2.8.0's recipe trained on real readings only
-// (72,949 through 2026-09-28, none generated) with the objective
-// reg:absoluteerror. On the same 9,893 Miami readings, served the same way
-// with no reading input: within 15 points 38.1% (95% date-block interval
-// 37.0 to 39.2), within 10 points 27.6%, mean absolute error 25.7; against
-// 2.8.0 on the same rows, within 10 +1.29 points (0.79 to 1.77) and mean
-// error -0.05 (-0.14 to 0.04). Its gate record (model_metadata.json
-// ship_gate.real_readings) carries the whole comparison. Its own figures are
-// not what it publishes: the served slice, 53.5% within 15 over its training
-// readings with each city held out in turn, and the blended 98.1% over all
-// rows, most of them weekly snapshots whose label is the curve itself.
+// The within-15 figure published for each artifact, on the same 9,893 Miami readings.
+// 3.0.0-starling is 2.8.0's recipe trained on real readings only (72,949 through 2026-09-28) with
+// reg:absoluteerror: 38.1% (95% interval 37.0 to 39.2), within 10 points 27.6%, mean error 25.7.
+// Its gate record (model_metadata.json ship_gate.real_readings) has the whole comparison. Not
+// published: its served slice (53.5%) and the blended 98.1%, mostly weekly rows whose label is the
+// curve itself.
 const REAL_READINGS_MEASURED = Object.freeze({
   '2.8.0-starling': Object.freeze({
     within15: 37.4,
@@ -1305,15 +1282,9 @@ function forgetBaselineMiss(placeId, dayOfWeek, hour) {
   if (cached && !(cached.data > 0)) baselineCache.delete(cacheKey);
 }
 
-// WHAT `updated_at` ACTUALLY MEANS, because publishing it as "data age" without
-// this caveat would be a second dishonesty on top of the first. It is when the
-// ROW was last written, not when the venue was last observed. Every collected
-// row in production carries 2026-08-15, which is when migration
-// 023_backfill_ml_weekly_local_hours.sql rebuilt the table from the corrected
-// weekly corpus — months after the observations behind it were taken. So this
-// timestamp is an UPPER BOUND on freshness: the underlying data can only be
-// older than the row that holds it, never fresher. `basis` says exactly that in
-// the payload so nobody has to re-derive it from a migration file.
+// `updated_at` is when the row was last written, not when the venue was last observed (migration
+// 023 rewrote every collected row on 2026-08-15), so it is an upper bound on freshness. `basis`
+// says so in the payload.
 const BASELINE_STALE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
 
 const GOOGLE_BASELINE_REFRESH_DAYS = 30;
@@ -1796,14 +1767,9 @@ async function getNearbyEvents(lat, lng, timestamp, userId, opts) {
   const cached = eventAnswerInHand(cacheKey);
   if (cached) return cached.data;
 
-  // Found while pinning the batch route: bucketing
-  // the coordinates makes twenty venues in one metro area share ONE cache key,
-  // but routes/crowd.js scores those twenty venues in a Promise.all, so all
-  // twenty reach this line before any of them has written a cache entry. A
-  // cache is a memory of a FINISHED call; twenty simultaneous misses on the
-  // same key were still twenty Ticketmaster calls, and the cache only ever saw
-  // the last one. So the worst case of one request stayed at twenty upstream
-  // calls no matter how well the key space collapsed.
+  // The batch route scores twenty venues at once, and in one area they share a cache key, so all
+  // twenty would miss before the first had written it. A call already out is joined instead of
+  // repeated.
   const inflight = eventInflight.get(cacheKey);
   if (inflight) return inflight;
   const pending = fetchNearbyEvents(cacheKey, lat, lng, keyTs, userId, opts);
@@ -1899,14 +1865,9 @@ function astronomyFeatures(lat, month, hour) {
 // PERF: cached per LOCATION with all dow/hour slots fetched in ONE query.
 const NEIGHBOR_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-// Which read holds a slow score. The homepage demo's cold build spends most
-// of its 4 to 7 s scoring its eight venues (routes/publicCrowd.js
-// logBuildTime measured 2.8 of 3.7 s on 2026-11-10), and Railway's network
-// logs show database results of about 10 KB arriving 2.2 to 2.8 s after their
-// queries were sent, which only says that some read here is slow. A score
-// whose slowest lookup took a second or more says which, and so do the two
-// reads under the neighbour lookup. Each label speaks at most once every ten
-// seconds, so eight venues scored side by side make one line, not eight.
+// A score whose slowest lookup took a second or more says which one, and so do the two reads under
+// the neighbour lookup. Each label speaks at most once every ten seconds, so eight venues scored
+// side by side make one line.
 const SLOW_LOOKUP_MS = 1000;
 const slowNoted = new Map();
 function noteSlow(label, text) {
@@ -2076,16 +2037,9 @@ async function getNeighborActivity(placeId, lat, lng, dayOfWeek, hour, userId) {
   return { count, mean };
 }
 
-// services/weatherService.js returns null when it has no reading — that is its
-// documented FAILURE CONTRACT, and the rule engine reads it honestly:
-// getWeatherFactor contributes 0, 'weather' is left out of dataSourcesUsed, and
-// confidence drops by the 15 points a live reading is worth. This file did the
-// opposite: `weather?.temp ?? 20`. weatherService fetches units=imperial, and
-// every training row was collected through that same function, so 20 meant
-// 20°F. Every prediction made during a weather outage was told the venue was
-// below freezing, which is exactly the confident-wrong-number failure the
-// feature-parity gate exists to prevent — and it shipped on the ML path, the
-// one that actually serves.
+// services/weatherService.js returns null when it has no reading. A number put in its place would
+// be read as Fahrenheit, where 20 is below freezing, so a missing temperature is told apart from a
+// real one.
 
 function hasTempReading(weather) {
   const t = weather?.temp ?? weather?.temperature;
@@ -2328,16 +2282,9 @@ function buildFeatureMap(venue, weather, timestamp, eventData, feedback, baselin
     ?? venue.review_count
     ?? (metadata.median_review_count ?? 0);
 
-  // Coordinates. This read only venue.latitude/venue.lat, and NOT ONE
-  // live caller sets those — routes/crowd.js, routes/ai.js, routes/badge.js and
-  // routes/publicCrowd.js all shape a venue as `{ location: { latitude,
-  // longitude } }`, which is also what predictBusyness itself reads. So every
-  // live prediction built its features at lat/lng 0,0: astronomy ran on the
-  // equator, the temperature anomaly looked up latitude band 0, and
-  // specialNightContext returned all-zeros because 0,0 is nowhere near a
-  // training city — i.e. the v2.5 special-night features, the headline of the
-  // shipped model, were dead on every request while the training rows carried
-  // real coordinates. Read the same place the predictor does, then fall back.
+  // Every caller shapes a venue as { location: { latitude, longitude } }, which predictBusyness
+  // reads too; the other spellings are the fallback. At 0,0 the sun times, the temperature band and
+  // the special-night features would all be wrong.
   const lat = venue.location?.latitude ?? venue.latitude ?? venue.lat ?? 0;
   const lng = venue.location?.longitude ?? venue.longitude ?? venue.lng ?? 0;
 
@@ -2622,14 +2569,10 @@ function applyScoreQuantileMap(score) {
   return Math.max(0, Math.min(100, Math.round(mapped)));
 }
 
-// Both change the arithmetic that turns a venue's curve into the number on
-// the card, for exactly the venue-hours the model path serves, and for no
-// others: every rule-engine exit above them (no model loaded, no baseline, no
-// weather norm, an exception) answers exactly as it does with both off. With
-// both off the served number, its confidence and every field of the response
-// are what they were before either switch existed; __tests__/mlServeModes
-// .test.js pins that value for value against numbers recorded from the code
-// before this block was written.
+// Both switches change the arithmetic between a venue's curve and its number, only for the
+// venue-hours the model serves; every rule-engine exit above answers the same either way. With both
+// off, every field of the response is what it was before they existed
+// (__tests__/mlServeModes.test.js pins the values).
 const SERVE_MODES = Object.freeze(['model', 'curve_offset', 'model_when_fresh']);
 let unknownServeModeLogged = false;
 
@@ -2835,17 +2778,11 @@ function servedConfidence({ accuracy, qmapApplied, hasWeather, curveOffset, nowc
       weatherPenalty,
     };
   } else {
-    // UNMEASURED (every artifact exported before 2026-08-15, and since
-    // 2026-11-27 a number a switch made whose only figure describes generated
-    // readings, SWITCHED_UNMEASURED). The model still
-    // runs and its per-venue baseline still answers; what it cannot do is
-    // state a hit rate. The blend is not a substitute — it is the specific
-    // wrong number this whole change exists to stop publishing — and 0 would
-    // be a lie in the other direction, so `confidence` carries the only other
-    // defined quantity in this system: crowdEngine's input-completeness
-    // ladder, the SAME number and the SAME meaning the rule-engine path
-    // publishes for this venue, which routes/crowd.js already labels
-    // 'input_completeness'. It is not an accuracy and `means` says so.
+    // Unmeasured: an artifact exported before 2026-08-15, or a number a switch made whose only
+    // figure describes generated readings (SWITCHED_UNMEASURED). The model still runs; what it
+    // cannot do is state a hit rate. So `confidence` carries crowdEngine's input-completeness
+    // ladder, the number the rule engine would publish for this venue, which routes/crowd.js labels
+    // 'input_completeness'.
     const ladderFigure = Number(ladder());
     confidence = Number.isFinite(ladderFigure) ? Math.max(0, Math.min(100, Math.round(ladderFigure))) : 0;
     confidenceMeasurement = {
@@ -2993,30 +2930,18 @@ const MONTH_SUPPORT_MEASURED = Object.freeze({
   }),
 });
 
-// 3.0.0-STARLING'S OWN TABLE, MEASURED 2026-11-28 on real readings, before
-// that artifact shipped. The same script, --allow-version=3.0.0-starling
-// --from=2026-09-01 --to=2026-10-12, over Philadelphia, Lehigh and Miami: on
-// the 146,217 real readings whose venue this gate serves (1,515 venues, 42
-// dates), each venue's curve withheld, table minus rule engine with
-// date-block 95% intervals: MAE 25.87 against 29.32 (-3.45 [-3.73, -3.18]),
-// exact level 30.2% against 22.1% (+8.1 [7.4, 9.2]), within 15 points 37.2%
-// against 29.2%. So the constant below names 3.0.0-starling. The number still
-// publishes no measured figure (noCurveFallbackResponse), as before.
+// 3.0.0-starling's own table on 146,217 real readings (2026-09-01 to 10-12, Philadelphia, Lehigh
+// and Miami; 1,515 venues, 42 dates), each venue's curve withheld: mean error 25.87 against the
+// rule engine's 29.32, within 15 points 37.2% against 29.2%. So the constant below names
+// 3.0.0-starling. The number publishes no measured figure (noCurveFallbackResponse).
 const NO_CURVE_FALLBACK_SWITCH = 'category_curve';
 const NO_CURVE_FALLBACK_METHOD = crowdEngine.NO_CURVE_FALLBACK_METHOD;
 const NO_CURVE_FALLBACK_MIN_REVIEWS = 200;
 const NO_CURVE_FALLBACK_FITTED_ON = '3.0.0-starling';
 
-// 2.8.0-starling's is within 15 points 76.0% of the time on the 159,163
-// readings of 2026-11-12..11-25, where the rule engine is 48.2% (the gated
-// policy over every reading, 224,827 of them: 70.1%). Those readings were
-// generated by the data provider from its own weekly forecast, so since
-// 2026-11-27 that figure is a record and not published: a table number's
-// confidence is unmeasured (noCurveFallbackResponse). No figure for
-// 2.8.0-starling's table on real readings exists. 3.0.0-starling's table,
-// served since it shipped, is within 15 points 37.2% of the time on the
-// 146,217 real readings of 2026-09-01..10-12 (the rule engine 29.2%); the
-// number still publishes no measured figure.
+// 3.0.0-starling's table on real readings, the figures above. 2.8.0-starling's 76.0% was measured
+// on readings the data provider generated from its own forecast, so it is not published, and no
+// real-reading figure for that table exists.
 const NO_CURVE_FALLBACK_POPULATION = 'real live readings 2026-09-01..10-12 (Philadelphia, Lehigh and Miami; 1,515 venues, 42 dates); each venue scored with its own curve withheld; this table on the readings of venues with 200+ Google reviews whose first three Google types name one of its categories';
 const NO_CURVE_FALLBACK_MEASURED = Object.freeze({ within15: 37.2, rows: 146217, readings: 'real' });
 
@@ -3484,14 +3409,9 @@ async function predictBusyness(venue, weather, timestamp, options = {}, slotInst
       factors: {},
       dataSourcesUsed: dataSources.filter(Boolean),
       predictionMethod: 'ml',
-      // Which arithmetic made the number, where every consumer already looks
-      // for "what produced this": the artifact's version, qualified when a
-      // switch changed the number ('2.6.0-starling+curve_offset',
-      // '...+nowcast'). routes/crowd.js writes it to served_predictions
-      // .model_version, so the admin card's accuracy can be read per mode from
-      // the table it already scores, and its footnote already names a window
-      // that mixes them. Unqualified, as before, whenever neither switch moved
-      // this number, so a switched-off server records exactly what it did.
+      // Which arithmetic made the number: the artifact's version, qualified when a switch changed
+      // it ('2.6.0-starling+curve_offset', '...+nowcast'). routes/crowd.js writes it to
+      // served_predictions.model_version, so accuracy can be read per mode.
       modelVersion: servedModelVersion(metadata.model_version || '2.1.0', curveOffsetMode, nowcastApplied,
         { monthSupport: monthInNumber, zeroCurve: zeroCurveSlot }),
       // What the number above is, said in the payload rather than left to be
@@ -3765,16 +3685,10 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   return forecast;
 }
 
-// The card (routes/crowd.js), the public demo (routes/publicCrowd.js
-// buildCard), the venue dashboard's dial and strip rows
-// (routes/venueDashboard.js) and Birdie (routes/ai.js) each publish a
-// headline beside a strip of hours for the same venue, and score them as two
-// calls: one after the other, or both at once for latency. The headline can
-// therefore decide on a no from before the collector reached the venue, and
-// the strip, whose whole-curve read comes later, then read the venue's first
-// rows. That response put the category's typical level on the dial and the
-// venue's own curve on the bars beside it; on the public demo, a category
-// dial beside a "Live from the model" note and a green dot.
+// The card, the public demo, the venue dashboard and Birdie each publish a headline beside a strip
+// of hours for the same venue, scored as two calls. A venue's first rows can land between them,
+// which would put the category's usual level beside bars from the venue's own curve. When that
+// happens the headline is scored again.
 async function agreeWithStrip(headline, strip, venue, weather, timestamp, options = {}) {
   const onTable = (answer) => Boolean(answer) && answer.predictionMethod === NO_CURVE_FALLBACK_METHOD;
   const tableHours = Array.isArray(strip) && strip.some(onTable);

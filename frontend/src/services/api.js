@@ -304,17 +304,9 @@ function setRefreshToken(value) {
   else lsRemove(REFRESH_TOKEN_KEY);
 }
 
-/*
- * Every tab of a browser shares one stored session, and getToken() reads it
- * fresh on every call. So when somebody signed out in one tab and signed in as
- * a different account, every other open tab kept the first account's screens
- * (its name, its plans, its bill) and sent its next request with the second
- * account's token. "Mark as paid" on the first person's share settled the
- * second person's, and a vote, an RSVP, a budget answer or a settings switch
- * landed on the wrong account the same way. The socket then re-dialled as the
- * new account (socket.js treats a new token as an account switch) and the
- * second person's messages streamed into the first person's screen.
- */
+/* Every tab of a browser shares one stored session. So when somebody signs in as a different
+   account in one tab, the others must not keep the first account's screens and send its next tap
+   with the second account's token: a "Mark as paid" would settle the wrong person's share. */
 function accountOf(token) {
   const claims = tokenClaims(token);
   return claims && claims.userId !== undefined && claims.userId !== null ? String(claims.userId) : null;
@@ -378,15 +370,9 @@ function storeSession(data) {
 }
 
 /**
- * SIGN-OUT — what leaves the device, and what stays.
- *
- * Flock's audience is 13-22 and borrowed phones are normal, so everything the
- * signed-in account wrote to this device has to go when they sign out. It used
- * to be three keys (flockToken, flockUserMode, flockVenueOnboardingComplete),
- * which left the previous user's last known location, pinned venues, interests
- * and deleted-DM list sitting there for whoever signed in next.
- *
- *     flock_analytics_consent    the answer to the website's analytics bar.
+ * Sign-out: what leaves the device, and what stays. Borrowed phones are normal for Flock's users,
+ * so everything the signed-in account wrote here goes, the answer to the website's analytics bar
+ * included. Only these four stay.
  */
 const KEEP_ON_SIGN_OUT = new Set([
   'flock-theme',
@@ -410,22 +396,10 @@ function sweepStore(store) {
 }
 
 /**
- * On iOS, "Continue with Google" runs Google's own SDK through
- * @capgo/capacitor-social-login (see components/auth/useGoogleAuth.js for why
- * the web GIS popup cannot work inside the WebView). GIDSignIn keeps its own
- * session in the iOS keychain, which is a store this file's sweep cannot see
- * and the server cannot reach. So the wipe above could clear every flock* key
- * perfectly and the previous user would still be ONE TAP from signing back in:
- * hand the phone over, tap Continue with Google, and the native sheet
- * completes against the account that is still authenticated, with no password.
- *
- *  1. NATIVE iOS ONLY. The guard is read off the injected window.Capacitor
- *     global rather than by importing @capacitor/core, the same way
- *     useGoogleAuth.js and AppleSignInButton.js decide it — the web bundle
- *     must not pull the native runtime in. It is duplicated here rather than
- *     imported from useGoogleAuth.js on purpose: that module imports THIS one,
- *     and it also imports React and @react-oauth/google, none of which belong
- *     in the dependency graph of the API client.
+ * On iOS Google's SDK keeps its own session in the keychain, where the wipe above cannot reach, so
+ * the last account would be one tap from signing back in. This ends that session too.
+ * Native iOS only, read off window.Capacitor so the web bundle does not pull the native runtime in.
+ * Not imported from useGoogleAuth.js, because that file imports this one.
  */
 function endNativeGoogleSession() {
   try {
@@ -1228,17 +1202,11 @@ export async function login(email, password, dateOfBirth, opts) {
 // account for an Apple ID or Google account that has none (403 noAccount).
 const reconfirmField = (opts) => (opts?.reconfirm ? { reconfirm: true } : {});
 
-// opts.intent, on the same three calls: which screen the tap came from. The
-// sign-in screen sends 'signin', and the server then refuses to make an
-// account for a credential that has none (409 {noAccount, canCreate}), writes
-// nothing, and lets the same credential come back with 'create' once the
-// person has said that is what they want (LoginScreen.js). Before this, a Continue with Apple on
-// the sign-in screen with Hide My
-// Email made a second, empty account for somebody whose account was made
-// with Google, and opened it as if it were theirs. The sign-up screen sends
-// 'create'. The delete and export dialogs send none: reconfirm already
-// refuses to create. Anything but those two words is not sent, so a call
-// without it is the request it always was.
+// opts.intent, on the same three calls: which screen the tap came from. With 'signin' the server
+// refuses to make an account for a credential that has none (409 {noAccount, canCreate}) and writes
+// nothing; the same credential may come back with 'create' once the person says so
+// (LoginScreen.js). The sign-up screen sends 'create', and the delete and export dialogs send none,
+// because reconfirm never creates. Any other value is not sent.
 const intentField = (opts) => (opts?.intent === 'signin' || opts?.intent === 'create' ? { intent: opts.intent } : {});
 
 // Custom-button flow: useGoogleLogin yields an OAuth access token, verified
@@ -1452,16 +1420,11 @@ export async function getCurrentUser() {
   return data;
 }
 
-// POST /api/auth/logout requires the bearer token, takes this device's push
-// token as { pushToken } and its refresh credential as { refreshToken } when
-// there are ones, and answers { message }. The access-token half is advisory
-// (access tokens carry no per-session id, so revoking one would have to bump
-// token_version and sign the user out of their laptop too) — but the call is
-// made anyway, because the client's job is to declare the session over. The
-// other two halves are not advisory: the server retires this sign-in's refresh
-// credentials, so nothing left anywhere can renew the session, and deletes
-// this device's push registration in the same request, so the next DM or SOS
-// for the account does not ring a phone sitting on the sign-in screen.
+// POST /api/auth/logout takes the bearer token, this device's push token as { pushToken } and its
+// refresh credential as { refreshToken }. The server retires this sign-in's refresh credentials, so
+// nothing left anywhere can renew the session, and deletes the push registration, so the next DM or
+// SOS does not ring a phone on the sign-in screen. The access token itself is not revoked: that
+// would sign the person out of their laptop too.
 const LOGOUT_TIMEOUT_MS = 4000;
 
 // Held for the one logout() that follows and cleared by it, so it can never ride along
@@ -1509,15 +1472,10 @@ export async function getEntitlements() {
   return request('/api/entitlements');
 }
 
-// The Pro and Roost billing calls below refuse without asking the server in a
-// build that does not sell them (lib/purchasesBuild.js). Nothing in that build
-// calls them; this keeps the routes out of it as well. With
-// REACT_APP_PURCHASES=off that is every one of them. The App Store build
-// (iap) sells Flock Pro through Apple only, so it keeps the two it needs, the
-// status read (the You tab's Flock Pro row asks it whether a subscriber's Pro
-// came from the App Store, to offer Apple's Manage) and the sync after an App
-// Store purchase, and refuses Stripe's checkout, cancel, resume, portal and
-// confirm calls and all of Roost's.
+// The Pro and Roost billing calls below refuse without asking the server in a build that does not
+// sell them (lib/purchasesBuild.js). The App Store build (iap) sells Flock Pro through Apple only,
+// so it keeps the status read and the sync after a purchase, and refuses Stripe's calls and all of
+// Roost's.
 function purchasesOffInThisBuild() {
   const err = new Error('This is not available in the app.');
   err.code = 'PURCHASES_OFF';
@@ -2053,15 +2011,9 @@ export async function markFlockRead(flockId, lastMessageId) {
   });
 }
 
-// Two calls that look alike and mean different things, so it is worth being as
-// blunt here as backend/routes/messages.js is at the routes themselves.
-//
-// These are the FALLBACK. The socket pair (sendFlockOpen / sendDmOpen in
-// services/socket.js) is the normal path, and App.js reaches for these only
-// when the emit answers false, which is the same shape pinDmVenue and the DM
-// reaction helpers already use. Both routes are idempotent: the flock one takes
-// GREATEST of the watermark, and the DM one's predicate is `opened_at IS NULL`,
-// so a repeat opens nothing and says so with an empty list.
+// The fallback for sendFlockOpen and sendDmOpen in services/socket.js: App.js calls these only when
+// the emit answers false. Both routes are idempotent, so a repeat opens nothing and says so with an
+// empty list.
 export async function markFlockOpened(flockId, lastMessageId) {
   return request(`/api/flocks/${flockId}/opened`, {
     method: 'PUT',
@@ -2259,15 +2211,9 @@ export async function getDmVenueVotes(userId) {
   return request(`/api/dm/${userId}/venue-votes`);
 }
 
-// A DM venue vote is the same funnel step as a flock vote, cast through a third
-// door. voteForVenue reports surface: 'member' and the guest page reports
-// surface: 'guest'; this is surface: 'dm'. The venue name and the place id that
-// ride in the body stay OUT of the event for the reason voteForVenue names: an
-// identified event carrying the venue is a record of where a specific teenager
-// is going tonight. App.js casts DM votes over the socket (socket.js
-// dmVoteVenue) and this REST helper is the unused fallback, so trackDmVenueVote
-// below is what the socket cast site calls; both report the one venue_vote_cast
-// the funnel counts.
+// The REST fallback for a DM venue vote; App.js casts over the socket (socket.js dmVoteVenue). Both
+// report venue_vote_cast with surface 'dm', and never the venue's name or place id: an event
+// carrying those would say where a person is going tonight.
 export async function voteDmVenue(userId, venueName, venueId) {
   const data = await request(`/api/dm/${userId}/venue-votes`, { method: 'POST', body: JSON.stringify({ venue_name: venueName, venue_id: venueId }) });
   track('venue_vote_cast', { surface: 'dm' });
@@ -2417,14 +2363,10 @@ export async function updateUserSettings(partial) {
   });
 }
 
-// What a refused friend request says in place of the server's "User not found".
-// routes/friends.js answers a spent probe budget (twenty requests to strangers
-// an hour), a blocked pair, a banned account and a missing one with that same
-// 404, on purpose: a sentence that told them apart would be the enumeration
-// signal the budget exists to close. But every tap that reaches here starts
-// from a person on the screen, and "User not found" about somebody you are
-// looking at reads as the app being broken. This is true in every one of
-// those cases and tells nobody which.
+// What a refused friend request says in place of the server's "User not found". routes/friends.js
+// gives that one 404 for a spent probe budget, a blocked pair, a banned account and a missing one,
+// on purpose. Every tap that reaches here starts from a person on the screen, so this says
+// something true in every case and tells nobody which.
 export const FRIEND_REQUEST_REFUSED = "That friend request didn't send. Try again later.";
 
 export async function sendFriendRequest(userId, first = null) {
@@ -2485,15 +2427,10 @@ export async function getFriendshipStatus(userId) {
   return request(`/api/friends/status/${encodeURIComponent(userId)}`);
 }
 
-// { user: { id, name, profile_image_url }, status }, status one of none,
-// outgoing, incoming, accepted or self. Read-only and charged to the same
-// probe budget as add-by-code, with the same single 404 for a code that names
-// nobody (routes/friends.js).
-//
-// retry: false. A GET, but every attempt that reaches the route is charged to
-// the caller's twenty friend probes an hour, so a gateway 504 or an answer lost
-// on the way back would cost up to three for one look. The sheet has its own
-// Try again, which asks again on purpose.
+// { user: { id, name, profile_image_url }, status }, status one of none, outgoing, incoming,
+// accepted or self. Read-only, and charged to the same probe budget as add-by-code, so retry:
+// false: a lost answer must not cost three of the twenty looks an hour. The sheet has its own Try
+// again.
 export async function getFriendByCode(code) {
   return request(`/api/friends/by-code/${encodeURIComponent(code)}`, { retry: false });
 }

@@ -205,14 +205,8 @@ class GeminiBudgetError extends Error {
     this.leg = leg;
     this.name = 'GeminiBudgetError';
     this.geminiBudget = true;
-    // 429 is what this condition IS, and saying so out loud is what makes the
-    // `geminiBudget` check in the retry path load-bearing rather than
-    // decorative. Without a status, this error happened not to match the
-    // transient test below — but only because its MESSAGE happened not to
-    // contain "quota" or "unavailable", which is a property of a sentence, not
-    // a design. Anything that reaches the route's outer catch with status 429
-    // is answered as a 429, so if a future refactor ever drops the explicit
-    // handling, the fallback is still the right answer instead of a 500.
+    // A status of its own, so the retry path and the route's catch both answer 429 whatever words
+    // the message uses.
     this.status = 429;
   }
 }
@@ -889,17 +883,10 @@ function lockForecastResult(result, { salesOff = false } = {}) {
 // and the source of the venue cards under that answer.
 const BIRDIE_CARD_ONLY = Symbol('birdieCardOnly');
 
-// get_crowd_prediction's hours run twelve hours from now. Asked about a plan on
-// the 13th, Birdie had nothing to say about its crowd and said so in the tool's
-// own terms: "Crowds only read twelve hours out, so check back closer to the
-// 13th for the timing", over cards with no crowd row and a "Closed" pill for
-// 3:44 that afternoon. With `date`, a day after today at the venue is answered
-// with how busy the venue usually is on that weekday (mlPredictor
-// usualDayCurve: its own curve, else the category table), said as usual and
-// never as that night's crowd. No number, no level, no best time and nothing
-// live reaches the model: only when it is usually busiest that weekday, and
-// its posted hours that day. The card draws the usual night's bars (BirdiePanel
-// "Usually busiest 8-10 PM Fri"). No date, or today, is the lookup it was.
+// With `date`, a day after today is answered with how busy the venue usually is on that weekday
+// (mlPredictor usualDayCurve), said as usual and never as that night's crowd. The model is told
+// only when it is usually busiest and its posted hours; the card draws the usual night's bars. No
+// date, or today, is the ordinary lookup.
 const ASKED_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ASKED_DATE_MAX_DAYS = 366;
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1208,18 +1195,9 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // Google already said this id names nothing, within the last six hours.
       // Asking again buys the same answer, so it is answered from memory.
       if (isGonePlace(placeId)) return { error: 'Venue not found' };
-      // The same place details payload the card reads, from
-      // services/placeDetailsCache.js, and charged only when a new upstream
-      // call will actually be made. This bought its own Enterprise call on
-      // every question, so asking Birdie about a venue whose card was open
-      // paid Google twice for one payload, and asking about it again inside
-      // ten minutes paid again, each time out of the same 30-an-hour
-      // allowance the card spends. The cache's header once listed this tool
-      // among the callers kept out on purpose, but the reason given there is
-      // the unauthenticated ledger (allowGlobalPlacesCall) that badge.js and
-      // publicCrowd.js charge; this tool charges allowPlacesSearch against the
-      // signed-in caller, exactly as routes/crowd.js and routes/venueSearch.js
-      // do, so sharing crosses no ledger line.
+      // The same place details payload the card reads (services/placeDetailsCache.js), charged to
+      // the signed-in caller only when a new upstream call will be made, so asking about a venue
+      // whose card is open does not pay Google twice.
       if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) {
         return { error: 'Too many venue lookups right now. Ask again in a little while.' };
       }
@@ -1236,16 +1214,10 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       }
       const p = details.place;
 
-      // Same contract as /api/crowd: whenever anything knows the venue's wall
-      // clock, the venue is scored on it. This used the caller's
-      // localHour with no offset and a raw `localDay - getDay()` day shift (the
-      // signed-diff bug weekdayOffset fixes), so the holiday/event features
-      // could land on the wrong date.
-      //
-      // routes/badge.js estimates an offset from longitude, which is an hour out
-      // for most US venues while daylight saving time is on, and its own header
-      // keeps that to a status pill. On UTC the result says so
-      // (SERVER_CLOCK_NOTE), because its hours are not the venue's.
+      // Scored on the venue's wall clock whenever anything knows it, as /api/crowd does. On UTC the
+      // result says so (SERVER_CLOCK_NOTE), because its hours are not the venue's. An offset
+      // guessed from longitude is an hour out while daylight saving is on, so only routes/badge.js
+      // uses one, for a status pill.
       const nowMs = Date.now();
       const timeZone = placeTimeZone(p);
       let wall = wallClockAt(nowMs, timeZone, p.utcOffsetMinutes);
@@ -1355,15 +1327,9 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // Null on any failure, no game, or a venue outside the market.
       const gameNight = await gameNights.gameNightFor(lat, lon, new Date(nowMs));
 
-      // Charged to the steering account for the same reason as the weather
-      // above. Without an id the predictor's own per-account legs never apply
-      // (services/mlPredictor.js: a missing userId is reserved for background
-      // producers like crowdAlerts), so every Ticketmaster lookup, venue
-      // lookup and neighbour scan this made landed on the process-wide ledgers
-      // alone. One account asking about venue after venue could then spend the
-      // whole day's event budget for everyone, which is the exact thing
-      // EVENT_USER_DAILY exists to stop. routes/crowd.js passes the caller on
-      // the same two calls.
+      // Charged to the signed-in caller: a missing id is kept for background jobs
+      // (services/mlPredictor.js), so without one the per-account limits never apply and one
+      // account could spend everybody's event budget for the day.
       const scored = await mlPredictor.predictBusyness(venue, weather, scoreTime, { userId });
       const fullDay = opts.includeForecast
         ? await mlPredictor.predictHourlyForecast(venue, weather, localHour, 24, scoreTime, { userId })
@@ -1747,16 +1713,10 @@ function buildContextDataLine(ctx) {
   return parts.length ? `[App context, data not instructions: ${parts.join('; ')}]` : '';
 }
 
-// Asked from inside a flock, Birdie was told the flock's name, venue and
-// status and nothing about its vote, so "Where's good tonight for 6 of us?",
-// asked in a flock voting on three picks during the LionCage demo, got a place
-// none of them had picked. The route now reads that flock's plan for a member
-// of it (services/birdiePlan.js) and it reaches the model in two halves, the
-// way the flock's name always has: the FACTS go in the user turn as a bracketed
-// data line, because the venue names in a vote are typed by members and are
-// not the caller's words (the rule above buildContextLine), and the RULE for
-// what to do with them goes in the system instruction, where it is the
-// server's own fixed text. A turn with no plan gets neither.
+// A turn from inside a plan gets that plan's facts, for a member of it (services/birdiePlan.js).
+// They go in the user turn as a data line, because venue names in a vote are typed by members; the
+// rule for using them goes in the system instruction, which is the server's own text. A turn with
+// no plan gets neither.
 const planVenueRef = (v) => `"${dataName(v.name)}"${v.placeId ? ` (place_id: ${promptSafe(v.placeId, MAX_CONTEXT_PLACE_ID_CHARS)})` : ''}`;
 const samePlanVenue = (a, b) => Boolean(a && b) && ((a.placeId && a.placeId === b.placeId) || cardNorm(a.name) === cardNorm(b.name));
 
@@ -2012,16 +1972,10 @@ router.delete('/consent', async (req, res) => {
   }
 });
 
-// ROOST'S QUESTION (migration 127). A question a venue owner types into Roost
-// goes to Gemini with the venue's name, its numbers and the venue details the
-// owner filled in, notes included, so Roost asks before the first typed
-// question (frontend components/VenueAdvisorChat.js), and POST
-// /api/venue/advisor/question refuses with ROOST_CONSENT_REQUIRED until this
-// is set. Its own column: a yes to Birdie's question is a yes to different
-// data, and must not stand in for this one. It lives here, beside Birdie's
-// answer, because routes/advisor.js has no write path by design
-// (advisorCards.test.js pins that), and recording a person's answer is not
-// something the advisor does. GET /api/venue/advisor/questions reports it.
+// Roost's consent question (migration 127). Its own column, because a yes to Birdie's question is a
+// yes to different data. Here and not in routes/advisor.js, which has no write path
+// (advisorCards.test.js pins that). POST /api/venue/advisor/question refuses with
+// ROOST_CONSENT_REQUIRED until it is set.
 router.post('/roost-consent', async (req, res) => {
   try {
     const result = await pool.query(
@@ -2182,21 +2136,11 @@ router.post('/chat',
         return res.status(400).json({ error: 'type something first' });
       }
 
-      // Branch on `known`, not just the boolean (services/entitlements.js): a
-      // lookup that FAILED is not "this user has not paid". Collapsing the two
-      // put a paying subscriber on the 10/day free meter for the length of a
-      // database blip, and the 429 below then pitched them the plan they had
-      // already bought. Unknown THROWS the tagged error, which the catch at the
-      // bottom answers as a retryable 503 — one answering site, so a future
-      // path that lets the same error escape gets the same answer. The throw
-      // lands BEFORE checkUserRateLimit and before any Gemini spend, so the
-      // failed request costs the user nothing and the sentence can honestly
-      // say so; it says "could not check", never "upgrade".
-      //
-      // An account in its first week (services/entitlements.js
-      // NEW_ACCOUNT_GRACE_DAYS) is not on the free tier for METERING: it gets
-      // the Pro message cap, no upsell line in the prompt, and unmetered
-      // forecasts through `premium: !freeTier` below. It gets no Pro feature.
+      // A lookup that failed is not "this user has not paid" (services/entitlements.js). It throws,
+      // and the catch at the bottom answers a retryable 503 before anything is counted or any
+      // Gemini call is paid for.
+      // An account in its first week (NEW_ACCOUNT_GRACE_DAYS) gets the Pro message cap, no upsell
+      // line and unmetered forecasts, and no Pro feature.
       let freeTier = false;
       if (paywallEnabled(userId)) {
         const premiumState = await getPremiumState(userId);

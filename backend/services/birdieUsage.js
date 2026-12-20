@@ -124,18 +124,9 @@ setInterval(() => {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// WHERE THE PER-USER NUMBERS COME FROM, AND WHY THEY ARE NOT TIGHTER. Every
-// call re-sends the ~2,000-token system prompt and tool declarations, so even a
-// trivial exchange costs about 2,500 tokens per call. A tool-heavy turn runs the
-// full six rounds: ~15,000 tokens. The TURN meter already allows 150 turns a
-// day, so an entirely legitimate heavy day is ~2.25M tokens. Setting the daily
-// figure below that would mean this ledger throttling ordinary use, which is the
-// failure a money control must not have — it would look like Birdie being
-// broken, and the next person to debug it would raise the ceiling without
-// reading why it was there. 4M leaves real headroom above the heaviest honest
-// day. The abusive shape from the header (24 maximal messages driven through six
-// rounds, ~200,000 tokens for one "message") gets about 20 turns a day instead
-// of 150, and about 5 an hour, which is the bite that matters.
+// Every call sends the ~2,000-token prompt again, so a simple turn costs about 2,500 tokens and one
+// that runs all six rounds about 15,000. At 150 turns a day the heaviest honest day is about 2.25M;
+// 4M leaves room above it and still holds somebody sending maximal turns to about 20 a day.
 const PER_USER_HOURLY_TOKENS = 1_000_000;
 const PER_USER_DAILY_TOKENS = 4_000_000;
 const GLOBAL_DAILY_TOKENS = 30_000_000;

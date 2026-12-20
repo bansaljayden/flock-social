@@ -677,15 +677,11 @@ function moneyLine(tactic, spend) {
   return null;
 }
 
-// The day a question asks about: roostDayReader
-// reads the day words where the question asks, by a small grammar, and a
-// short form ("Fri night", "next sat", "Sun?") only where it is written as a
-// day, never where it is the word ("we sat 40 covers"). One word is
-// { weekday, next, nextWeek?, afterNext? }, { today }, { tomorrow } or
-// { dayAfterTomorrow }; two or more are { several } (the route reads them
-// against the venue's own today and answers both, routes/advisor.js
-// bothAnswer); a weekend or the week alone, or none, is null. "Saturdays are
-// packed, how do I fill Tuesdays?" asks in its own clause, about Tuesday.
+// The day a question asks about. roostDayReader reads day words where the question asks, and a
+// short form ("Fri night", "Sun?") only where it is written as a day, never as the word ("we sat 40
+// covers"). One word gives { weekday, next, nextWeek?, afterNext? }, { today }, { tomorrow } or {
+// dayAfterTomorrow }; two or more give { several } (routes/advisor.js bothAnswer); a weekend or the
+// week alone, or none, gives null.
 function askedDay(question) {
   const words = dayWords(question);
   if (words.length > 1) return { several: words };

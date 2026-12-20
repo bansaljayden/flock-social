@@ -603,16 +603,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       inner.innerHTML = svg;
       const svgEl = inner.querySelector('svg');
       if (svgEl) { svgEl.setAttribute('width', size); svgEl.setAttribute('height', size); }
-      /* resolveVenuePhoto, NOT the raw field. `photo_url` arrives from the
-         backend as the RELATIVE path "/api/venues/photo?ref=..." and the API
-         is a different origin from the web app in every environment we run
-         (flockcorp.com against Railway in production, :3410 against :5210 in
-         the screenshot capture). Assigned raw to img.src it resolves against
-         the WEB origin, 404s, fires onerror, and buildPhotoPin resolves null,
-         so the marker keeps the lettered category fallback for ever. Every
-         other consumer of photo_url in this file already goes through the
-         resolver; these two map-pin calls were the only ones that did not,
-         which is why venue photos showed on cards and never on pins. */
+      /* resolveVenuePhoto and not the raw field: `photo_url` is the relative path
+         "/api/venues/photo?ref=..." and the API is on another origin, so the raw value would 404
+         against the website and the pin would keep its lettered fallback. */
       buildPhotoPin(resolveVenuePhoto(venue.photo_url), isActive).then(dataUrl => {
         if (dataUrl) {
           photoCacheRef.current[venue.place_id] = dataUrl;
@@ -1605,16 +1598,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         .maplibregl-marker { z-index: 1; }
         .maplibregl-canvas-container { z-index: 0; }
 
-        /* ---- Apple-Maps-style name label under each pin ----
-           The plate is flat. It was 0.78 over an 8px backdrop-filter, which is
-           the single worst place in the app to ask for one: there is a label
-           per visible pin, they sit on the basemap, and the basemap redraws on
-           every frame of a pan, a zoom and a fly-to, so each label made WebKit
-           re-read and re-blur its own patch of canvas the whole way through
-           the gesture. Nothing about it can be hoisted, because each label is
-           over different tiles. 0.92 flat holds the name off a busy basemap
-           harder than 0.78 over a blur did, and the plate still reads as glass
-           rather than a solid chip. */
+        /* The name label under each pin. Flat, with no backdrop-filter: there is one per pin over a
+           basemap that redraws on every frame of a pan, so a blur would be worked out again the
+           whole way through. */
         .mlb-marker-label {
           margin-top: 4px;
           padding: 3px 7px;

@@ -91,12 +91,9 @@ function reportExhaustion(scope, userId) {
 }
 
 /**
- * Charge the shared paid-Vision budget for ONE SafeSearch call.
- *
- * Charge BEFORE the fetch, and only for a call that is actually going to be
- * made — the rule utils/placesBudget.js states. An image refused for free
- * (animated, malformed, oversized, no provider configured) must never reach
- * this function.
+ * Charge the shared Vision budget for one SafeSearch call, before the fetch and only for a call
+ * that will be made: an image refused for free (animated, malformed, oversized, no provider) never
+ * reaches this.
  */
 function allowVisionCall(userId) {
   rollDay();

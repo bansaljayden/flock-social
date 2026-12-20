@@ -1080,31 +1080,13 @@ export default function ProfileSettings({
               <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Delete your account?</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>This permanently deletes your account, messages, friends and payment settings. <strong>Any flock you created is deleted for everyone in it</strong>, along with its chat and votes, and they are told it was cancelled. The exception is a plan whose bill somebody else paid and somebody besides you still owes on, which passes to the person who paid, or to another member if they have left the plan or been banned. Your direct messages disappear from the other person's app too. A few things are kept, and our Privacy Policy lists them. <strong>This cannot be undone.</strong></p>
-                {/* Only once there is a subscription to speak of; Apple expects
-                    the sheet to say deletion does not cancel one. A
-                    REACT_APP_PURCHASES=off build sells nothing, but an
-                    account that already has Pro may be paying Apple for it,
-                    so that account still gets the warning and where to
-                    cancel, with no plan name, price or link. When
-                    the entitlement read never landed (entitlementsUnknown in
-                    App.js), isPro is only a default, so the warning shows
-                    then too: a paying account must not lose it to a failed
-                    request.
-
-                    Inside the app with purchases on, the web's sentence named
-                    flockcorp.com as a place Pro is bought, which App Review
-                    reads as steering (3.1.1), and it went quiet for an account
-                    whose Pro could not be read. So the app says both halves
-                    without naming where the second is bought: Pro from the App
-                    Store keeps renewing until it is cancelled in Apple ID
-                    settings, and a subscription Flock bills directly ends with
-                    the account (backend/routes/users.js cancels it). Each is
-                    true of whoever reads it. And it goes to an account that is
-                    Pro or whose Pro is unknown, never just because Pro is on
-                    sale (paywallEnabled is the global switch, and says nothing
-                    about this account). The App Store build (iap) is the app
-                    whatever its bridge says, so it carries this half alone and
-                    the website's sentence is compiled out of it. */}
+                {/* Shown to an account that is Pro or whose Pro could not be read
+                    (entitlementsUnknown), so a paying account never loses it to a failed request.
+                    Apple expects it said that deleting the account does not cancel an App Store
+                    subscription.
+                    Inside the app it names no website (3.1.1) and says both halves: Pro from the
+                    App Store renews until it is cancelled in Apple ID settings, and one Flock bills
+                    directly ends with the account (backend/routes/users.js). */}
                 {(process.env.REACT_APP_PURCHASES !== 'off') ? ((process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell()) ? ((isPro || entitlementsUnknown) && (
                   <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>Deleting your account does not cancel Flock Pro bought in the App Store. It keeps renewing until you cancel it in your Apple ID settings, under Subscriptions. If Flock bills you directly, your subscription is cancelled with the account.</p>
                 )) : ((entitlements?.paywallEnabled || isPro) && (
@@ -1343,19 +1325,11 @@ function VersionLine() {
 // than loading inside the app.
 const APPLE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
-/* The Flock Pro row, and why it is its own component.
- *
- * It needs GET /api/pro/status (whether web checkout is on, and whether this
- * account has a web subscription to manage), and ProfileSettings has an early
- * return for its subscreens, so a hook in its body would be a conditional
- * hook. Declared at module level, never inside a render, for the remount rule
- * remountedSurfaces.test.js pins.
- *
- * WEB: a web subscriber gets Cancel subscription (or Keep Pro once it is set
- * to end), and Payment method and invoices (the Stripe portal). Anyone
- * not Pro gets a link to /pro, but only while checkout is actually on; with it
- * off there is no row, because a row that leads to "not on sale" is a dead end.
- */
+/* The Flock Pro row. Its own component, because it needs GET /api/pro/status and ProfileSettings
+   returns early for its subscreens; at module level, for the remount rule remountedSurfaces.test.js
+   pins.
+   On the web a subscriber gets Cancel subscription (or Keep Pro once it is set to end) and Payment
+   method and invoices. Anyone not Pro gets a link to /pro, only while checkout is on. */
 export function ProRow(props) {
   // Nothing at all, and no /status read, in a REACT_APP_PURCHASES=off build.
   if (!(process.env.REACT_APP_PURCHASES !== 'off')) return null;

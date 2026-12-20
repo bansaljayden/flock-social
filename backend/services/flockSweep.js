@@ -39,15 +39,10 @@ function flockSweepEnabled() {
 
 /**
  * Move every confirmed flock whose event_time is more than `graceHours()` in the past to
- * 'completed'.
- *
- * A host moving the time out in the same window was closed the same way. Now
- * the inner select takes its rows FOR UPDATE SKIP LOCKED, so a pass never
- * waits on a row another pass or a host edit is holding, and the outer UPDATE
- * repeats the status and time predicates, so a row that changed before the
- * lock is left alone. The same shape reconfirmSweep.js uses for the same
- * reason; __tests__/planFlowRaces.test.js drives both overlaps on a real
- * database.
+ * 'completed'. The inner select takes its rows FOR UPDATE SKIP LOCKED and the outer UPDATE repeats
+ * the status and time predicates, so a row another pass or a host edit holds, or has just changed,
+ * is left alone. reconfirmSweep.js does the same; __tests__/planFlowRaces.test.js drives both
+ * overlaps.
  */
 async function runFlockCompletionSweep(io) {
   if (!flockSweepEnabled()) return 0;

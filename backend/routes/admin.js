@@ -31,14 +31,9 @@ function serialId(raw) {
   return n >= 1 && n <= INT4_MAX ? n : null;
 }
 
-// Pagination bounds for the queue. Digits-only for the same reason
-// serialId is — anything else is refused rather than coerced, because these two
-// numbers are INTERPOLATED into LIMIT/OFFSET rather than bound. Interpolation
-// is deliberate, not an oversight: __tests__/adminEvidence.test.js pins a
-// literal `LIMIT <digits>` onto every admin list query precisely so a missing
-// ceiling is visible in the SQL text, and a bound $n would blind that pin. The
-// value that reaches the template is a Number produced by this parse and range
-// check, never the request string — same discipline as FULL_TEXT_MAX above.
+// Digits only, and refused rather than coerced, because these two numbers are interpolated into
+// LIMIT and OFFSET: __tests__/adminEvidence.test.js wants a literal LIMIT on every admin list. What
+// reaches the template is a Number from this range check, never the request string.
 function pageParam(raw, { dflt, min, max }) {
   if (raw === undefined) return dflt;
   const s = String(raw);
@@ -478,14 +473,9 @@ router.get('/analytics', async (req, res) => {
 
 // Moderation queue (A6) — Apple 1.2 / Google UGC.
 
-// GET /api/admin/reports?status=open&limit=200&offset=0 — moderation queue
-//
-//   1. ORDER. Unhandled work (open + under_review, the same pair the console's
-//      UNHANDLED_STATUS names) sorts OLDEST-first, so the report that has
-//      waited longest is row one and can never fall off any window. Handled
-//      work still sorts newest-first below it — a closed report is read as
-//      "what did we decide recently", not as a queue. r.id breaks created_at
-//      ties so paging is deterministic.
+// GET /api/admin/reports?status=open&limit=200&offset=0 - moderation queue. Unhandled work (open +
+// under_review) oldest first, so the longest wait never falls off the window, then handled work
+// newest first. r.id breaks ties so paging is stable.
 router.get('/reports', async (req, res) => {
   try {
     const { status } = req.query;
@@ -537,14 +527,10 @@ router.get('/reports', async (req, res) => {
               -- The plan was deleted and this is the copy kept for the report (migration 110), so
               -- there is nothing left to take down.
               COALESCE(c.preserved, false) AS content_preserved,
-              -- What a moderator needs beside the report, one indexed lookup each:
-              -- content_open_reports: how many people are waiting on this same content
-              -- (idx_content_reports_content, migration 018).
-              -- user_total_reports: every report against this account, in any status, because a
-              -- dismissed one is still a report.
-              -- prior.action/at: what was done last time.
-              -- Each is guarded on the id it keys off, so a report with no content or no account
-              -- behind it reads zero.
+              -- What a moderator needs beside the report, one indexed lookup each: how many people
+              -- are waiting on this same content, every report against this account in any status,
+              -- and what was done last time. Each is guarded on the id it keys off, so a report
+              -- with none reads zero.
               (SELECT COUNT(*)::int FROM content_reports dup
                  WHERE r.content_id IS NOT NULL
                    AND dup.content_type = r.content_type
@@ -1115,21 +1101,9 @@ router.put('/reports/:id', async (req, res) => {
               : { status: 404, error: 'That content no longer exists, so there is nothing to restore. Dismiss the report instead.' };
           } else {
             actionType = hiding ? 'content_hidden' : 'content_restored';
-            // routes/moderation.js dedupes per REPORTER and nothing else, on
-            // purpose: a second person reporting the same thing is a second
-            // person waiting on an answer and must never be swallowed. The
-            // consequence lands here. Once the content is hidden, every other
-            // open report about it describes something that is already gone.
-            //
-            // Hiding closes them, in the SAME transaction as the takedown, so
-            // there is no window in which the content is down and the reports
-            // still say open. Each closed row records handled_by and
-            // resolved_at like any other, which is the audit trail for those
-            // rows; the single content_hidden action row names this exact
-            // content_type and content_id, so "why did report #N close" is
-            // answered by the takedown of the thing it was about. One audit row
-            // per swept report would put two hundred rows into a LIMIT 200 log
-            // and bury the decision that caused them.
+            // Hiding the content closes every other open report about it in the same transaction,
+            // each with handled_by and resolved_at. The one content_hidden action row covers them
+            // all, so a takedown with two hundred reports does not bury the log.
             sweepSiblingReports = hiding;
             const row = changed.rows[0];
             audience = {
@@ -1478,17 +1452,9 @@ router.put('/venues/:profileId/verify', async (req, res) => {
         return res.status(400).json({ error: 'reason is too long (max 1000 characters)' });
       }
     }
-    // The `audit` CTE. This route flips the gate on who may speak as
-    // a business (the public badge, promotions, review replies all key off
-    // `verified`) and until now recorded nothing in either direction — the only
-    // state-changing admin route with no moderation_actions row. The INSERT
-    // rides INSIDE the same statement as the UPDATE rather than in a second
-    // query or a client transaction, so the flip and its record land together
-    // or not at all — the same doctrine as the takedown transaction above, at
-    // the cost of zero extra round trips (and the venueTierGate tests hold the
-    // route to exactly one statement). Reading FROM upd is what keeps the log
-    // honest: a refused conflict or a missing profile produces no upd row and
-    // therefore no audit row claiming work nobody did.
+    // The `audit` CTE records the decision inside the UPDATE's own statement, so the flip and its
+    // record land together or not at all (the venueTierGate tests hold this route to one
+    // statement). It reads FROM upd, so a refused conflict writes no row.
     const result = await pool.query(
       `WITH target AS (
          SELECT id, user_id, google_place_id FROM venue_profiles WHERE id = $2
@@ -1654,15 +1620,9 @@ function monthsFromNow(months) {
   return d;
 }
 
-// POST /api/admin/venues/:userId/tier — comp or change a venue's tier
-// (VENUE-BILLING.md Phase 0: tier is server-written only; this is the manual
-// path for demos and hand-sold venues until Stripe self-serve exists).
-//
-// One statement writes three things, and that is load-bearing: the cache
-// (venue_profiles.tier), the grant the gate actually reads (venue_subscriptions,
-// migration 040) and the durable audit row. A tier that exists in one of those
-// and not the others is the bug this route is most likely to grow, so they must
-// not be three round trips that can half-fail.
+// POST /api/admin/venues/:userId/tier - comp or change a venue's tier. One statement writes the
+// cache (venue_profiles.tier), the grant the gate reads (venue_subscriptions, migration 040) and
+// the moderation_actions row, so they cannot half-fail.
 router.post('/venues/:userId/tier', async (req, res) => {
   try {
     const { tier, reason, grantReason, expiresAt, durationDays } = req.body || {};
@@ -2231,23 +2191,12 @@ router.get('/costs', async (req, res) => {
   });
 });
 
-// GET /api/admin/money. Every dollar in and out on one payload: Stripe and
-// RevenueCat for revenue, the cost model plus the expense list for costs, the
-// live prices beside every price the code states, BestTime's report on its
-// own key beside the plan the code records, the serving model's version and
-// its served forecasts against the goal, and the collector's freshness. It
-// also lists the steps only the operator can take (a Railway variable, a
-// RevenueCat key, an agreement with Apple), checked where the server can see
-// them. services/moneyHub.js owns all of it; this route passes the one price
-// only this file can read (VENUE_PRICE_USD) and the refresh request.
-//
-// Admin only, like everything on this router (requireAdmin at the top). The
-// three external reads are cached server side for a few minutes, the
-// served-forecast check for an hour, and a refresh is honoured only once the
-// held answer is a minute old, so reloading the tab cannot turn into a stream
-// of vendor requests. Nothing personal is in the payload: counts and sums,
-// never a customer's email, name or account id, never the BestTime key, and
-// never any variable's value, only whether it is set.
+// GET /api/admin/money: every dollar in and out, and the steps only the operator can take.
+// services/moneyHub.js owns it; this route passes the one price only this file can read
+// (VENUE_PRICE_USD) and the refresh request.
+// External reads are cached for a few minutes and the served-forecast check for an hour. The
+// payload is counts and sums: never a customer, and never a variable's value, only whether it is
+// set.
 router.get('/money', async (req, res) => {
   try {
     const hub = await moneyHub.buildMoneyHub({

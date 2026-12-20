@@ -29,16 +29,9 @@ const { confidenceMeasurementFor } = require('./crowd');
 const router = express.Router();
 const API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
-// A wholesale clear hands every tracked address a fresh allowance, so an
-// attacker cycling 5000 addresses could reset their own counter — and every
-// legitimate visitor's — at will: the defence got weaker the harder it was
-// pushed. Same bounded eviction as routes/guest.js's guest counter and
-// utils/probeBudget.js: expire first, then evict LEAST CONSUMED first, never
-// clear(). Consumption order matters for the reason those two files spell out:
-// a flooder spends their 20 and only then sprays fresh addresses, so their own
-// entry is the oldest AND the fullest — an age-ordered drop (or a clear)
-// deletes precisely the counter they wanted gone, while consumption order
-// makes recovering it cost thousands of addresses that each already spent.
+// The address table below is never cleared when it fills: that would hand every address, the
+// caller's own included, a fresh allowance. Expired entries go first, then the least used, as in
+// routes/guest.js and utils/probeBudget.js.
 const IP_LIMIT = 20;          // requests per address per rolling hour
 const IP_WINDOW_MS = 3600_000;
 const IP_MAX_ENTRIES = 5000;  // ceiling on tracked addresses
@@ -158,21 +151,9 @@ function allowDemo(req) {
 // sentence.
 const DEMO_BUSY_MSG = 'The demo cannot answer right now. The full thing is in the app.';
 
-// allowDemo above caps requests per IP and per day, and the Places ledger has
-// carried an unauthenticated share (utils/placesBudget.js
-// UNAUTH_DAILY). The weather and Ticketmaster ledgers did not: this file called
-// getWeather and predictBusyness with no caller identity at all, which the two
-// gates read as "background traffic" and charged against the global ceiling
-// alone. Measured: one card here is 24 Ticketmaster calls
-// (1 for the score, 23 more for the 24-hour forecast), so 63 requests emptied a
-// 1500-call day for the whole product, out of the 600 requests allowDemo will
-// serve. Weather was the same shape: four anonymous requests against the live
-// preview moved the shared meter by five.
-//
-// This marker is what puts those calls in the unauthenticated bucket, so they
-// are bounded by a SHARE of each day rather than by the whole of it. See
-// services/weatherService.js WX_UNAUTH_DAILY and services/mlPredictor.js
-// EVENT_UNAUTH_DAILY.
+// Marks this file's weather and event calls as having no account, so they draw on a share of each
+// day (services/weatherService.js WX_UNAUTH_DAILY, services/mlPredictor.js EVENT_UNAUTH_DAILY) and
+// never the whole of it. One card can be 24 Ticketmaster calls.
 const ANON = Object.freeze({ anonymous: true });
 
 // Bounded eviction instead: expired entries first, then soonest-to-expire, down to a

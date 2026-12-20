@@ -45,14 +45,10 @@ export default function BillCard({
   const shares = Array.isArray(bill.shares) ? bill.shares : [];
   const mine = shares.find((s) => same(s.userId, viewerId)) || null;
   const tally = billTally(bill);
-  // Two questions, and answering them as one drew a real bill whose payer
-  // deleted their account as an estimate: "~$40" off the budget over a $180
-  // dinner, and "Nobody has paid yet" over rows people had paid. `payerless`
-  // is whether anybody is recorded as having paid, which decides that nothing
-  // on this card pays or settles anyone. `isShell` is whether anybody ever
-  // posted the bill, which decides whether its figures are the budget's
-  // (lib/billShares.js isEstimateBill). Every shell is payerless; a posted
-  // bill whose payer has gone is payerless and is not a shell.
+  // Two questions. `payerless`: is anybody recorded as having paid, which decides that nothing on
+  // this card pays or settles anyone. `isShell`: did anybody ever post the bill, which decides
+  // whether its figures are the budget's (lib/billShares.js isEstimateBill). A posted bill whose
+  // payer deleted their account is payerless and not a shell.
   const payerless = bill.hasPayer === false;
   const isShell = isEstimateBill(bill);
   const quarantined = isQuarantinedBill(bill);
@@ -68,15 +64,9 @@ export default function BillCard({
   // would otherwise accept a second tap the parent is going to ignore.
   const busy = pendingAction != null;
 
-  // ---------------------------------------------------------------- title
-  // The shell prints the viewer's estimated share, because that is the only
-  // number that means anything before a bill exists. It is the settled budget
-  // ceiling the parent holds (`estimatedShare`, the figure POST /ghost-commit
-  // answers with) and, failing that, the viewer's own committed row, in that
-  // order: a committed row can be older than the number the budget sheet is
-  // showing, and the card quoted the old cap beside the new one. Neither
-  // present means no figure at all, never a total divided by a member count
-  // this response does not carry. lib/billShares.js, shared with the header.
+  // The title. A shell prints the viewer's estimated share: the settled budget number the parent
+  // holds (`estimatedShare`) or, failing that, the viewer's own committed row, which can be older.
+  // With neither there is no figure (lib/billShares.js, shared with the header).
   const shellFigure = formatMoney(shellEstimate(bill, viewerId, estimatedShare));
   const billFigure = formatMoney(
     typeof bill.totalWithTip === 'number' ? bill.totalWithTip

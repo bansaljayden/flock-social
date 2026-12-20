@@ -92,16 +92,9 @@ router.get('/promotions', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/promotions
-// All four fields are public: /public-promotions
-// serves title, description, time_slot and days to every user looking at the
-// venue card — and not one of them was passed through stripHtml. The array form
-// made that worse rather than merely equal: `title: ["<b>x</b>"]` satisfies
-// isLength by coercion, skips .trim() (a sanitizer returns a non-string
-// untouched), and is answered allowed:true by rejectIfProfane, so the one screen
-// this route did run was skipped as well. It then reached VARCHAR(255) as the
-// Postgres literal `{"<b>x</b>"}`. freeText settles the shape first, strips the
-// markup, and measures the length AFTER stripping.
+// POST /api/venue-dashboard/promotions. Every field is public (/public-promotions), so each goes
+// through freeText: scalar first, then the markup stripped, then the length measured on what is
+// left.
 router.post('/promotions', [
   freeText(body('title'), 'title').isLength({ min: 1, max: 80 }).withMessage('Title is required (max 80 characters)'),
   freeText(body('description').optional({ nullable: true }), 'description').isLength({ max: 300 }).withMessage('Description is too long (max 300 characters)'),
@@ -551,18 +544,9 @@ function reviewPage(page, limit) {
   };
 }
 
-// `views` carries `venue_user_id <> $2` and a long note about not letting an
-// owner move a figure we charge them to read. The star rating never got the
-// same reasoning, and it is the number CONSUMERS choose a venue by: nothing on
-// the submit path compared req.user.id to the claim on the place being rated,
-// so a verified owner could post themselves five stars and it landed in both
-// aggregates, rendered as an ordinary customer review under their own name and
-// photo. One owner POST took a 1.0 venue to 3.0.
-//
-// Interpolated rather than parameterised because it is a module constant with
-// no request data anywhere in it, exactly as routes/feedback.js keeps
-// VERIFIED_PRESENCE_SQL. It correlates on vr, so every read that uses it must
-// alias venue_reviews as vr.
+// An owner's own review of their venue does not count towards its rating or show as a customer's. A
+// constant with no request data in it, so it is interpolated; it correlates on vr, so every query
+// that uses it must alias venue_reviews as vr.
 const { hideDemoReviews } = require('../utils/demoAccounts');
 const { prepared } = require('../db/prepared');
 const crypto = require('crypto');
@@ -726,23 +710,11 @@ router.post('/submit-review', requireVerified, [
     // Reviews are UGC — same text screen as every other user-writable field.
     if (text && rejectIfProfane(res, text)) return;
 
-    // This is the same trust rule venue_feedback.verified uses (routes/
-    // feedback.js VERIFIED_PRESENCE_SQL): an HMAC-signed NFC tap ('nfc';
-    // unsigned URL visits are stored as 'nfc_unverified' by migration 004 and
-    // prove nothing), OR accepted membership in a flock that met at this venue.
-    //
-    // Keep this clause in step with feedback.js — __tests__/presenceParity
-    // .test.js compares the two statements clause by clause.
-    //
-    // DELIBERATE DIFFERENCES, kept on purpose (the test above asserts these too,
-    // so they cannot be "fixed" into a false equivalence):
-    //   * Windows. Feedback is a LIVE crowd report, so it trusts a 3-hour tap
-    //     and a ±12-hour event. A review is written after the fact, often the
-    //     next morning, so presence counts for 30 days on both signals.
-    //     Reviewing while you are still there also works: the event window
-    //     keeps feedback's 12-hour lead.
-    //   * The third EXISTS below has no counterpart in feedback.js, because
-    //     feedback INSERTs and this route UPSERTs. See the note on it.
+    // The presence rule venue_feedback.verified uses (routes/feedback.js VERIFIED_PRESENCE_SQL): a
+    // signed NFC tap, or accepted membership in a flock that met here. Keep the two in step;
+    // __tests__/presenceParity.test.js compares them.
+    // Different on purpose: a review is often written the next morning, so both signals count for
+    // 30 days here, and the third EXISTS has no counterpart there.
     const presence = await pool.query(
       `SELECT
          EXISTS (
@@ -972,17 +944,13 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
   }
 });
 
-// GET /api/venue-dashboard/public-events/:placeId — a venue's upcoming events,
-// read by the "Happening here" section of the venue card. Signed-in users only,
-// like every route in this file (router.use(authenticate) at the top).
-//
-//     An event typed as free text by the old editor ("Friday") is never shown,
-//     because nobody can say which Friday it meant or whether it has passed;
-//   * not reported by THIS viewer. Somebody who reports an event stops seeing
-//     it at once and on every read after, while the report waits for a
-//     moderator. Everyone else stops when a moderator takes it down
-//     (is_hidden above, and the venue_content room in routes/admin.js);
-//   * not about drinks, unless we know the viewer is 21 (utils/over21.js).
+// GET /api/venue-dashboard/public-events/:placeId: a venue's upcoming events, for the venue card's
+// "Happening here". Signed-in users only.
+// - An event typed as free text by the old editor ("Friday") is never shown: nobody can say which
+//   Friday.
+// - One this viewer reported is hidden from them at once, and from everyone once a moderator takes
+//   it down.
+// - One about drinks shows only when we know the viewer is 21 (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -1207,15 +1175,8 @@ async function buildIntelligence(placeId, userId, clockKey) {
   const scoreTime = new Date(venueBase);
   scoreTime.setHours(localHour, 0, 0, 0);
 
-  // The two halves of today, together. Same venue, same weather object, and
-  // neither reads the other — `current` becomes the dial and `todayHourly` the
-  // bars, and the response object below is the first thing that touches
-  // either. predictHourlyForecast internally awaits init(), a weather forecast,
-  // an event prefetch and eighteen per-hour predictions, so awaiting the
-  // single-hour score in front of it put a whole prediction pass on this
-  // route's response time for no ordering anybody needs. The /strip route in
-  // this same file already runs exactly this pair under one Promise.all (see
-  // scoreOne).
+  // Together, because neither reads the other, and the hourly forecast alone is eighteen
+  // predictions.
   const [scored, todayHourly] = await Promise.all([
     mlPredictor.predictBusyness(venue, weather, scoreTime),
     // Full day today, 6 AM start.

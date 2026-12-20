@@ -4,19 +4,13 @@ const pool = require('../config/database');
 const { getUsedToday, nextUtcMidnightISO, PREMIUM_DAILY_LIMIT, FREE_DAILY_LIMIT } = require('./birdieUsage');
 const { FREE_MONTHLY_FORECASTS, getUsedThisMonth } = require('./forecastUsage');
 
-// The first week is not metered. An account younger than this many days gets
-// the forecast allowance and the Birdie daily cap that Pro gets, and nothing
-// else Pro gets: crowd alerts read users.is_premium directly and stay Pro-only,
-// is_premium is never written, and the Pro page never calls it Pro.
-//
-// Who gets it. Only an account whose
-// email is verified (a password signup that clicked its link; Google and Apple
-// accounts are verified at creation), and only once per identity: a new
-// account whose address or Apple/Google identity already had a Flock account is
-// created with users.grace_forfeited set (migration 076, routes/users.js
-// forfeitGraceIfReturning). Without those two rules the week came back every
-// time somebody deleted the account and signed up again, and a throwaway
-// address that was never confirmed got it too.
+// The first week is not metered: an account younger than this gets Pro's forecast allowance and
+// Birdie cap, and nothing else of Pro's. is_premium is never written, and crowd alerts stay Pro
+// only.
+// Only for a verified email (Google and Apple accounts are verified at creation), and once per
+// identity: a returning address or Apple/Google identity is created with users.grace_forfeited set
+// (migration 076, routes/users.js forfeitGraceIfReturning), so deleting the account does not bring
+// the week back.
 const NEW_ACCOUNT_GRACE_DAYS = 7;
 
 // A grace end from the database is only a grace end if it is a real date in the future.
@@ -76,17 +70,12 @@ function boolFlag(name, defaultValue = false) {
 }
 
 /**
- * The honest three-way answer about one account's Pro state, plus whether the account is
- * still in its unmetered first week.
- *
- * @returns {Promise<{premium: boolean, known: boolean, reason: string|null,
- *                    inGrace: boolean, graceEndsAt: string|null}>}
- *   known === false means the lookup did not happen or did not succeed. `premium`
- *   is false in that case, because a paid boundary must not open on a shrug —
- *   but a caller that can tell the user something better than "you have not
- *   paid" should branch on `known`, not on `premium`. An unknown state is never
- *   in grace either: grace is decided by the same row, and a failed read metes
- *   out neither the paid thing nor the free week.
+ * One account's Pro state, and whether it is still in its free first week.
+ * @returns {Promise<{premium: boolean, known: boolean, reason: string|null, inGrace: boolean,
+ * graceEndsAt: string|null}>}
+ * known === false means the lookup failed. premium is then false, because a paid boundary must not
+ * open on a failed read; a caller that can say something better than "you have not paid" branches
+ * on known. An unknown state is never in grace.
  */
 async function getPremiumState(userId) {
   const id = accountId(userId);
@@ -120,27 +109,10 @@ async function isPremium(userId) {
   return (await getPremiumState(userId)).premium;
 }
 
-// The review account. The switch is global, and the build that first sells Pro
-// has to be reviewed while it is still off: App Review must find the
-// subscription, buy it in sandbox and see what it lifts, but turning the wall on
-// for that review would meter every live user on a build that cannot sell
-// anything. PAYWALL_PREVIEW_USER_IDS (numeric account ids, comma separated,
-// meant for the App Review demo account) turns the wall on for those accounts
-// only, with every gate and meter applied to them exactly as it will be to
-// everyone. A caller with no signed-in account (the public demo, web
-// checkout's availability check) passes no id and gets the global answer.
-//
-// The public demo is not metered while only the review list is, and that is on
-// purpose. routes/publicCrowd.js calls paywallEnabled() with no id, so with
-// PAYWALL_ENABLED off and a review account listed, flockcorp.com's live demo
-// still shows the full forecast and every crowd level. That is not a way
-// round the wall: with the global switch off, every account except the listed
-// ones is unmetered too, so the demo is showing exactly what signing up would
-// give, and there is nothing to buy that the demo gives away. The list exists
-// so App Review can meet the wall on its own account, not to meter the
-// public; metering the anonymous demo for one review account would change
-// the site for every visitor. The demo's gates switch on with PAYWALL_ENABLED,
-// the moment accounts are metered.
+// PAYWALL_PREVIEW_USER_IDS (account ids, comma separated) turns the paywall on for those accounts
+// only, so App Review can find, buy and use Pro while the global switch is off.
+// A caller with no account (the public demo, the web checkout check) passes no id and gets the
+// global answer, so one review account does not meter the demo for every visitor.
 function previewUserIds() {
   const raw = typeof process.env.PAYWALL_PREVIEW_USER_IDS === 'string' ? process.env.PAYWALL_PREVIEW_USER_IDS : '';
   return new Set(raw.split(',').map((s) => s.trim()).filter((s) => /^[1-9][0-9]{0,9}$/.test(s)));
@@ -174,17 +146,11 @@ function paywallEnabled(userId) {
   return on;
 }
 
-// { isPremium, paywallEnabled,
-//   graceEndsAt,                              // ISO, or null when not in the free week
-//   birdie:   { limit, used, remaining,       // per day
-//               resetsAt },                   // ISO, or null while chirps are left
-//   forecast: { limit, used, remaining } }    // per calendar month
-//
-// birdie.resetsAt is the UTC midnight that ends the day `used` was counted on,
-// when that count resets, and it is sent only once the day is spent: the same
-// time the 429 and the reply that spends the last chirp carry (routes/ai.js). The app arms the timer
-// that opens Birdie's box from it, and a relaunch with the day spent reads
-// only this snapshot, so without it the box stayed shut past the reset.
+// { isPremium, paywallEnabled, graceEndsAt, birdie: { limit, used, remaining, resetsAt }, forecast:
+// { limit, used, remaining } }. graceEndsAt is an ISO time, or null outside the free week. Birdie
+// counts by day and forecasts by calendar month.
+// birdie.resetsAt is the UTC midnight that ends the day, sent only once the day is spent: the app
+// arms the timer that opens Birdie's box from it, and a relaunch reads only this snapshot.
 async function getEntitlements(userId) {
   const enabled = paywallEnabled(userId);
   const state = await getPremiumState(userId);

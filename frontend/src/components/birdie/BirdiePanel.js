@@ -292,19 +292,12 @@ export default function BirdiePanel({
           </div>
           )}
 
-          {/* Asked once, before the first message. App Store Guideline
-              5.1.2(i): personal data goes to a third-party AI only with the
-              person's explicit permission, and the line under the bird in the
-              empty state told them the assistant is built on Gemini without
-              asking. This names the provider and every kind of data a turn can
-              carry, in the privacy policy's own terms (its #ai section), and
-              nothing reaches Gemini until Allow has landed on the server. The
-              thread, the chips, the box and the action row are not mounted
-              while it shows (the words in the box survive in aiInputValueRef,
-              which the box seeds from when it comes back), sendAiMessage
-              returns early, and POST /api/ai/chat refuses on its own. Not now
-              closes Birdie and touches nothing else in the app; the question
-              comes back the next time Birdie opens. */}
+          {/* Asked once, before the first message. App Store Guideline 5.1.2(i): personal data goes
+              to a third-party AI only with the person's permission. It names the provider and every
+              kind of data a turn can carry, as the privacy policy does, and nothing reaches Gemini
+              until Allow has landed on the server. The thread, the chips and the box are not
+              mounted while it shows (the words typed wait in aiInputValueRef). Not now closes
+              Birdie, and the question comes back the next time. */}
           {!birdieConsented ? (
             <div className={isInline ? undefined : 'birdie-bg'} style={isInline ? { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px' } : { flex: 1, padding: '12px', overflowY: 'auto', position: 'relative' }}>
               {/* The sheets keep their centred card. */}

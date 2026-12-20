@@ -21,23 +21,9 @@ const bandFor = (level) => {
   return '$'.repeat(n);
 };
 
-/* "Bar", "night_club", "coffee shop" all arrive here in whatever shape their
-   source used. One word, sentence case, underscores opened up.
-
-   The conjunction is cut, and that is what makes the "one word" above true
-   rather than aspirational. Most venues reach this from categorizeVenue,
-   which answers from a short closed set ("Food", "Nightlife") and always
-   fitted. An owner-claimed venue does not: venue_profiles.category is free
-   text somebody typed, and "Bar & grill" is the obvious thing to type. In the
-   88pt row that shares its meta line with a rating, a price band and a vote
-   count, it rendered as "Bar & g...", which is not a shortened category, it
-   is a word cut in half.
-
-   So a list becomes its first item. "Bar & grill" is a bar, "Bar/Restaurant"
-   is a bar, and neither needs the rest to be understood at a glance in a chat
-   row. A genuine single concept that happens to be long ("Coffee shop") is
-   left alone and still ellipsises if the row is tight, which is the right
-   outcome for a name with nothing to drop. */
+/* One word, sentence case, underscores opened up, from whatever shape the source used. A list
+   becomes its first item: an owner-typed "Bar & grill" does not fit this row and was cut mid-word.
+   A single long name ("Coffee shop") is left alone. */
 const categoryFor = (venue) => {
   const raw = venue.category || venue.type || null;
   if (typeof raw !== 'string') return null;
