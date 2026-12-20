@@ -2899,9 +2899,9 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Promotion' : 'New Promotion'}</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label}>Title</label>
-            <input aria-label="Deal title" type="text" value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g., Half-Price Apps" style={input} autoFocus /></div>
+            <input aria-label="Deal title" type="text" maxLength={80} value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g., Half-Price Apps" style={input} autoFocus /></div>
           <div><label style={label}>Description</label>
-            <input aria-label="Deal description" type="text" value={form.desc} onChange={(e) => setForm(f => ({ ...f, desc: e.target.value }))} placeholder="e.g., 50% off all appetizers" style={input} /></div>
+            <input aria-label="Deal description" type="text" maxLength={300} value={form.desc} onChange={(e) => setForm(f => ({ ...f, desc: e.target.value }))} placeholder="e.g., 50% off all appetizers" style={input} /></div>
           <div><label style={label} htmlFor="promo-time-slot">Time Slot</label>
             {/* Every slot the dashboard's quick-deal chips save is offered here.
                 One was not, once: a quick deal opened in Edit showing Happy
@@ -2998,7 +2998,7 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Event' : 'New Event'}</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label} htmlFor="event-title">Event Title</label>
-            <input id="event-title" aria-label="Event title" type="text" value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g., Live Jazz Night" style={input} autoFocus /></div>
+            <input id="event-title" aria-label="Event title" type="text" maxLength={120} value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g., Live Jazz Night" style={input} autoFocus /></div>
           <div><label style={label} htmlFor="event-date">Date</label>
             <input id="event-date" aria-label="Event date" type="date" min={bounds.min} max={bounds.max} value={form.date} onChange={(e) => { setDateTouched(true); setForm(f => ({ ...f, date: e.target.value })); }} style={input} aria-invalid={dateProblem ? true : undefined} aria-describedby={dateProblem || (legacyDate && !form.date) ? 'event-date-note' : undefined} />
             {dateProblem ? (
