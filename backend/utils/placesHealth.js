@@ -1,7 +1,5 @@
-// What actually happened (2026-09-01 to 2026-09-05). Google Places answered
-// HTTP 429 for five days. Venue pins and photos were dead the entire time. The
-// only thing that noticed was a human, by eye, on day five. Railway's log had
-// been printing
+// Google Places once answered 429 for five days (2026-09-01 to 09-05) with every pin and photo
+// dead, and nothing said so. A refused call costs nothing, so the budget watch cannot see it.
 
 // A single failure is a blip: one timeout, one transient 5xx, one aborted request on a
 // slow night.
