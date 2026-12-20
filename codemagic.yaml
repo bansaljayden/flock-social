@@ -199,7 +199,7 @@ workflows:
               echo "This build could not deliver a single push notification on device, and neither"
               echo "the build, the upload, the install nor the app would say so."
               echo "FIX: add GOOGLE_SERVICE_INFO_PLIST to the flock_web group, as the base64 of"
-              echo "     frontend/ios/App/App/GoogleService-Info.plist (PUSH-SETUP.md step 3a)."
+              echo "     frontend/ios/App/App/GoogleService-Info.plist."
               echo "OVERRIDE: set ALLOW_PUSHLESS_BUILD=true in the same group to build without push."
               exit 1
             fi

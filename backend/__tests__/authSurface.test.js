@@ -295,7 +295,6 @@ test('Apple account claim disconnects the squatter\'s live sockets too', async (
   assert.deepStrictEqual(disconnectedRooms, ['user:77|true']);
 });
 
-// FINDING 1b: revokeUserSessions is the IMMEDIATE half of the fix.
 test('revokeUserSessions targets the user room and force-closes, and survives a missing io', () => {
   const calls = [];
   const io = { in: (room) => ({ disconnectSockets: (close) => calls.push([room, close]) }) };

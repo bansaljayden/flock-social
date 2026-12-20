@@ -167,7 +167,6 @@ const STATED_PRICES = [
     pattern: 'const ROOST_YEARLY_USD = (\\d+);',
     group: 1,
   },
-  // The public docs (HOW-IT-WORKS.md and MONEY-MODEL.md ship to the repository).
   {
     id: 'roost-monthly-readme',
     product: 'roost',

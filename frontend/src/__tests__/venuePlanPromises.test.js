@@ -1,4 +1,4 @@
-/** Two plans exist (VENUE-PRICING.md section 4): a free venue account, and Roost. */
+/** Two venue plans exist: a free account, and Roost. */
 
 const fs = require('fs');
 const path = require('path');

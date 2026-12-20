@@ -61,8 +61,7 @@ describe('the venue logo is picked from the listing photos the server vouches fo
 });
 
 describe('the 2026-08-14 price sweep holds in the docs', () => {
-  // The README's docs table, with the price beside VENUE-BILLING.md, moved to
-  // HOW-IT-WORKS.md on 2026-11-29, so the two are read as one document.
+  // The two are read as one document.
   const readme = [read('README.md'), read('HOW-IT-WORKS.md')].join('\n');
   const money = read('notes', 'MONEY-MODEL.md');
   const checklist = read('SUBMIT-CHECKLIST.md');
@@ -82,8 +81,6 @@ describe('the 2026-08-14 price sweep holds in the docs', () => {
   });
 
   test('README names the current venue price next to VENUE-BILLING.md', () => {
-    // Two venue plans since the collapse VENUE-PRICING.md section 4 decided: a free
-    // account and Roost.
     expect(readme).toMatch(/Roost at \$99\/month or \$990\/year per location with a 14-day trial/);
     expect(readme).not.toMatch(/\$35 Premium/);
     expect(readme).not.toMatch(/\$75 Pro, FINAL/);

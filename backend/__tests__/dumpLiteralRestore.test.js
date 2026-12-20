@@ -413,7 +413,7 @@ test('every column type the migration chain produces has a case in this file', a
   const url = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_dump_schema`;
   const pool = new Pool({ connectionString: url, ssl: false });
   try {
-    // The same entry point BACKUP-AND-VERIFICATION.md's restore procedure runs.
+    // The entry point a restore runs.
     await require('../db/migrate').migrate(pool);
 
     const { rows } = await pool.query(`

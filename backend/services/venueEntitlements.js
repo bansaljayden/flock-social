@@ -15,10 +15,8 @@ function rankOf(tier) {
     : null;
 }
 
-// Two plans, three stored values (VENUE-PRICING.md section 4): a venue is free or has Roost.
-// `premium` was a $35 plan that was never sold; it stays a value the tier columns may hold, and
-// means Roost. Every tier this file resolves is 'free' or ROOST_TIER, and an unknown value is free,
-// as rankOf treats it.
+// Two plans, three stored values: 'premium' is a retired plan that was never sold and counts as
+// Roost. An unknown value counts as free.
 const ROOST_TIER = 'pro';
 
 function planOf(tier) {

@@ -154,7 +154,7 @@ export default function VenueBillingControl({ current = false, fallback = null }
         </>
       );
     }
-    // Yearly first: VENUE-PRICING.md shows the annual option selected.
+    // Yearly first.
     const plans = [...status.plans].sort((a, b) => (a.interval === 'year' ? -1 : 0) - (b.interval === 'year' ? -1 : 0));
     const trial = status.trialDays > 0;
     return (

@@ -32,12 +32,8 @@ function announceOnce(key, message) {
   console.error(message);
 }
 
-// A `Bearer ` prefix is stripped from the CONFIGURED value too. RevenueCat's
-// dashboard field is free text and PAYWALL.md has the operator paste
-// `Bearer <secret>` into it and the bare secret into Railway, minutes apart, by
-// hand. Getting that pairing backwards or doubling it is the likeliest single
-// mistake in the whole paywall flip, and its symptom is silent: purchases
-// succeed in the App Store, every webhook 401s, and nobody who paid gets Pro.
+// RevenueCat's dashboard holds `Bearer <secret>` and our setting the bare secret. A prefix
+// typed into ours too is stripped, or every webhook would 401 and nobody who paid gets Pro.
 function configuredSecret() {
   const raw = process.env.REVENUECAT_WEBHOOK_SECRET;
   if (typeof raw !== 'string') return null;

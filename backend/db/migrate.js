@@ -588,8 +588,7 @@ module.exports = {
   requirementKey,
 };
 
-// `node db/migrate.js` is step 4 of the restore drill in BACKUP-AND-VERIFICATION.md and
-// the middle line of the three-line restore in scripts/encrypt-backup.md.
+// Run on its own it builds the whole schema, which is how a restore starts.
 if (require.main === module) {
   const pool = require('../config/database');
   migrate(pool)

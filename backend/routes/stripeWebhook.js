@@ -24,7 +24,7 @@ const HANDLED = new Set([
   'customer.subscription.deleted',
 ]);
 
-// The endpoint has to be subscribed to them in the Stripe dashboard (VENUE-BILLING.md).
+// The endpoint has to be subscribed to these in the Stripe dashboard.
 const REFUND_EVENTS = new Set([
   'charge.refunded',
   'charge.refund.updated',

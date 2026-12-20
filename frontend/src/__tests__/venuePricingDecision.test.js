@@ -103,8 +103,6 @@ describe('VENUE-BILLING.md agrees with the app', () => {
   });
 
   test('the doc records the two-plan decision and where it was made', () => {
-    // The decision itself lives in VENUE-PRICING.md section 4, a private
-    // memo; the tracked doc has to point at it, which is what this pins.
     expect(billing).toMatch(/Two plans since 2026-09-25: a free venue account and Roost at \$99\/month or\s+\$990\/year, per VENUE-PRICING\.md section 4/);
   });
 
