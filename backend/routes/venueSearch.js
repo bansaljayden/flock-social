@@ -360,38 +360,9 @@ function googleSaysNameIsBad(status, text) {
   return /photo|resource|name|not found|invalid/i.test(t);
 }
 
-// A Google photo resource name is exactly `places/{place}/photos/{photo}` and
-// nothing else. `ref` was bounded only by "at least one character" and was then
-// interpolated raw into the /media URL this proxy builds around our API key, so
-// a ref carrying `?` or `#` rewrote that URL's query string (dropping the key
-// and the size, and turning a paid metadata call into a guaranteed error), extra
-// `/` segments reached a different Google path entirely, and an unbounded ref
-// became an unbounded photoCache key.
-//
-// Structural rather than a charset guess, deliberately: the two segments may
-// hold whatever alphabet Google mints a photo name from, but they may not add
-// path segments, open a query string or fragment, or walk with `..`. Same
-// principle as isPlaceIdShaped one route below — a paid Google call must not be
-// spent on a string that cannot be a real name.
-//
-// The photo token is generously bounded (Google mints long ones and a false 400
-// here is a missing image on every card); the length only keeps the photoCache
-// key finite. The STRUCTURE is what does the work. Every ref this proxy is ever
-// asked for was minted by us from `place.photos[].name` — photoUrl() below,
-// routes/ai.js and routes/publicCrowd.js all build the same URL — and the repo
-// has never called the legacy Places API, so there is no older `photoreference`
-// shape to grandfather.
-//
-// THREE MORE WAYS TO WALK, closed. The /media URL goes through the WHATWG URL
-// parser inside fetch, which on an https URL reads `\` as `/`, reads `%2e` and
-// `%2e%2e` (any case) as the dot-segments `.` and `..`, and drops tabs and
-// newlines before it parses. So `places/ChIJabcdef/photos/a\..\..\..\x` reached
-// /v1/places/x/media, and `%2e%2e` and `.\t.` walked the same way: still
-// Google's host, never ours, but a path we did not mean to ask for, on our key.
-// A segment may therefore hold no backslash, no `%`, and no control or space
-// character. Google's names do not use any of them: they are letters, digits,
-// `_` and `-` (every fixture under __tests__, and the six expired names logged
-// on 2026-11-05).
+// A photo name is exactly places/{place}/photos/{photo}, and it goes into a URL that carries our
+// key. A segment may not hold a slash, a query, a fragment, a backslash, a percent sign or a
+// space, because the URL parser reads some of those as a way out of the path.
 // eslint-disable-next-line no-control-regex
 const PHOTO_REF_RE = /^places\/[^/?#\\%\s\x00-\x1f\x7f]{1,128}\/photos\/[^/?#\\%\s\x00-\x1f\x7f]{1,2048}$/;
 function isPhotoRefShaped(ref) {
@@ -893,29 +864,8 @@ function photoUrl(photoName, maxWidth = 400) {
   return `/api/venues/photo?ref=${encodeURIComponent(photoName)}&maxwidth=${maxWidth}`;
 }
 
-// FIELD MASK. Hoisted out of the fetch call on purpose: it is the most
-// expensive one-line decision in this file (a mask decides the Google SKU the
-// request is billed at) and it belongs somewhere a reader looks before
-// extending it, not buried in a header object. Same shape as
-// routes/publicCrowd.js PLACE_FIELDS.
-//
-// THE DETAILS MASK USED TO LIVE HERE TOO, and it now lives in
-// services/placeDetailsCache.js as PLACE_DETAILS_FIELD_MASK — unchanged, field
-// for field. It moved because routes/crowd.js was asking Google for a STRICT
-// SUBSET of it, for the same place id, in the same tick as this file's own
-// /details call, and paying for it. One owner of the payload is what let the
-// second call go away. Everything the note below says about tiers applies to
-// that mask exactly as it did when it was here.
-//
-// WHY utcOffsetMinutes IS HERE. It is the venue's own UTC offset, and it is what
-// makes POST /api/crowd/batch score each row on the VENUE's wall clock instead
-// of the viewer's. That endpoint already reads the field off every item in its
-// body — but nothing put it there. These results are where the app's vote list
-// comes from, so a venue discovered by search arrived with no offset and
-// silently fell back to the caller's hour: an LA bar scored at the viewer's
-// 11 PM instead of its own 8 PM, while that same bar's detail card (which
-// fetches the offset itself — routes/crowd.js fetchVenueFromGoogle) showed the
-// right one. The marketing demo has requested it since it was written.
+// The field mask decides what Google bills for a search. utcOffsetMinutes is here so each result
+// is scored on the venue's clock, not the reader's.
 const SEARCH_FIELD_MASK = [
   'places.id', 'places.displayName', 'places.formattedAddress', 'places.rating',
   'places.userRatingCount', 'places.priceLevel', 'places.photos', 'places.types',

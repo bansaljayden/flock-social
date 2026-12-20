@@ -1,22 +1,7 @@
 const express = require('express');
 const { canonicalAvatarUrl } = require('../services/avatarArt');
 const { baseApiUrl } = require('../services/emailService');
-// SECURITY-AUDIT-auth.md A5-1 (MEDIUM). This file was the half of the bcrypt
-// swap that f9699d1 missed. routes/auth.js moved its login compare to the
-// native library so the pure-JS key schedule stops running on the only thread;
-// this file kept `bcryptjs` and kept running THREE compares and one hash on it
-// — and one of those is repeatable at will, which the login compare is not.
-//
-// THE DOOR. PUT /api/users/profile clears the proof throttle on a CORRECT
-// password (deliberately: a user who mistypes and then gets it right must not
-// be held back), so a caller who owns an account and knows its password is
-// never throttled by proofFailures and is bounded only by apiLimiter at
-// 3000/15 min per IP, about 200/min. Measured by the audit: one `bcryptjs`
-// compare is 43 ms and 8 concurrent compares are 341 ms of wall time with
-// exactly ONE event-loop turn available inside it — 8.6 s of head-of-line
-// blocking per minute per address. Seven addresses and one free account
-// saturate the process. That is R4-A2's mechanism at an eighth of the address
-// cost, because apiLimiter is 300x looser than authLimiter's 10/min.
+// Native bcrypt, as in routes/auth.js: a password check must not hold the only thread.
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
@@ -525,21 +510,8 @@ async function rejectIfBannedIdentity(res, identity) {
 // Written inside the account-deletion transaction (see deleteAccount) so the tombstone
 // and the row's disappearance are the same atomic event.
 async function recordBannedIdentity(client, user) {
-  // A grandfathered row (verified before migration 011) carries email_verified
-  // TRUE with a NULL verified_email; claimDecision() in routes/auth.js trusts
-  // exactly that state, so this mirrors it — a null recorded address on a
-  // verified row means "trust the address it holds". The attack this closes is
-  // an UNVERIFIED squat, which has email_verified === false and never reaches
-  // here.
-  //
-  // the first cut of this fix required verified_email to
-  // MATCH the current email and tombstoned user.email. That branded the address
-  // the row HOLDS, and it only did so when the row also still held the address
-  // it had PROVED — so an account that moved off its proven address before the
-  // ban landed shed the tombstone entirely. Deleting it recorded nothing about
-  // an email, and the banned person signed up again on the original address with
-  // a clean row. (The ban blocks PUT /profile, so the move has to happen before
-  // the ban; that narrows the window, it does not close it.)
+  // The address the account has proved. Rows verified before migration 011 have none recorded, so for
+  // those it is the address they hold.
   const provenAddress = user.verified_email
     || (user.email_verified === true ? user.email : null);
   const { emailHash, phoneHash, oauthHash } = identityDigests({
@@ -907,22 +879,7 @@ router.put('/profile',
           return res.status(400).json({ error: 'Email is already in use' });
         }
 
-        // the same gap MEDIUM 3 closed for phone, left open
-        // for email. banned_identities.email_hash is consulted on the three
-        // ACCOUNT CREATION paths in routes/auth.js and nowhere else, so a banned
-        // user who deleted their account could sign up on a throwaway address
-        // (allowed — nothing about it is tombstoned) and then MOVE that fresh row
-        // onto their tombstoned address here, which is the address their friends,
-        // their invites and their reputation are attached to. Every other gate on
-        // this branch waves it through: the address is free (the banned row was
-        // deleted), the row has no oauth_provider, and the current-password proof
-        // is their own. Consult the tombstone where the address is actually
-        // claimed, not only where a row is created.
-        //
-        // Placed AFTER the uniqueness check on purpose. It adds no oracle that
-        // does not already exist — POST /api/auth/signup answers "is this address
-        // tombstoned?" with a 403 for free — and putting it last keeps the
-        // cheapest answer on this route the one it already gave.
+        // Without this a banned person could sign up with a new address and move the account onto the old one.
         if (await rejectIfBannedIdentity(res, { email })) return;
       }
 
@@ -935,19 +892,8 @@ router.put('/profile',
       const clearPhone = req.body.phone === null && Boolean(user.phone);
       const changingPhone = Boolean(phone) && canonicalPhone(phone) !== canonicalPhone(user.phone);
       if (changingPhone) {
-        // HIGH 2 (re-audit): "unverified accounts cannot accumulate" is the
-        // whole point of email verification, but the UNVERIFIED_DENY backstop in
-        // middleware/auth.js lists the payment, friends and flock routes and NOT
-        // PUT /api/users/profile, and nothing mounts requireVerified here (the
-        // deny list fails open for unlisted routes). Signup deliberately no
-        // longer accepts a phone precisely to stop a squatter claiming a
-        // victim's number, but this route reopened that hole: an unverified
-        // account could PUT { phone: "<victim's number>" }, the uniqueness check
-        // only blocks already-registered numbers, so an unregistered victim
-        // number succeeds and contact-sync discovery then resolves it to the
-        // attacker. Gate the phone change (only) on verification; the name edits
-        // on this route stay open to unverified accounts, which is why this is a
-        // branch-level check and not a coarse requireVerified on the route.
+        // Only a verified account may set a phone number. Contact search would otherwise lead a person's
+        // friends to whoever typed their number first.
         if (user.email_verified === false || req.user.email_verified === false) {
           return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
         }
@@ -999,29 +945,8 @@ router.put('/profile',
         hashedPassword = await bcrypt.hash(new_password, SALT_ROUNDS);
       }
 
-      // sign up, verify your own mailbox, then move the row onto victim@gmail
-      // and stop. claimDecision() in routes/auth.js compares verified_email
-      // against the provider's address, sees a row that proved a DIFFERENT
-      // mailbox, and returns 'refuse' — so the victim's Google sign-in 409s,
-      // their Apple sign-in 409s and password signup says "already registered",
-      // for ever, with no admin route to undo it. Refusing to hand the row over
-      // was the right call; leaving it holding the address was not.
-      //
-      // Un-verified, the same row decides as 'evict': the address's real owner
-      // signs in with a provider-verified token, takes the address back, and the
-      // squatter keeps their own data under a tombstone. It also stops a
-      // moved-onto address being tombstoned on deletion (recordBannedIdentity
-      // reads exactly these two columns) and puts the row back inside the
-      // round-16 accumulation gate until it proves the NEW address.
-      //
-      // users.phone_hash is what POST /api/friends/find-by-phone matches on, so
-      // leaving it behind on a number change would keep an opted-in user
-      // findable by the number they just gave up (which may already belong to a
-      // stranger) and unfindable by the one they actually hold. $8 is a marker
-      // that is non-null only on a real change, so an untouched form rewrites
-      // neither column, and it is a CASE over that marker for the same reason
-      // the email pair above is: the columns move with the field and only with
-      // the field.
+      // A new address is unverified until it is confirmed, so an account cannot sit on somebody else's and
+      // block their sign-in. phone_hash moves with the number, because find-by-phone matches on it.
       const nextPhoneHash = changingPhone ? phoneDiscoveryHash(phone) : null;
       // The session version is named too ($13).
       const runProfileUpdate = (db) => db.query(
@@ -1057,19 +982,8 @@ router.put('/profile',
         ]
       );
 
-      // THE PROVED ADDRESS IS SPENT WHEN THE ACCOUNT MOVES OFF IT (migration
-      // 076). The move above sets email_verified FALSE and verified_email NULL,
-      // and recordGraceSpentIdentity, which runs when an account is deleted,
-      // digests only the address a row still proves. So: sign up, confirm the
-      // address, take the unmetered first week, move the account to any other
-      // address, delete it, and sign up on the first address again. Nothing
-      // recorded it, and the week came back every time. The digest of the
-      // address being given up is written in the same transaction as the move,
-      // so the account can never hold an unproved address while the one it
-      // proved goes unrecorded. Only a proved address is recorded, for the
-      // poison-pill reason recordBannedIdentity gives, so an unverified row
-      // moving off an address it only typed leaves no mark on its real owner,
-      // and every other edit takes the one-statement path exactly as before.
+      // The address being given up is recorded as having used its free week, in the same transaction, so
+      // moving an account and deleting it does not earn another.
       const vacated = changingEmail ? provenAddressOf(user) : null;
       const vacatedGraceHash = vacated ? graceDigests({ email: vacated }).emailHash : null;
       let result;
@@ -1445,22 +1359,8 @@ router.get('/search',
       const searchTerm = `%${escaped}%`;
       const prefixTerm = `${escaped}%`;
 
-      // Banned accounts are withheld for the reason find-by-phone states in its
-      // own header: a banned account is not somebody to hand anyone. The ban was
-      // enforced at the door, on sign-in, and nowhere on the surfaces that hand
-      // one account to another, so a removed account kept being offered by name
-      // with a face next to it. A friend request to it is accepted and then
-      // waits forever against an account that can never sign in again. On a
-      // product whose floor is 13, that is the ban failing to reach the one
-      // place a stranger reaches a child.
-      //
-      // This was `LIMIT 20` with no ORDER BY, so the twenty rows were whatever
-      // the sequential scan happened to reach first, which is physical row
-      // order and therefore roughly signup order. Typing a friend's EXACT name
-      // could return twenty other people and not them: "ann" matched Anna,
-      // Joanna, Roseanne and Ann, and Ann is the one the person was looking
-      // for. On a search box whose whole job is "find the person I already
-      // know", that is the failure that matters.
+      // Banned accounts are left out. Exact names come first, or twenty rows in table order can miss the
+      // person being looked for.
       const result = await pool.query(
         //   grep -rn "profile_image_url) > 12000" backend
         // It answers in friends.js, flocks.js, messages.js, availability.js
@@ -1842,45 +1742,12 @@ router.patch('/settings', async (req, res) => {
   }
 });
 
-// Both laws grant a user a copy of their data in a "structured, commonly used
-// and machine-readable format"; JSON is the canonical answer. Scope follows the
-// EDPB reading of Art. 20: data the user PROVIDED (profile, interests, calendar,
-// messages, budget amounts, trusted contacts, reports, settings) plus data
-// OBSERVED about their use (check-ins, availability pulses, membership
-// history). DERIVED data — reliability internals beyond what the app already
-// shows them, ML predictions, moderation state — is not required and is not
-// included.
+// A copy of your data: what the person provided and what was observed about their use. It has no
+// moderation state, no predictions, and only their own budget answer.
 //
-//     The copy kept of a reported message after its plan is deleted
-//     (content_report_evidence, migration 110) is left out on purpose, even
-//     though the caller wrote it: a copy exists only because a report about
-//     that message was open when the plan went, so finding it in the file
-//     would tell the author they had been reported before a moderator had
-//     judged it, which the report flow keeps from them everywhere else. The
-//     privacy policy names it as an exception, and EXPORT_REPORT_COPY_NOTE
-//     says so in every file, the same words for every account.
-//
-//   * budget_submissions: the caller's own row only. The group ceiling and
-//     everyone else's amounts stay behind the same >=3-submission privacy
-//     threshold routes/budget.js enforces; this route never reads them.
-//
-// PROOF AND METERING, same shape as deleteAccount: an export is the single most
-// valuable read in the API to someone holding a stolen 24h token, so a bearer
-// token alone is not enough. Password accounts retype their password (sent in
-// the X-Export-Password header — a GET cannot carry a body from a browser, and
-// a query parameter would land in access logs); OAuth accounts need a session
-// minted in the last REAUTH_WINDOW_MS. Wrong guesses land in the same
-// proofFailures budget the deletion and profile proofs share, so this route
-// adds no new password-guessing capacity. Proof runs BEFORE metering (a token
-// thief must not burn the owner's quota), then exportRequests caps proven
-// exports per account — nobody ports their data out five times an hour, and the
-// cap bounds both the DB cost and how fast a fresh account-takeover can drain
-// data before the owner notices.
-//
-// `exportMyData` is in services/api.js and sends the proof as an
-// `x-export-password` header; the control is "Get a copy of my data" on the
-// You tab (screens/ProfileSettings.js), and services/dataExport.js hands the
-// file over by share sheet, download or clipboard, saying which happened.
+// A stolen session is not enough. Password accounts send the password again, in a header so it stays
+// out of access logs; the others need a recent sign-in. That check comes before the hourly count, so
+// a thief cannot use up the owner's exports.
 const EXPORT_MESSAGE_ROW_CAP = 5000; // messages, direct_messages
 const EXPORT_ROW_CAP = 2000;         // every other per-row section
 const exportRequests = attemptLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
@@ -2285,31 +2152,9 @@ router.get('/export', async (req, res) => {
   }
 });
 
-// Deleting a plan and deleting an account walk the same rows in opposite
-// orders. DELETE /api/flocks/:id, and a host's leave, which is the same delete,
-// lock the flocks row FOR UPDATE and then cascade through the plan in the order
-// Postgres fires its foreign keys: flock_members, then messages, then votes,
-// budget answers, bills and pins. deleteAccount below removes the account's
-// messages first and then the users row, whose own cascade reaches
-// flock_members, votes, reactions and the rest. So a member deleting their
-// account while the host deletes the plan could each end up holding a row the
-// other needed next. Measured on the embedded Postgres with the member's
-// messages already deleted: the plan delete took the plan's flock_members rows
-// and waited on those messages, the account delete then waited on the member's
-// flock_members row, and Postgres broke the cycle with 40P01. Which side lost
-// was down to timing, so either the member got the 503 below or the host got a
-// 500, for two actions that never conflicted over anything either could see.
-//
-// Locking the plans first turns that into a queue. Every route that deletes a
-// plan (DELETE /:id and both leaves) takes its row FOR UPDATE before it writes
-// anything, and so do the ones that settle who is in it and what they owe (the
-// join, the bill, the budget), so whichever side gets the row first finishes
-// and the other waits holding nothing the first one needs. A plan deleted
-// while this waits is simply not returned, and the deletion carries on without
-// it. Id order, so two account deletions that share plans take them in the
-// same sequence and cannot end up holding one each. FOR UPDATE and not a share
-// lock, because this transaction deletes every plan the account created, and a
-// share lock taken here and upgraded by that cascade is a deadlock of its own.
+// Deleting an account and deleting a plan touch the same rows in opposite orders, which can
+// deadlock. Locking the account's plans first, in id order, makes one wait for the other. FOR
+// UPDATE, because this transaction deletes the plans the account made.
 const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
    WHERE id IN (SELECT id FROM flocks WHERE creator_id = $1
                 UNION SELECT flock_id FROM flock_members WHERE user_id = $1
@@ -2555,20 +2400,8 @@ async function deleteAccount(req, res) {
       return res.status(503).json({ error: "We couldn't cancel your Roost subscription just now. Try again in a minute.", code: 'SUBSCRIPTION_NOT_CANCELLED' });
     }
 
-    // PRESERVATION LIMIT (18 U.S.C. § 2258A(h) — see MODERATION-LEGAL.md).
-    // What survives this transaction is the content_reports and
-    // moderation_actions ROWS, de-attributed. The CONTENT does not: the DELETE
-    // below removes every flock message the user authored, reported or not,
-    // and the users CASCADE takes their stories and DMs with the row. So if
-    // any of it is evidence behind a CyberTipline report, the one-year
-    // preservation duty can NOT be met from these tables — the offender can
-    // walk it all through this route with one authenticated request. That is
-    // why MODERATION-LEGAL.md step 2 says export the evidence OUT of the
-    // database the moment a child-safety report is judged real, before any
-    // other action. Blocking deletion for flagged accounts would be the
-    // stronger control, but it trades against the 5.1.1(v) deletion
-    // requirement this route exists for and needs a product/legal decision,
-    // not a drive-by edit here.
+    // Deleting an account deletes its messages, reported or not. Evidence for a child-safety report has
+    // to be exported first: MODERATION-LEGAL.md, step 2.
 
     // flocks.creator_id is ON DELETE CASCADE, so deleting this account deletes
     // every flock it created and, with them, the chat, the RSVPs and the votes
@@ -2661,26 +2494,9 @@ async function deleteAccount(req, res) {
         tombstoned = await recordBannedIdentity(client, banState);
       }
 
-      // THE MODERATION RECORD IS CLEARED UNDER THE ACCOUNT ROW'S LOCK, NOT
-      // BEFORE IT. content_reports and moderation_actions name the account
-      // through keys that are ON DELETE CASCADE, so a row the clearing does not
-      // reach is deleted with the account instead of kept. The clearing used
-      // to run before this lock, so a report filed about this account between
-      // the two (routes/moderation.js, whose insert needs only a key-share lock
-      // on this row) was cascaded away by the DELETE, the opposite of what the
-      // an earlier change note above says these tables are for. Under
-      // the lock, a report or moderation action that committed first is cleared
-      // here with the rest and kept, and one that arrives now waits for this
-      // transaction and fails once the account is gone.
-      //
-      // The reports were locked above, before the account row, and stay that
-      // way round on purpose. A moderator's warn, dismiss or hide on a report
-      // about this account (routes/admin.js PUT /reports/:id) updates the
-      // report's row and then writes a moderation_actions row naming this
-      // account, which takes the key-share lock on it: report first, account
-      // second, the order this takes them in. Taking the account first would
-      // turn a moderator acting on the report during the deletion from a wait
-      // into a deadlock.
+      // Cleared under the account row's lock, so a report filed during the deletion is kept too. The
+      // reports were locked first, the order a moderator's action takes them in, so the two cannot
+      // deadlock.
       await client.query(DEATTRIBUTE_REPORTS_SQL, [req.user.id]);
       await client.query('UPDATE moderation_actions SET target_user_id = NULL WHERE target_user_id = $1', [req.user.id]);
 

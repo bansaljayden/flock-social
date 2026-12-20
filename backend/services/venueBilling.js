@@ -633,51 +633,11 @@ function grantFromSubscription(sub, now = Date.now(), { unknownPriceIsRoost = fa
   };
 }
 
-//            And never over a live paid grant WE wrote (source 'comp' or
-//            'admin', from POST /api/admin/venues/:userId/tier) unless the
-//            subscription is live and paid through at least that grant's end.
-//            A comp laid over a paying venue keeps the Stripe columns it
-//            found, so the row still names the old subscription, and "the
-//            same subscription overwrites its own row" let that
-//            subscription's events undo the comp: the cancel_at_period_end
-//            update cut six months down to the
-//            Stripe period plus grace, and the deleted event wrote 'canceled'
-//            and the cache 'free'. Checkout already refuses a venue holding a
-//            live grant (buildVenueCheckout), so the only subscription that can
-//            reach such a row is one that was running before the grant. It
-//            takes the row back once it is paid through at least the grant's
-//            end. At least, not strictly past: a grant the admin route lifted
-//            to the Stripe end meets any event from that same period with the
-//            same date, and that subscription already covers everything the
-//            grant does. Two things keep a venue that kept paying out of a
-//            gap between the two. The admin route never ends a grant it
-//            writes over a live Stripe grant before that Stripe grant ends,
-//            so the subscription renews while ours is still running. And
-//            each renewal carries the end of a full period, so the last one
-//            before our grant ends carries a date past it. A later admin edit
-//            that shortens a grant already written over a subscription is not
-//            covered: the row no longer says whether that subscription is
-//            still live, because its events were not written. Nor does a
-//            subscription ever take the row from a live grant WE wrote for a
-//            different listing, whatever its dates: a plan for venue A is not
-//            a reason to end a comp given to venue B. The one exception is a
-//            live subscription for the listing the claim names now over a
-//            grant of ours for another listing, which serves the claim
-//            nothing (the resolver's grantForAnotherListing). Checkout lets
-//            that listing buy, since the grant is not its own, and keeping
-//            the old grant on the row billed the new listing every period
-//            and served it nothing until the old grant ran out.
-//            And a subscription bound to another listing than the one the
-//            claim names never takes the row from a different, live Stripe
-//            plan that serves the claim (bound to the claim's listing, or to
-//            none). After the move ROOST_LISTING_MSG describes, the old plan
-//            runs out its period while the new listing has a plan of its own,
-//            and any live event of the old one (an update, a resent checkout,
-//            the old success link) wrote the row back to the old listing: the
-//            new plan, paid for, served nothing until its own next event, up
-//            to a year away, and the listing guard (routes/venueProfile.js),
-//            which reads this row, saw the old plan's cancel date and let the
-//            claim move again while the new plan renewed.
+// Writes a subscription's state onto the venue's billing row. It never overwrites:
+//   a live grant we gave, unless the subscription is paid through at least that grant's end;
+//   a live grant for another listing, unless this subscription is for the listing the claim
+//   names;
+//   a live plan that serves the claim, when this subscription is for another listing.
 const SYNC_SQL = `WITH old AS (
     SELECT user_id, tier, verified, google_place_id FROM venue_profiles WHERE user_id = $1::int
   ),

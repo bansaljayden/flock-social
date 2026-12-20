@@ -1,28 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
-// `bcryptjs` is a pure-JavaScript implementation, so its work runs ON the single
-// V8 thread. An earlier change measured one compare at 48.5 ms here (slower on a Railway
-// shared vCPU), and POST /login below costs exactly one compare per attempt for
-// EVERY address, existing or not, because a constant-cost compare is what closes
-// the account-enumeration oracle. That made the enumeration defence into an
-// unauthenticated CPU-exhaustion lever: the per-account throttle is keyed on an
-// address the attacker chooses, so the only bound is authLimiter's 10/min per
-// IP, and ~60 rotating source addresses saturate the only thread there is. While
-// it is saturated every route in the app, socket handshakes included, is queued
-// behind bcrypt.
-//
-// bcrypt@6 ships prebuilt N-API binaries INSIDE the npm tarball (prebuildify +
-// node-gyp-build), including linux-x64 glibc AND musl, so there is no compiler
-// and no install-time download on Railway's builder, and N-API means the binary
-// survives Node major upgrades. `bcrypt.js` resolves the binary through
-// node-gyp-build at REQUIRE time, not only in the install script, so even an
-// `npm ci --ignore-scripts` build boots. That is why this is safe to depend on
-// where a node-pre-gyp-era native module (which downloads its binary during
-// install) would not have been. Keep `bcryptjs` in package.json: the seed
-// scripts and most of the test suites still write their fixtures with it, and
-// it is the rollback path. An earlier change (A5-1) finished the swap — routes/users.js
-// was the other half of this file's fix and still ran three compares and a
-// hash on the event loop; it is native now too.
+// Native bcrypt. The JavaScript version would hold the only thread for 50 ms per sign-in attempt.
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
@@ -86,32 +64,8 @@ const SALT_ROUNDS = 10;
 // comparing against it costs exactly what comparing against a user's hash does.
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('flock-login-timing-equalizer', SALT_ROUNDS);
 
-// routes/users.js was audited for exactly this and its numbers are re-derived
-// (not re-invented) below; __tests__/authFieldBounds.test.js fails if the two
-// files ever disagree.
-//
-//                  bcrypt ignores everything past 72 BYTES, so no character
-//                  beyond that can change a hash or a compare, and 1024 is
-//                  fourteen times the part that can matter. Deliberately
-//                  generous because this router has never had a maximum, so a
-//                  longer password may already exist and must still be typeable
-//                  at /login. (Two long passwords sharing a 72-byte prefix are
-//                  interchangeable and a bound cannot change that; see the note
-//                  on the /login password rule.)
-//   MAX_INTERESTS / MAX_INTEREST_LEN
-//                  interests is TEXT[] and has no width to borrow, so both come
-//                  from the product, exactly as in routes/users.js: the
-//                  interests screen in frontend/src/App.js offers 12 suggestions
-//                  on top of 3 defaults, so 15 chips are reachable without
-//                  typing, and 30 is double that; the longest interest the
-//                  product itself defines is "art & culture" (13 characters, the
-//                  interestToTM map in routes/events.js) and 40 is three times
-//                  that.
-//
-//   MAX_PUSH_TOKEN the push token /logout deletes this device's row by. The
-//                  same width POST /api/notifications/register stores one at
-//                  (an FCM registration token is 160-350 characters), so any
-//                  token that could have been registered can be signed out.
+// The same bounds as routes/users.js; authFieldBounds.test.js holds them together. The password one
+// is generous because bcrypt ignores everything past 72 bytes and longer ones may already exist.
 const MAX_EMAIL = 255;
 const MAX_OAUTH_ID = 255;
 const MAX_NAME = 255;
@@ -691,19 +645,8 @@ async function consumeReset(rawToken, newPassword) {
 
   const hashed = await bcrypt.hash(newPassword, SALT_ROUNDS);
 
-  // THE PAYMENT HANDLES GO WITH THE OLD PASSWORD, for the reason the Google
-  // claim gives at R5-H3 below. A reset is the other way the owner of an
-  // address takes a squatted row back: the squatter registers the address,
-  // somebody clicks the stray confirmation mail, the row is verified, the
-  // squatter writes their own venmo_username, cashapp_cashtag and
-  // zelle_identifier onto it, and the real owner, told "Email already
-  // registered" at signup, uses Forgot password. The bump below ends the
-  // squatter's sessions and the new password ends their credential, and
-  // neither one removes the handles, so every bill split the owner ran from
-  // then on would have told their friends to pay the squatter. Nothing here
-  // can tell that owner from somebody who simply forgot their password, so
-  // both lose the handles. ACCEPTED COST, the same one the claim took: a
-  // genuine user types their handles into Settings once more after a reset.
+  // The payment handles go too. The owner may be taking their address back from somebody who
+  // registered it first, and that person's handles would receive the money from every bill.
   const updated = await pool.query(
     `UPDATE users SET password = $1, token_version = token_version + 1,
             venmo_username = NULL, cashapp_cashtag = NULL, zelle_identifier = NULL,
@@ -772,24 +715,9 @@ async function releaseSquattedAddress(existing, req) {
   return true;
 }
 
-// What counts as holding something: a friendship either way that is accepted
-// or pending, any flock membership, a DM sent or received, a message sent in
-// a flock, or money: Flock Pro (is_premium), or a Stripe customer, which
-// services/proBilling.js writes the first time the account starts a web
-// checkout (migration 073) and which its subscriptions bill through. Money is
-// the one most of these rows can hold. UNVERIFIED_DENY in middleware/auth.js
-// keeps an unconfirmed account from requesting or accepting friends and from
-// making or joining flocks, but POST /api/pro/checkout has no such gate, so a
-// person who signed up, never tapped the link and bought Pro on the web had
-// nothing else in the row. The eviction leaves is_premium and
-// stripe_customer_id on the tombstoned row, so the subscription went on
-// billing an account nobody could sign in to, the new account started free,
-// and the Manage page that cancels it sat behind that dead sign-in. A row with
-// none of these is the squat the eviction exists for and is evicted on the
-// first tap, as it always was. Nothing here is a new door:
-// only a caller whose provider vouched for this very address reaches the
-// eviction at all, so the warning tells them nothing about an address they
-// have not proved they read.
+// Holding something means a friendship, a plan, a message, or money (Pro, or a Stripe customer).
+// Evicting a row with money would leave a subscription on an account nobody can open, so that
+// caller is warned first. A row with none of these goes on the first tap.
 const WARNED_EVICTION_TTL_MS = 10 * 60 * 1000;
 const WARNED_EVICTION_MAX_KEYS = 20000;
 const WARNED_EVICTION_LOW_WATER = Math.floor(WARNED_EVICTION_MAX_KEYS * 0.9);
@@ -990,21 +918,7 @@ function releaseLoginAttempt(key, slot) {
   else slot.count -= 1;
 }
 
-// A provider identity token is a bearer credential and was accepted here as
-// many times as anyone cared to present it. Anything that saw one once — a
-// proxy log, a crash report, an analytics SDK that captured the request body, a
-// shared device's URL history — could sign in as that user for the rest of the
-// window. Nothing in the previous code made a token single-use.
-//
-// ONE cache for BOTH providers (SECURITY-AUDIT-auth.md R2-3). An earlier change built
-// this for Apple only, and the Google handler sitting immediately below it in
-// the same file got neither this nor the nonce check — so the provider with the
-// LONGER window was the unprotected one: a Google ID token lives ~1 hour
-// against Apple's ~10 minutes. That mattered more than "one extra session",
-// because the Flock JWT a replay mints carries a fresh `iat`, and a fresh `iat`
-// is the entire sudo-mode proof for an OAuth account (hasFreshSession in
-// routes/users.js) — so one captured credential reached account deletion, the
-// phone-number change and the full data export.
+// A provider's identity token works once. Google and Apple share one cache.
 const OAUTH_REPLAY_MAX_KEYS = 20000;
 //   * Apple  - `exp` is `iat + 600` (10 min) and jsonwebtoken's clockTolerance
 //     defaults to 0, so ~10 minutes.
@@ -1238,26 +1152,8 @@ function underagePairKey(email, ip) {
   return `email:${underageDigest('email+ip', `${canonicalEmail(email)}\u0000${String(ip)}`)}`;
 }
 
-// THE FIX: TWO BUDGETS, NOT ONE ORDERING. Email entries and IP entries are now
-// counted, capped and evicted SEPARATELY (UNDERAGE_EMAIL_MAX_KEYS /
-// UNDERAGE_IP_MAX_KEYS). Neither class can spend a single deletion on the
-// other, so the "immune end" that made the flood work does not exist. Two
-// alternatives were weighed and rejected:
-//   * sorting on remaining lifetime as a FRACTION of each entry's own TTL —
-//     one line, but it makes the two classes compete on a scale that has no
-//     operational meaning, and a later change to either TTL silently re-tunes
-//     which class gets deleted;
-//   * evicting by insertion age within one map — the ordering the round-23
-//     comment argues AGAINST, correctly: the victim's entry is the oldest one
-//     there, so age-first deletes precisely the entry the attacker wants gone.
-//
-// The eviction PASS is triggered by the whole map crossing UNDERAGE_MAX_KEYS,
-// and the two class ceilings sum to exactly that number. That equality is what
-// makes a pass always find work: if the total is over 20,000 then by pigeonhole
-// at least one class is over its own ceiling. Without it, a map sitting at
-// 18,000 email + 2,000 IP would sort 20,000 entries on every single refused
-// signup and delete nothing — the exact CPU lever the low-water rule exists to
-// prevent.
+// Email and IP entries are counted, capped and evicted separately, so filling one cannot push out
+// the other. The two ceilings add up to the total, so a pass always has something to remove.
 function evictUnderageClass(prefix, maxKeys, lowWater) {
   const mine = [];
   for (const entry of underageAttempts) if (entry[0].startsWith(prefix)) mine.push(entry);
@@ -1457,32 +1353,10 @@ function safeOAuthDisplayName(rawName, email, provider) {
   return placeholder;
 }
 
-// But it runs INSIDE THE HANDLER, which is after the validator chain, and that
-// position is load-bearing in a way nobody had tested. An ARRAY survives the
-// chain intact and is caught here. An OBJECT does not: express-validator's
-// `trim()` stringifies its input, so `{"name": {}}` had already become the
-// STRING "[object Object]" by the time this saw it, sailed through as a
-// perfectly good string, satisfied isLength, and was stored in users.name —
-// the column rendered on every invite, roster, chat row and push in the app,
-// written from an UNAUTHENTICATED route. The `$ne`-style object that is the
-// reflex probe for this lands in exactly the same place.
-//
-// So any field whose chain carries a SANITIZER needs the shape settled inside
-// the chain, ahead of it — which is what `freeText` on `name` below does (it is
-// scalarOnly followed by the sanitizers), and the same on PUT
-// /api/users/profile. Fields with no sanitizer (password,
-// date_of_birth, the OAuth tokens) reach this function unmodified and are fully
-// covered by it. The rule is the one validators/shape.js states: settle the
-// shape before anything else looks at the value.
-// `{"email": ["a@b.com"], "password": ["Password1"]}` every chain below runs
-// PER ELEMENT, every element passes, sanitizers write back element by element
-// and never collapse the array — so `req.body.email` is STILL an array when the
-// handler reads it. routes/users.js PUT /profile, /forgot-password and
-// /reset-password all carry this guard; /signup, /login, /google and /apple did
-// not, and they are the routes that hand those values to bcrypt (which throws on
-// a non-string) and to pg as parameters for text and DATE columns (which is a
-// 500, not a 400, from a body shape the caller picks). Validators check
-// CONTENT; this checks TYPE, which is the half they structurally cannot do.
+// Refuses arrays and objects in these fields. Validators check an array element by element and
+// leave it an array, and bcrypt or Postgres would then answer 500. This runs after the validators,
+// so a field with a sanitizer needs freeText in its chain too: trim() turns an object into
+// "[object Object]".
 function rejectNonStringFields(req, res, fields, message) {
   for (const field of fields) {
     const value = req.body?.[field];
@@ -1494,23 +1368,8 @@ function rejectNonStringFields(req, res, fields, message) {
   return false;
 }
 
-// interests is TEXT[] and node-pg serialises whatever it is handed into it, so
-// the CONTENTS have to be checked and not merely the fact that an array arrived.
-//
-// bounds nothing either — it strips markup per element and drops non-scalars,
-// which is a content rule, not a size one. So the array length AND each
-// element's length were both decided by the JSON parser in server.js, on the
-// UNAUTHENTICATED route, for a column routes/admin.js renders into the
-// moderation queue as evidence about a profile
-// (ARRAY_TO_STRING(u.interests, ', ')).
-//
-// This is routes/users.js's interestsRule, deliberately spelled the same way
-// rather than re-derived: the two routes write the same column and a second set
-// of numbers would be a second answer to one question. It cannot be IMPORTED —
-// requiring routes/users.js at load time here would tie two large route modules
-// together at boot (see banTombstones below for the same reasoning) — so
-// __tests__/authFieldBounds.test.js asserts the two rules agree, number for
-// number, and fails when either side moves.
+// Bounds the count and each length. The same rule as routes/users.js, compared by
+// authFieldBounds.test.js, because importing it would tie the two files together at boot.
 const interestsRule = body('interests').optional({ nullable: true }).custom((v) => {
   if (!Array.isArray(v)) throw new Error('Interests must be a list');
   if (v.length > MAX_INTERESTS) throw new Error(`Too many interests (max ${MAX_INTERESTS})`);
@@ -1605,19 +1464,8 @@ router.post('/signup', signupValidation, async (req, res) => {
     // screen profile edits already run (signup skipped it).
     if (rejectIfProfane(res, name)) return;
 
-    // interests is UGC that somebody other than its author reads.
-    // routes/admin.js renders it into the moderation queue's profile evidence
-    // (ARRAY_TO_STRING(u.interests, ', ')), which is the surface a moderator
-    // decides a ban on, and PUT /api/users/profile has screened it since an earlier change — this route, the one that CREATES the row, did not. sanitizeArray
-    // above stripped its markup; nothing screened it.
-    //
-    // The screen runs on what came OUT of sanitizeArray, not on what went in,
-    // and the ordering is load-bearing rather than tidy. A tag WRAPPING a word
-    // does not hide it (the wordlist tokenizes on the angle brackets, so
-    // "<b>shit</b>" is caught either way) — a tag INSIDE one does: "sh<b>it" is
-    // three harmless tokens before stripHtml and one slur after it. Screen first
-    // and that value is stored, screened, as the slur it becomes. Same reason
-    // freeText applies stripHtml before `name` is screened above.
+    // Moderators read these, so they are screened, after sanitizeArray: a tag inside a word hides it
+    // from the word list.
     for (const interest of safeInterests) {
       // Blank only AFTER stripping, i.e. an interest made entirely of markup.
       if (interest === '') {
@@ -2524,22 +2372,8 @@ router.post('/google', [
         // passing date it accepts is written by the check below, on the claimed
         // row, not on this one (see `persist` on enforceDobOnLogin).
         if (!(await enforceDobOnLogin(claimTarget, req, res, { persist: false }))) return;
-        // The round-16 squat is closed against an attacker who cannot read the
-        // victim's mail. It is NOT closed against one who gets the victim to
-        // read it for them, which costs nothing: the squatter registers the
-        // victim's address, and the verification mail the signup sends lands in
-        // the VICTIM's inbox. One click from a person who assumes a stray
-        // confirmation email is theirs and the row is "proved", the
-        // UNVERIFIED_DENY gate opens, and the squatter writes venmo_username,
-        // cashapp_cashtag and zelle_identifier onto it. When the real owner
-        // later signs in with Google, claimDecision says 'claim' — correctly,
-        // the address IS theirs — and this statement handed them the row with
-        // the attacker's payout handles still on it. Every bill split the victim
-        // runs from then on pays the attacker, under the victim's own name.
-        //
-        // ACCEPTED COST: a genuine password-to-Google upgrader re-enters their
-        // payment handles once. That is a settings screen; the alternative is a
-        // silent payment redirect that neither party can see.
+        // The payment handles are cleared with the claim. Somebody else may have registered this address
+        // first, and their handles would receive the owner's money.
         const claimed = await pool.query(
           `UPDATE users SET oauth_provider = 'google', oauth_id = $1, password = NULL,
              email_verified = TRUE, verified_email = email,
@@ -2684,23 +2518,8 @@ const APPLE_WEB_CLIENT_ID = process.env.APPLE_WEB_CLIENT_ID || 'com.flockcorp.fl
 router.post('/apple', [
   body('identityToken').notEmpty().withMessage('Apple identityToken is required')
     .isLength({ max: MAX_OAUTH_TOKEN }).withMessage("Apple sign-in didn't complete. Try again in a moment."),
-  // `fullName` is LEGITIMATELY structured — Apple's SDK hands over
-  // `{ givenName, familyName }` — so it keeps isObject() rather than a scalar
-  // guard, and the handler re-derives both halves through String() + stripHtml
-  // before they can reach a column. `nullable` on all three for the same reason
-  // as the Google branch: the handler already treats absent as absent
-  // (`fullName?.givenName`, `typeof req.body.nonce === 'string' ? … : ''`).
-  //
-  // ROUND 21 — THE HALVES ARE BOUNDED TOO, and this was the sharpest gap on the
-  // router. `isObject()` says the container is an object and says nothing about
-  // what is in it, and the handler's `String(fullName.givenName)` is a
-  // TYPE defence, not a WIDTH one: a 60,000-character givenName was composed
-  // into a display name and written to users.name VARCHAR(255), which is a
-  // Postgres 22001 — an unauthenticated 500 from a body the caller writes. The
-  // String() coercion also has the "[object Object]" failure the round-20 note
-  // describes for `name`: `{"givenName": {}}` is not a name, it is the shape
-  // probe, and it would have been stored as one. Apple's SDK sends strings or
-  // sends nothing.
+  // Apple sends { givenName, familyName }, so this stays an object. Each half has to be a string and
+  // has a length limit.
   body('fullName').optional({ nullable: true }).isObject()
     .custom((v) => {
       for (const half of ['givenName', 'familyName']) {
@@ -3204,27 +3023,3 @@ module.exports.__testing = {
   rewindResetPurgeClock: () => { lastResetPurge = 0; },
 };
 
-// 1. FIXED in an earlier change. routes/users.js, PUT /profile used to change `email`
-//    without resetting email_verified / verified_email. "Contained" was too
-//    generous a word for it: claimDecision() refused to hand the row over, and
-//    that refusal is a 409 the address's real owner can never get past, so
-//    verifying your own mailbox and then moving onto victim@gmail was a
-//    PERMANENT squat on that address across all three sign-in paths. PUT
-//    /profile now clears both columns whenever the address changes, which turns
-//    that state back into 'evict'. The route does not mail the new link itself
-//    (it would tie this router into the mail stack for one call); it returns
-//    emailVerificationRequired so the client calls /resend-verification.
-// 2. routes/users.js, routes/friends.js and routes/flocks.js should each mount
-//    `requireVerified` from middleware/auth.js on the routes listed in
-//    UNVERIFIED_DENY there. The middleware backstop covers them today; the
-//    explicit mount is what keeps them covered after a refactor.
-//
-// 5. frontend/src/index.js scrubs guest invite tokens out of every PostHog and
-//    Sentry payload (`/i/<token>` -> `/i/:token`) and nothing else. The reset
-//    link keeps its token in the URL FRAGMENT for exactly that reason: a
-//    fragment never reaches the server, never goes out in a Referer, and cannot
-//    be spent by a mailbox scanner prefetching the link. It IS still part of
-//    `window.location.href`, which is what posthog-js reports as $current_url,
-//    so the scrub in index.js should be widened to strip `#token=` and
-//    `?token=` as well. The reset screen replaces the URL on mount, which wins
-//    the race in practice but is not a guarantee.

@@ -123,42 +123,13 @@ function revokeUserSessions(io, userId) {
   }
 }
 
-// Those three are exactly the assets the OAuth account-claim used to hand to
-// the victim: the payment handles that redirect their bill splits, the
-// friendship that makes the attacker a trusted contact, and the flock
-// membership that puts the attacker in the room. Strip those and a squat is
-// worth nothing even if it is never detected. Locking unverified users out of
-// the app entirely was the alternative and it is worse: it turns a mistyped
-// address into a dead end, and it teaches people that Flock is broken.
+// An unconfirmed account cannot set payment handles, add friends or join flocks, the things
+// somebody could gain by registering another person's address. The rest stays open, so a
+// mistyped address is not a dead end. Crowd reports stay open too, since only verified ones move
+// a number.
 //
-// WHY THE LIST IS HERE AND NOT ONLY IN THE ROUTES. `requireVerified` below is
-// the intended, explicit way for a route to opt in, and routes/users.js,
-// routes/friends.js and routes/flocks.js should each mount it. This table is
-// the BACKSTOP that holds until they do, and afterwards holds if one of them is
-// ever refactored and drops the middleware. Belt and braces: the gate is the
-// whole point of the round-16 fix, so it must not depend on three other files
-// remembering it.
-//
-// It is NOT the URL-regex carve-out that middleware/auth.js used to have for
-// bans, and it must never become one. That one matched an unanchored pattern
-// against req.originalUrl INCLUDING the query string, so
-// `DELETE /api/flocks/42?x=/users/me` satisfied it. This matches anchored
-// patterns against `req.baseUrl + req.path`, which are the values Express
-// itself resolved while routing — no query string can reach them, and the
-// string Express matched the route on is the string we match here. Both the
-// raw and percent-decoded forms are tested, and the check is a DENY list on
-// state-changing verbs, so an unrecognised shape fails toward "allowed" the
-// same way it does today rather than toward a mass 403.
-//
-//   * Row-level containment. Every reader of venue_feedback that moves a number
-//     anyone else sees — routes/crowd.js calibration, services/mlPredictor.js,
-//     the training export, GET /api/feedback/venue/:placeId — filters
-//     `verified = true`, and a row only gets that flag from
-//     VERIFIED_PRESENCE_SQL (routes/feedback.js): an HMAC-signed NFC tap, or
-//     accepted membership in a non-cancelled flock with >= 2 accepted members.
-//     The plan window beside it (PLAN_FACTS_SQL, 2026-11-06) is the flock leg
-//     again, stricter: the plan locked in, and the reporter and a second
-//     member accepted, by an hour after the plan began.
+// A backstop for requireVerified on the routes. Patterns are anchored and matched against
+// Express's own path, never the query string.
 const UNVERIFIED_DENY = [
   // 1. Payment handles — routes/users.js
   { method: 'PUT', pattern: /^\/api\/users\/venmo-username$/ },
@@ -241,42 +212,14 @@ function requireVerified(req, res, next) {
   next();
 }
 
-//   DELETE /api/users/me        a banned user must still be able to erase their
-//                               own account (Apple 5.1.1(v) / GDPR / Google Play)
-//   GET  /api/safety/contacts   the list the SOS sheet renders
-//   POST /api/safety/alert      raising an SOS
-//   POST /api/safety/alert/cancel  standing a false alarm down
-// A ban is a judgement about behaviour in a group chat, not a finding that
-// somebody's night is safe, so the SOS path survives it (routes/safety.js).
+// allowBanned is for what a banned person still needs: deleting their account, the SOS contacts,
+// raising an SOS and standing one down. A route opts in by mounting this variant; nothing is
+// matched by URL.
 //
-// It used to be a URL-matching carve-out inside this middleware, which was a
-// hole: the regex was unanchored and ran against req.originalUrl (query string
-// included), so `DELETE /api/flocks/42?x=/users/me` matched and skipped the ban
-// check entirely. A banned harasser could delete a flock and CASCADE away every
-// message in it — the exact evidence a moderator was reviewing — plus deletes
-// on blocks, safety contacts, friends, calendar, venue promotions and
-// reactions. There is no URL matching here any more: a route that needs the
-// exemption opts in explicitly by mounting this variant, so no other route can
-// ever reach it.
+// allowExpired is for POST /api/auth/logout, so signing out after a day away still retires the
+// refresh credential and the phone's push row. Everything else about the token is checked.
 //
-// POST /api/auth/logout. A sign-out on a token that has already run out (a
-// person tapping Log out after a day away, or the teardown after a renewal the
-// server refused) used to be a 401, so the refresh credential it carried was
-// never retired and could go on renewing that sign-in for weeks, and the
-// phone's push row was never deleted, so the account's pushes kept ringing a
-// phone on the sign-in screen. The signature, the account, token_version and
-// the ban are all still checked, so a token that was revoked is refused
-// exactly as before. And an expired token is only the "who" there: each thing
-// the route changes also needs a second secret only the device holds (the
-// refresh credential to retire its family, the push token to delete its row),
-// so an old token picked up somewhere signs nobody out of anything.
-//
-// AN ADMIN ACCESS KEY never gets past the first lines below, whichever variant
-// this is. A bearer that starts with `flk_admin_` goes to
-// middleware/adminKeys.js, which authenticates it on the admin router, skips
-// a router that is only passing the request along to /api/admin, and refuses it
-// with 403 everywhere else. So no variant here can ever take a key for a
-// session, and a key never acts as its owner outside the admin routes.
+// An admin access key (flk_admin_) is never taken for a session, whichever variant this is.
 function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
   return async function authenticateRequest(req, res, next) {
     const adminKey = adminKeys.adminKeyBearer(req);

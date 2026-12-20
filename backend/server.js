@@ -1,24 +1,11 @@
 require('./instrument'); // Sentry — must load before everything else (B3)
-// config/database.js pins every Postgres session to UTC because the naive
-// TIMESTAMP columns (flocks.event_time, every created_at in the bootstrap
-// schema) hold UTC wall-clock. The other half of that contract is this
-// process: node-pg reads a naive TIMESTAMP back in the process's own zone, so
-// under America/New_York a plan made for 7 PM came back for 11 PM, which is
-// what every local stack that forgot TZ=UTC filmed. The same zone shifted the
-// reschedule guard's "before it was created" test by the offset, scored the
-// pre-event crowd alert at the wrong hour, cut the time-to-close figure short,
-// and in the evening put tomorrow's date on each day of Roost's week ahead
-// (services/advisorFacts.js reads the venue's day off local getters and
-// writes it with toISOString). Railway runs in UTC, so production never saw
-// any of it; that was a fact about a hosting image, not about this code. Set
-// right after Sentry, which must stay the first require, and before any module
-// that reads a Date. It also overrules a TZ in backend/.env, which instrument.js
-// has already loaded.
+// Postgres sessions are UTC and node-pg reads a naive TIMESTAMP in the process's own zone, so the
+// process has to be UTC too. After Sentry, before anything that reads a Date.
 process.env.TZ = 'UTC';
 require('dotenv').config();
 console.log('DATABASE_URL:', process.env.DATABASE_URL ? '[configured]' : '[missing]');
 
-// During the outage that nearly compounded the incident twice.
+// Refuses to start a local server against the live database.
 const RAILWAY_DB_HOST_RE = /\.(rlwy\.net|railway\.app|railway\.internal)$/i;
 
 function railwayDatabaseHost() {
@@ -62,13 +49,7 @@ if (!process.env.JWT_SECRET) {
   console.warn('WARNING: JWT_SECRET is not set — auth endpoints will fail until it is configured.');
 }
 
-// CAN THIS SERVER REACH A PERSON? Four services mail operational alerts and
-// every one of them takes its recipient from MODERATION_ALERT_EMAIL: the
-// collection heartbeat, the cost heartbeat, moderation reports and the Places
-// outage alarm. Each discovers the variable is missing at the exact moment it
-// needs to shout, logs one line into the same stream nobody was reading, and
-// gives up. That is how Google Places stayed broken for five days in
-// September while the log recorded every failure.
+// Alerts go to MODERATION_ALERT_EMAIL. Say at boot when it is missing, not when an alert is lost.
 {
   const opsAlertTo = String(process.env.MODERATION_ALERT_EMAIL || '')
     .split(',').map((a) => a.trim()).filter((a) => a.includes('@'));
@@ -162,43 +143,8 @@ const { faultMiddleware, installConsoleHook, recordJobRun } = require('./utils/s
 installConsoleHook();
 app.use(faultMiddleware);
 
-//   /api/revenuecat    signed webhook, mounted with no limiter
-//   /api/email-events  signed webhook, mounted with no limiter
-//   GET /api/health    mounted before any limiter exists
-//   every unmatched path, which falls through to the 404 handler below
-//
-// The last one is the real hole and it is not a mount, which is why reading the
-// mount list never found it. `GET /x` matches no router, so it passes CORS,
-// helmet, the HTTPS gate and the body parsers and is answered 404 — with no
-// counter anywhere having moved. A caller could spend every per-route ceiling
-// in full and then keep going indefinitely against a URL that does not exist.
-//
-// This also answers a question the per-route limiters cannot: a caller who
-// spreads traffic across the routers does more total work than any single
-// limiter permits, because they are separate buckets. apiLimiter is better than
-// it looks here (ONE instance across ~25 mounts, so those genuinely share one
-// bucket) but /api/auth, /api/venues, /api/ai, /api/venue-profile,
-// /api/venue-dashboard, /api/venue/advisor and the two unsubscribe paths each
-// hold their own.
-//
-//   apiLimiter              3000 / 15 min  = 3000
-//   authLimiter               10 / min     =  150
-//   venueSearchLimiter       120 / min     = 1800
-//   imageSpendLimiter         10 / min     =  150
-//   aiLimiter                 30 / min     =  450
-//   advisorLimiter            20 / min     =  300
-//   advisorQuestionLimiter    10 / hour    =    3
-//   venueDashboardLimiter    120 / min     = 1800
-//   venueProfileLimiter       30 / min     =  450
-//   digestOptOutLimiter       20 / min     =  300
-//   proLimiter                30 / min     =  450
-//   clientCrashLimiter        10 / hour    =    3
-//   tablesPublicLimiter      120 / min     = 1800
-//
-//   * ANY request carrying an Origin the allowlist does not hold. The origin
-//     callback below hands `new Error('Not allowed by CORS')` to next(), which
-//     jumps straight to the error handlers at the bottom of the file, past
-//     every mount, past this limiter, past everything.
+// One ceiling over everything, because the per-route limiters miss the webhooks, the 404s and
+// refused origins, and each is its own bucket. Set above the busiest honest mix of them.
 const GLOBAL_BACKSTOP_WINDOW_MS = 15 * 60 * 1000;
 const GLOBAL_BACKSTOP_MAX = 10700;
 
@@ -215,15 +161,8 @@ const globalBackstopLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later' },
-  // This limiter answers BEFORE the cors middleware below, which is the whole
-  // point of its position: it has to be able to refuse a request without the
-  // body ever being read. The cost is that its 429 would otherwise carry no
-  // Access-Control-Allow-Origin, so a browser refuses to let the page read it
-  // and the fetch rejects as a network error instead. The guest invite page
-  // then shows its generic failure, whose copy says the link is probably fine
-  // and to try again, which is the one piece of advice that makes a rate limit
-  // worse. The per-route apiLimiter is mounted after cors and never had this
-  // problem, which is why only this one lane was mis-told.
+  // This runs before cors, so it sets the CORS headers itself. Without them the browser hides the
+  // 429 and the page reports a network error.
   handler: (req, res, _next, options) => {
     const origin = req.headers.origin;
     if (typeof origin === 'string' && isAllowedOrigin(origin)) {
@@ -237,17 +176,7 @@ const globalBackstopLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 
 app.use(globalBackstopLimiter);
 
-// This API answers in JSON and almost nothing else, and JSON is the most
-// compressible payload there is: repeated key names on every row, long runs of
-// ASCII, no entropy. GET /api/flocks with a realistic roster, the DM inbox, a
-// venue search result and a chat page all shrink by six to ten times. On the
-// LTE connection the product is actually used over, that is the difference
-// between one round trip and several, on every screen.
-//
-//   * Nothing in this app streams. There is no text/event-stream route and no
-//     res.write() anywhere outside a completed res.json, so the buffering
-//     compression does cannot stall a response that was meant to arrive in
-//     pieces. (That is checked, not assumed: grep res.write across routes/.)
+// JSON shrinks six to ten times. Nothing here streams, so buffering cannot stall a response.
 const compression = require('compression');
 app.use(compression({
   // Below this, the gzip header and trailer cost more than the saving and the CPU is
@@ -275,13 +204,8 @@ const allowedOrigins = [
   'https://localhost',
 ];
 
-// A third, tighter regex would be the same bet a third time.
-//
-// So the allowlist is now EXACT HOSTS only. Preview deploys are opt-in per
-// deploy through EXTRA_CORS_ORIGIN (comma-separated absolute origins), which is
-// UNSET in production: a preview that wants to talk to this backend adds its own
-// origin to its own deploy's env, and nothing an attacker registers is admitted
-// by default. Production is flockcorp.com and is listed above verbatim.
+// Exact hosts only, never a pattern. A preview deploy adds its own origin through
+// EXTRA_CORS_ORIGIN, which production leaves unset.
 const EXTRA_CORS_ORIGINS = String(process.env.EXTRA_CORS_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
@@ -318,23 +242,9 @@ const corsOptions = {
   maxAge: 7200,
 };
 
-// GET /api/unsubscribe and GET /api/venue-digest/opt-out render an HTML page
-// whose button is a form that POSTs back to the same URL. A browser attaches an
-// Origin header to every form POST, same-origin included, and what it writes
-// there is never on the allowlist above:
-//   * `null`, because helmet below sends `Referrer-Policy: no-referrer`, and
-//     the Fetch standard serialises a non-GET request's origin as "null" under
-//     that policy (Chrome and Firefox both do);
-//   * otherwise this API's own origin, https://api.flockcorp.com.
-// So the button was answered 403 {"error":"Not allowed by CORS"}, the opt-out
-// never ran, and the unsubscribe the email footer promises (a CAN-SPAM
-// obligation) failed for every reader whose mail client opens the link in a
-// browser: Outlook, Yahoo, anything without RFC 8058 one-click. One-click kept
-// working only because a provider's server-to-server POST carries no Origin.
-//
-// The admin key approval page (routes/keyApproval.js) is the third, on the same
-// terms: its button posts back to the page it is on, and the one-use token in
-// the query string is the whole authorisation.
+// Pages we serve whose button posts back to us. The browser sends Origin: null (our
+// Referrer-Policy) or this API's own origin, and neither is on the allowlist. The token in the
+// query string is the authorisation.
 const SELF_POSTING_PAGES = ['/api/unsubscribe', '/api/venue-digest', '/api/key-approval'];
 
 function isOwnPageFormPost(req) {
@@ -413,20 +323,8 @@ app.use((req, res, next) => {
   });
 });
 
-// Response trimming — the secret half
-//
-// THE SHAPE OF THE NEAR-MISS. `SELECT * FROM users` appears five times —
-// routes/auth.js findUserByEmail, and the three OAuth lookups, and
-// routes/users.js's password check — because each of those genuinely needs the
-// bcrypt hash. The row those queries produce carries `password` and
-// `apple_refresh_token`: one is a password-equivalent, the other is a LIVE
-// Apple credential that can be exchanged for tokens on the user's account.
-//
-//   * SOCKET PAYLOADS. io.emit() does not go through res.json, so nothing here
-//     sees it. That is survivable only because authenticateSocket and every
-//     emit in sockets/handlers.js name their columns explicitly — checked, not
-//     assumed — and none of them selects a users row with `*`. A future socket
-//     handler that does is outside this guard entirely.
+// Response trimming. Never sent in any JSON response, whatever a query selected: the password hash and a live Apple
+// credential. Socket payloads do not pass through here, so socket handlers name their columns.
 const SECRET_RESPONSE_FIELDS = new Set([
   'password',            // users.password — bcrypt hash
   'password_hash',
@@ -481,189 +379,51 @@ app.use((req, res, next) => {
   next();
 });
 
-// JSON body limits
-//
-// Chat photos travel INSIDE the message body as a base64 data: URL, on
-// whichever transport is up. Socket.IO was deliberately raised to 8MB to carry
-// them (maxHttpBufferSize, below); express.json() was left at the 1mb it
-// shipped with, and nobody reconciled the two. base64 inflates by ~4/3, so 1mb
-// of body is roughly a 750KB photo — past that the REST path died on a
-// body-parser 413, and the REST path is the FALLBACK the socket client uses
-// when its connection is down. A photo therefore failed precisely on the weak
-// signal that put the send on that transport in the first place, and went
-// through the moment the socket came back. routes/messages.js has carried a
-// comment acknowledging this cap for a while.
-//
-// This is NOT fixed by raising the limit globally, and the blast radius is the
-// reason. express.json() is mounted ahead of every route and ahead of every
-// PER-ROUTE limiter (apiLimiter/authLimiter are mounted per-router further
-// down), so for those the body is fully buffered into memory before any
-// limiter can refuse the request. The one exception is globalBackstopLimiter
-// directly above, which is why it is up there: it reads only the
-// Authorization header and req.ip, so it can run before the parsers and a
-// refusal from it genuinely stops the read. Raising it globally would hand an UNAUTHENTICATED client a bigger
-// free buffer on /api/auth/login, /api/waitlist and /api/public — none of which
-// carry an image — on a single Railway instance that also runs ONNX inference.
-//
-// The size is derived rather than picked. CHAT_IMAGE_MAX_BYTES is what
-// sockets/handlers.js enforces on the data: URL itself, so REST has to fit that
-// same image plus the rest of the body: up to 5000 characters of message text
-// (as much as 6 bytes each once JSON-escapes them), a sanitized venue card, and
-// the keys. 64KB covers all of it several times over. The result is that
-// neither transport is the narrower one, and the number that decides it lives
-// in exactly one place.
+// JSON body limits. Chat photos travel inside the JSON body, so the image routes get the socket's photo limit plus
+// room for the text. Every other route keeps a small limit, because the parser runs before the
+// per-route limiters and would otherwise buffer for anyone.
 const JSON_BODY_ENVELOPE_BYTES = 64 * 1024;
 const imageJsonParser = express.json({ limit: CHAT_IMAGE_MAX_BYTES + JSON_BODY_ENVELOPE_BYTES });
 
-// `POST /api/auth/login` offered a 1 MB buffer to a caller who has not proved
-// anything, and so did /api/waitlist, /api/public and every other unauthed
-// surface. The fix is not a smaller number picked by feel — it is knowing what
-// the largest HONEST body on each route actually is, and that is the audit
-// below. It is written down because the next person to move this number needs
-// the reasoning, not the value.
+// UTF-8 worst case.
 const JSON_STRING_BYTES_PER_CHAR = 4;
 
-// ── EVERY ROUTE THAT TAKES A JSON BODY, AND ITS LARGEST HONEST ONE ─────────
-//
-//   * PUT /api/venue-profile — the biggest body under the default, and the
-//     tightest fit. businessName 255 + category 100 + location 255 +
-//     description 2000 + goals 20x80 + operatingHours 21 rows x 3 fields x 60 +
-//     phone 50 + photoUrl 500 + placeId 255 = ~8.8K chars -> 35KB at 4 bytes
-//     each. 1.8x of headroom, and the fields are business copy, so in practice
-//     it is a few KB. (routes/venueProfile.js MAX_* constants.)
-//   * POST /api/crowd/batch — THE NAMED SUSPECT, and it is not the largest.
-//     `venues` is isArray({ min: 1, max: 20 }); the handler then TRUNCATES each
-//     item itself — place_id .slice(0,256), name .slice(0,256), types
-//     .slice(0,10) — so anything past that is thrown away rather than used.
-//
-//   * PATCH /api/users/settings — the settings batch. The handler refuses when
-//     JSON.stringify(body).length > 8192 (routes/users.js), i.e. at most 24KB
-//     of UTF-8. NOTE the one way this could be squeezed: 8192 UTF-16 units of
-//     \u-escaped input is ~49KB on the wire, still under the default, but that
-//     is the one route where an escaping serializer gets within reach. Anyone
-//     raising that 8192 has to come back here.
-//   * POST /api/friends/find-by-phone — the contacts batch. 200 numbers
-//     (MAX_SYNC_PHONES) -> ~5KB. POST /api/flocks and POST /api/flocks/:id/
-//     invite carry 25 user ids, /attendance 50 rows, POST /api/billing/:id/
-//     create up to 100 { userId, amount } shares: every id/amount batch in the
-//     app is arrays of numbers, all under 4KB.
-//
-//     POST /api/reports `details`, POST /api/venue-dashboard/reviews/:id/reply,
-//     POST /api/venue-dashboard/submit-review. Under 4KB each.
-//   * POST /api/notifications/register — token 1024 chars.
-//   * POST /api/auth/* — signup/login/verify-email/forgot-password/reset-
-//     password/logout*/google/apple. The largest field anywhere in them is a
-//     Google or Apple identity token, a JWT of a couple of KB; everything else
-//     is <=255 chars. Two fields here have NO bound of their own and the
-//     default IS their bound, which is an argument for a low one, not against:
-//     `interests` is isArray() with no max (routes/auth.js signupValidation and
-//     routes/users.js PUT /profile) and `password` has only isLength({ min: 8 }).
-//
-//   * routes/pro.js — POST /checkout carries `plan`, one of two fixed strings;
-//     POST /confirm carries `sessionId`, capped at 200 chars and matched against
-//     /^cs_[A-Za-z0-9_]+$/; POST /portal reads no body. All under 1KB.
-//
-//   * routes/clientCrash.js — POST /api/client-crash, the crash screen's
-//     report: a label, an error name, a message the client clamps to 200
-//     characters, eight component names and a build tag. Well under 1KB, and
-//     the router refuses anything past its own 4KB ceiling with a 413, so the
-//     default parser is never the binding limit.
-//
-//   * the three IMAGE_BODY_ROUTES below, unchanged and still derived from
-//     CHAT_IMAGE_MAX_BYTES;
-//   * POST /api/ai/chat, derived from Birdie's own message caps;
-//   * POST /api/revenuecat/webhook, because the sender is not us.
-//   * POST /api/stripe-webhook, the same webhook ceiling through the raw-bytes
-//     parser, because Stripe signs the exact payload.
+// The largest honest body on an ordinary route is a venue profile, about 35 KB. Routes that need
+// more are listed below. If you raise a field's limit, check it against this one.
 const DEFAULT_JSON_BODY_BYTES = 64 * 1024;
 const defaultJsonParser = express.json({ limit: DEFAULT_JSON_BODY_BYTES });
 
-// Birdie. This is the one non-image route in the app that legitimately needs
-// more than the default, and it needs a lot more: routes/ai.js accepts
-// `messages` as isArray({ min: 1, max: 24 }) with `messages.*.text` at
-// isLength({ max: 4000 }), so one honest turn can carry 96,000 characters of
-// conversation history — up to 384KB once they are emoji. The old 1mb ceiling
-// hid that; a flat 64KB would have broken a long chat with a 413, and refusing
-// a real request to save memory is a worse outcome than the buffer.
+// Birdie takes up to 24 messages of 4,000 characters, about 384 KB when they are all emoji.
 const AI_CHAT_MAX_MESSAGES = 24;
 const AI_CHAT_MAX_MESSAGE_CHARS = 4000;
 const AI_CHAT_JSON_BODY_BYTES =
   AI_CHAT_MAX_MESSAGES * AI_CHAT_MAX_MESSAGE_CHARS * JSON_STRING_BYTES_PER_CHAR + JSON_BODY_ENVELOPE_BYTES;
 const aiChatJsonParser = express.json({ limit: AI_CHAT_JSON_BODY_BYTES });
 
-// The RevenueCat webhook. Scoped rather than defaulted because THE SENDER IS
-// NOT US: a webhook we refuse is an entitlement event nobody sees, so a paying
-// subscriber silently does not get Pro. Every documented RevenueCat event is a
-// few KB (the event object plus subscriber_attributes, whose values RevenueCat
-// itself caps at 500 characters), so 256KB is roughly two orders of magnitude
-// of margin on a payload shape we do not control and cannot re-derive from a
-// validator. It is still 4x below the 1mb this route used to get. Nothing else
-// in the app is a third-party POST; if a second one ever lands, it belongs on
-// this parser and in this comment.
-//
-// (routes/revenuecat.js also mounts its own bare `express.json()` on the
-// handler. That is a no-op: body-parser sets req._body and skips a body that
-// has already been read, and this middleware runs first. It is not a second
-// ceiling and must not be mistaken for one.)
+// RevenueCat sends this one, and a refused event is a subscriber who does not get Pro, so the
+// limit is far above any event they document.
 const WEBHOOK_JSON_BODY_BYTES = 256 * 1024;
 const webhookJsonParser = express.json({ limit: WEBHOOK_JSON_BODY_BYTES });
 
-// The Resend delivery webhook. Also a third-party POST, so the ceiling is the
-// webhook one, but it needs something the RevenueCat route does not: the RAW
-// BYTES. Resend signs with Svix, and a Svix signature covers the exact payload
-// as sent. Re-serialising the parsed object and hashing that is hashing
-// something the sender never signed, so a whitespace difference in the payload
-// would reject every real event while a forged one that happens to round-trip
-// would be indistinguishable. `verify` is body-parser's own hook for this and
-// runs before the parse, so the route gets both the object and the bytes.
+// Resend signs the exact bytes it sent, so the route needs the raw body as well as the object.
 const emailWebhookParser = express.json({
   limit: WEBHOOK_JSON_BODY_BYTES,
   verify: (req, _res, buf) => { req.rawBody = buf; },
 });
 
-// POSTs whose body legitimately carries a base64 image. Anchored and
-// case-insensitive: Express routes case-insensitively by default, so a
-// `/api/DM/5` that reaches the DM handler must reach the same parser.
-//
-// The id segments are `[^/]+`, NOT `\d+`, and that is the fix to a real miss
-// rather than looseness. This list has to match what EXPRESS routes, and
-// `:userId` is any one segment: `POST /api/dm/+7` reaches the DM send handler
-// (express-validator's isInt() accepts a leading plus, and parseInt turns it
-// into 7), while `\d+` did not match it. The consequence was not academic — the
-// same list decides the JSON body limit AND, further down, whether a request is
-// charged the billed-image meter, so `+7` was an unmetered door to a paid Cloud
-// Vision call. Over-matching is the safe direction here: a URL like
-// `/api/dm/abc` is metered and then 400s, which costs an abuser a token and a
-// real user nothing. Every path that must NOT be on this list — /api/dm itself,
-// /api/dm/:id/read, the react routes, /api/stories/:id — differs by a segment,
-// not by the shape of one, and __tests__/chatTransportParity.test.js pins that.
+// POSTs that may carry a photo. This list picks the body limit and decides who is charged for
+// image screening, so it has to match whatever Express routes: any case, any id segment. Too wide
+// is safe; too narrow is a free paid call.
 const IMAGE_BODY_ROUTES = [
   /^\/api\/flocks\/[^/]+\/messages\/?$/i,  // flock chat photo — REST twin of send_message
   /^\/api\/dm\/[^/]+\/?$/i,                // DM photo — REST twin of send_dm
   /^\/api\/stories\/?$/i,                  // story photo (route caps the data URL at 700KB itself)
 ];
 
-// Express collapses nothing: `POST /api//dm/7` and `POST /api/users//upload-image`
-// both reach their handlers, and neither matched the anchored patterns above.
-// That made a doubled slash a way to sidestep both this parser and the
-// billed-image meter below — the same request, the same handler, a different
-// spelling of the URL. Match on a path with runs of slashes collapsed so the
-// spelling cannot decide the ceiling. (req.path carries no query string, so
-// there is nothing else to strip.)
+// Express still routes a doubled slash, so paths are compared with runs of slashes collapsed.
 const imageRoutePath = (req) => req.path.replace(/\/{2,}/g, '/');
 
-//   * anchored, so a longer path that merely starts with these does not
-//     inherit the bigger buffer;
-//   * case-insensitive, because Express routes case-insensitively by default
-//     and POST /API/AI/CHAT reaches the Birdie handler (measured);
-//   * matched through imageRoutePath, because POST /api/ai//chat and
-//     POST /api/revenuecat//webhook ALSO reach their handlers (measured — one
-//     extra slash immediately after a mount point survives Express 4's router,
-//     though /api//ai/chat does not). Without the collapse, a client that
-//     doubled a slash would be served the 64KB default and its perfectly legal
-//     long conversation would come back 413. Over-matching is the safe
-//     direction here for the same reason it is above: a spelling that reaches
-//     no handler gets a larger buffer and then a 404.
+// Matched like the image routes: anchored, any case, slashes collapsed.
 const AI_CHAT_BODY_ROUTE = /^\/api\/ai\/chat\/?$/i;
 const WEBHOOK_BODY_ROUTE = /^\/api\/revenuecat\/webhook\/?$/i;
 const EMAIL_EVENTS_BODY_ROUTE = /^\/api\/email-events\/?$/i;
@@ -690,21 +450,9 @@ app.use((req, res, next) => {
   const scoped = SCOPED_JSON_PARSERS.find(([re]) => re.test(routePath));
   return (scoped ? scoped[1] : defaultJsonParser)(req, res, next);
 });
-// Form-encoded bodies get the same ceiling as JSON ones, and for the same
-// reason: this parser is also ahead of every limiter, and its own default is
-// 100KB. Nothing in this app posts a form — the frontend sends JSON everywhere
-// and the one multipart upload (POST /api/users/upload-image) is buffered by
-// multer inside routes/users.js, which neither of these parsers touches — so
-// this ceiling exists to be an unauthenticated buffer and nothing else. Size it
-// like one.
+// Nothing here posts a form, so this is kept as small as the JSON limit.
 app.use(express.urlencoded({ extended: true, limit: DEFAULT_JSON_BODY_BYTES }));
 
-// the /uploads static mount is gone. Nothing writes to that
-// directory any more — routes/users.js buffers the one upload endpoint in
-// memory and stores the image as a data URL in users.profile_image_url —
-// and serving it from Railway's ephemeral filesystem was a promise the
-// platform could not keep: every redeploy emptied it while the column still
-// pointed at /uploads/<file>. No Railway volume is needed.
 
 // Health check — defined BEFORE the authenticated /api/* routers so their auth middleware
 // doesn't shadow it with a 401 (caught by the local E2E harness).
@@ -752,26 +500,9 @@ app.get('/api/health', async (req, res) => {
 // isDev is declared further up, beside globalBackstopLimiter, which needs it
 // before the body parsers. There is exactly one definition of it in this file.
 
-// A limiter created by rateLimit() is a single middleware over a single store,
-// so mounting the SAME instance on twenty-five routers gives those routers one
-// shared bucket rather than twenty-five. That part was intended and is what
-// makes apiLimiter a meaningful ceiling at all.
-//
-//   GET /api/reports               1 unit
-//   GET /api/venue-dashboard/...   2 units
-//   GET /api/crowd/:placeId        3 units
-//   POST /api/flocks/:id/vote      4 units  (/api/flocks is mounted twice)
-//   GET /api/anything-unrouted     2 units  (a 404 is not free)
-//
-// So the documented ceiling of 3000 per 15 minutes was really 750 for the vote
-// path and 1000 for the crowd card, and 3000 only for the handful of routes
-// mounted above the catch-alls. Three things are wrong with that, in order of
-// how much they matter:
-//
-//   2. THE NUMBER WAS NOT THE NUMBER. Nothing anywhere said 750, so every
-//      argument written about this ceiling — in this file, in
-//      utils/probeBudget.js, in routes/users.js, in services/mlPredictor.js —
-//      reasoned from 3000 and was wrong by up to 4x.
+// Charges a shared limiter once per request. Several routers are mounted on overlapping paths, so
+// a plain mount charges some requests two to four times and the real ceiling is lower than the
+// number says.
 function countOncePerRequest(limiter, label) {
   const charged = Symbol(`rateLimitCharged:${label}`);
   return function countedLimiter(req, res, next) {
@@ -789,14 +520,8 @@ const apiLimiter = countOncePerRequest(isDev ? (_req, _res, next) => next() : ra
   message: { error: 'Too many requests, please try again later' },
 }), 'apiLimiter');
 
-// The credential doors only. GET /me, both sign-outs, the verification resend
-// and the session renewal (POST /refresh) run for an account that is already
-// signed in, and the address key put every phone on one school's Wi-Fi into a
-// single 10-a-minute bucket for its app launches, so the eleventh cold start
-// got a 429 and the unreachable screen, and real sign-ins on that network were
-// refused with it. Those routes skip this and are charged to apiLimiter,
-// mounted beside it below. routes/auth.js owns the list (SIGNED_IN_ROUTES and
-// SESSION_RENEWAL_ROUTES) and says what may join it.
+// The credential routes only, per address. Routes for somebody already signed in skip it, since
+// a whole school can share one address; routes/auth.js owns that list.
 const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 10,
@@ -818,49 +543,12 @@ const venueSearchLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many venue searches, please try again later' },
 });
 
-// Billed image screening — the REST twin of the socket's send_image meter
-//
-// Every image this app accepts is screened by Google Cloud Vision, and every
-// screen is a PAID call (utils/moderation.js). sockets/handlers.js meters them:
-// both send paths charge a 'send_image' bucket of 10 per 60 seconds per
-// connection, and allowEvent charges the ACCOUNT USER_LIMIT_MULTIPLIER times
-// that across every connection it holds — so one account can buy at most 20
-// billed screens a minute over the socket, however many sockets it opens and
-// from however many addresses.
-//
-// The REST twins of those same sends had no per-image bucket at all. Their only
-// ceiling was apiLimiter, at 3000 per 15 minutes: 200 requests a minute, and
-// therefore up to 200 billed calls a minute, per address, with a fresh 200 for
-// every address the caller can reach us from. The FALLBACK transport was an
-// order of magnitude cheaper to abuse than the primary one it exists to back
-// up, and no test said a word about it until __tests__/imageSpendLimits.test.js.
-//
-// WHAT THIS SAVES, AND WHAT IT CANNOT SAVE. express.json() is mounted above,
-// ahead of every route AND ahead of every limiter, so by the time this runs the
-// body has already been read into memory — up to CHAT_IMAGE_MAX_BYTES plus the
-// envelope on the three image routes. A refusal here therefore does NOT save
-// the buffer; it saves the billed Vision call, the row, and the fan-out to
-// every recipient. That is the expensive part by a wide margin (a megabyte of
-// transient heap costs nothing; a Vision call is money and a stored data URL is
-// re-sent on every history read), but the buffer is genuinely not recovered and
-// no comment here should pretend otherwise. Moving this ahead of the parser
-// would recover it — and would also meter plain text messages, which arrive on
-// the same three URLs and carry no image, because nothing can tell a text
-// message from a photo before the body is parsed. Metering ordinary chat to
-// save a megabyte of heap is the wrong trade.
-//
-// The ONE exception is the avatar upload, which is multipart: its bytes are
-// buffered by multer INSIDE routes/users.js, so a refusal here does stop that
-// read, and every POST to it carries an image by definition.
+// Every photo is screened by a paid Vision call. The socket meters them per account, and this is
+// the same meter for REST. It runs after the body is parsed, so it saves the paid call and the
+// row, not the memory.
 const AVATAR_UPLOAD_ROUTE = /^\/api\/users\/upload-image\/?$/i;
 
-// Same numbers as `allowEvent(socket, 'send_image', 10, 60_000)` in
-// sockets/handlers.js — an account gets the same photo allowance over REST that
-// it gets on one socket connection, and strictly less than the 20 a minute the
-// socket transport grants the account overall. They are literals at those call
-// sites rather than exported constants, so the pairing is pinned by
-// __tests__/imageSpendLimits.test.js, which reads both files and fails if one
-// number moves without the other.
+// The same numbers as the socket's send_image bucket; imageSpendLimits.test.js holds them together.
 const IMAGE_SCREENS_PER_WINDOW = 10;
 const IMAGE_SCREEN_WINDOW_MS = 60 * 1000;
 // Verbatim the sentence the socket sends for the same refusal. The client
@@ -892,13 +580,7 @@ function carriesBilledImage(req) {
   return inbound !== null && inbound.ok === true;
 }
 
-//   * The socket keeps its own bucket, so an account holding a live connection
-//     AND using the fallback at the same time can reach the sum of the two
-//     rather than the larger. No client does that (REST is what the socket
-//     client falls back to when its connection is DOWN), and the sum is still
-//     bounded per account instead of unbounded per address, which is the hole
-//     this closes. Making it exact would mean one shared bucket, which means
-//     reaching into sockets/handlers.js's private counters from here.
+// The socket has its own bucket, so one account can reach the sum of the two.
 const imageSpendLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: IMAGE_SCREEN_WINDOW_MS,
   max: IMAGE_SCREENS_PER_WINDOW,
@@ -916,12 +598,7 @@ app.use((req, res, next) => (carriesBilledImage(req) ? imageSpendLimiter(req, re
 // applies with the same force.
 const billedAccountKey = billedImageKey;
 
-// WHAT THIS DOES AND DOES NOT BOUND. It bounds REQUESTS, not tokens, and Gemini
-// is not billed per request. It runs ahead of `authenticate`, so its job is to
-// stop a flood before it reaches the router at all; the ceiling that actually
-// bounds the invoice is the token ledger in services/birdieUsage.js, which
-// routes/ai.js charges for every single chat.sendMessage. Neither replaces the
-// other: this one is cheap and early, that one is denominated in money.
+// Stops a flood early. The ceiling on money is the token ledger in services/birdieUsage.js.
 const aiLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -931,12 +608,7 @@ const aiLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many AI requests, please slow down' },
 });
 
-// cheap and early, the same division of labour aiLimiter documents above.
-//
-// Flock Pro on the web (routes/pro.js). Each checkout makes two to four Stripe
-// calls and creates a Checkout Session, and each confirm retrieves one, so a
-// loop here spends Stripe's account-wide request budget, which checkout for
-// everybody else shares. Keyed on the account for billedImageKey's reason.
+// Each checkout makes two to four Stripe calls out of a budget every account shares.
 const proLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -989,16 +661,8 @@ const venueProfileLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many profile requests, please slow down' },
 });
 
-// The public table summary on the sensors router (GET /api/sensors/:placeId/
-// tables/summary and POST /api/sensors/tables/summaries, routes/sensors.js):
-// counts and minutes about a venue's tables for any signed-in user, read by
-// the app as a venue card opens and as a list scrolls. Each read is a scan of
-// the venue's recent seatings and readings, so it gets a ceiling of its own
-// rather than riding the shared apiLimiter bucket, sized like the other
-// public venue reads (venueSearchLimiter) and keyed on the account for the
-// reason billedImageKey states: the routes are authenticated, and an address
-// meter on an authenticated route is a meter IP rotation defeats. Mounted
-// ahead of the sensors router so it is charged before apiLimiter is.
+// The public table summaries scan recent readings, so they have their own ceiling, per account.
+// Mounted ahead of the sensors router.
 const tablesPublicLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
@@ -1052,25 +716,11 @@ app.use('/api/checkin', apiLimiter, checkinRoutes);             // NFC tap + man
 app.use('/api/waitlist', apiLimiter, waitlistRoutes);           // PUBLIC, no auth — MUST stay before the /api catch-alls
 app.use('/api/pro-offer', apiLimiter, require('./routes/proOffer')); // PUBLIC: homepage Flock Pro card, on sale or not, and the prices
 app.use('/api/public', apiLimiter, publicCrowdRoutes);          // PUBLIC, no auth — website live crowd demo (own per-IP + daily caps inside)
-// The Monday digest's unsubscribe link. NO JWT — the signed, purpose-labelled
-// token in the query string is the whole authorisation (services/venueDigest.js).
-// It belongs in THIS block for exactly the reason the block exists, and it was
-// mounted below the catch-alls instead: every emailed unsubscribe link, and
-// every RFC 8058 one-click POST from Gmail or Apple Mail, was answered
-// `401 {"error":"No token provided"}` by moderationRoutes' `router.use(authenticate)`
-// before routes/venueDigest.js ever ran. Nobody noticed because
-// __tests__/venueDigest.test.js mounts the router on a bare express app, so the
-// route works perfectly in isolation and is unreachable in the product.
+// No sign-in: the signed token in the link is the authorisation. It has to stay above the /api
+// routers that require a session, which would answer 401.
 app.use('/api/venue-digest', digestOptOutLimiter, require('./routes/venueDigest')); // Monday digest unsubscribe link (signed token, no JWT)
-// The waitlist unsubscribe link, and Resend's delivery webhook. Both belong in
-// this block for the same reason /api/venue-digest does: neither carries a JWT,
-// so mounting either below the /api catch-alls would have moderationRoutes'
-// `router.use(authenticate)` answer 401 to an emailed unsubscribe link and to
-// every bounce notification.
-//
-//   * /api/email-events — Svix-signed by Resend and verified against the RAW
-//     bytes, which is why it gets emailWebhookParser above rather than the
-//     default one.
+// Also without a session, so also above those routers. /api/email-events is checked against
+// Resend's signature, over the raw bytes.
 app.use('/api/unsubscribe', digestOptOutLimiter, require('./routes/unsubscribe'));
 // The Approve and "This wasn't me" links in the admin key approval email
 // (routes/keyApproval.js). No JWT, like the unsubscribe link above: the owner
@@ -1089,13 +739,7 @@ app.use('/api/client-crash', clientCrashLimiter, require('./routes/clientCrash')
 // ever reach the ban-tolerant `authenticateAllowBanned` this router mounts on
 // that one route, breaking the right to erasure (Apple 5.1.1(v) / GDPR).
 app.use('/api/users', apiLimiter, userRoutes);
-// /api/safety has to sit up here for the same reason. Three of its routes
-// (GET /contacts, POST /alert, POST /alert/cancel) mount authenticateAllowBanned
-// so an SOS survives a ban, and while this line sat below the catch-alls a
-// banned account's SOS was answered 403 "suspended" by moderation.js before
-// safety.js ran: no email reached any trusted contact, and an alert raised just
-// before the ban could not be stood down. Neither catch-all defines a /safety
-// path. __tests__/safetyFlow.test.js pins this position against this file.
+// Above them too: an SOS has to work for a banned account. safetyFlow.test.js holds this position.
 app.use('/api/safety', apiLimiter, safetyRoutes);     // Handles /api/safety/contacts, /api/safety/alert, etc.
 app.use('/api', apiLimiter, moderationRoutes);  // /api/reports, /api/blocks/* — before messages catch-all
 app.use('/api', apiLimiter, messageRoutes);     // Handles /api/flocks/:id/messages, /api/messages/:id/react, /api/dm/*
@@ -1116,13 +760,7 @@ app.use('/api/notifications', apiLimiter, notificationRoutes); // Handles /api/n
 app.use('/api/admin', apiLimiter, adminRoutes);               // Handles /api/admin/* (admin only)
 app.use('/api/venue-profile', venueProfileLimiter, venueProfileRoutes); // Handles /api/venue-profile (venue owners)
 app.use('/api/venue-dashboard', venueDashboardLimiter, venueDashboardRoutes); // Handles promotions, events, reviews CRUD
-// Free text, tighter: 10/hour per account. Charged on the NORMALISED path
-// (imageRoutePath), as the body parsers and the billed-image meter are: POST
-// /api/venue/advisor//question reaches the /question handler (one extra slash
-// after a mount point survives Express 4's router), and mounted at the literal
-// path this limiter never saw that spelling, which left the hour cap to
-// advisorLimiter's minute brake. The path itself or anything under it, in any
-// case, as app.use matched it.
+// 10 an hour per account, on the collapsed path, so a doubled slash cannot skip it.
 const ADVISOR_QUESTION_ROUTE = /^\/api\/venue\/advisor\/question(?:\/|$)/i;
 app.use((req, res, next) => (ADVISOR_QUESTION_ROUTE.test(imageRoutePath(req)) ? advisorQuestionLimiter(req, res, next) : next()));
 app.use('/api/venue/advisor', advisorLimiter, advisorRoutes);  // Roost: fact cards + chip chat (own limiter, see above)
@@ -1138,13 +776,8 @@ app.use((req, res) => {
 // Sentry error capture — must precede the custom error handler (B3; no-op without DSN)
 Sentry.setupExpressErrorHandler(app);
 
-// body-parser marks every error it raises with a `type` and the correct HTTP
-// status. This handler ignored both and answered 500 "Internal server error" to
-// all of them, so a photo that overran the body limit told the user the SERVER
-// had broken — a 413 reported as a 500, with wording that offers no way to
-// recover. That now reaches a person: the client toasts these strings rather
-// than console.warn-ing them. The status has to be honest and the sentence has
-// to say what to do about it. Everything else stays deliberately opaque.
+// A body that is too big or malformed is the sender's problem, and the app shows these sentences,
+// so they say what to do about it.
 const BODY_PARSER_CLIENT_ERRORS = new Set([
   'entity.parse.failed',
   'entity.verify.failed',
@@ -1179,17 +812,7 @@ app.use((err, req, res, next) => {
     return res.status(403).json({ error: 'Not allowed by CORS' });
   }
 
-  // The branch above fixed one error that was being reported as a crash. It is
-  // not the only one, and the next one along needs no new code anywhere to be
-  // reachable: EXPRESS ITSELF raises it. A `:id` route with a malformed
-  // percent-escape in the parameter — `GET /api/flocks/%ZZ`, three characters,
-  // no account, any router in this app — makes Express's own decode_param throw
-  // a URIError carrying `status = statusCode = 400`. Measured against this file
-  // on 2026-08-26, before this branch existed:
-  //
-  //     HTTP/1.1 500 Internal Server Error
-  //     [unhandled-error] GET /api/users/%ZZ user=anon: URIError: Failed to
-  //         decode param '%ZZ' ... plus the rest of the stack
+  // Express raises some 400s itself, such as a malformed % escape in a route parameter.
   const declaredStatus = Number(err && (err.status ?? err.statusCode));
   if (Number.isInteger(declaredStatus) && declaredStatus >= 400 && declaredStatus < 500) {
     console.warn(
@@ -1237,21 +860,12 @@ const io = new Server(server, {
 });
 app.set('io', io);
 
-// It is not weaker as protection in any way that matters. 200 handshakes a
-// minute from one IP is trivial load; the DoS answer is the global backstop and
-// the infrastructure, and per-ACCOUNT abuse is already capped separately by
-// MAX_SOCKETS_PER_USER. 200/min also matches the main API limiter's rate
-// (3000 per 15 minutes), which is the consistency that was missing: opening a
-// socket was two hundred times scarcer than calling the REST API.
+// The same rate as the API limiter. Sockets per account are capped by MAX_SOCKETS_PER_USER.
 const SOCKET_HANDSHAKES_PER_MINUTE = 200;
 const socketConnections = new Map();
 
-// Behind Railway's proxy every socket reports the same handshake.address (the
-// proxy's own peer address), so keying on it put ALL users in one 10/minute
-// bucket — one reconnect loop locked everyone out. Trust the same single
-// forwarding hop Express does (app.set('trust proxy', 1)): the last entry in
-// X-Forwarded-For is what our proxy appended and is the only one a client
-// can't spoof.
+// The last entry in X-Forwarded-For is the one our own proxy adds, and the only one a client
+// cannot fake. The handshake address is the proxy's, the same for everybody.
 function socketClientIp(socket) {
   const xff = socket.handshake.headers?.['x-forwarded-for'];
   if (xff) {
@@ -1323,15 +937,7 @@ const usageStore = require('./services/usageStore');
 
 // Post-boot data tasks — not schema, so not migrations.
 async function postBootTasks() {
-  // RECORD ACCESS. This is the only path in the app that grants `role='admin'`,
-  // and admin is the role that can read reported images — "sometimes from a
-  // minor's camera roll", in routes/admin.js's own words — hide content and ban
-  // accounts. It used to run under a bare `.catch(() => {})`, which meant the
-  // grant was invisible on both outcomes at once: a success wrote nothing
-  // anywhere, and a FAILURE was swallowed silently, so a boot where the promotion
-  // did not happen looked exactly like a boot where it did. The first time that
-  // matters is an incident review asking who held admin on a given day, and the
-  // answer was "no idea".
+  // The only place that grants admin, so both outcomes are logged.
   if (process.env.ADMIN_USER_IDS) {
     const ids = process.env.ADMIN_USER_IDS.split(',').map(s => parseInt(s.trim(), 10)).filter(Number.isInteger);
     if (ids.length > 0) {
@@ -1364,14 +970,8 @@ async function postBootTasks() {
 const PORT = process.env.PORT || 5000;
 
 
-//      when the global leg crosses 80%, rather than a throttled console.error
-//      nobody reads."
-//
-// THE ADMIN COST PANEL IS NOT THIS. routes/admin.js already reads several
-// statuses, and that is genuinely useful, but it is a PULL: it answers the
-// question on the day somebody thinks to ask it. A ceiling that is reached at
-// 3pm and never mentioned is discovered from the invoice, or from a user saying
-// the app stopped loading venues. This is the push half.
+// Pages somebody when a spending ceiling is close. The admin panel only shows it to a person who
+// looks.
 const MONEY_WATCH_INTERVAL_MS = 15 * 60 * 1000;
 const MONEY_WARN_FRACTION = 0.8;
 
@@ -1381,14 +981,7 @@ const moneyWatchSaid = new Map();
 
 function sayOnceToday(leg, level, day, message, extra) {
   const key = `${leg}:${level}`;
-  // THE DAY IS ONLY A DEDUPE KEY IF THERE IS ONE. moneyWatchSaid.get(key) is
-  // undefined before a leg has ever spoken, so a status reader that came back
-  // without a `day` compared equal to "already said this today" on its very
-  // first call and that leg went silent forever. All six readers return one
-  // today; the point is that a seventh that does not would turn the alarm into
-  // the thing that fails quietly, which is precisely the failure this watch
-  // exists to end. A missing day means the reader is broken, and a broken
-  // reader is a reason to talk more rather than less.
+  // No day means the reader is broken, and that is a reason to speak, not to stay quiet.
   if (typeof day === 'string' && day && moneyWatchSaid.get(key) === day) return;
   moneyWatchSaid.set(key, day);
   // The 'MONEY' token is what utils/visionBudget.js already uses, so one grep
@@ -1494,15 +1087,7 @@ async function runMoneyWatch() {
         + 'project that owns GOOGLE_PLACES_API_KEY (billing, and the '
         + 'SearchTextRequest per day quota).',
         { consecutiveFailures: h.consecutiveFailures, failingForMs: h.failingForMs, reasons: h.reasons });
-        // AND THE HALF THAT REACHES A PERSON. Both lines above are dead ends on
-        // this deployment: console.error goes to the Railway log, which carried
-        // this exact outage for five days unread, and Sentry is a no-op because
-        // SENTRY_DSN is unset (the boot log says so on every deploy). The alert
-        // (an email and a push to the admins) dedupes through ops_alert_ledger in
-        // Postgres rather than sayOnceToday's in-memory map, because migration
-        // 058 exists precisely because a restart resets that map and mails
-        // twice. That is also why this leg does not go through pageMoneyLeg:
-        // this is the one alert for this leg.
+        // Emails and pushes the admins. Its ledger is in Postgres, so a restart does not send it twice.
         await require('./services/placesOutageAlert').runPlacesOutageAlert(h);
     }
     // The photo proxy's own leg.
@@ -1648,14 +1233,7 @@ async function boot() {
     console.log(`Flock API running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
   });
 
-  // services/mlPredictor.js loads the 11 MB ONNX artifact lazily, memoised,
-  // and with a catch that guarantees a failed load degrades to the rule engine
-  // once instead of for ever. That design is right and stays. What was wrong
-  // is WHO paid for it: the load is triggered by the first request that
-  // reaches the predictor, and the app fires POST /api/crowd/batch on boot for
-  // every returning user, so after every deploy some real person's app open
-  // ate the whole session build — measured at 389 ms, inside a request that
-  // renders nothing on their first screen.
+  // Loads the forecast model now, so the first person to open the app does not wait for it.
   modelWarmKickoff = setTimeout(() => {
     try {
       require('./services/mlPredictor').init().catch(() => {});
@@ -1705,12 +1283,7 @@ async function boot() {
   // Staggered behind the other two kickoffs for the same pool-contention reason.
   venueDigestKickoff = setTimeout(digestSweep, 60 * 1000);
 
-  // Expire cached Places photos. This is a TERMS obligation and not
-  // housekeeping: caching Places content is permitted only temporarily, so a
-  // row past PHOTO_CACHE_TTL_MS has to leave the disk whether or not anything
-  // is short of space. The read path already treats an expired row as a miss;
-  // this is what makes the deletion real. Hourly, because the window is 30 days
-  // and the only cost of being an hour late is an hour.
+  // Google's terms allow Places photos to be cached only for a while, so expired ones are deleted.
   const { prunePhotoStore } = require('./services/photoStore');
   const photoPrune = () => prunePhotoStore().catch((e) => console.error('[photoStore] prune failed:', e.message));
   photoPruneInterval = setInterval(photoPrune, 60 * 60 * 1000);
@@ -1886,13 +1459,7 @@ function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-//   * Before listen(): migrate() has its own try/catch that exits 1, but
-//     postBootTasks() does not. It caught its two inner awaits when it was
-//     written; a third one added later without a .catch() would reject the
-//     whole boot, the port would never open, and the process would sit alive
-//     and idle forever. Railway's health check fails a deploy on that, but the
-//     container keeps running with nothing in the log except one
-//     [unhandledRejection] line.
+// Without this, a rejected boot leaves the process running with no port open.
 boot().catch((e) => {
   console.error('FATAL: boot failed after migrations — the process is not fully started, exiting.');
   console.error('CAUSE:', e && e.message ? e.message : e);
