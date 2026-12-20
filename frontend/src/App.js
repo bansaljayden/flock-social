@@ -3480,7 +3480,6 @@ const venueReadSaysNone = (err, role) => err?.status === 404 || (role !== 'venue
 const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Theme — shadows the outer static colors/styles with reactive versions
   const { toggleTheme, isDark, themeMode, isNightModeActive, setAutoMode } = useTheme();
-  // eslint-disable-next-line no-unused-vars
   const colors = useMemo(() => isDark ? colorsDark : colorsLight, [isDark]);
   // The keyboard's height as --kb-height on <html>, for every sheet with a field.
   useKeyboardInset();
@@ -3499,7 +3498,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     window.addEventListener('resize', check);
     return () => { clearTimeout(t); window.removeEventListener('resize', check); };
   }, [fullBleed]);
-  // eslint-disable-next-line no-unused-vars
   const styles = useMemo(() => makeStyles(colors, isDark, fullBleed), [colors, isDark, fullBleed]);
 
   // Connect WebSocket on mount
@@ -3606,7 +3604,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (parsed.length > 0) setOperatingHours(parsed);
       }
     }).catch(() => {});
-  }, [showVenueOnboarding, venueDraftOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showVenueOnboarding, venueDraftOwner]);
 
   // A tapped notification, a universal link, or a tag URL the app booted on each put the
   // person somewhere on purpose.
@@ -3683,7 +3681,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     })
       // Answered either way, so the dashboard's shapes come down (venueBootHold).
       .finally(() => setVenueBootHold(false));
-  }, [userMode, authUser?.role, venueLoginFlag]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userMode, authUser?.role, venueLoginFlag]);
 
   // Navigation
   // NFC tag URLs are flockcorp.com/checkin/<placeId>. We detect that path on
@@ -7590,7 +7588,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const fabDockBottom = useMemo(() => {
     const chrome = TAB_BAR_H + (currentTab === 'explore' ? DISCOVER_FILTER_BAR_H : 0) + FAB_DOCK_GAP;
     return `calc(var(--safe-bottom) + ${chrome}px)`;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTab]);
 
   // Corner positions for FABs, `inset` px in from the side of the screen.
@@ -7871,7 +7868,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // it.
       setCurrentScreen('venueDashboard');
     }
-  }, [authUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authUser]);
 
   // Out here it would have run once, found null, and never run again.
 
@@ -9859,7 +9856,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (loc) emitLocation(sharingLocationForFlock, loc.lat, loc.lng, myTravelRef.current);
     }, LOCATION_EMIT_MS);
     return () => clearInterval(interval);
-  }, [sharingLocationForFlock]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sharingLocationForFlock]);
 
   // The loop keeps carrying the new value.
   const reconfirmFlock = useCallback(async (flockId) => {
@@ -10786,7 +10783,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }));
       }
     }
-  }, [addMessageToFlock, authUser, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [addMessageToFlock, authUser, showToast]);
 
   // Tap-to-retry: drop the failed bubble, send the same message fresh.
   const discardFailedMessage = useCallback((flockId, failedMsg) => {
@@ -10912,7 +10909,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // And it keeps its id, so a send that had landed is not stored again.
       client_id: failedMsg.clientId || null,
     });
-  }, [transmitFlockMessage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [transmitFlockMessage]);
 
   // Send chat message — emit via WebSocket, fall back to HTTP
   const sendChatMessage = useCallback(async () => {
@@ -10944,7 +10941,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }
         : {});
     }
-  }, [selectedFlockId, transmitFlockMessage, flockReplyingTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedFlockId, transmitFlockMessage, flockReplyingTo]);
 
   const getCategoryColor = useCallback((cat) => {
     switch(cat) {
@@ -12659,7 +12656,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // The empty state is what has to be suppressed, not the data.
       .catch((err) => { if (!overtaken()) setDmsError(userMessage(err, 'Your messages are not loading right now.')); })
       .finally(() => { if (!overtaken()) setDmsLoading(false); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   loadDmConversationsRef.current = loadDmConversations;
 
   // The reconnect edge now fires only for a tick it has not handled yet, and the other
@@ -13036,7 +13033,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       reply_to_id: replyTo && !opts.noReply ? replyTo.id : null,
       reply_to: replyTo && !opts.noReply ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender, message_type: replyTo.message_type, image_url: replyTo.image_url } : null,
     });
-  }, [selectedDm, selectedDmId, dmReplyingTo, transmitDm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedDm, selectedDmId, dmReplyingTo, transmitDm]);
 
   // Tap-to-retry: drop the failed bubble, send the same payload fresh.
   const discardFailedDm = useCallback((userId, failedMsg) => {
@@ -13587,7 +13584,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     reader.onerror = () => showToast("That photo couldn't be read. Try another one.", 'error');
     reader.readAsDataURL(file);
     e.target.value = '';
-  }, [showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showToast]);
 
   const dmReactions = ['❤️', '👍', '😂', '🔥'];
 
@@ -14453,7 +14450,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (e) {
       setVenueMapState({ available: false, reason: 'load_failed', detail: servedReason(e) });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueProfile?.google_place_id, venuesToMapPins, requestCrowdScores]);
   useEffect(() => {
     if (venueTab !== 'map' || !venueProfile) return;

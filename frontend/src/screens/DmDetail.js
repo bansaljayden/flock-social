@@ -251,7 +251,7 @@ export default function DmDetail({
       window.removeEventListener('online', sample);
       window.removeEventListener('offline', sample);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   /* The rows the stream draws Two arrays, and the distinction between them is load
      bearing. */

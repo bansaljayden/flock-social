@@ -23,7 +23,6 @@ export async function fetchModel(url, { signal, onProgress } = {}) {
     const chunks = [];
     let got = 0;
     for (;;) {
-      // eslint-disable-next-line no-await-in-loop
       const { done, value } = await reader.read();
       if (done) break;
       chunks.push(value);
