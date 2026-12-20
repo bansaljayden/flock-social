@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { askedMemberIds, askedCount } = require('../lib/planAsked');
+const { askedMemberIds, askedCount, withMoreAsked } = require('../lib/planAsked');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
@@ -103,9 +103,60 @@ describe('a member who accepts live, on the plan screen', () => {
   });
 });
 
+// The invite event, lifted from App.js: Jo asks two more while Ava looks at the plan.
+describe('somebody else invites more people while the plan is open', () => {
+  const start = app.indexOf('onFlockMembersInvited((data) => {');
+  const src = `${app.slice(start, app.indexOf('}), []);', start))}})`;
+
+  const invite = (flocks, data, blocked = NO_BLOCKS) => {
+    let state = flocks;
+    let handler = null;
+    const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
+    // eslint-disable-next-line no-new-func
+    new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', src)(
+      (fn) => { handler = fn; return () => {}; }, setFlocks, withMoreAsked, { current: blocked },
+    );
+    handler(data);
+    return state;
+  };
+  const event = { flockId: 41, invitedBy: { userId: 11, name: 'Jo Park' }, invitedUserIds: [20, 21] };
+
+  test('the count goes up by the people asked, in both loaders\' shapes', () => {
+    for (const shape of [detailShape(), refreshShape()]) {
+      const [after] = invite([{ id: 41, ...shape }], event);
+      expect(askedCount(after)).toBe(7);
+      // Nobody new is going yet.
+      expect(after.members).toBe(shape.members);
+    }
+  });
+
+  test('somebody asked again after saying no is one person, and a blocked one is nobody', () => {
+    const plan = { id: 41, ...detailShape() };
+    expect(askedCount(invite([plan], { ...event, invitedUserIds: [14, 20] })[0])).toBe(6);
+    expect(askedCount(invite([plan], event, new Set(['21']))[0])).toBe(6);
+  });
+
+  test('other plans, and a plan whose people have not been read, are left as they are', () => {
+    const other = { id: 42, ...detailShape() };
+    const unread = { id: 41, memberCount: 3 };
+    expect(invite([other, unread], event)).toEqual([other, unread]);
+    expect(withMoreAsked(unread, [20], NO_BLOCKS)).toBe(unread);
+    const plan = { id: 41, ...detailShape() };
+    expect(withMoreAsked(plan, [14], NO_BLOCKS)).toBe(plan);
+    expect(withMoreAsked(plan, undefined, NO_BLOCKS)).toBe(plan);
+  });
+
+  test('the app listens for the event the server sends, by its name', () => {
+    const socket = fs.readFileSync(path.join(__dirname, '..', 'services', 'socket.js'), 'utf8');
+    const route = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'flocks.js'), 'utf8');
+    expect(socket).toMatch(/register\('flock_members_invited', callback\)/);
+    expect(route).toMatch(/'flock_members_invited', \{[^}]*invitedBy:[^}]*\},\s*invitedUserIds: invited\.map\(i => i\.user_id\)/);
+  });
+});
+
 describe('App.js keeps askedIds', () => {
   test('both roster loaders store it from the server\'s members and the block list', () => {
-    expect(app).toMatch(/import \{ askedMemberIds \} from '\.\/lib\/planAsked';/);
+    expect(app).toMatch(/import \{ askedMemberIds, withMoreAsked \} from '\.\/lib\/planAsked';/);
     const stores = app.match(/askedIds: askedMemberIds\(data\.members, blockedIdsRef\.current\)/g) || [];
     expect(stores).toHaveLength(2);
     // One in refreshFlockRoster, one in the plan screen's own read.
