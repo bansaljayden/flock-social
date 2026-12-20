@@ -9,7 +9,7 @@
 # because the form is a real <form onSubmit> with noValidate
 # (LoginScreen.js:183), so the submit button never has to be exposed from
 # under the keyboard. No hideKeyboard anywhere: on iOS it only nudges the
-# screen centre (AUDIT-2026-09-01.md, header).
+# screen centre.
 #
 # The label taps and eraseText exist for one case: a previous login attempt
 # on this same screen left text in the fields (C's login after a signup that

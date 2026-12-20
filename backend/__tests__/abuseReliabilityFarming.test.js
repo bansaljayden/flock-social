@@ -731,6 +731,6 @@ test('HELD: attendance cannot be marked on a flock that is not completed', async
   });
   assert.strictEqual(res.status, 400, res.text);
   assert.strictEqual(world.users.has(A), false);
-  // The cost of getting past this is exactly one more request (finding B).
+  // The cost of getting past this is exactly one more request.
   assertQueriesUnderstood();
 });

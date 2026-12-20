@@ -22,7 +22,7 @@
 #       The build number. The flock is named "Review night <REVIEW_RUN>" so a
 #       leftover from a failed run can never collide with the next one.
 #
-# Selector rules, from AUDIT-2026-09-01.md (read against Maestro's iOS driver):
+# Selector rules, read against Maestro's iOS driver:
 #   * text only. `id:` matches nothing in a WKWebView. An aria-label REPLACES
 #     the visible text for matching.
 #   * no `back`: it is a no-op on iOS. In-app "Back" controls are tapped by
@@ -113,8 +113,7 @@ appId: com.flockcorp.flock
     text: "Allow While Using App"
     optional: true
 - waitForAnimationToEnd
-# WebKit may add its own per-origin prompt after the system one
-# (AUDIT-2026-09-01.md, apple-2-1 58-61).
+# WebKit may add its own per-origin prompt after the system one.
 - tapOn:
     text: "Allow|OK"
     optional: true
@@ -296,8 +295,8 @@ appId: com.flockcorp.flock
     visible: "Features"
     timeout: 10000
 
-# Shot 9: the vote panel. There is no venue search in it (AUDIT-2026-09-01.md,
-# apple-2-1 111-122); it offers current votes, "Popular Chains Nearby" rows
+# Shot 9: the vote panel. There is no venue search in it; it offers current
+# votes, "Popular Chains Nearby" rows
 # (each a button whose tap casts a vote, ChatDetail.js:1805 handleQuickVote,
 # fed by the location granted in shot 5) and "Share a venue to chat". Tapping a
 # chain row is the vote; the header then reads "1 vote cast".

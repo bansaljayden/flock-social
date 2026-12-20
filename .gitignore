@@ -35,8 +35,8 @@ backend/backups/
 *.sql.gz
 *.dump
 
-# runtime upload staging. Nothing writes here since the round-12 move to
-# in-memory buffering, but if anything ever does, the file must not be
+# runtime upload staging. Uploads are buffered in memory, so nothing writes
+# here, but if anything ever does, the file must not be
 # committed — user photo UGC is not repo content.
 backend/uploads/*
 !backend/uploads/.gitkeep
