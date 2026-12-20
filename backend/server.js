@@ -3,7 +3,7 @@ require('./instrument'); // Sentry — must load before everything else (B3)
 // process has to be UTC too. After Sentry, before anything that reads a Date.
 process.env.TZ = 'UTC';
 require('dotenv').config();
-console.log('DATABASE_URL:', process.env.DATABASE_URL ? '[configured]' : '[missing]');
+console.log('DATABASE_URL:', process.env.DATABASE_URL ? '[configured]' : process.env.PGHOST ? '[not set, using PGHOST]' : '[missing]');
 
 // Refuses to start a local server against the live database.
 const RAILWAY_DB_HOST_RE = /\.(rlwy\.net|railway\.app|railway\.internal)$/i;
