@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { startsInEdgeBand } from '../../hooks/useEdgeSwipeBack';
 import './chat.css';
 import { localeTime } from '../../lib/localeFormat';
@@ -106,6 +106,10 @@ function MessageRow({
     return true;
   };
 
+  /* The row can be confirmed while the finger is down; the menu opens on what it is by then. */
+  const messageRef = useRef(message);
+  useLayoutEffect(() => { messageRef.current = message; });
+
   const fireLongPress = useCallback((source) => {
     if (!onLongPress) return;
     if (source !== 'keyboard') suppressClickRef.current = true;
@@ -113,8 +117,8 @@ function MessageRow({
     const rect = node && typeof node.getBoundingClientRect === 'function'
       ? node.getBoundingClientRect()
       : null;
-    onLongPress(message, { source, rect });
-  }, [onLongPress, message]);
+    onLongPress(messageRef.current, { source, rect });
+  }, [onLongPress]);
 
   const startPress = useCallback((x, y, source) => {
     cancelledRef.current = false;

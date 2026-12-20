@@ -46,6 +46,15 @@ export function groupRows(messages, options = {}) {
   let lastDayKey = null;
   let current = null;
 
+  /* A sent message keeps the key it was drawn under when the server's id replaces its temporary
+     one, so its photo is not loaded again and a press on it is not lost. */
+  const taken = new Set();
+  const rowKeyOf = (m) => {
+    const key = m.clientId && !taken.has(m.clientId) ? m.clientId : m.id;
+    taken.add(key);
+    return key;
+  };
+
   for (const m of rows) {
     if (m == null) continue;
 
@@ -74,10 +83,12 @@ export function groupRows(messages, options = {}) {
         firstOfDay: opensDay,
         dayLabel: opensDay ? dayLabelOf(m.sentAt, now || new Date()) : null,
         messages: [m],
+        rowKeys: [rowKeyOf(m)],
       };
       runs.push(current);
     } else {
       current.messages.push(m);
+      current.rowKeys.push(rowKeyOf(m));
     }
   }
 

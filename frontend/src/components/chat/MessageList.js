@@ -292,7 +292,7 @@ function MessageList({
       {list.length === 0 && !loadingState && emptyState}
 
       {runs.map((run) => (
-        <React.Fragment key={`${run.messages[0].id}:${run.key}`}>
+        <React.Fragment key={`${run.rowKeys[0]}:${run.key}`}>
           {run.firstOfDay && <DayDivider label={run.dayLabel} />}
           <MessageGroup
             run={run}
