@@ -1728,10 +1728,6 @@ export async function createFlock({ name, venue_name, venue_address, venue_id, v
   return data;
 }
 
-export async function deleteFlock(id) {
-  return request(`/api/flocks/${id}`, { method: 'DELETE' });
-}
-
 // Completed and cancelled flocks, newest first.
 export async function getFlockHistory() {
   return request('/api/flocks/history');
@@ -2675,18 +2671,6 @@ export async function ghostCommit(flockId) {
   return request(`/api/billing/${flockId}/ghost-commit`, { method: 'POST' });
 }
 
-export async function getVenmoLink(flockId) {
-  return request(`/api/billing/${flockId}/venmo-link`);
-}
-
-// Venmo Username
-export async function updateVenmoUsername(username) {
-  return request('/api/users/venmo-username', {
-    method: 'PUT',
-    body: JSON.stringify({ venmo_username: username }),
-  });
-}
-
 // Payment Methods (multi-provider)
 export async function updatePaymentMethods({ venmo_username, cashapp_cashtag, zelle_identifier }) {
   return request('/api/users/payment-methods', {
@@ -2722,11 +2706,6 @@ export async function getFeaturedEvents(location, interests = []) {
 // Weather forecast (5-day)
 export async function getWeatherForecast(lat, lon) {
   return request(`/api/weather/forecast?lat=${lat}&lon=${lon}`);
-}
-
-// Activity feed
-export async function getActivityFeed() {
-  return request('/api/flocks/activity');
 }
 
 // Is Birdie used at all, and how deep does a conversation go before it stops

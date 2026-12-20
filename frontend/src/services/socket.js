@@ -714,14 +714,6 @@ export function onMemberStoppedSharing(callback) {
 
 // --- Friend requests ---
 
-export function emitFriendRequest(toUserId) {
-  if (socket?.connected) socket.emit('friend_request_sent', { toUserId });
-}
-
-export function emitFriendResponse(toUserId, action) {
-  if (socket?.connected) socket.emit('friend_request_response', { toUserId, action });
-}
-
 export function onFriendRequestReceived(callback) {
   return register('friend_request_received', callback);
 }
@@ -738,18 +730,6 @@ export function onAvailabilityUpdated(callback) {
 }
 
 // --- Flock invites ---
-
-export function emitFlockInvite(flockId, invitedUserIds) {
-  if (socket?.connected) {
-    socket.emit('flock_invite', { flockId, invitedUserIds });
-  }
-}
-
-export function emitFlockInviteResponse(flockId, action) {
-  if (socket?.connected) {
-    socket.emit('flock_invite_response', { flockId, action });
-  }
-}
 
 export function onFlockInviteReceived(callback) {
   return register('flock_invite_received', callback);
