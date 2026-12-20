@@ -1050,6 +1050,8 @@ const searchThen = (name, args, finalText = 'card is up') => (_p, call) => {
   return { candidates: [{ content: { parts: [{ text: finalText }] } }] };
 };
 const stagingResult = () => sendCalls[2].message[0].functionResponse.response;
+const OAKWOOD = { place_id: 'PLACE_CLEAN', name: 'Oakwood', address: '1 Main St, Denver, CO' };
+const OAKWOOD_ON_THE_CARD = { ...OAKWOOD, lat: 39.74, lng: -104.98, rating: 4.4, photo_url: null };
 
 test('draft_flock stages a card, clamps its fields, and mutates nothing', async () => {
   sendImpl = searchThen('draft_flock', {
@@ -1060,8 +1062,8 @@ test('draft_flock stages a card, clamps its fields, and mutates nothing', async 
   assert.ok(res.body.flock_draft, 'the staged draft rides the response');
   assert.strictEqual(res.body.flock_draft.name, 'Friday tacos');
   assert.strictEqual(res.body.flock_draft.event_time, '2030-01-04T23:00:00.000Z');
-  assert.deepStrictEqual(res.body.flock_draft.venue,
-    { place_id: 'PLACE_CLEAN', name: 'Oakwood', address: '1 Main St, Denver, CO' });
+  assert.deepStrictEqual(res.body.flock_draft.venue, OAKWOOD_ON_THE_CARD, 'the plan it starts has a map');
+  assert.deepStrictEqual(stagingResult().venue, OAKWOOD, 'and the model is sent none of that');
   assert.ok(!allSql.some((q) => /^(INSERT|UPDATE|DELETE)/i.test(q)), 'the model turn writes nothing');
 });
 
@@ -1085,8 +1087,7 @@ test("a staged plan's venue is the Places row, whatever the model calls it", asy
   });
   const res = await chat();
   assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(res.body.flock_draft.venue,
-    { place_id: 'PLACE_CLEAN', name: 'Oakwood', address: '1 Main St, Denver, CO' },
+  assert.deepStrictEqual(res.body.flock_draft.venue, OAKWOOD_ON_THE_CARD,
     'the card carries a name or address the model typed rather than the one Google returned');
   assert.ok(!JSON.stringify(res.body).includes('Bad Bar'));
 });

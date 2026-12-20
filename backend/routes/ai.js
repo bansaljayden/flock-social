@@ -2419,7 +2419,13 @@ router.post('/chat',
               navigationAction = { tab: result.tab, screen: result.screen, profile_section: result.profile_section };
             }
             if (name === 'draft_flock' && result.drafted) {
-              flockDraftAction = { name: result.name, event_time: result.event_time, venue: result.venue };
+              // The plan keeps where the place is, its rating and its photo. The model is not sent them.
+              const row = result.venue && searchedPlaces.get(result.venue.place_id);
+              flockDraftAction = {
+                name: result.name,
+                event_time: result.event_time,
+                venue: row ? { ...result.venue, lat: row.lat, lng: row.lng, rating: row.rating, photo_url: row.photo_url } : result.venue,
+              };
             }
             if (name === 'add_venue_to_vote' && result.staged) {
               venueVoteAction = { flock_id: result.flock_id, flock_name: result.flock_name, venue: result.venue };
