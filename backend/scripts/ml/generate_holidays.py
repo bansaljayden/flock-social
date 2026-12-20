@@ -1,26 +1,15 @@
-"""Generate holidays.json — the shared holiday calendar for Starling.
+"""Writes holidays.json, which training and serving both read.
 
-One file consumed by BOTH the Python training pipeline and Node inference
-(parity by construction). Three layers:
+  holidays        public holidays per country, 2025 to 2028 (python-holidays)
+  party_nights    a small hand-made list
+  special_nights  nights that change how busy bars are, per country or city
 
-  holidays       — official public-holiday dates per country calendar
-                   (python-holidays pkg), 2025-2028
-  party_nights   — original small hand-curated layer (kept for compat)
-  special_nights — the 2026-08-12 per-country nightlife research, encoded:
-                   every dated night that measurably moves bar/venue demand,
-                   with direction (boost / suppress / mixed) and confidence
-                   (high / med / low). Scope key is an ISO country code
-                   (applies to every training city in that country) or a
-                   city key (layered on top; city wins on date collisions).
+effect: "boost" is busier than the same weekday, "suppress" quieter (family holidays and
+legal alcohol bans), "mixed" depends on the hour. conf says how well the date is sourced, not
+how strong the effect is.
 
-Direction semantics: "boost" = busier than the same weekday normally is,
-"suppress" = quieter (family holiday, exodus, or a LEGAL alcohol/trading
-ban — see per-entry names), "mixed" = daypart-dependent (family dinner
-kills the evening, clubs spike after midnight). Confidence reflects source
-verification in the research doc (RETRAIN.md pointer), not effect size.
-
-Run: python generate_holidays.py   (re-run yearly or when adding cities;
-2028 movable religious dates are moon-sighting estimates — refresh them.)
+Run it once a year, or after adding a city. The 2028 dates that follow the moon are
+estimates.
 """
 import json
 from datetime import date, timedelta
@@ -31,7 +20,7 @@ from dateutil.easter import easter
 
 YEARS = [2025, 2026, 2027, 2028]
 
-# Training cities → country (+ subdivision where holidays differ regionally)
+# Training cities and their country, with the region where holidays differ.
 CITY_COUNTRY = {
     'amsterdam': ('NL', None), 'austin': ('US', 'TX'), 'bangkok': ('TH', None),
     'beijing': ('CN', None), 'berlin': ('DE', 'BE'), 'boston': ('US', 'MA'),
@@ -47,10 +36,7 @@ CITY_COUNTRY = {
     'miami': ('US', 'FL'), 'tokyo': ('JP', None), 'barcelona': ('ES', 'CT'),
 }
 
-# ---------------------------------------------------------------------------
-# Movable-date tables (verified in the 2026-08-12 research; 2028 lunar dates
-# are astronomical estimates ±1-2 days)
-# ---------------------------------------------------------------------------
+# Dates that move every year. 2028 can be off by a day or two.
 CNY = {2025: date(2025, 1, 29), 2026: date(2026, 2, 17),
        2027: date(2027, 2, 6), 2028: date(2028, 1, 26)}
 SEOLLAL = {2025: date(2025, 1, 29), 2026: date(2026, 2, 17),
@@ -67,8 +53,7 @@ EID_ADHA = {2025: date(2025, 6, 6), 2026: date(2026, 5, 27),
             2027: date(2027, 5, 16), 2028: date(2028, 5, 5)}
 CHUSEOK_START = {2025: date(2025, 10, 5), 2026: date(2026, 9, 24),
                  2027: date(2027, 9, 14), 2028: date(2028, 10, 2)}  # 3-day holiday
-# Thai Buddhist holy days = legal alcohol-sales-ban days (partially relaxed for
-# licensed tourist venues since 2025-05-10; ordinary bars still banned)
+# Days when Thai bars may not sell alcohol. Some tourist venues have been exempt since May 2025.
 THAI_BAN = {
     2025: (['02-12', '05-11', '07-10', '07-11', '10-07'], 'high'),
     2026: (['03-03', '05-31', '06-01', '07-29', '07-30', '10-26'], 'high'),
@@ -76,15 +61,14 @@ THAI_BAN = {
     2028: (['03-10', '05-08', '07-06', '07-07', '10-02', '10-03'], 'low'),  # unverified est.
 }
 LOY_KRATHONG = {2025: date(2025, 11, 5), 2026: date(2026, 11, 24), 2027: date(2027, 11, 14)}
-# ADE (Amsterdam Dance Event): Wed-Sun, 3rd/4th week Oct. 2025 verified;
-# later years estimated from the same pattern.
+# Amsterdam Dance Event. 2025 is confirmed; the later years follow the same pattern.
 ADE = {2025: (date(2025, 10, 22), 'high'), 2026: (date(2026, 10, 21), 'med'),
        2027: (date(2027, 10, 20), 'med'), 2028: (date(2028, 10, 18), 'med')}
 F1_SINGAPORE = {2025: date(2025, 10, 3)}  # Fri of race weekend; fetch per year
 
 
 def nth_weekday(year, month, weekday, n):
-    """n-th <weekday> of month (Mon=0..Sun=6)."""
+    """The n-th <weekday> of a month (Mon=0..Sun=6)."""
     d = date(year, month, 1)
     d += timedelta(days=(weekday - d.weekday()) % 7)
     return d + timedelta(weeks=n - 1)
@@ -109,7 +93,7 @@ def thanksgiving(year):
 
 
 def party_nights(year):
-    """Original small layer, kept as-is for backward compatibility."""
+    """The small hand-made list."""
     tg = thanksgiving(year)
     nights = {
         'US': {
@@ -137,7 +121,7 @@ def party_nights(year):
 
 
 def special_nights():
-    """The full research layer. {scope: {date: {name, effect, conf}}}."""
+    """{scope: {date: {name, effect, conf}}}."""
     S = {}
 
     def add(scope, d, name, effect, conf):
@@ -159,7 +143,7 @@ def special_nights():
         tg = thanksgiving(y)
         nye = date(y, 12, 31)
 
-        # ---- US (all US cities) ----
+        # US
         add('US', nye, 'nye', 'boost', 'high')
         add('US', tg - timedelta(days=1), 'thanksgiving_eve', 'boost', 'high')
         add('US', date(y, 7, 3), 'july_3', 'boost', 'high')
@@ -175,7 +159,7 @@ def special_nights():
         add('US', tg, 'thanksgiving_day', 'suppress', 'high')
         add('US', e, 'easter_sunday', 'suppress', 'high')
         add('US', date(y, 1, 1), 'new_years_day', 'suppress', 'high')
-        # City-specific US
+        # US cities
         add_range('nola', carnival_fri, mardi_gras, 'mardi_gras_peak', 'boost', 'high')
         add_range('miami', date(y, 3, 8), date(y, 3, 21), 'spring_break', 'mixed', 'high')
         basel_fri = nth_weekday(y, 12, 4, 1)
@@ -186,7 +170,7 @@ def special_nights():
             add(c, pride_sun - timedelta(days=1), 'pride_saturday', 'boost', 'high')
             add(c, pride_sun, 'pride_sunday', 'boost', 'high')
 
-        # ---- GB / London ----
+        # London
         mad_fri = weekday_on_or_before(date(y, 12, 24), 4)
         add('GB', mad_fri, 'mad_friday', 'boost', 'high')
         add('GB', nye, 'nye', 'boost', 'high')
@@ -199,14 +183,14 @@ def special_nights():
         add('GB', date(y, 12, 25), 'christmas_day', 'suppress', 'high')
         add('GB', date(y, 12, 26), 'boxing_day', 'suppress', 'low')
 
-        # ---- ES: Madrid + Barcelona ----
+        # Madrid and Barcelona
         add('ES', nye, 'nochevieja', 'boost', 'high')
         add('ES', date(y, 12, 24), 'nochebuena', 'mixed', 'med')
         add('barcelona', date(y, 6, 23), 'sant_joan_eve', 'boost', 'high')
         add_range('barcelona', date(y, 9, 20), date(y, 9, 24), 'la_merce', 'boost', 'high')
         add('madrid', date(y, 5, 15), 'san_isidro', 'boost', 'med')
 
-        # ---- FR / Paris ----
+        # Paris
         add('FR', date(y, 6, 21), 'fete_de_la_musique', 'boost', 'high')
         add('FR', date(y, 7, 13), 'bastille_eve_bals', 'boost', 'high')
         add('FR', date(y, 7, 14), 'bastille_day', 'boost', 'high')
@@ -217,7 +201,7 @@ def special_nights():
         add('FR', date(y, 12, 24), 'christmas_eve', 'suppress', 'high')
         add('FR', date(y, 12, 25), 'christmas_day', 'suppress', 'high')
 
-        # ---- IT / Rome ----
+        # Rome
         add_range('IT', date(y, 8, 8), date(y, 8, 22), 'ferragosto_exodus', 'suppress', 'high')
         add('IT', nye, 'nye', 'boost', 'high')
         for eve in (date(y, 4, 24), date(y, 6, 1), date(y, 12, 7)):
@@ -225,7 +209,7 @@ def special_nights():
         add('IT', date(y, 12, 24), 'christmas_eve', 'suppress', 'high')
         add('IT', date(y, 12, 25), 'christmas_day', 'suppress', 'high')
 
-        # ---- DE / Berlin (Tanzverbot is MILD in Berlin: 04-21h only) ----
+        # Berlin, where the Good Friday dancing ban only runs from 4:00 to 21:00
         add('DE', date(y, 4, 30), 'walpurgis_night', 'boost', 'high')
         add('DE', date(y, 5, 1), 'may_day_myfest', 'boost', 'high')
         add('DE', nye, 'nye', 'boost', 'high')
@@ -233,7 +217,7 @@ def special_nights():
         add('DE', date(y, 12, 24), 'christmas_eve', 'suppress', 'high')
         add('berlin', good_friday, 'tanzverbot_karfreitag', 'suppress', 'low')
 
-        # ---- NL / Amsterdam ----
+        # Amsterdam
         kings_day = date(y, 4, 27)
         if kings_day.weekday() == 6:  # moved to the 26th when the 27th is a Sunday
             kings_day = date(y, 4, 26)
@@ -248,7 +232,7 @@ def special_nights():
         add('NL', date(y, 12, 25), 'christmas_day', 'suppress', 'med')
         add('NL', date(y, 12, 26), 'second_christmas_day', 'suppress', 'med')
 
-        # ---- TH / Bangkok ----
+        # Bangkok
         ban_days, ban_conf = THAI_BAN[y]
         for md in ban_days:
             add('TH', date(y, int(md[:2]), int(md[3:])), 'buddhist_alcohol_ban', 'suppress', ban_conf)
@@ -257,14 +241,14 @@ def special_nights():
         if y in LOY_KRATHONG:
             add('TH', LOY_KRATHONG[y], 'loy_krathong', 'boost', 'med')
 
-        # ---- CN / Beijing ----
+        # Beijing
         cny = CNY[y]
         add_range('CN', cny - timedelta(days=1), cny + timedelta(days=6), 'cny_exodus', 'suppress', 'high')
         add('CN', date(y, 12, 24), 'pingan_ye', 'boost', 'med')  # couples' date night
         add_range('CN', date(y, 10, 1), date(y, 10, 7), 'golden_week', 'mixed', 'med')
         add('CN', nye, 'nye', 'boost', 'med')
 
-        # ---- SG / Singapore ----
+        # Singapore
         add('SG', nye, 'nye', 'boost', 'high')
         add('SG', cny - timedelta(days=1), 'cny_eve_reunion', 'mixed', 'med')
         add_range('SG', cny, cny + timedelta(days=1), 'cny_closure', 'suppress', 'high')
@@ -272,13 +256,13 @@ def special_nights():
             f1 = F1_SINGAPORE[y]
             add_range('SG', f1, f1 + timedelta(days=2), 'f1_night_race', 'boost', 'high')
 
-        # ---- KR / Seoul (Christmas = couples' night out, OPPOSITE of the West) ----
+        # Seoul, where Christmas is a night out for couples
         d = date(y, 12, 1)
         while d <= date(y, 12, 28):
             if d.weekday() == 4:
                 add('KR', d, 'hoesik_friday', 'boost', 'med')
             d += timedelta(days=1)
-        # Named nights AFTER the Friday loop so they win date collisions
+        # After the Fridays, so a named night wins when dates collide.
         add('KR', date(y, 12, 24), 'christmas_eve_couples', 'boost', 'med')
         add('KR', date(y, 12, 25), 'christmas_day_couples', 'boost', 'med')
         seollal = SEOLLAL[y]
@@ -289,7 +273,7 @@ def special_nights():
         add('KR', date(y, 10, 31), 'halloween_itaewon', 'mixed', 'med')
         add('KR', date(y, 11, 11), 'pepero_day', 'boost', 'low')
 
-        # ---- JP / Tokyo (NYE is family/shrine — do NOT copy the Western prior) ----
+        # Tokyo, where New Year's Eve is spent with family
         d = date(y, 12, 1)
         while d <= date(y, 12, 28):
             if d.weekday() == 4:
@@ -301,7 +285,7 @@ def special_nights():
         add_range('JP', date(y, 8, 13), date(y, 8, 16), 'obon', 'suppress', 'med')
         add_range('JP', date(y, 4, 29), date(y, 5, 5), 'golden_week', 'mixed', 'med')
 
-        # ---- AU / Sydney (NSW restricted trading days are LEGAL bans) ----
+        # Sydney, where some holidays restrict trading by law
         add('AU', nye, 'nye', 'boost', 'high')
         add('AU', date(y, 1, 26), 'australia_day', 'boost', 'high')
         add('AU', date(y, 4, 25), 'anzac_day', 'boost', 'med')
@@ -309,7 +293,7 @@ def special_nights():
         add('AU', date(y, 12, 25), 'christmas_restricted', 'suppress', 'high')
         add('AU', nth_weekday(y, 11, 1, 1), 'melbourne_cup', 'boost', 'low')
 
-        # ---- CA / Toronto ----
+        # Toronto
         add('CA', nye, 'nye', 'boost', 'high')
         civic_mon = nth_weekday(y, 8, 0, 1)
         add_range('CA', civic_mon - timedelta(days=2), civic_mon, 'caribana_weekend', 'boost', 'high')
@@ -322,21 +306,21 @@ def special_nights():
         add('CA', date(y, 12, 25), 'christmas_day', 'suppress', 'high')
         add('CA', good_friday, 'good_friday', 'suppress', 'med')
 
-        # ---- MX / Mexico City ----
+        # Mexico City
         add('MX', date(y, 9, 15), 'grito_night', 'boost', 'high')
         add_range('MX', date(y, 10, 31), date(y, 11, 2), 'dia_de_muertos', 'boost', 'med')
         add('MX', nye, 'nye', 'mixed', 'med')
         add_range('MX', palm_sunday, e, 'semana_santa_exodus', 'suppress', 'med')
         add_range('MX', date(y, 12, 12), date(y, 12, 23), 'posada_season', 'boost', 'med')
 
-        # ---- AR / Buenos Aires ----
+        # Buenos Aires
         add('AR', date(y, 7, 20), 'dia_del_amigo', 'boost', 'high')
         add('AR', date(y, 9, 21), 'spring_students_day', 'boost', 'med')
         add('AR', date(y, 12, 24), 'nochebuena_late', 'mixed', 'med')
         add('AR', nye, 'nye_late', 'mixed', 'med')
         add('AR', good_friday, 'good_friday', 'suppress', 'low')
 
-        # ---- BR / São Paulo ----
+        # São Paulo
         add_range('BR', carnival_fri, ash_wed, 'carnival', 'boost', 'high')
         for wk in (1, 2):  # esquenta / bloco-rehearsal weekends before Carnival
             sat = carnival_fri - timedelta(days=7 * wk) + timedelta(days=1)
@@ -347,7 +331,7 @@ def special_nights():
         add('BR', date(y, 12, 24), 'christmas_eve', 'suppress', 'med')
         add('BR', date(y, 12, 25), 'christmas_day', 'suppress', 'med')
 
-        # ---- ZA / Cape Town ----
+        # Cape Town
         add_range('ZA', date(y, 12, 15), date(y, 12, 31), 'festive_season', 'boost', 'high')
         add_range('ZA', date(y, 1, 1), date(y, 1, 5), 'festive_season', 'boost', 'high')
         add('ZA', date(y, 1, 2), 'tweede_nuwe_jaar', 'boost', 'high')
@@ -355,19 +339,19 @@ def special_nights():
         add('ZA', good_friday, 'good_friday', 'suppress', 'med')
         add('ZA', date(y, 12, 25), 'christmas_day', 'suppress', 'med')
 
-        # ---- IN / Delhi + Mumbai (national dry days = LEGAL alcohol bans) ----
+        # Delhi and Mumbai: alcohol is banned on national dry days.
         for md, nm in ((date(y, 1, 26), 'dry_day_republic'), (date(y, 8, 15), 'dry_day_independence'),
                        (date(y, 10, 2), 'dry_day_gandhi_jayanti')):
             add('IN', md, nm, 'suppress', 'high')
         add('IN', nye, 'nye', 'boost', 'high')
         add('IN', DIWALI[y], 'diwali', 'mixed', 'med')
         add('IN', HOLI[y], 'holi', 'mixed', 'med')
-        # Maharashtra observes extra dry days (Mumbai only)
+        # Mumbai has extra dry days.
         add('mumbai', date(y, 4, 14), 'dry_day_ambedkar', 'suppress', 'high')
         add('mumbai', date(y, 1, 30), 'dry_day_martyrs', 'suppress', 'med')
         add('mumbai', HOLI[y], 'holi_dry_day', 'suppress', 'med')
 
-        # ---- AE / Dubai (Ramadan is liberalized since 2021: mild suppress only) ----
+        # Dubai: Ramadan has had only a mild effect since 2021.
         add_range('AE', RAMADAN_START[y], EID_FITR[y] - timedelta(days=1), 'ramadan', 'suppress', 'med')
         add_range('AE', EID_FITR[y], EID_FITR[y] + timedelta(days=2), 'eid_al_fitr', 'boost', 'med')
         add_range('AE', EID_ADHA[y], EID_ADHA[y] + timedelta(days=2), 'eid_al_adha', 'boost', 'med')

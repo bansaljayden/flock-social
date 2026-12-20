@@ -1,18 +1,7 @@
-"""The shipped graph's file names, and the one rule for reading them.
+"""Which file holds the model, and how to read it.
 
-A models directory holds crowd_model.onnx, or, for a model over GitHub's 100 MB
-per-file limit, only crowd_model.onnx.gz (the same bytes, gzipped). The rule is
-the serving code's (services/mlPredictor.js onnxSource): the plain file when it
-exists, else the .gz decompressed in memory. Every Python reader of a models
-directory goes through onnx_file() and session_source() so a .gz-only directory
-scores the same as a plain one.
-
-gzip_bytes() is the export's writer. Its output depends only on the input and
-the zlib build: level 9, mtime 0, no file name in the header, and OS byte 255,
-written by GzipFile itself rather than by gzip.compress, whose header bytes
-changed between Python versions.
-
-Standard library only, no side effects at import.
+A models folder has crowd_model.onnx, or only crowd_model.onnx.gz when the plain file is over
+GitHub's 100 MB limit. The plain one wins when both are there, as in services/mlPredictor.js.
 """
 from __future__ import annotations
 
@@ -26,7 +15,7 @@ GZ_NAME = ONNX_NAME + '.gz'
 
 
 def gzip_bytes(raw: bytes) -> bytes:
-    """Deterministic gzip of `raw`: level 9, mtime 0, empty name."""
+    """The same input always gives the same bytes."""
     buf = io.BytesIO()
     with gzip.GzipFile(filename='', mode='wb', fileobj=buf, compresslevel=9, mtime=0) as f:
         f.write(raw)
@@ -34,7 +23,7 @@ def gzip_bytes(raw: bytes) -> bytes:
 
 
 def gunzip_bytes(data: bytes) -> bytes:
-    """Decompress, checking the trailer's CRC-32 and length (gzip raises on either)."""
+    """gzip checks the length and checksum itself."""
     return gzip.decompress(data)
 
 
@@ -43,7 +32,7 @@ def sha256_hex(data: bytes) -> str:
 
 
 def onnx_file(models_dir) -> Path | None:
-    """crowd_model.onnx if it exists, else crowd_model.onnx.gz if that does, else None."""
+    """The plain file, else the .gz, else None."""
     d = Path(models_dir)
     for name in (ONNX_NAME, GZ_NAME):
         if (d / name).exists():
@@ -56,8 +45,7 @@ def has_onnx(models_dir) -> bool:
 
 
 def session_source(path):
-    """What onnxruntime.InferenceSession is given for `path`: the path string for a
-    plain .onnx, the decompressed bytes for a .gz."""
+    """What onnxruntime takes: the path of a plain file, or the unpacked bytes."""
     p = Path(path)
     if p.suffix == '.gz':
         return gunzip_bytes(p.read_bytes())

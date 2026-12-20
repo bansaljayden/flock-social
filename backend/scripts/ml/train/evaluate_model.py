@@ -1,7 +1,5 @@
-"""
-Comprehensive evaluation of the best crowd prediction model.
-Runs on validation set and geographic holdout set.
-Generates plots and SHAP analysis.
+"""Evaluate the trained model by leave-one-city-out and on the holdout cities, and draw the
+plots and the feature-importance charts.
 """
 
 import json
@@ -11,10 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-# Plotting is a diagnostic, not a deliverable. run_training.sh runs under
-# `set -e`, so an unguarded import here meant a missing plot dependency aborted
-# the whole pipeline at step 4, BEFORE the ship gate that decides whether the
-# model may be promoted. Losing a PNG is acceptable; losing the gate is not.
+# The plots are optional. A missing library must not stop the run before the release check.
 try:
     import matplotlib
     matplotlib.use('Agg')
@@ -28,11 +23,8 @@ except ImportError as _plot_err:  # pragma: no cover - environment dependent
     sns = None
 
 from features_io import load_features
-# An X kept beside features_train.pkl is refitted and predicted a row chunk at a
-# time, by the same code train_model.py fits it with.
+# The same chunked reading train_model.py uses.
 from train_model import RowChunks, city_codes, predict_rows, reads_in_chunks
-# Which rows of features_train.pkl are masked copies of realtime rows
-# (FLOCK_LIVE_MASK_COPIES=on), read where they are defined.
 from prepare_features import masked_copy_blocks, masked_copy_flags
 
 logging.basicConfig(level=logging.INFO, format='[%(levelname)s] %(message)s')
@@ -44,7 +36,6 @@ PLOTS_DIR = SCRIPT_DIR / 'plots'
 
 
 def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
-    """Compute regression metrics."""
     y_pred = np.clip(y_pred, 0, 100)
     errors = np.abs(y_true - y_pred)
     return {
@@ -59,7 +50,6 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
 
 
 def plot_residuals(y_true, y_pred, title, filename):
-    """Predicted vs actual scatter plot."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_residuals', _PLOT_IMPORT_ERROR)
         return
@@ -79,7 +69,6 @@ def plot_residuals(y_true, y_pred, title, filename):
 
 
 def plot_error_distribution(errors, title, filename):
-    """Histogram of prediction errors."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_error_distribution', _PLOT_IMPORT_ERROR)
         return
@@ -96,7 +85,6 @@ def plot_error_distribution(errors, title, filename):
 
 
 def plot_per_hour(y_true, y_pred, hours, title, filename):
-    """Average error by hour of day."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_per_hour', _PLOT_IMPORT_ERROR)
         return
@@ -117,7 +105,6 @@ def plot_per_hour(y_true, y_pred, hours, title, filename):
 
 
 def plot_per_category(y_true, y_pred, categories, title, filename):
-    """Average error by venue category."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_per_category', _PLOT_IMPORT_ERROR)
         return
@@ -136,7 +123,6 @@ def plot_per_category(y_true, y_pred, categories, title, filename):
 
 
 def plot_per_city(y_true, y_pred, cities, title, filename):
-    """Average error by city."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_per_city', _PLOT_IMPORT_ERROR)
         return
@@ -155,7 +141,6 @@ def plot_per_city(y_true, y_pred, cities, title, filename):
 
 
 def plot_feature_importance(model, feature_cols, filename, top_n=30):
-    """Feature importance bar chart."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping %s: plotting libraries unavailable (%s)', 'plot_feature_importance', _PLOT_IMPORT_ERROR)
         return
@@ -180,7 +165,7 @@ def plot_feature_importance(model, feature_cols, filename, top_n=30):
 
 
 def run_shap_analysis(model, X_sample, feature_cols):
-    """SHAP analysis on a sample of data."""
+    """SHAP values on a sample of rows."""
     if not PLOTTING_AVAILABLE:
         logger.warning('Skipping SHAP analysis: plotting libraries unavailable (%s)', _PLOT_IMPORT_ERROR)
         return
@@ -192,7 +177,6 @@ def run_shap_analysis(model, X_sample, feature_cols):
 
     logger.info('Running SHAP analysis (1000 samples)...')
 
-    # Sample 1000 rows for SHAP
     n = min(1000, len(X_sample))
     idx = np.random.RandomState(42).choice(len(X_sample), n, replace=False)
     X_shap = X_sample[idx]
@@ -200,7 +184,6 @@ def run_shap_analysis(model, X_sample, feature_cols):
     explainer = shap.TreeExplainer(model)
     shap_values = explainer.shap_values(X_shap)
 
-    # Summary plot (beeswarm)
     fig, ax = plt.subplots(1, 1, figsize=(12, 10))
     shap.summary_plot(shap_values, X_shap, feature_names=feature_cols, show=False, max_display=20)
     plt.tight_layout()
@@ -208,7 +191,6 @@ def run_shap_analysis(model, X_sample, feature_cols):
     plt.close()
     logger.info('  Saved shap_summary.png')
 
-    # Bar plot (mean absolute SHAP)
     fig, ax = plt.subplots(1, 1, figsize=(10, 8))
     shap.summary_plot(shap_values, X_shap, feature_names=feature_cols,
                       plot_type='bar', show=False, max_display=20)
@@ -217,7 +199,7 @@ def run_shap_analysis(model, X_sample, feature_cols):
     plt.close()
     logger.info('  Saved shap_bar.png')
 
-    # Dependence plots for top 5 features
+    # The five features that matter most.
     mean_abs_shap = np.abs(shap_values).mean(axis=0)
     top5_idx = np.argsort(mean_abs_shap)[-5:][::-1]
 
@@ -235,7 +217,6 @@ def run_shap_analysis(model, X_sample, feature_cols):
 def main():
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Load model
     logger.info('Loading model...')
     with open(SCRIPT_DIR / 'best_model.pkl', 'rb') as f:
         model_data = pickle.load(f)
@@ -244,11 +225,9 @@ def main():
     feature_cols = model_data['feature_cols']
     logger.info(f'Model: {model_name}, Features: {len(feature_cols)}')
 
-    # Load training features for city-based CV evaluation. An X kept beside the
-    # pickle (features_io) is memory-mapped and never loaded whole.
+    # An X beside the pickle is mapped, not loaded whole.
     train_data = load_features(SCRIPT_DIR / 'features_train.pkl', verify=True)
-    # Only the keys read below stay in memory (several GB at the third
-    # candidate's size: label_source, observed_date, category_cell_stats, ...).
+    # The other keys would take gigabytes.
     train_data = {k: v for k, v in train_data.items()
                   if k in ('X', 'y', 'cities', 'baseline', 'y_actual', 'sample_weight',
                            'label_type', 'hour', 'venue_category', 'masked_copy')}
@@ -262,16 +241,11 @@ def main():
     if is_delta:
         logger.info('Detected delta-label training. Will reconstruct absolute predictions via baseline + clamp(delta, -30, 30).')
 
-    # Per-row diagnostic keys travel INSIDE the pickle. This
-    # script used to re-read the raw 3.57M-row CSV and slice it to the length of
-    # the 2.07M-row filtered feature matrix — `train_df['hour'].values[:len(y)]`
-    # — which pairs each prediction with an unrelated row's hour. The MAE-by-hour
-    # plot, the single diagnostic that would have exposed a six-hour clock skew,
-    # was drawn on scrambled pairs. Nothing is read from the CSV any more.
+    # From the pickle, so each prediction keeps its own row's hour. The CSV has other rows.
     train_hours = train_data.get('hour')
     train_categories = train_data.get('venue_category')
 
-    # =================== CITY-BASED CV EVALUATION ===================
+    # Leave one city out.
     logger.info('\n=== Leave-One-City-Out CV Evaluation ===')
     from sklearn.base import clone
     from sklearn.model_selection import GroupKFold
@@ -289,16 +263,12 @@ def main():
 
     val_pred_all = np.full(len(y_train_all), np.nan)
     chunked = reads_in_chunks(X_train_all)
-    # Split on integer city codes when X is beside the pickle: the same folds
-    # (city_codes sorts as np.unique does) without sorting the object city column.
+    # City codes give the same folds without sorting strings.
     split_groups = city_codes(train_cities)[1] if chunked else train_cities
     for train_idx, val_idx in cv.split(X_train_all, y_train_all, groups=split_groups):
         m = clone(model)
-        # The v2.3.1 blend (weekly rows at 0.05, vendor-forecast at 0.3) IS the
-        # training regime. Refitting without it evaluated a different model.
+        # With the training weights, or this would be a different model.
         if chunked:
-            # Same booster and predictions as the in-memory branch, without
-            # copying the fold's rows (train_model.RowChunks).
             m.fit(RowChunks(X_train_all, train_idx, y_train_all, train_weight), None)
             del train_idx
             val_pred_all[val_idx] = predict_rows(m, X_train_all, val_idx)
@@ -307,14 +277,8 @@ def main():
               sample_weight=train_weight[train_idx])
         val_pred_all[val_idx] = m.predict(X_train_all[val_idx])
 
-    # Masked copies of the realtime rows (FLOCK_LIVE_MASK_COPIES=on; a pickle
-    # prepared without the switch has none). They trained in every fold above
-    # they were not held out of and were predicted out of fold. Everything this
-    # script reports from here on is measured on the ORIGINAL rows, as
-    # train_model.py measures it, so the numbers, the per-city table and the
-    # plots describe one row per reading; the two copy populations are measured
-    # apart, just below. The original rows come first (masked_copy_blocks
-    # requires that order), so the cut is a slice of each per-row array.
+    # Everything from here on is measured on the original rows, which come first. The masked
+    # copies are scored apart, just below.
     copy_blocks = masked_copy_blocks(masked_copy_flags(train_data))
     copy_metrics = None
     if copy_blocks['offset_only'] or copy_blocks['no_reading']:
@@ -351,11 +315,11 @@ def main():
             train_categories = train_categories[:n_original]
 
     if is_delta:
-        # Reconstruct absolute predictions: baseline + clamp(delta, -30, 30)
+        # The absolute score: the baseline plus the clamped delta.
         clamped_delta = np.clip(val_pred_all, -30, 30)
         val_pred_absolute = np.clip(train_baseline + clamped_delta, 0, 100)
         val_target = train_y_actual
-        # Popular_times-only baseline (the predictor we must beat by ≥5 MAE or ≥0.10 R²)
+        # The baseline alone, which the model has to beat.
         baseline_pred = np.clip(train_baseline, 0, 100)
         baseline_metrics = compute_metrics(val_target, baseline_pred)
     else:
@@ -364,7 +328,6 @@ def main():
         baseline_metrics = None
 
     val_metrics = compute_metrics(val_target, val_pred_absolute)
-    # For downstream code that still references val_pred_all + y_train_all
     val_pred_all = val_pred_absolute
     y_train_all_eval = val_target
 
@@ -376,7 +339,7 @@ def main():
     logger.info(f'Within 10 pts: {val_metrics["within_10"]}%')
     logger.info(f'Within 15 pts: {val_metrics["within_15"]}%')
 
-    # =================== POPULAR_TIMES-ONLY BASELINE COMPARISON ===================
+    # Against the baseline alone.
     if baseline_metrics is not None:
         logger.info('\n=== Popular_times-only baseline (the model must beat this) ===')
         logger.info(f'Baseline RMSE: {baseline_metrics["rmse"]}')
@@ -390,14 +353,12 @@ def main():
         logger.info(f'Model MAE: {val_metrics["mae"]} vs Baseline MAE: {baseline_metrics["mae"]} → Δ={mae_delta:+.4f} ({"WIN" if mae_delta > 0 else "LOSS"})')
         logger.info(f'Model R²:  {val_metrics["r2"]} vs Baseline R²:  {baseline_metrics["r2"]} → Δ={r2_delta:+.4f} ({"WIN" if r2_delta > 0 else "LOSS"})')
 
-        # Ship gate: MAE down ≥5 OR R² up ≥0.10
         ship = (mae_delta >= 5.0) or (r2_delta >= 0.10)
         if ship:
             logger.info(f'SHIP VERDICT: ✅ SHIP (MAE Δ={mae_delta:+.2f}, R² Δ={r2_delta:+.3f}) — meets ≥5 MAE or ≥0.10 R² gate')
         else:
             logger.warning(f'SHIP VERDICT: ❌ DO NOT SHIP (MAE Δ={mae_delta:+.2f}, R² Δ={r2_delta:+.3f}) — fails ≥5 MAE / ≥0.10 R² gate')
 
-    # Per-city CV breakdown
     logger.info('\nPer-city CV results (model vs popular_times baseline):')
     for city in unique_cities:
         mask = train_cities == city
@@ -413,7 +374,7 @@ def main():
     plot_residuals(y_train_all_eval, val_pred_all, 'City CV: Predicted vs Actual', 'val_residuals.png')
     plot_error_distribution(val_pred_all - y_train_all_eval, 'City CV: Error Distribution', 'val_error_dist.png')
 
-    # Aligned by construction: same pickle, same row order, length-checked.
+    # Same pickle, same order, and the length is checked.
     if train_hours is not None and len(train_hours) == len(y_train_all_eval):
         plot_per_hour(y_train_all_eval, val_pred_all, np.asarray(train_hours),
                       'City CV: MAE by Hour', 'val_per_hour.png')
@@ -440,15 +401,13 @@ def main():
         plot_per_city(y_train_all_eval, val_pred_all, train_cities,
                       'City CV: MAE by City', 'val_per_city.png')
 
-    # =================== HOLDOUT SET ===================
+    # The holdout cities.
     holdout_path = SCRIPT_DIR / 'features_holdout.pkl'
     holdout_metrics = None
     holdout_baseline_metrics = None
     if holdout_path.exists():
         logger.info('\n=== Holdout Set Evaluation (Geographic Generalization) ===')
-        # The holdout cities are a few hundred thousand rows: an X kept beside
-        # this pickle is read into memory, as an X inside it always was, after its
-        # SHA-256 is checked against the pickle.
+        # Small enough to load whole, after its checksum is compared.
         holdout_data = load_features(holdout_path, mmap=False, verify=True)
         X_hold, y_hold = holdout_data['X'], holdout_data['y']
         hold_cities = holdout_data.get('cities', None)
@@ -465,7 +424,7 @@ def main():
         else:
             hold_pred = np.clip(raw_hold_pred, 0, 100)
             hold_target = y_hold
-        # Update y_hold reference for downstream plots (rest of function references y_hold)
+        # The plots below read y_hold.
         y_hold = hold_target
         holdout_metrics = compute_metrics(y_hold, hold_pred)
         if holdout_baseline_metrics is not None:
@@ -482,7 +441,6 @@ def main():
         logger.info(f'Within 10 pts: {holdout_metrics["within_10"]}%')
         logger.info(f'Within 15 pts: {holdout_metrics["within_15"]}%')
 
-        # Generalization check
         rmse_ratio = holdout_metrics['rmse'] / val_metrics['rmse'] if val_metrics['rmse'] > 0 else 0
         logger.info(f'\nHoldout/Validation RMSE ratio: {rmse_ratio:.2f}')
         if rmse_ratio < 1.2:
@@ -500,15 +458,12 @@ def main():
     else:
         logger.info('No holdout data found, skipping geographic evaluation')
 
-    # =================== FEATURE IMPORTANCE ===================
     logger.info('\n=== Feature Importance ===')
     plot_feature_importance(model, feature_cols, 'feature_importance.png')
 
-    # =================== SHAP ANALYSIS ===================
     logger.info('\n=== SHAP Analysis ===')
     run_shap_analysis(model, X_train_all, feature_cols)
 
-    # =================== SAVE METRICS ===================
     meta_path = MODELS_DIR / 'model_metadata.json'
     with open(meta_path, 'r') as f:
         metadata = json.load(f)
@@ -522,19 +477,12 @@ def main():
         'label_type': label_type,
     }
     if copy_metrics is not None:
-        # Only for a matrix with masked copies: `validation` and
-        # `validation_baseline` above are its original rows, these are the copies.
+        # Only for a matrix with masked copies.
         metadata['evaluation']['validation_masked_copies'] = copy_metrics
     if baseline_metrics is not None:
         mae_delta = baseline_metrics['mae'] - val_metrics['mae']
         r2_delta = val_metrics['r2'] - baseline_metrics['r2']
-        # This used to be written as metadata['ship_gate'], in a third
-        # incompatible shape ({mae_improvement, r2_improvement, pass}) and
-        # measured on the VALIDATION split rather than the holdout. Running this
-        # script after quick_eval.py therefore clobbered the real verdict — and
-        # mlPredictor.init() now honors that verdict, so a clobber would drop
-        # every user back to the rule engine. quick_eval.py owns 'ship_gate';
-        # this is a diagnostic under its own key.
+        # Under its own key: 'ship_gate' belongs to quick_eval.py, and the server acts on it.
         metadata['validation_baseline_delta'] = {
             'mae_improvement': round(mae_delta, 4),
             'r2_improvement': round(r2_delta, 4),

@@ -1,34 +1,11 @@
-"""The per-fold category baseline refit, checked against a held-out population.
+"""The category baselines refitted for each fold (train_model.FoldCategoryBaselines).
 
-WHY THIS FILE EXISTS. `category_baseline` and `refined_category_baseline` are
-means of the label. prepare_features fits them on the whole training frame and
-train_model's GroupKFold then holds out one city per fold, so a held-out city had
-already contributed to the cells its own rows are scored against — the reported
-cross-validation number came out optimistic. train_model.FoldCategoryBaselines
-rebuilds both maps from each fold's own training cities to close that.
+They are averages of the label, so a held-out city must not have helped build them. Two ways
+of doing this wrong look right at first: one map per city computed once, and averages taken
+after the serving filter. Leaving out no city has to give back the shipped columns exactly,
+and that test catches the second.
 
-Two ways to get it wrong were already measured, and both pass the check you would
-naturally reach for:
-
-  * A leave-one-city-out map computed ONCE (each row reading
-    (cell_sum - own_city_sum) / (cell_n - own_city_n)) is about six times worse
-    than the leak it removes, because the feature then varies by city inside a
-    fold and a tree can invert it back to the held-out city's own label level.
-    It passes a label-perturbation invariance check.
-  * Aggregating the per-fold statistics AFTER the serving-population filter,
-    while the map they replace is fitted BEFORE it, moved the feature ~9.3 points
-    on 99.9% of the shipped corpus's rows, against ~0.17 for the leak itself. The
-    resulting number is not a corrected number; it describes a model whose
-    category feature is not the one shipped.
-
-So the property tested here is not invariance. It is exact reproduction against
-a held-out population: hold out NO city, and the rebuilt columns must equal the
-shipped columns bit for bit. Everything else — the smoothing, the rounding, the
-two fallbacks, the population — is downstream of that one equality, which is why
-`test_negative_control_old_population` deliberately rebuilds the statistics the
-old way and requires this suite to catch it.
-
-Run: python test_fold_category_baselines.py     (no pytest needed)
+Run:  python test_fold_category_baselines.py
 """
 import sys
 import traceback
@@ -52,14 +29,8 @@ CATEGORIES = ['bar', 'cafe', 'club']
 
 
 def make_frame(seed=7):
-    """A corpus with the two properties that make this test able to fail.
-
-    1. Rows with `baseline_busyness == 0`. The serving-population filter drops
-       them, so the pre-filter and post-filter label distributions genuinely
-       differ — they are given a deliberately different busyness level, which is
-       what makes the population confound visible instead of theoretical.
-    2. Per-city label offsets, so removing a city from a cell actually moves that
-       cell's mean and a fold map is not trivially the whole-frame map.
+    """A frame on which a mistake shows: rows without a baseline, at another busyness level, and
+    cities that differ from each other.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -89,11 +60,8 @@ def make_frame(seed=7):
 
 
 def build_everything(seed=7, aggregate_after_filter=False):
-    """The real pipeline, start to finish, on a frame small enough to reason about.
-
-    `aggregate_after_filter` reproduces the design this replaced: statistics
-    fitted on the serving population rather than on the frame the shipped map is
-    fitted on. It exists so the suite can prove it catches that.
+    """The real pipeline on a small frame. `aggregate_after_filter` makes the mistake on
+    purpose.
     """
     df = make_frame(seed)
     df, _maps = add_baseline_features(df)
@@ -114,11 +82,8 @@ def build_everything(seed=7, aggregate_after_filter=False):
     return df, rows, X, feature_cols, fc, stats
 
 
-# ---------------------------------------------------------------------------
-
-
 def test_no_city_held_out_reproduces_the_shipped_columns():
-    """The whole design in one equality. Not close — equal."""
+    """Equal, not close."""
     _df, rows, X, _cols, fc, _stats = build_everything()
     assert fc.active, fc.reason
     worst = fc.verify_reproduces_shipped(X)
@@ -127,11 +92,7 @@ def test_no_city_held_out_reproduces_the_shipped_columns():
 
 
 def test_negative_control_old_population():
-    """Fitting the statistics on the filtered frame must be REFUSED, not reported.
-
-    Without this, the suite would pass on a pipeline whose "leak-corrected"
-    number is dominated by a population change fifty times the leak.
-    """
+    """Averages taken from the filtered frame have to be refused."""
     _df, _rows, X, _cols, fc, _stats = build_everything(aggregate_after_filter=True)
     try:
         fc.verify_reproduces_shipped(X)
@@ -145,10 +106,7 @@ def test_negative_control_old_population():
 
 
 def test_fold_map_drops_exactly_the_held_out_city():
-    """A fold's cell equals the mean over the OTHER cities, computed independently.
-
-    Recomputed here from the frame with pandas rather than from the sums the
-    implementation uses, so an error in the sums cannot cancel itself out.
+    """A fold's cell equals the average over the other cities, worked out again from the frame.
     """
     df, _rows, _X, _cols, fc, stats = build_everything()
     held = CITIES[1]
@@ -160,9 +118,7 @@ def test_fold_map_drops_exactly_the_held_out_city():
     cells = stats['category']['cells']
     row_cell = np.asarray(stats['category']['row_cell'], dtype=np.int64)
 
-    # Check an UNSMOOTHED interior comparison is impossible (the coarse map is
-    # smoothed), so verify the smoothing inputs instead: every cell the fold map
-    # is built from must be the other-cities mean.
+    # The map is smoothed, so compare what goes into the smoothing.
     for idx in (0, len(cells) // 2, len(cells) - 1):
         key = cells[idx]
         want = expected_cells.loc[(key[0], int(key[1]), int(key[2]))]
@@ -172,7 +128,7 @@ def test_fold_map_drops_exactly_the_held_out_city():
         assert abs(got_mean[idx] - want) < 1e-9, (
             f'cell {key}: fold mean {got_mean[idx]} != other-cities mean {want}')
 
-    # And the applied column is finite everywhere, one value per cell.
+    # One finite value per cell.
     assert np.isfinite(coarse).all()
     order = np.argsort(row_cell, kind='stable')
     sc, sv = row_cell[order], coarse[order]
@@ -184,7 +140,7 @@ def test_fold_map_drops_exactly_the_held_out_city():
 
 
 def test_fold_map_actually_moves_the_feature():
-    """If holding a city out changed nothing, the refit would be decoration."""
+    """Holding a city out has to change something."""
     _df, _rows, X, _cols, fc, _stats = build_everything()
     j = fc.col_index['category_baseline']
     shipped = np.asarray(X[:, j], dtype=np.float64)
@@ -198,7 +154,7 @@ def test_fold_map_actually_moves_the_feature():
 
 
 def test_v1_statistics_are_refused():
-    """An old pickle must stop the run, not silently produce the wrong number."""
+    """An old pickle stops the run."""
     _df, rows, _X, cols, _fc, stats = build_everything()
     old = dict(stats)
     old.pop('version')
@@ -213,7 +169,7 @@ def test_v1_statistics_are_refused():
 
 
 def test_misaligned_row_indexes_are_refused():
-    """Positional indexes from a different row order are the silent failure."""
+    """Row positions from another order are refused."""
     _df, rows, _X, cols, _fc, stats = build_everything()
     broken = {k: (dict(v) if k in ('category', 'refined') else v)
               for k, v in stats.items()}
@@ -229,9 +185,7 @@ def test_misaligned_row_indexes_are_refused():
 
 
 def test_refined_falls_back_to_the_coarse_value():
-    """add_baseline_features fills a missing refined cell with the row's coarse
-    value, not the global mean. A fold that loses a refined cell must do the same
-    or the two features drift apart exactly where the data is thinnest."""
+    """A missing refined cell takes the row's category value, as in add_baseline_features."""
     _df, _rows, _X, _cols, fc, stats = build_everything()
     held = CITIES[0]
     cols = fc.columns_for_fold(held)

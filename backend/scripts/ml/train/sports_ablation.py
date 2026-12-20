@@ -1,40 +1,13 @@
-"""The free SportsDB ablation (2026-08-30).
+"""Do the game-night features make the forecast better?
 
-Answers ONE question with the data already paid for: do the game-night
-features reduce error on the frozen corpus, measured the way the ship gate
-measures?
+Run:  python sports_ablation.py, after prepare_features.py with FLOCK_SPORTS_FEATURES=1
 
-    python sports_ablation.py          (from backend/scripts/ml/train/)
+The same model is fitted twice on the same rows, with and without the sports columns. Both
+train on rows up to 2026-03-28 and every weekly row, and are scored on later live rows in
+Pennsylvania. The holdout cities are far from every tracked arena, so their columns are all
+zero: there the two fits should come out equal.
 
-Prerequisites: prepare_features.py has been re-run with
-FLOCK_SPORTS_FEATURES=1 in the environment AFTER sports_events.csv existed,
-so the pickles carry the sports_* columns and observed_date. The flag exists
-because the sports family is ablation-only: a normal retrain must never
-featurise columns serving cannot compute. This
-script fits the SAME model twice on the SAME rows, identical fixed
-hyperparameters (the v2.3.0 search values every shipped model has carried
-since), differing only in whether the sports columns are visible.
-
-THE SPLIT IS FORWARD IN TIME AND THE EVAL SLICE IS PA, deliberately: the
-geographic holdout (miami, tokyo, barcelona) is exactly where the
-market-gated sports features are all zero by design, so it can measure only
-noise for this family. Instead both models fit on every row dated at or
-before the house prequential cutoff (2026-03-28, the same date the qmap's
-confidence figure was measured on) plus all undated weekly rows, and are
-scored on PA realtime served rows AFTER the cutoff, date-block
-bootstrapped. The geographic holdout still runs as a NO-HARM check: sports
-columns are all zero there, so the two fits should land within noise of
-each other, and a real gap would mean the family disturbs cities it cannot
-describe.
-
-No API is touched, nothing ships, nothing is exported: this is a
-measurement, and RETRAIN.md's sequencing says the $9/mo gets cancelled if
-it earns nothing.
-
-The quantile map is DISARMED for both fits on purpose: it was fitted on the
-incumbent's output distribution and applying it to two fresh fits would
-measure the map's interaction with each, not the features' skill. Raw
-reconstruction, same on both sides, is the honest comparison.
+Nothing is exported. The score map is off, because it was fitted on another model.
 """
 
 import os
@@ -51,9 +24,7 @@ from prepare_features import refuse_masked_copies  # noqa: E402
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# The registered recipe, train_model.FIXED_PARAMS (source fixed_from_v2.3.0_search),
-# which every shipped model from v2.3.0 to v2.6.0 carried. The size switches do not
-# reach this script (main() refuses them), so its numbers describe this size.
+# The same values as train_model.FIXED_PARAMS; a test keeps them equal.
 PARAMS = {
     'n_estimators': 800, 'max_depth': 8, 'learning_rate': 0.01,
     'subsample': 0.9, 'colsample_bytree': 0.8, 'min_child_weight': 7,
@@ -83,21 +54,18 @@ def fit(X, y, w, label):
 
 
 def main():
-    # The trainer's size switches (FLOCK_MAX_DEPTH, FLOCK_N_ESTIMATORS) do not
-    # reach this experiment, which fits the registered size only; refuse them
-    # rather than report a number measured at a size nobody asked for.
+    # This experiment fits the registered size only.
     for var in ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS'):
         if var in os.environ:
             raise SystemExit(f'{var} is set, but {os.path.basename(__file__)} fits the '
                              'registered size only (800 trees, depth 8). Unset it to run.')
     tr = load_features(os.path.join(SCRIPT_DIR, 'features_train.pkl'))
     if x_is_external(tr):
-        # The two fits copy most of X into memory; a frame whose X had to live
-        # beside the pickle (features_io) is the size this experiment cannot hold.
+        # Both fits need X in memory.
         raise SystemExit(f'features_train.pkl keeps X beside it ({tr.get("X_file")}): '
                          'sports_ablation.py fits in memory and does not support that '
                          'layout. Run it on a frame that keeps X in the pickle.')
-    # Its fits and its forward split read every pickle row as one source row.
+    # Every pickle row is read as one source row.
     refuse_masked_copies(tr, 'sports_ablation.py')
     ho = load_features(os.path.join(SCRIPT_DIR, 'features_holdout.pkl'), mmap=False, verify=True)
 
@@ -168,8 +136,7 @@ def main():
     else:
         print('  (too few eval dates; bootstrap skipped, point estimates only)')
 
-    # No-harm check on the geographic holdout, where every sports column is
-    # zero by the market gate.
+    # The holdout cities, where nothing should change.
     rt_ho = realtime_flags(ho) == 1
     served_ho = ho['baseline'] > 0
     hmask = rt_ho & served_ho
@@ -179,7 +146,7 @@ def main():
     print(f'\n  no-harm (geo holdout, sports all zero, {int(hmask.sum())} rows): '
           f'MAE {metrics(hy, hwo)["mae"]:.3f} -> {metrics(hy, hw)["mae"]:.3f}')
 
-    # Where the trees actually spent the sports columns, for color.
+    # Which sports columns the trees used.
     gains = m_with.get_booster().get_score(importance_type='gain')
     by_col = {}
     for k, v in gains.items():

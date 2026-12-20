@@ -1,62 +1,11 @@
-"""The streamed preparation writes what main() writes, checked on a synthetic export.
+"""The streamed preparation has to write exactly what main() writes.
 
-WHY THIS FILE EXISTS. A training export of tens of millions of rows does not fit
-this project's training PC as one frame, so above FLOCK_PREP_STREAM_MIN_ROWS
-rows (or with FLOCK_PREP_STREAM=1) prepare_features.main() hands the run to
-main_streamed(), which reads the CSV in slices of FLOCK_PREP_CHUNK_ROWS rows and
-writes X to a memory-mapped .npy beside features_train.pkl. Nothing about that
-may change a number. A slice can answer differently from the whole frame in
-three quiet ways: pandas infers a column's type per parser chunk (review_count
-int64 in one chunk and float64 in the next; a cell key '5' or '5.0'), a sum
-taken in a different order, and a value_counts tie broken by a different first
-appearance. The export built here holds each of those traps on purpose, across
-three 16,384-row parser chunks, and both preparations run on it:
-model_metadata.json and features_holdout.pkl must be byte-identical, and every
-key of features_train.pkl equal (X compared bit for bit, read through
-features_io.load_features). With X put back inline, features_train.pkl must be
-the in-memory bytes too, which holds only while every string column shares its
-str objects as the in-memory frame's do: pickle writes a string once per object,
-and one object per row would add tens of GB to loading a 90-million-row pickle.
+An export too large for one frame is read in slices by main_streamed(). A slice can go wrong
+quietly: pandas may give a column another type, a sum may run in another order, or a tie may
+be broken by another first value. The export made here holds all three on purpose, and every
+output is compared value by value, also against stored checksums of the in-memory run.
 
-The traps: a weekly-only first parser chunk (observed_date, label_source and
-temperature all empty there, so float64 in that chunk and str or float in the
-whole read); review_count missing in the second chunk only and price_level in
-the third; day_of_week written '3.0' in the second chunk; a column holding
-numbers in one chunk and words in another (object in the whole read); 36
-Google types with near-equal counts so the top 30 is decided by ties;
-legacy event types and holdout cities with tied counts; venues whose rows
-cross every slice boundary; realtime and weekly rows interleaved; live runs
-across slice boundaries; live dates on both sides of the time-holdout cutoff;
-an always-zero venue and one that is always zero only once its held-out row
-is cut. Each runs with slices smaller and larger than a parser chunk, as a
-final refit, and with cold_outdoor constant (dropped before X is written). A
-fourth export moves the newest live reading into a holdout city, where only a
-cutoff that reads the holdout too (main() reads both frames) keeps the training
-rows of the days between the two dates.
-
-Both preparations share their per-row functions, so a change to one of those
-(a smoothing coefficient, say) would move both alike and pass every comparison
-above. The in-memory outputs are therefore also pinned to GOLDENS: a SHA-256 of
-every value, key by key (X's bytes, each array's dtype, shape and bytes, each
-string, the metadata JSON), written by the code from before the streamed path
-(prepare_features.py at 4b75d34d) on these same exports. A value that moves
-fails the check, naming the key, while numpy and pandas are the versions the
-goldens record. Under other versions a moved value is reported as SKIP, not
-FAIL, since a library can change a number without this code changing; rewrite
-the goldens from the pre-refactor code under the new versions to pin it again:
-
-    git show 4b75d34d:backend/scripts/ml/train/prepare_features.py > <dir>/pf_ref.py
-    python test_stream_prep.py --write-goldens <dir>/pf_ref.py
-
-The streamed mode runs only under a pandas in PREP_STREAM_PROVEN_PANDAS
-(requirements.txt pins it): this suite is the proof for a version, so it must
-pass under it before the version is added. Under pandas 2.2.3 it does not
-(TrainingCsv types a True/False column differently from read_csv). The order of
-tied counts is the one part checked against both: pandas 3 sorts value_counts()
-stably and pandas 2 does not, and ValueTally must give the running version's
-order at the top-30 boundary of the Google types.
-
-Run: python test_stream_prep.py     (no pytest needed; about a minute)
+Run:  python test_stream_prep.py
 """
 import csv
 import gc
@@ -87,8 +36,7 @@ import prepare_features as pf  # noqa: E402
 
 HERE = Path(__file__).parent
 GOLDENS = HERE / 'test_stream_prep_goldens.json'
-# Each module's DROPPED_FEATURES and DROP_REASONS as imported: main() adds to
-# both, so every run starts from these.
+# main() adds to these, so every run starts from a copy.
 INITIAL = {id(pf): (set(pf.DROPPED_FEATURES), dict(pf.DROP_REASONS))}
 TYPES = [f't{k:02d}' for k in range(36)]
 CITIES = {'philly': (39.95, -75.16), 'nyc': (40.73, -73.99), 'lehigh': (40.60, -75.47)}
@@ -101,7 +49,8 @@ def _dow(d: date) -> int:
 
 def write_export(folder: Path, cold: bool = True, late_holdout_live: date = None) -> None:
     """training_data.csv (40,000 rows), holdout_data.csv, sports_events.csv and holidays.json.
-    With late_holdout_live, the holdout's last live row is moved to that date."""
+    late_holdout_live moves the holdout's last live row to that date.
+    """
     rng = np.random.default_rng(20261125)
     venues = []
     for vid in range(1, 121):
@@ -131,7 +80,7 @@ def write_export(folder: Path, cold: bool = True, late_holdout_live: date = None
             continue
         seen.add((v['venue_id'], d, h))
         realtime.append((v, d, h))
-    # Live runs: one venue-day of identical consecutive-hour readings, kept apart in the file.
+    # One venue and day of equal readings in a row, spread over the file.
     rows = [('w', v, s) for v, s in chunk0]
     tail = [('w', v, s) for v, s in rest_weekly] + [('r', v, (d, h)) for v, d, h in realtime]
     tail = [tail[i] for i in rng.permutation(len(tail))]
@@ -241,8 +190,7 @@ def write_export(folder: Path, cold: bool = True, late_holdout_live: date = None
 
 
 def run(folder: Path, stream: bool, chunk_rows: int = 0, refit: Path = None, module=pf) -> Path:
-    """One preparation of the export in `folder` by `module` (this prepare_features
-    unless given); its outputs moved to a fresh folder."""
+    """One preparation of `folder`, its outputs moved to a fresh folder."""
     models = folder.parent / 'models'
     models.mkdir(exist_ok=True)
     (models / 'model_metadata.json').unlink(missing_ok=True)
@@ -275,7 +223,7 @@ def run(folder: Path, stream: bool, chunk_rows: int = 0, refit: Path = None, mod
 
 
 def same(a, b, path='') -> None:
-    """Equal value, type and dtype, recursively; NaN equals NaN."""
+    """Equal value, type and dtype all the way down; NaN equals NaN."""
     assert type(a) is type(b), f'{path}: {type(a).__name__} vs {type(b).__name__}'
     if isinstance(a, dict):
         assert list(a) == list(b), f'{path}: keys {list(a)} vs {list(b)}'
@@ -317,9 +265,7 @@ def compare(default: Path, streamed: Path) -> None:
     for k in (features_io.X_FILE_KEY, features_io.X_SHAPE_KEY, features_io.X_SHA_KEY):
         s.pop(k)
     same(d, s, 'features_train')
-    # The string columns share str objects exactly as main()'s do (pickle writes
-    # a str once per object), so with X put back inline the bytes are main()'s.
-    # X takes y's dtype object: in one pickle every float32 array shares one.
+    # The string objects are shared as in main()'s pickle, so the bytes have to match too.
     x_keys = (features_io.X_FILE_KEY, features_io.X_SHAPE_KEY, features_io.X_SHA_KEY)
     rebuilt = {'X': X_s.view(raw['y'].dtype), **{k: v for k, v in raw.items() if k not in x_keys}}
     assert pickle.dumps(rebuilt) == (default / 'features_train.pkl').read_bytes(), \
@@ -329,7 +275,7 @@ def compare(default: Path, streamed: Path) -> None:
 
 
 class Export:
-    """One synthetic export in a temporary folder, removed when the run ends."""
+    """One made-up export in a temporary folder."""
 
     def __init__(self, **kwargs):
         self.root = Path(tempfile.mkdtemp(prefix='stream_prep_'))
@@ -342,8 +288,6 @@ class Export:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
-# The exports (write_export's arguments), and the in-memory runs GOLDENS pins:
-# (export, a final refit?).
 VARIANTS = {'cold': {}, 'warm': {'cold': False}, 'late': {'late_holdout_live': date(2025, 12, 5)}}
 GOLDEN_RUNS = {'cold': ('cold', False), 'cold_refit': ('cold', True), 'warm': ('warm', False),
                'late': ('late', False)}
@@ -358,11 +302,10 @@ def export(variant='cold') -> Export:
 
 
 def gated_metadata(e: Export) -> Path:
-    """The passed gated run a final refit names."""
+    """The passed run a final refit names."""
     gated = e.root / 'gated_metadata.json'
     if not gated.exists():
-        # With the label-trust record a run prepared under the current
-        # quarantine carries; without it the refit is refused.
+        # Without this record the refit is refused.
         trust = {'quarantine': {'quarantine_sha256': features_io.quarantine_sha256(), 'policy': 'refuse'},
                  'repetition': {'policy': 'refuse'}}
         gated.write_text(json.dumps({'ship_gate': {'overall_pass': True}, 'model_version': 'v-test',
@@ -371,7 +314,7 @@ def gated_metadata(e: Export) -> Path:
 
 
 def in_memory(name: str, module=pf) -> Path:
-    """The in-memory outputs of GOLDEN_RUNS[name] by `module`, prepared once."""
+    """The in-memory outputs of GOLDEN_RUNS[name], made once."""
     key = (name, id(module))
     if key not in IN_MEMORY:
         variant, refit = GOLDEN_RUNS[name]
@@ -381,14 +324,11 @@ def in_memory(name: str, module=pf) -> Path:
 
 
 class Skip(Exception):
-    """A check that cannot decide here; main() reports it apart from passes and failures."""
+    """This check cannot decide here; main() counts it apart."""
 
 
 def test_both_paths_refuse_an_export_holding_a_quarantined_reading_before_writing_anything():
-    # The label quarantine (check_label_trust) is called by main()
-    # itself, before either path reads a row: one live row moved into the
-    # window must stop the in-memory run and the streamed run alike, with no
-    # pickle and no metadata left behind.
+    # One live row inside a listed week has to stop both paths, with nothing written.
     e = Export(**VARIANTS['cold'])
     try:
         path = e.train / 'training_data.csv'
@@ -424,7 +364,7 @@ def test_a_prepared_run_records_its_label_trust():
 
 
 def _canon(v, h) -> None:
-    """Feed `v` to the hash `h` as type, dtype, shape and exact value, recursively."""
+    """Feed `v` to the hash by type, dtype, shape and value."""
     if isinstance(v, np.ndarray):
         h.update(f'ndarray {v.dtype.str} {v.shape}|'.encode())
         if v.dtype.kind == 'O':
@@ -460,20 +400,15 @@ def fingerprint(v) -> str:
 
 
 def digest(out: Path) -> dict:
-    """{name: SHA-256} for model_metadata.json and every key of both pickles."""
+    """{name: SHA-256} for the metadata and every key of both pickles."""
     meta = json.loads((out / 'model_metadata.json').read_text(encoding='utf-8'))
     if 'final_refit' in meta:
         meta['final_refit']['gated_metadata_path'] = '<gated_metadata.json>'   # a temporary folder
-        # The fixture's gated file gained its label-trust record on 2026-11-27,
-        # which moves its SHA-256 and nothing the refit prepares; the goldens
-        # were written against the file as it was before (gated_metadata).
+        # The checksums were written before the gated file had its label record.
         meta['final_refit']['gated_metadata_sha256'] = hashlib.sha256(
             json.dumps({'ship_gate': {'overall_pass': True}, 'model_version': 'v-test'}).encode('utf-8')).hexdigest()
-    # label_trust is written by check_label_trust, which the
-    # pre-refactor code never ran; its values are pinned in
-    # test_label_quarantine.py. With it set aside, every other byte still has
-    # to match the goldens, except the sentences that explain a constant
-    # column: which columns have one is pinned, the wording is not.
+    # test_label_quarantine.py covers label_trust. The sentences that explain a constant column
+    # may change; which columns have one may not.
     contract = meta.get('corpus_contract', {})
     contract.pop('label_trust', None)
     if 'dead_slots' in contract:
@@ -481,7 +416,6 @@ def digest(out: Path) -> dict:
     got = {'model_metadata.json': hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()}
     for f in ('features_train.pkl', 'features_holdout.pkl'):
         data = features_io.load_features(out / f, mmap=False)
-        # The label-trust stamp is pinned in test_label_quarantine.py.
         got.update({f'{f}:{k}': fingerprint(v) for k, v in data.items() if k != features_io.LABEL_TRUST_KEY})
     return got
 
@@ -491,13 +425,12 @@ def library_versions() -> dict:
 
 
 def write_goldens(reference: Path) -> None:
-    """GOLDENS from the in-memory outputs of `reference`, the pre-refactor prepare_features.py."""
+    """Write GOLDENS from the in-memory outputs of `reference`."""
     spec = importlib.util.spec_from_file_location('prepare_features_reference', reference)
     ref = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ref)
     assert not hasattr(ref, 'main_streamed'), f'{reference} already has the streamed path'
     INITIAL[id(ref)] = (set(ref.DROPPED_FEATURES), dict(ref.DROP_REASONS))
-    # The reference is older than the label-trust stamp, and every export here is synthetic.
     os.environ[features_io.QUARANTINE_ENV] = 'true'
     try:
         runs = {name: digest(in_memory(name, ref)) for name in GOLDEN_RUNS}
@@ -565,12 +498,8 @@ def test_value_tally_counts_and_breaks_ties_as_value_counts_does():
 
 
 def test_value_tally_orders_ties_at_the_top_30_boundary_as_this_pandas_value_counts_does():
-    # pandas 3 sorts value_counts() stably, pandas 2 with numpy's quicksort, and
-    # the two disagree on which tied type makes the top 30. One case: 36 types
-    # first seen t00..t35 with counts default_rng(0).integers(1, 5, 36), where
-    # pandas 2.2.3 keeps t08 and a stable sort t05. The tally must give this
-    # pandas' order, on the rows the in-memory path counts (a Series built from
-    # a list, as fit_venue_features builds it, and a column as read), in slices.
+    # pandas 2 and 3 order equal counts differently, which changes the top 30 types. The tally
+    # has to give this pandas' order.
     def rows_for(keys, counts, rng):
         first = list(keys)   # each value's first appearance, in this order
         rest = [k for k, c in zip(keys, counts) for _ in range(int(c) - 1)]
@@ -611,8 +540,7 @@ def test_median_of_counts_is_series_median():
 
 def test_string_columns_that_stopped_sharing_objects_are_made_to_share():
     words = ['philly', 'nyc', 'lehigh']
-    # One str object per row (each join builds a new one), as a slice that built
-    # its own strings would leave.
+    # One string object per row, as slices that build their own strings would leave.
     rows = np.array([''.join(list(words[i % 3])) if i % 7 else np.nan for i in range(700)], dtype=object)
     per_row = pd.array(rows, dtype='str')
     assert len({id(v) for v in np.asarray(per_row, dtype=object) if isinstance(v, str)}) > 500
@@ -643,7 +571,6 @@ def test_the_mode_is_chosen_by_row_count_unless_set():
 
 
 def test_the_streamed_mode_refuses_a_pandas_it_has_not_been_proven_under():
-    # This suite is the proof, so it must itself run under a proven pandas.
     pf.require_proven_pandas(pd.__version__)
     for version in ('2.2.3', '3.1.0'):
         try:
@@ -693,12 +620,8 @@ def test_streamed_equals_in_memory_when_cold_outdoor_is_constant_and_dropped():
 
 
 def test_the_cutoff_counts_a_live_reading_that_only_a_holdout_city_has():
-    # main() takes the time holdout's cutoff from the newest live reading of the
-    # training AND the holdout frame (resolve_time_holdout([train_df, holdout_df])),
-    # and so must the stream. Here the holdout's newest live reading (5 December)
-    # is five days past training's (30 November): the cutoff is 22 November, and
-    # the training rows of 17-21 November, which a cutoff from training's dates
-    # alone (17 November) would hold out, stay in training.
+    # The cutoff comes from the newest live reading in either file. Here that is the holdout's,
+    # five days after training's.
     e = export('late')
     cols = ['is_realtime', 'label_source', 'observed_date', 'city']
     train = pd.read_csv(e.train / 'training_data.csv', usecols=cols, dtype=str)
@@ -721,8 +644,7 @@ def test_the_cutoff_counts_a_live_reading_that_only_a_holdout_city_has():
         got = json.loads((out / 'model_metadata.json').read_text())['time_holdout']
         assert got == want, f'{out.name}: {got} != {want}'
     compare(default, streamed)
-    # The training rows kept: realtime rows run to the day before the cutoff, and
-    # each of 17-21 November is there.
+    # Live rows up to the day before the cutoff are kept.
     kept = features_io.load_features(streamed / 'features_train.pkl', mmap=False)
     dates = pd.Series(np.asarray(kept['observed_date'], dtype=object)).dropna()
     per_day = dates[dates >= '2025-11-17'].value_counts().sort_index()

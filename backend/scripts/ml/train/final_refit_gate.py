@@ -1,24 +1,15 @@
-"""Carry a PASSED ship gate onto that run's final refit.
+"""Carry a passed release check onto that run's final refit.
 
-The gated run never trains on its holdouts (three whole cities and the newest
-live days). Once it passes, the artifact worth serving is the same recipe fitted
-on everything; prepare_features.py builds that frame under FLOCK_FINAL_REFIT
-(see the block above resolve_final_refit there). Such an artifact has nothing
-left to be scored on, so its gate is not re-measured: it is the gated run's
-verdict, carried across BY REFERENCE, and only after this script has proved the
-refit used the gated recipe.
+The checked model never trains on its holdouts: three whole cities and the newest live days.
+Once it passes, the same recipe is fitted on everything, and that model has nothing left to
+be scored on. So it takes over the first model's verdict, after this script has proved that
+both used the same recipe.
 
-Order: prepare_features.py (FLOCK_FINAL_REFIT=<gated model_metadata.json>) ->
-train_model.py -> evaluate_model.py -> final_refit_gate.py -> export_model.py
-(MODEL_VERSION set to the refit's own version). Never quick_eval.py: its holdout
-cities are training rows in a refit, so every score it printed would be
-in-sample.
+Order: prepare_features.py (FLOCK_FINAL_REFIT=<checked model_metadata.json>), train_model.py,
+evaluate_model.py, final_refit_gate.py, export_model.py (with its own MODEL_VERSION). Never
+quick_eval.py: its holdout cities are training rows here.
 
-After shipping, the refit is scored forward with bandEval.js on the next 14 days
-of live readings against the served rule; RETRAIN-NOVEMBER-RUNBOOK.md section F
-holds the rollback rule.
-
-Usage: python final_refit_gate.py
+Run:  python final_refit_gate.py
 """
 import copy
 import hashlib
@@ -33,28 +24,17 @@ import features_io  # noqa: E402  (the label quarantine's check on a gated verdi
 MODELS_DIR = Path(__file__).parent.parent / 'models'
 META = MODELS_DIR / 'model_metadata.json'
 
-# The recipe: what must be identical between the gated run and its refit. Three more parts of it
-# are records rather than strings and have their own checks below: the anchor weights
-# (sample_weight_policy), the unknown-provenance policy (corpus_contract.unknown_provenance) and
-# the masked copies of the realtime rows (corpus_contract.live_mask_copies).
+# What has to be identical. The weights, the unknown-provenance rows and the masked copies are
+# records with their own checks below.
 POLICY_KEYS = ('weather_policy', 'calendar_policy', 'dead_slot_policy', 'run_length_policy',
                'live_feature_policy', 'sports_features', 'dropped_features')
 
 
 def weight_policy_problems(refit_rec, gated_rec) -> list:
-    """The anchor-weight recipe, read off sample_weight_policy as prepare_features.py records it.
+    """The weight recipe, from sample_weight_policy.
 
-    assign_sample_weights writes {policy, weight, target_realtime_share (auto only),
-    live_run_length {policy, ...}, realtime_loss_share}. The policy and the run-length policy
-    must match. A fixed weight (default, explicit, and auto_degenerate, which falls back to the
-    default) is part of the recipe and must match too. Under auto the weight is solved on the
-    training frame and capped at 0.05, so the refit's larger frame may land on another weight by
-    the same recipe; there the target share is what must match. realtime_loss_share is what each
-    frame came out at, expected to differ, and is not compared.
-
-    A record or field missing on either side is a problem, never a match: this check used to read
-    a key ('mode') that prepare_features.py never writes, so it compared None with None and
-    passed every refit.
+    A fixed weight has to match. Under 'auto' the weight is solved from the frame, so there
+    the target share has to match instead. A missing record is a problem, never a match.
     """
     missing = [name for name, rec in (('the refit', refit_rec), ('the gated metadata', gated_rec))
                if not isinstance(rec, dict)]
@@ -88,14 +68,8 @@ def weight_policy_problems(refit_rec, gated_rec) -> list:
 
 
 def unknown_provenance_problems(refit_contract: dict, gated_contract: dict) -> list:
-    """Whether the realtime rows that predate label_source trained, read off
-    corpus_contract.unknown_provenance as prepare_features.py records it: {train, holdout, env},
-    each side the record exclude_unknown_provenance returns.
-
-    Its policy is 'exclude' by default and 'admit_at_live_weight' under
-    ML_ALLOW_UNKNOWN_PROVENANCE=true, which trains every such row at the live weight: another
-    corpus and another loss, so the policy must match. The counts are what each frame held and
-    are not compared. A record missing on either side is a problem, never a match.
+    """Whether the older live rows of unknown provenance trained. The policy has to match; the
+    counts may differ. A missing record is a problem.
     """
     def policy(contract):
         rec = contract.get('unknown_provenance')
@@ -111,15 +85,8 @@ def unknown_provenance_problems(refit_contract: dict, gated_contract: dict) -> l
 
 
 def live_mask_copies_problems(refit_contract: dict, gated_contract: dict) -> list:
-    """Whether masked copies of the realtime rows trained (FLOCK_LIVE_MASK_COPIES), read off
-    corpus_contract.live_mask_copies as prepare_features.py records it.
-
-    The record is written only when the switch is on ({policy: 'on', offset_only, no_reading,
-    ...}); metadata without it was prepared with the switch off, which is every artifact from
-    before the switch existed, so a missing record reads as 'off' and two missing records match.
-    A model trained with the copies has another training matrix and another loss, so the policy
-    must match. The counts are what each frame held: the refit's are larger, and they are not
-    compared. A record that is present but is not that shape is a problem, never a match.
+    """Whether masked copies of the live rows trained. The record is only written when they did,
+    so a missing one means 'off'. The counts may differ.
     """
     def policy(contract):
         if 'live_mask_copies' not in contract:
@@ -136,7 +103,7 @@ def live_mask_copies_problems(refit_contract: dict, gated_contract: dict) -> lis
 
 
 def problems_with(refit: dict, gated: dict, gated_blob: bytes) -> list:
-    """Every reason the gated verdict may not be carried onto this refit. Empty means it may."""
+    """Every reason the verdict may not be carried over; empty when it may."""
     out = []
     rec = refit.get('final_refit')
     if not isinstance(rec, dict):
@@ -165,10 +132,7 @@ def problems_with(refit: dict, gated: dict, gated_blob: bytes) -> list:
         if rc.get(k) != gc.get(k):
             out.append(f'corpus_contract.{k} differs: refit {rc.get(k)!r} vs gated {gc.get(k)!r}')
     out.extend(unknown_provenance_problems(rc, gc))
-    # The label quarantine: the verdict carried must have been
-    # measured on labels that met it, and the refit it is carried onto must
-    # have been prepared from labels that meet it too
-    # (features_io.gated_label_trust_problems, the same rules for both).
+    # Both runs have to have met the label check.
     out.extend(features_io.gated_label_trust_problems(gated))
     out.extend(p.replace('the gated run', 'the refit') for p in features_io.gated_label_trust_problems(refit))
     out.extend(live_mask_copies_problems(rc, gc))

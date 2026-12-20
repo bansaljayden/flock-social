@@ -1,39 +1,12 @@
-"""Masked copies of the realtime training rows: FLOCK_LIVE_MASK_COPIES.
+"""The masked copies of the live training rows (FLOCK_LIVE_MASK_COPIES).
 
-WHY THIS FILE EXISTS. Four of the model's live features are built from a venue's
-past live readings, and when serving has no reading it sends their missing
-values (last_live_dev 0, last_live_age_h 99, recent_offset 0, recent_offset_n 0).
-The live feed stopped on 2026-11-25, and 98.4% of 2.8.0-starling's realtime
-training rows had a reading or an offset, so production now serves a state the
-model almost never trained on. prepare_features.py can append, behind a switch
-that is off by default, copies of the realtime rows in that state (copy C, "no
-reading") and with only the newest reading masked (copy B, "offset only"), and
-train_model.py, evaluate_model.py, quick_eval.py and final_refit_gate.py each
-know a copy from an original row.
+When a venue has no fresh reading, serving sends the missing values of the live features, and
+the model had almost never trained on that. The switch adds copies of the live rows in that
+state. Checked here: off changes nothing; on adds exactly the right copies; training,
+evaluation and the release check know a copy from a reading; and a final refit has to use the
+same setting.
 
-What is pinned here:
-
-  * off (the default) hands the pickle dict back untouched, writes no key and
-    no record, and the whole preparation still writes what the goldens of
-    test_stream_prep.py pin;
-  * on appends exactly the copies the rule calls for, in order, with the masked
-    values, and every other per-row value (label, baseline, weight, divisor,
-    city, date, curve_prev_hour and every other feature) the source row's;
-    weekly rows and rows already at the missing values get none;
-  * category_cell_stats grows with the copies, its row statistics recounted and
-    its fitted sums and counts untouched, and the trainer accepts it;
-  * the trainer still refuses a cell with more ORIGINAL rows than the pre-filter
-    frame, a pickle with extra rows and no mark, and any row marked a copy that
-    is not one;
-  * every number the trainer reported before is still measured on original
-    rows, the two copy populations are reported beside them, and the leak scan,
-    the weight tiers, the early-stopping split and the search handle the copies;
-  * the two refusals in prepare_features.py (live features off, the streamed
-    preparation), and the final refit's policy check;
-  * an end-to-end miniature (prepare, train 20 small trees, evaluate, point
-    gate) on the synthetic export of test_stream_prep.py, off and on.
-
-Run: python test_live_mask_copies.py     (no pytest needed; about a minute)
+Run:  python test_live_mask_copies.py
 """
 import copy
 import functools
@@ -46,8 +19,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
-# The module is imported with both switches at their defaults; each check sets
-# the policy it needs on the module (policy()).
+# Imported with both switches off; each check sets what it needs.
 for _name in ('FLOCK_LIVE_MASK_COPIES', 'FLOCK_LIVE_FEATURES'):
     os.environ.pop(_name, None)
 os.environ.setdefault('FLOCK_CALENDAR_POLICY', 'drop')
@@ -72,7 +44,7 @@ CATEGORIES = ['bar', 'cafe']
 FEATURES = ['category_baseline', 'curve_prev_hour', 'day_of_week', 'hour', 'last_live_age_h',
             'last_live_dev', 'noise', 'recent_offset', 'recent_offset_n', 'refined_category_baseline']
 MISSING = {'last_live_dev': 0.0, 'last_live_age_h': 99.0, 'recent_offset': 0.0, 'recent_offset_n': 0.0}
-# What a fixture row is, by (hour + 2 x day + venue + city) % 6.
+# What a row is, by (hour + 2 x day + venue + city) % 6.
 STATES = {0: 'weekly', 1: 'both', 2: 'reading_only', 3: 'offset_only', 4: 'neither', 5: 'forecast_both'}
 SWITCHES = ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS', 'FLOCK_HYPERPARAM_SEARCH',
             'FLOCK_EARLY_STOPPING_ROUNDS', 'FLOCK_TRAIN_DEVICE', 'FLOCK_TRAIN_THREADS')
@@ -82,7 +54,7 @@ METRIC_KEYS = ('rmse', 'mae', 'r2', 'median_ae', 'within_5', 'within_10', 'withi
 
 
 class switches:
-    """Set the given trainer switches for one block, and put every one back after."""
+    """Set the trainer's switches for one block, then put them back."""
 
     def __init__(self, **values):
         self.values = values
@@ -102,7 +74,7 @@ class switches:
 
 
 class policy:
-    """prepare_features' two policies for one block (read by main() from the module)."""
+    """prepare_features' two switches for one block."""
 
     def __init__(self, mask='off', live='on'):
         self.values = {'LIVE_MASK_COPIES_POLICY': mask, 'LIVE_FEATURE_POLICY': live}
@@ -126,11 +98,8 @@ def expect(error, needle, fn):
     raise AssertionError(f'not refused ({needle})')
 
 
-# ---------------------------------------------------------------------------
-# A small frame through the real functions: the category features, the cell
-# statistics and the pickle dict are made by prepare_features, the live
-# features are set by hand so every state is present.
-# ---------------------------------------------------------------------------
+# A small frame through the real functions, with the live features set by hand so every state is
+# there.
 def make_frame(seed=27):
     rng = np.random.default_rng(seed)
     rows = []
@@ -174,15 +143,13 @@ def make_frame(seed=27):
 
 @functools.lru_cache(maxsize=None)
 def fixture():
-    """(features_train.pkl's dict as main() builds it, the frame of its rows). Shared: no check
-    may change either."""
+    """(the pickle dict as main() builds it, its rows). Shared, so no check may change either.
+    """
     df, _maps = pf.add_baseline_features(make_frame())
     agg = pf.build_category_cell_aggregates(df, 'city')
     rows = df[pf.serving_population_mask(df['baseline_busyness'])].reset_index(drop=True)
-    # Two rows set by hand. A weekly row that carries a reading (the real
-    # pipeline never makes one: weekly rows have no date) shows the rule reads
-    # is_realtime; a realtime row whose reading and offset are both worth 0
-    # shows it reads last_live_age_h and recent_offset_n, not the two values.
+    # A weekly row with a reading, which the pipeline never makes, and a live row whose reading
+    # is 0. The rule has to look at is_realtime, the age and the count, not at the values.
     weekly = int(np.flatnonzero(rows['state'].to_numpy() == 'weekly')[0])
     rows.loc[weekly, ['last_live_dev', 'last_live_age_h', 'recent_offset', 'recent_offset_n']] = [4.0, 3.0, 2.0, 5.0]
     rows.loc[weekly, 'state'] = 'weekly_with_reading'
@@ -203,13 +170,13 @@ def fixture():
 
 @functools.lru_cache(maxsize=None)
 def grown():
-    """(the dict with the copies, its record), made once. Shared: no check may change either."""
+    """(the dict with the copies, its record). Shared, so no check may change either."""
     data, _rows = fixture()
     return pf.append_live_mask_copies(data)
 
 
 def sources(data):
-    """Which rows get copy B and copy C, read off the dict one row at a time."""
+    """Which rows get a copy, read one row at a time."""
     cols = data['feature_cols']
     X = data['X']
     age, count = cols.index('last_live_age_h'), cols.index('recent_offset_n')
@@ -226,7 +193,7 @@ def sources(data):
 
 
 def plain(v):
-    """A per-row key as a list of plain values; NaN reads as the string 'nan'."""
+    """A column as plain values, with NaN as the text 'nan'."""
     return ['nan' if isinstance(x, float) and x != x else x for x in np.asarray(v, dtype=object).tolist()]
 
 
@@ -244,7 +211,7 @@ def check_copies(data):
 
 
 def train(data, with_mask=True, **switch_values):
-    """train_model.train_xgboost on a pickle dict, the way main() calls it."""
+    """train_model.train_xgboost, called as main() calls it."""
     flags = data.get(pf.MASKED_COPY_KEY) if with_mask else None
     original = (flags == 0) if flags is not None and flags.any() else None
     fold_cats = tm.FoldCategoryBaselines(data['category_cell_stats'], data['cities'], FEATURES,
@@ -258,9 +225,7 @@ def train(data, with_mask=True, **switch_values):
                                 'cpu', THREADS, fold_cats=fold_cats, report_rows=original)
 
 
-# ---------------------------------------------------------------------------
-# prepare_features.py: off, on, and what a copy is
-# ---------------------------------------------------------------------------
+# prepare_features.py
 def test_the_fixture_holds_every_state():
     data, rows = fixture()
     states = rows['state'].value_counts().to_dict()
@@ -278,7 +243,7 @@ def test_off_hands_back_the_dict_main_built_and_writes_nothing_new():
         out, record = pf.with_live_mask_copies(data)
     assert out is data and record is None
     assert pf.MASKED_COPY_KEY not in out and pickle.dumps(out) == before
-    # The switch is a _policy: off by default, on when set, anything else refused.
+    # Off by default, and anything but on or off is refused.
     saved = os.environ.pop(pf.LIVE_MASK_COPIES_ENV, None)
     try:
         assert pf._policy(pf.LIVE_MASK_COPIES_ENV, 'off', {'off', 'on'}) == 'off'
@@ -323,7 +288,7 @@ def test_on_appends_the_copies_in_order_with_the_masked_values():
         if k >= len(b_rows):
             want[at['recent_offset']], want[at['recent_offset_n']] = 0.0, 0.0
         assert np.array_equal(row, want), (k, src, row, want)
-    # Said once more as the two states serving sends.
+    # The same again, as the two states serving sends.
     b, c = X[n:n + len(b_rows)], X[n + len(b_rows):]
     assert (b[:, at['last_live_dev']] == 0).all() and (b[:, at['last_live_age_h']] == 99).all()
     assert (b[:, at['recent_offset_n']] > 0).all(), 'an offset-only copy keeps its offset'
@@ -348,8 +313,7 @@ def test_everything_but_the_masked_features_is_the_source_rows():
             assert got[key][n + k] == want[key][src], (key, k, src)
     for key in keys:
         assert got[key][:n] == want[key], f'the original rows of {key} changed'
-    # The values that matter most, by name: label, target, baseline, weight,
-    # divisor, city and date vary across the copies, so equality is not vacuous.
+    # These differ from row to row, so comparing them proves something.
     copies = slice(n, None)
     for key in ('y', 'y_actual', 'baseline', 'sample_weight', 'run_length_divisor', 'cities',
                 'observed_date', 'label_provenance'):
@@ -376,7 +340,7 @@ def test_which_rows_get_which_copy():
     out, record = grown()
     assert record['realtime_rows_at_missing_values'] == int((state == 'neither').sum())
     assert record['realtime_rows'] == int(data['is_realtime'].sum())
-    # The weights are the source rows', so realtime rows carry more of the loss.
+    # The copies keep their weights, so live rows carry more of the loss.
     w, rt = np.asarray(data['sample_weight'], dtype=float), data['is_realtime'] == 1
     assert record['realtime_loss_share'] > round(float(w[rt].sum() / w.sum()), 4)
 
@@ -453,7 +417,7 @@ def test_the_flags_are_read_validated_and_refused_by_scripts_that_cannot_use_the
     pf.refuse_masked_copies(data, 'a_script.py')
     pf.refuse_masked_copies({**data, pf.MASKED_COPY_KEY: np.zeros(n, dtype=np.int8)}, 'a_script.py')
     expect(SystemExit, 'a_script.py', lambda: pf.refuse_masked_copies(out, 'a_script.py'))
-    # The three experiments that read every pickle row as a source row call it.
+    # The three experiments that read every row as a source row.
     here = Path(__file__).parent
     for name, call in (('train_two_head.py', "refuse_masked_copies(data, 'train_two_head.py')"),
                        ('sports_ablation.py', "refuse_masked_copies(tr, 'sports_ablation.py')"),
@@ -461,9 +425,7 @@ def test_the_flags_are_read_validated_and_refused_by_scripts_that_cannot_use_the
         assert call in (here / name).read_text(encoding='utf-8'), name
 
 
-# ---------------------------------------------------------------------------
-# train_model.py: a copy is checked, trained, and reported apart
-# ---------------------------------------------------------------------------
+# train_model.py
 def test_the_trainer_accepts_the_copies_and_still_refuses_unmarked_extra_rows():
     data, _rows = fixture()
     out, record = grown()
@@ -476,13 +438,12 @@ def test_the_trainer_accepts_the_copies_and_still_refuses_unmarked_extra_rows():
     stats, flags = out['category_cell_stats'], out[pf.MASKED_COPY_KEY]
     fold_cats = tm.FoldCategoryBaselines(stats, out['cities'], FEATURES, out['y_actual'], masked_copy=flags)
     assert fold_cats.active and fold_cats.verify_reproduces_shipped(out['X']) == 0.0
-    # The same rows without the mark are extra rows of their cells, refused as
-    # they always were: the mark is the only thing that admits a copy.
+    # Without the mark, the same rows are refused as extra rows.
     for unmarked in (None, np.zeros(len(flags), dtype=np.int8)):
         expect(tm.LeakageError, 'more rows in a cell',
                lambda: tm.FoldCategoryBaselines(stats, out['cities'], FEATURES, out['y_actual'],
                                                 masked_copy=unmarked))
-    # No environment variable waives it (the exploratory run's patch had one).
+    # No environment variable turns the check off.
     source = (Path(__file__).parent / 'train_model.py').read_text(encoding='utf-8')
     assert 'FLOCK_AUGMENTED_COPIES' not in source
     os.environ['FLOCK_AUGMENTED_COPIES'] = '1'
@@ -501,7 +462,7 @@ def test_an_original_row_count_over_the_pre_filter_count_is_still_refused():
     n_cells = block['counts'].shape[1]
     flat = stats['row_group'].astype(np.int64) * n_cells + block['row_cell']
     own = np.bincount(flat[original], minlength=block['counts'].size).reshape(block['counts'].shape)
-    # A cell whose copies took it past the pre-filter count, where its original rows are under it.
+    # A cell that only the copies push over its limit.
     g, c = np.argwhere((block['rows_counts'] > block['counts']) & (own >= 1) & (own < block['counts']))[0]
 
     def with_count(k):
@@ -514,11 +475,11 @@ def test_an_original_row_count_over_the_pre_filter_count_is_still_refused():
                                         masked_copy=flags)
 
     assert block['rows_counts'][g, c] > own[g, c]
-    # Exactly as many pre-filter rows as original rows: allowed, however many copies the cell holds.
+    # As many original rows as allowed.
     assert build(int(own[g, c])).active
-    # One original row more than the pre-filter frame holds: refused, with copies present and marked.
+    # One original row too many is refused.
     expect(tm.LeakageError, 'more rows in a cell', lambda: build(int(own[g, c]) - 1))
-    # The rebuild of the pickle's own row statistics still covers every row.
+    # The recount still covers every row.
     wrong = {**stats, 'category': {**block, 'rows_counts': block['rows_counts'] - (block['rows_counts'] > 0)}}
     expect(tm.LeakageError, 'rows_counts do not match',
            lambda: tm.FoldCategoryBaselines(wrong, out['cities'], FEATURES, out['y_actual'], masked_copy=flags))
@@ -564,10 +525,8 @@ def test_a_row_marked_a_copy_that_is_not_one_is_refused():
     }
     for name, (broken, needle) in cases.items():
         expect(tm.LabelContractError, needle, lambda: check_copies(broken))
-    # A copy filed under another category cell than its source's, with the pickle's own row
-    # statistics recounted to match. FoldCategoryBaselines accepts that pickle (its rebuild
-    # covers every row and its subset rule looks at original rows only), so this check is
-    # the one that refuses it.
+    # A copy filed under another category cell, with the counts adjusted to match. Only this
+    # check can catch it.
     stats = out['category_cell_stats']
     y64 = np.asarray(out['y_actual'], dtype=np.float64)
     finite = np.isfinite(y64)
@@ -594,7 +553,7 @@ def test_a_row_marked_a_copy_that_is_not_one_is_refused():
     short = {**stats, 'refined': {**stats['refined'], 'row_cell': np.asarray(stats['refined']['row_cell'])[:-1]}}
     expect(tm.LabelContractError, 'cannot be checked against its source row',
            lambda: check_copies({**out, 'category_cell_stats': short}))
-    # A copy too few, a row marked a copy that the rule does not call for, and the wrong order.
+    # A copy missing, a copy too many, and the wrong order.
     fewer = {k: (v[:-1] if k in pf.TRAIN_PICKLE_ROW_KEYS + (pf.MASKED_COPY_KEY,) else v) for k, v in out.items()}
     expect(tm.LabelContractError, 'original rows call for', lambda: check_copies(fewer))
     flags = out[pf.MASKED_COPY_KEY].copy()
@@ -607,7 +566,7 @@ def test_a_row_marked_a_copy_that_is_not_one_is_refused():
     marked_original[n - 1] = 1   # an original row passed off as a copy
     expect(tm.LabelContractError, 'original rows call for',
            lambda: check_copies({**out, pf.MASKED_COPY_KEY: marked_original}))
-    # The pickle and the metadata must be one prepare run's.
+    # The pickle and the metadata have to come from one run.
     held = check_copies(out)
     tm.assert_copies_match_metadata(held, {'corpus_contract': {'live_mask_copies': record}})
     tm.assert_copies_match_metadata(None, {})
@@ -658,8 +617,7 @@ def test_reported_metrics_are_the_original_rows_and_the_copies_are_reported_apar
     for name in ('realtime_offset_only', 'realtime_no_reading'):
         assert 'masked copies' in slices[name]['population'], name
 
-    # The three populations are the ones the same predictions give with the
-    # copies cut away, and a pickle without copies reports those three alone.
+    # The three usual groups are the same as without copies.
     plain = tm.slice_report(y_actual[:n], absolute[:n], rt[:n], baseline[:n])
     assert list(plain) == ['all_rows', 'realtime_served', 'weekly_anchor']
     assert plain['all_rows']['population'] == 'every training row (weekly anchor + realtime)'
@@ -669,7 +627,7 @@ def test_reported_metrics_are_the_original_rows_and_the_copies_are_reported_apar
     assert tm.slice_report(y_actual[:n], absolute[:n], rt[:n], baseline[:n],
                            masked_copy=np.zeros(n, dtype=np.int8)) == plain
 
-    # A copy that is predicted badly moves its own population and nothing else.
+    # A badly predicted copy changes only its own group.
     worse = absolute.copy()
     worse[~original] = np.clip(worse[~original] + 40, 0, 140)
     moved = tm.slice_report(y_actual, worse, rt, baseline, masked_copy=flags)
@@ -677,11 +635,9 @@ def test_reported_metrics_are_the_original_rows_and_the_copies_are_reported_apar
         assert moved[name] == slices[name], name
     assert moved['realtime_no_reading']['mae'] > slices['realtime_no_reading']['mae'] + 10
 
-    # The copies train: the shipped fit is not the one the original rows alone give.
+    # The copies do train.
     alone = train(data, **SMALL)
     assert bytes(model.get_booster().save_raw('ubj')) != bytes(alone[0].get_booster().save_raw('ubj'))
-    # The per-fold feature shifts are measured on original rows, where the two
-    # category columns are the ones the matrix without copies holds.
     assert shifts == alone[8]
 
 
@@ -696,12 +652,10 @@ def test_the_leak_scan_the_weight_tiers_and_early_stopping_count_original_rows()
         return {'baseline_busyness': d['baseline'], 'busyness_pct (the label)': d['y_actual'],
                 'delta_label (the target)': d['y']}
 
-    # The scan of the original rows is the scan of the matrix without its copies.
     assert tm.assert_no_label_shaped_feature(out['X'], FEATURES, probes(out), rows=n) == \
         tm.assert_no_label_shaped_feature(data['X'], FEATURES, probes(data))
-    # A reading-based column that IS the target on every original row is a leak.
-    # Its masked copies hold 0 there, so over every row the match falls under
-    # the threshold and the scan would pass it; on original rows it is caught.
+    # A column that equals the target on every original row is a leak. Its copies hold 0, so
+    # counted together it would slip under the limit.
     leaky = out['X'].copy()
     leaky[:n, FEATURES.index('last_live_dev')] = out['y'][:n]
     assert tm.assert_no_label_shaped_feature(leaky, FEATURES, probes(out))['features_checked'] == len(FEATURES)
@@ -719,9 +673,8 @@ def test_the_leak_scan_the_weight_tiers_and_early_stopping_count_original_rows()
     assert all('masked_copy_rows' not in t for t in plain.values()), 'no copies, no new key'
     assert {k: t['weight'] for k, t in tiers.items()} == {k: t['weight'] for k, t in plain.items()}
 
-    # The early-stopping split holds out the cities the original rows choose.
-    # Here 200 original rows hold out a, b and c (15% is 30 rows, passed at c);
-    # counting 220 copies in f as well would hold out d too.
+    # The split counts original rows only: a, b and c are held out, and the 220 copies in f may
+    # not change that.
     groups = np.array(['a'] * 10 + ['b'] * 10 + ['c'] * 40 + ['d'] * 40 + ['e'] * 50 + ['f'] * 50
                       + ['f'] * 220, dtype=object)
     counted = np.r_[np.ones(200, dtype=bool), np.zeros(220, dtype=bool)]
@@ -742,9 +695,7 @@ def test_the_search_is_refused_on_a_matrix_with_copies():
     expect(ValueError, 'masked copies', lambda: train(out, FLOCK_HYPERPARAM_SEARCH='true'))
 
 
-# ---------------------------------------------------------------------------
-# final_refit_gate.py: the refit must be prepared the way the gated run was
-# ---------------------------------------------------------------------------
+# final_refit_gate.py
 def test_the_final_refit_must_match_the_gated_runs_policy():
     on = {'policy': 'on', 'env': 'FLOCK_LIVE_MASK_COPIES', 'offset_only': 10, 'no_reading': 12}
     more = dict(on, offset_only=14, no_reading=17)   # the refit's frame is larger: counts differ
@@ -771,9 +722,7 @@ def test_the_final_refit_must_match_the_gated_runs_policy():
         assert any('live_mask_copies.policy is not recorded as on or off' in x for x in found), found
 
 
-# ---------------------------------------------------------------------------
-# The whole preparation, and the pipeline after it, on a synthetic export
-# ---------------------------------------------------------------------------
+# The whole pipeline on a made-up export.
 def outputs(folder):
     return [f for f in ('features_train.pkl', 'features_train.X.npy', 'features_holdout.pkl')
             if (folder / f).exists()]
@@ -782,9 +731,8 @@ def outputs(folder):
 def test_prepare_refuses_the_switch_without_the_live_features_and_in_the_streamed_mode():
     e = tsp.export()
     models = e.root / 'ml' / 'models'
-    # The two switches contradict each other, and main() says so before it reads
-    # anything: in a folder with no export at all it is still this refusal, not
-    # the missing file, that stops it.
+    # The two switches contradict each other, and main() has to say so before it looks for a
+    # file.
     with policy(mask='on', live='off'):
         expect(pf.CorpusContractError, 'FLOCK_LIVE_FEATURES=off: the masked copies set',
                lambda: tsp.run(e.train, stream=False))
@@ -803,7 +751,6 @@ def test_prepare_refuses_the_switch_without_the_live_features_and_in_the_streame
         expect(pf.CorpusContractError, 'in-memory preparation only',
                lambda: tsp.run(e.train, stream=True, chunk_rows=5000))
     assert not outputs(e.train) and not (models / 'model_metadata.json').exists()
-    # Off refuses nothing: the ablation and the streamed mode run as they did.
     with policy(mask='off', live='off'):
         pf.require_live_mask_copies_possible()
         pf.require_live_mask_copies_possible(streamed=True)
@@ -851,7 +798,7 @@ def test_on_grows_the_training_pickle_only_and_records_itself():
         tsp.same(a['category_cell_stats'][name]['sums'], b['category_cell_stats'][name]['sums'], name)
         tsp.same(a['category_cell_stats'][name]['counts'], b['category_cell_stats'][name]['counts'], name)
     assert check_copies(b)['matrix_rows'] == len(b['y']) == b['category_cell_stats']['rows']
-    # The copies are of realtime rows only, and of every realtime row with a reading or an offset.
+    # Only live rows have copies, and every live row with a reading or an offset does.
     cols = b['feature_cols']
     rt = a['is_realtime'] == 1
     reading = a['X'][:, cols.index('last_live_age_h')] != pf.LIVE_MISSING_AGE_H
@@ -876,7 +823,7 @@ def test_on_grows_the_training_pickle_only_and_records_itself():
     assert mb['sample_weight_policy'] == ma['sample_weight_policy']
     assert b['category_cell_stats']['masked_copies'] == {'offset_only': record['offset_only'],
                                                          'no_reading': record['no_reading']}
-    # Nothing else in the metadata moves.
+    # Nothing else in the metadata changes.
     same = copy.deepcopy(mb)
     del same['corpus_contract']['live_mask_copies']
     fit = same['corpus_contract']['category_baseline_fit']
@@ -903,8 +850,7 @@ def test_a_final_refit_prepared_with_the_switch_on_carries_the_copies():
 
 
 def run_pipeline(prepared: Path, label: str) -> dict:
-    """train_model, evaluate_model and quick_eval on a copy of a prepared folder: the metadata
-    as each left it."""
+    """train_model, evaluate_model and quick_eval on a copy of a prepared folder."""
     import evaluate_model as em
     import quick_eval as qe
     work = prepared.parent / f'pipeline_{label}'
@@ -973,7 +919,7 @@ def test_end_to_end_the_pipeline_reports_original_rows_with_the_switch_on():
     assert a['best_params'] == b['best_params'] and a['cv_method'] == b['cv_method']
     assert b['training_metrics'] != a['training_metrics'], 'the copies trained nothing'
 
-    # evaluate_model.py: the same original rows, so the same baseline on them.
+    # evaluate_model.py
     ea, eb = off['evaluated']['evaluation'], on['evaluated']['evaluation']
     assert ea['validation_baseline'] == eb['validation_baseline']
     assert ea['holdout_baseline'] == eb['holdout_baseline']
@@ -983,7 +929,7 @@ def test_end_to_end_the_pipeline_reports_original_rows_with_the_switch_on():
     assert all('mae' in v for v in eb['validation_masked_copies'].values())
     assert off['evaluated']['validation_baseline_delta'].keys() == on['evaluated']['validation_baseline_delta'].keys()
 
-    # quick_eval.py: the popular_times baseline beside training_metrics is on those rows too.
+    # quick_eval.py
     ga, gb = off['gated'], on['gated']
     assert ga['evaluation']['training_baseline'] == gb['evaluation']['training_baseline']
     assert gb['evaluation']['training_loco_cv'] == b['training_metrics']

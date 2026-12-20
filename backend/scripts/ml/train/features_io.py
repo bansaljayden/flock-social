@@ -1,17 +1,10 @@
-"""Where a feature pickle's matrix X lives: inside the pickle, or beside it.
+"""Where a feature pickle keeps its matrix X: inside, or in a .npy file beside it.
 
-WHY THIS FILE EXISTS. A training frame of tens of millions of rows does not fit
-this project's training PC as one pickled float32 array plus the copies a fit
-makes of it (the November 2026 third candidate is about 94 million rows read).
-So prepare_features.py may write X to a .npy file next to its pickle (float32,
-Fortran order, the layout the in-pickle X already has) and record the file's
-name, shape and SHA-256 in the pickle instead of the array. Every reader opens
-a feature pickle through load_features, which returns the same dict either
-way, with X memory-mapped (read-only) when it is external. A pickle that holds
-X inline, which is every pickle written before this file and every export
-small enough to keep it inline, loads exactly as pickle.load always did.
+A very large X does not fit in memory next to the copies a fit makes, so prepare_features.py
+can write it to its own file and record the name, shape and checksum in the pickle.
+load_features returns the same dict either way.
 
-Run its checks: python test_features_io.py
+Checks:  python test_features_io.py
 """
 import hashlib
 import os
@@ -24,19 +17,9 @@ X_FILE_KEY = 'X_file'
 X_SHAPE_KEY = 'X_shape'
 X_SHA_KEY = 'X_sha256'
 
-# ---------------------------------------------------------------------------
-# The label-trust stamp. prepare_features.check_label_trust refuses
-# an export holding readings the provider generated (backend/services/
-# labelQuarantine.json) or weeks of readings that repeat their own week. A
-# pickle prepared before that check existed, or against another version of the
-# quarantine file, never met it, and training on it again is how the November
-# result happened. So every pickle prepare_features writes carries a stamp: the
-# SHA-256 of the quarantine file it was checked against and what the check
-# admitted. load_features refuses a pickle without a current stamp, and one
-# whose check admitted quarantined or repeating labels for an analysis, unless
-# the same override (FLOCK_ALLOW_QUARANTINED_LABELS / FLOCK_ALLOW_REPEATING_LABELS)
-# is set where it is loaded.
-# ---------------------------------------------------------------------------
+# BestTime filled some of its "live" answers from its own forecast, and those weeks are listed
+# in services/labelQuarantine.json. Every pickle records which version of that list its labels
+# were checked against, and load_features refuses one without a current stamp.
 LABEL_TRUST_KEY = 'label_trust_stamp'
 QUARANTINE_FILE = Path(__file__).resolve().parents[3] / 'services' / 'labelQuarantine.json'
 QUARANTINE_ENV = 'FLOCK_ALLOW_QUARANTINED_LABELS'
@@ -44,7 +27,7 @@ REPETITION_ENV = 'FLOCK_ALLOW_REPEATING_LABELS'
 
 
 class LabelTrustError(ValueError):
-    """A pickle or replay that did not meet the current label quarantine (the block above)."""
+    """A pickle or replay whose labels did not meet the current check."""
 
 
 def quarantine_sha256(path=QUARANTINE_FILE) -> str:
@@ -52,8 +35,7 @@ def quarantine_sha256(path=QUARANTINE_FILE) -> str:
 
 
 def label_trust_stamp(record: dict, path=QUARANTINE_FILE) -> dict:
-    """The stamp a prepared pickle carries, from check_label_trust's record: the
-    version of labelQuarantine.json the check read, not whatever is on disk now."""
+    """The stamp for a pickle, from check_label_trust's own record."""
     checked = ((record or {}).get('quarantine') or {}).get('quarantine_sha256')
     return {
         'quarantine_sha256': checked or quarantine_sha256(path),
@@ -67,7 +49,7 @@ def _true(env, name) -> bool:
 
 
 def require_label_trust(data: dict, pickle_path, env=None, path=QUARANTINE_FILE) -> None:
-    """Refuse a feature pickle that did not meet the current label quarantine (the block above)."""
+    """Refuse a pickle whose labels did not meet the current check."""
     env = os.environ if env is None else env
     stamp = data.get(LABEL_TRUST_KEY)
     analysis = _true(env, QUARANTINE_ENV)
@@ -99,10 +81,8 @@ def x_file_for(pickle_path) -> Path:
 
 
 def open_x_memmap(pickle_path, n_rows: int, n_features: int):
-    """A writable float32, Fortran-order .npy memory map for X beside the pickle.
-
-    Returns (path, array). Rows are written in their final order; call
-    finish_x when every row is written.
+    """A writable map for X beside the pickle. Returns (path, array); call finish_x when every
+    row is written.
     """
     path = x_file_for(pickle_path)
     arr = np.lib.format.open_memmap(path, mode='w+', dtype=np.float32,
@@ -124,8 +104,7 @@ def sha256_file(path, chunk: int = 1 << 24) -> str:
 def finish_x(pickle_path, arr) -> dict:
     """Flush the map and return the keys that stand in for X in the pickle.
 
-    The caller still holds `arr`; on Windows an open map keeps the file locked
-    (no rename, no delete) until every reference to it is dropped.
+    On Windows the file stays locked until every reference to `arr` is gone.
     """
     arr.flush()
     path = x_file_for(pickle_path)
@@ -134,11 +113,9 @@ def finish_x(pickle_path, arr) -> dict:
 
 
 def gated_label_trust_problems(gated_meta: dict, path=QUARANTINE_FILE) -> list:
-    """Why a gated run's verdict may not be carried onto a final refit, by the
-    label quarantine: its preparation must have run check_label_trust against
-    the current labelQuarantine.json and admitted neither quarantined nor
-    repeating labels. A verdict measured before 2026-11-27 carries no record,
-    and the November one was measured on readings the provider generated."""
+    """Why a verdict may not be carried onto a final refit: the labels it was measured on did
+    not meet the current check.
+    """
     trust = ((gated_meta or {}).get('corpus_contract') or {}).get('label_trust')
     if not isinstance(trust, dict) or not trust:
         return ['the gated run carries no label_trust record: it was prepared before the label quarantine '
@@ -158,8 +135,9 @@ REPLAY_STAMP_SUFFIX = '.label-trust.json'
 
 
 def require_replay_stamp(replay_path, env=None, path=QUARANTINE_FILE) -> None:
-    """A bandEval.js --rows-out file scored under the current quarantine
-    (services/labelQuarantine.js requireReplayStamp, the same rule)."""
+    """The same rule for a rows file from bandEval.js (services/labelQuarantine.js
+    requireReplayStamp).
+    """
     import json
     env = os.environ if env is None else env
     if _true(env, QUARANTINE_ENV):
@@ -181,17 +159,14 @@ def require_replay_stamp(replay_path, env=None, path=QUARANTINE_FILE) -> None:
 
 
 def load_features(pickle_path, mmap: bool = True, verify: bool = False, require_trust: bool = True) -> dict:
-    """The pickle's dict, with data['X'] always present.
+    """The pickle's dict, with data['X'] always there.
 
-    Inline X: returned exactly as pickle.load gives it. External X: the .npy
-    beside the pickle, memory-mapped read-only (mmap=True) or read into memory,
-    after checking its shape, dtype and layout against the pickle; verify=True
-    also checks the file's SHA-256 (reads the whole file once).
+    An X in its own file is mapped read-only, or loaded when mmap=False. verify=True also
+    compares its checksum, which reads the whole file.
     """
     with open(pickle_path, 'rb') as f:
         data = pickle.load(f)
-    # require_trust=False is for tests that build a pickle by hand to check
-    # this file's mechanics; every training and evaluation script loads with it on.
+    # require_trust=False is for tests that build a pickle by hand.
     if require_trust:
         require_label_trust(data, pickle_path)
     if X_FILE_KEY not in data:
