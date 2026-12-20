@@ -53,7 +53,6 @@ function chatProps(flock, over = {}) {
     VenueCard: () => null,
     colorsLight: {},
     crowdColorFor: () => '#000000',
-    memberCountLabel: () => '2 people',
     messagePreview: () => '',
     momentumStageKey: () => 'planning',
     oldestServerId: () => null,
@@ -77,7 +76,6 @@ function chatProps(flock, over = {}) {
     chatEndRef: { current: null },
     chatGalleryInputRef: { current: null },
     chatInputHasText: false,
-    chatNavOpen: false,
     chatNearBottomRef: { current: true },
     chatSearch: '',
     chatSearchRef: { current: null },
@@ -88,7 +86,6 @@ function chatProps(flock, over = {}) {
     unpinMessage: () => {},
     colors: {},
     confirmClick: fn(),
-    confirmFlockPlan: fn(),
     cancelFlockPlan: fn(),
     copiedInviteUrl: '',
     crowdPredictions: {},
@@ -154,7 +151,6 @@ function chatProps(flock, over = {}) {
     setBudgetStatus: fn(),
     setBudgetSubmitting: fn(),
     setChatInput: fn(),
-    setChatNavOpen: fn(),
     setChatSearch: fn(),
     setCopiedInviteUrl: fn(),
     setCurrentScreen: fn(),
@@ -300,10 +296,10 @@ describe("App.js puts down the composer it holds when the open conversation chan
   const NAMES = [
     'setChatInput', 'setPendingImage', 'setShowImagePreview', 'setFlockReplyingTo',
     'setShowReactionPicker', 'setShowFlockMenu', 'setShowLeaveConfirm', 'setShowChatSearch',
-    'setChatSearch', 'setShowVotePanel', 'setChatNavOpen', 'setDmPendingImage',
+    'setChatSearch', 'setShowVotePanel', 'setDmPendingImage',
     'setShowDmImagePreview', 'setDmReplyingTo', 'setShowDmReactionPicker', 'setShowDmMenu',
     'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setDmChatSearch', 'setShowDmVotePanel',
-    'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
+    'setShowDmVenueSearch', 'setDmSharingLocation', 'dmStopSharingLocation',
     'closeCameraViewfinder',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
     'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
@@ -335,9 +331,9 @@ describe("App.js puts down the composer it holds when the open conversation chan
     // The actions menus and the sheets.
     expect(calls.setShowReactionPicker).toEqual([null]);
     expect(calls.setShowDmReactionPicker).toEqual([null]);
-    ['setShowFlockMenu', 'setShowLeaveConfirm', 'setShowChatSearch', 'setShowVotePanel', 'setChatNavOpen',
+    ['setShowFlockMenu', 'setShowLeaveConfirm', 'setShowChatSearch', 'setShowVotePanel',
       'setShowDmMenu', 'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setShowDmVotePanel',
-      'setShowDmVenueSearch', 'setDmNavOpen'].forEach((n) => expect(calls[n]).toEqual([false]));
+      'setShowDmVenueSearch'].forEach((n) => expect(calls[n]).toEqual([false]));
     expect(calls.setChatSearch).toEqual(['']);
     expect(calls.setDmChatSearch).toEqual(['']);
     ['setShowFlockInviteModal', 'setShowVenueShareModal', 'setShowCreateBill']
@@ -529,10 +525,10 @@ function leaveOver(threadEpochRef, closeCameraViewfinder = () => {}) {
   const scope = { threadEpochRef, closeCameraViewfinder, setChatInput: () => {}, dmSharingLocation: null };
   [
     'setPendingImage', 'setShowImagePreview', 'setFlockReplyingTo', 'setShowReactionPicker', 'setShowFlockMenu',
-    'setShowLeaveConfirm', 'setShowChatSearch', 'setChatSearch', 'setShowVotePanel', 'setChatNavOpen',
+    'setShowLeaveConfirm', 'setShowChatSearch', 'setChatSearch', 'setShowVotePanel',
     'setDmPendingImage', 'setShowDmImagePreview', 'setDmReplyingTo', 'setShowDmReactionPicker', 'setShowDmMenu',
     'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setDmChatSearch', 'setShowDmVotePanel',
-    'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
+    'setShowDmVenueSearch', 'setDmSharingLocation', 'dmStopSharingLocation',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
     'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
   ].forEach((n) => { scope[n] = () => {}; });

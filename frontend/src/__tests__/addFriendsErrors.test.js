@@ -92,9 +92,7 @@ const noop = () => {};
 
 function renderQrTab(overrides) {
   const props = {
-    DialogBehavior: () => null,
     EmailConfirmLine: () => null,
-    ListSkeleton: () => null,
     // The real box keeps its own state and commits on a pause; the tab only
     // needs an input to be there.
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
@@ -104,7 +102,6 @@ function renderQrTab(overrides) {
     addFriendsSearching: false,
     addFriendsTab: 'qr',
     colors: { navy: '#0d2847', navyBg: '#0d2847', cream: '#f4ede4', creamDark: '#e5dccd', borderDefault: '#d6d6d6', amber: '#d97706', redText: '#b91c1c' },
-    confirmClick: noop,
     contactsDenied: false,
     contactsLoading: false,
     contactsPermission: null,
@@ -154,8 +151,6 @@ function renderQrTab(overrides) {
     phoneLookupUsers: [],
     phoneOnFile: false,
     requestsTabBadge: 0,
-    setAddFriendsResults: noop,
-    setAddFriendsSearch: noop,
     setAddFriendsTab: noop,
     setCurrentScreen: noop,
     setFriendCodeInput: noop,

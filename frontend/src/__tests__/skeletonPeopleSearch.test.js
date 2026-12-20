@@ -10,9 +10,7 @@ const noop = () => {};
 /** Every prop Add Friends takes, as addFriendsErrors.test.js supplies them. */
 function addFriendsProps(overrides) {
   return {
-    DialogBehavior: () => null,
     EmailConfirmLine: () => null,
-    ListSkeleton: () => null,
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
     addFriendsError: '',
     addFriendsResults: [],
@@ -20,7 +18,6 @@ function addFriendsProps(overrides) {
     addFriendsSearching: false,
     addFriendsTab: 'username',
     colors: { navy: '#0d2847', navyBg: '#0d2847', cream: '#f4ede4', creamDark: '#e5dccd', borderDefault: '#d6d6d6', amber: '#d97706', redText: '#b91c1c' },
-    confirmClick: noop,
     contactsDenied: false,
     contactsLoading: false,
     contactsPermission: null,
@@ -70,8 +67,6 @@ function addFriendsProps(overrides) {
     phoneLookupUsers: [],
     phoneOnFile: false,
     requestsTabBadge: 0,
-    setAddFriendsResults: noop,
-    setAddFriendsSearch: noop,
     setAddFriendsTab: noop,
     setCurrentScreen: noop,
     setFriendCodeInput: noop,

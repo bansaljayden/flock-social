@@ -52,7 +52,6 @@ export default function BirdiePanel({
   AI_CHAT_MAX_MESSAGE_CHARS,
   DialogBehavior,
   aiChatEndRef,
-  aiInputHasText,
   aiInputHasTextRef,
   aiInputRef,
   aiInputValueRef,
@@ -329,7 +328,7 @@ export default function BirdiePanel({
                 thread rather than a second thing to read. */}
             {!isInline && aiMessages.length > 0 && (
               <div style={{ position: 'absolute', inset: 0, zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isDark ? 0.12 : 0.07, pointerEvents: 'none' }}>
-                <BirdieBird size={isAiPanel ? 148 : 200} dark={isDark} />
+                <BirdieBird size={isAiPanel ? 148 : 200} />
               </div>
             )}
 
@@ -337,7 +336,7 @@ export default function BirdiePanel({
                 normal flow so nothing overlaps him. */}
             {!isInline && aiMessages.length === 0 && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '0 16px 12px', pointerEvents: 'none', zIndex: 1 }}>
-                <BirdieBird size={isAiPanel ? 120 : 168} dark={isDark} style={{ marginBottom: '2px' }} />
+                <BirdieBird size={isAiPanel ? 120 : 168} style={{ marginBottom: '2px' }} />
                 <p style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, textAlign: 'center' }}>Hi, I'm Birdie.</p>
                 {/* This is the one screen a first-time user reads before typing, so it
                     says it here, in the same words as the Terms so the two cannot drift. */}

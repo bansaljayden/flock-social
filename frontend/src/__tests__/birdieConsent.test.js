@@ -27,7 +27,6 @@ function panelProps(overrides = {}) {
     AI_CHAT_MAX_MESSAGE_CHARS: 4000,
     DialogBehavior: () => null,
     aiChatEndRef: React.createRef(),
-    aiInputHasText: false,
     aiInputHasTextRef: { current: false },
     aiInputRef: React.createRef(),
     aiInputValueRef: { current: '' },
@@ -100,7 +99,7 @@ describe('the panel before the account has said yes', () => {
   test('there is nothing to tap that could send: no chips, no shortcuts, no box, no send button', () => {
     // Even with words waiting in the box (a server refusal puts them back),
     // and even with canSendAi lit, nothing that sends is on screen.
-    const props = panelProps({ aiInputHasText: true, canSendAi: true, aiInputValueRef: { current: 'where to tonight' } });
+    const props = panelProps({ canSendAi: true, aiInputValueRef: { current: 'where to tonight' } });
     render(<BirdiePanel {...props} />);
     expect(screen.queryByText(CHIP)).toBeNull();
     for (const shortcut of ['Search', 'Crowds', 'My Flocks']) {

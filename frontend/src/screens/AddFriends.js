@@ -125,9 +125,7 @@ const isReturn = (e) => e.key === 'Enter' && !(e.nativeEvent && e.nativeEvent.is
 export default function AddFriends({
   // Module-level helpers and components that live in App.js and are shared
   // with screens that are not this one, so they stay there and come in here.
-  DialogBehavior,
   EmailConfirmLine,
-  ListSkeleton,
   SearchInputLocal,
   // Everything else is declared in FlockAppInner and stays declared there.
   addFriendsError,
@@ -136,7 +134,6 @@ export default function AddFriends({
   addFriendsSearching,
   addFriendsTab,
   colors,
-  confirmClick,
   contactsDenied,
   contactsLoading,
   contactsPermission,
@@ -191,8 +188,6 @@ export default function AddFriends({
   phoneLookupUsers,
   phoneOnFile,
   requestsTabBadge,
-  setAddFriendsResults,
-  setAddFriendsSearch,
   setAddFriendsTab,
   setCurrentScreen,
   setFriendCodeInput,

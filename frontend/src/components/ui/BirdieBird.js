@@ -183,8 +183,7 @@ export function BirdNote({
   );
 }
 
-// `dark` is accepted so existing call sites keep working.
-export default function BirdieBird({ size = 200, dark = false, style, bird = BIRDIE, eager = false }) {
+export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = false }) {
   const wrapRef = useRef(null);
   const bodyRef = useRef(null);
   const carrierRef = useRef(null);
