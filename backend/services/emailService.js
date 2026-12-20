@@ -424,8 +424,8 @@ function deriveTextFromHtml(html) {
 }
 
 // Returns { sent } | { sent: false, skipped } | { sent: false, error }, with `refused` when the
-// email is known not to have gone.
-async function sendEmail({ to, subject, html, text, replyTo, from = 'Flock <social@flockcorp.com>', headers, category = 'transactional', purpose }) {
+// email is known not to have gone. `stillWanted` is asked before each try, and no answer is a no.
+async function sendEmail({ to, subject, html, text, replyTo, from = 'Flock <social@flockcorp.com>', headers, category = 'transactional', purpose, stillWanted }) {
   if (!isMailableAddress(to)) {
     console.error('[email] refusing a recipient that is not one deliverable address:', maskAddress(to));
     return { sent: false, error: 'invalid recipient', refused: true };
@@ -521,6 +521,10 @@ async function sendEmail({ to, subject, html, text, replyTo, from = 'Flock <soci
   let failure = 'send failed';
   for (const [i, deadline] of tries.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, EMERGENCY_RETRY_WAIT_MS));
+    if (stillWanted && !(await stillWanted().catch(() => false))) {
+      console.warn('[email] no longer wanted, not sending to', shown);
+      return { sent: false, error: 'no longer wanted', ...(unanswered ? {} : { refused: true }) };
+    }
     let status = null;
     try {
       const { data, error } = await resend.emails.send(

@@ -427,16 +427,6 @@ const INVENTORY = [
     verdict: 'SAFE',
     why: 'Account-keyed, and it cannot reach an address that was not mailed an alert: the route refuses unless an alert inside the 6h window reached somebody or may have, and it mails only the contacts that alert went to. This is the one meter on the SOS path that is allowed to refuse, because a refused stand-down leaves somebody worried where a refused alert can leave somebody alone.',
   },
-  {
-    file: 'routes/safety.js', name: 'alertsSending', kind: 'inflight',
-    key: 'the id of an emergency_alerts row this process is mailing',
-    callerControls: 'nothing: the id comes from the INSERT',
-    protects: 'the order of an SOS and its all-clear: a stand-down waits for the alarm it withdraws, so its email goes second and to whoever the alarm reached',
-    denominator: 'n/a, one promise per alert being mailed, not a counter',
-    bound: 'one entry per SOS request running, deleted in a finally when its emails settle (two tries, 13 s at most)',
-    verdict: 'SAFE',
-    why: 'An account can have one alert being mailed at a time, because a second press within the 60 s floor is refused. A stand-down that finds no entry (another process, or a restart) still mails everyone named on the row.',
-  },
 
   // ── routes/users.js ───────────────────────────────────────────────────────
   {

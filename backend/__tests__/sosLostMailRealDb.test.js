@@ -101,6 +101,7 @@ async function person(...contacts) {
     return { status: res.status, body: await res.json() };
   };
   return {
+    id: row.id,
     press: () => post('/alert', { includeLocation: false, fresh: true }),
     imOk: () => post('/alert/cancel'),
     row: async () => (await pool.query('SELECT * FROM emergency_alerts WHERE user_id = $1 ORDER BY id DESC LIMIT 1', [row.id])).rows[0],
@@ -221,15 +222,55 @@ test('a second press while the first is being mailed is told so, in a form the a
   assert.strictEqual((await first).status, 200);
 });
 
+// The row as a server mailing an alarm leaves it: nobody confirmed yet, `ago` since the press.
+async function mailedElsewhere(ava, ago) {
+  return (await pool.query(
+    `INSERT INTO emergency_alerts (user_id, contacts_alerted, flock_recipient_ids, contact_recipients, created_at)
+     VALUES ($1, 0, '{}'::int[], $2::jsonb, (NOW() AT TIME ZONE 'UTC') - $3::interval) RETURNING id`,
+    [ava.id, JSON.stringify([{ name: 'Mum', email: 'mum@example.com', unconfirmed: true }]), ago]
+  )).rows[0].id;
+}
+
 test('a server that restarted while mailing still knows who to tell', async () => {
   const ava = await person('Mum');
-  const answerAlarms = holdAlarms();
-  const pressed = ava.press();
-  await until(() => alarms().length === 1, 'the alarm is with the provider');
-  safety.__test.forgetSending();
+  await mailedElsewhere(ava, '20 seconds');
   const ok = await ava.imOk();
   assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
-  assert.deepStrictEqual(allClears().map((m) => m.to), alarms().map((m) => m.to));
-  answerAlarms(TAKEN);
-  await pressed;
+  assert.deepStrictEqual(allClears().map((m) => m.to), ['mum@example.com']);
 });
+
+test('an alarm the old server is still mailing during a deploy is waited for by the new one', async () => {
+  const ava = await person('Mum');
+  const id = await mailedElsewhere(ava, '1 second');
+  let done = false;
+  const ok = ava.imOk().then((r) => { done = true; return r; });
+  await until(async () => (await ava.row()).withdrawn_at !== null, 'the stand-down is on the row');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.strictEqual(done, false);
+  assert.strictEqual(allClears().length, 0);
+  await pool.query(
+    'UPDATE emergency_alerts SET contacts_alerted = 1, contact_recipients = $2::jsonb WHERE id = $1',
+    [id, JSON.stringify([{ name: 'Mum', email: 'mum@example.com' }])]
+  );
+  assert.strictEqual((await ok).body.message, 'Mum has been told you are OK');
+  assert.match(allClears()[0].html, /withdrawn the emergency alert you were sent/);
+});
+
+test('an all-clear the provider is slow with is dropped once SOS has been pressed again', async () => {
+  const ava = await person('Mum');
+  await mailedElsewhere(ava, '70 seconds');
+  const wanted = [];
+  answer = async (m) => {
+    if (/Emergency Alert/.test(m.subject)) return TAKEN;
+    wanted.push(await m.stillWanted());
+    assert.strictEqual((await ava.press()).status, 200, 'a new alarm goes out meanwhile');
+    wanted.push(await m.stillWanted());
+    return NO_ANSWER;
+  };
+  const ok = await ava.imOk();
+  assert.deepStrictEqual(wanted, [true, false]);
+  assert.strictEqual(ok.status, 502);
+  assert.match(ok.body.error, /They still have your alert\. Call them\./);
+  assert.strictEqual((await ava.row()).withdrawn_at, null, 'the new alarm stands');
+});
+
