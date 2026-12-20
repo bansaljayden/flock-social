@@ -4,16 +4,11 @@
     python export.py                # needs build123d (see README, Exporting)
     python export.py --no-preview   # skip the pictures
 
-Writes step/ (the solid model: the whole box as an assembly, and each made
-part), stl/ (the 3D printed parts), svg/ and dxf/ (the laser-cut sheets) and
-preview/ (the pictures in the README), and checks as it goes that every part
-is one valid solid and that nothing inside the box collides. The files it
-writes are committed, so nobody needs build123d to build the box.
-
-The SVGs follow the convention school laser software expects: a red hairline
-is a cut and a black fill is an engraving, at the sheet's exact size in
-millimetres. Text and curves are written as fine straight segments, so every
-program reads them the same way.
+Writes 3mf/ (the print plates), stl/ (each printed part on its own), step/
+(the solid model: the whole box as an assembly, and each made part), paper/
+(the paper check) and preview/ (the pictures in the README), after running
+every check in flux_cad.py. The files it writes are committed, so nobody
+needs build123d to build the box.
 
 This module imports build123d only inside main(), so the tests can read its
 lists and helpers without it.
@@ -28,44 +23,33 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# (part name in flux_cad, output name). Every printed part, in the order to print them.
+# (part name in flux_cad.printed_parts, output name). Every printed part.
 PRINTED = [
-    ('screen_fit_test', 'flux-1-screen_fit_test'),
-    ('strip_fit_test', 'flux-2-strip_fit_test'),
-    ('sleeve', 'flux-3-sleeve'),
-    ('pi_spacer', 'flux-4-pi_spacer'),
-    ('sensor_pill', 'flux-5-sensor_pill'),
+    ('body', 'flux-1-body'),
+    ('back', 'flux-2-back'),
+    ('stand', 'flux-3-stand'),
+    ('sensor_pill', 'flux-4-sensor_pill'),
+    ('screen_clamp', 'flux-5-screen_clamp'),
     ('logo_inlay', 'flux-6-logo_inlay'),
-    ('stand', 'flux-7-stand'),
-    ('lens_flap', 'flux-8-lens_flap'),
-    ('camera_clamp', 'flux-9-camera_clamp'),
 ]
 
 # Print plates: each a .3mf any slicer opens with its parts already the right
 # way up and laid out, named, in the order to print them. (file, colour, parts)
+# The small plate goes first: it is the quick one, and it proves the printer.
 PLATES = [
-    # The table camera's flap and clamp print with the fit tests: they are
-    # the real parts, and the strip test is where they are first tried.
-    ('Flux-print-1-fit-tests', 'navy', ['screen_fit_test', 'strip_fit_test', 'lens_flap', 'camera_clamp']),
-    ('Flux-print-2-body', 'navy', ['sleeve']),
-    ('Flux-print-3-cream-parts', 'cream', ['sensor_pill', 'stand']),
-    ('Flux-print-4-spacers', 'any colour', ['pi_spacer'] * 4),
-    ('Flux-print-5-cream-wordmark-optional', 'cream', ['logo_inlay']),
+    ('Flux-print-1-small-parts', 'cream', ['stand', 'sensor_pill'] + ['screen_clamp'] * 4),
+    ('Flux-print-2-back', 'navy', ['back']),
+    ('Flux-print-3-body', 'navy', ['body']),
+    ('Flux-print-4-wordmark-optional', 'cream', ['logo_inlay']),
 ]
 
-# (sheet, cut sketch, engraving sketch). Every laser-cut sheet.
-PANELS = [
-    ('front', 'front_cut_sketch', 'front_engrave_sketch'),
-    ('back', 'back_cut_sketch', 'back_engrave_sketch'),
-]
-
-TITLES = {
-    'front': 'sensor pill, if cut from navy acrylic rather than printed, seen from the front',
-    'back': 'back sheet, seen from behind',
-}
+# How finely a part's curves are cut into triangles, in radians. The back is
+# mostly small round holes, so it is cut a little coarser: at 0.1 it alone is
+# 25 MB, and a 2.6 mm hole has far more sides than a printer can show.
+FACET_ANGLE = {'back': 0.35}
 
 # A fixed timestamp, so an unchanged model writes an unchanged STEP file.
-STEP_STAMP = datetime.datetime(2026, 10, 7, 0, 0, 0)
+STEP_STAMP = datetime.datetime(2026, 12, 19, 0, 0, 0)
 
 FACET = re.compile(
     r'facet normal\s+(\S+)\s+(\S+)\s+(\S+)\s+outer loop\s+'
@@ -131,20 +115,72 @@ def sketch_path(sketch):
     return ''.join(wire_path(w) for face in sketch.faces() for w in [face.outer_wire()] + list(face.inner_wires()))
 
 
-def laser_svg(cut, engrave, title):
-    bb = cut.bounding_box()
-    x0, y0, w, h = bb.min.X, -bb.max.Y, bb.max.X - bb.min.X, bb.max.Y - bb.min.Y
-    parts = [
-        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{fmt(w)}mm" height="{fmt(h)}mm" '
-        f'viewBox="{fmt(x0)} {fmt(y0)} {fmt(w)} {fmt(h)}">',
-        f'<title>Flux, {title}. Red hairline: cut. Black: engrave. Millimetres.</title>',
-    ]
-    if engrave is not None:
-        parts.append(f'<path d="{sketch_path(engrave)}" fill="#000000" stroke="none" fill-rule="evenodd"/>')
-    parts.append(f'<path d="{sketch_path(cut)}" fill="none" stroke="#FF0000" stroke-width="0.025"/>')
-    parts.append('</svg>')
-    return '\n'.join(parts) + '\n'
+def paper_pages(cad):
+    """The paper check: the front as you look at it, and the back from
+    behind, at full size on US Letter. Lay the real parts on the paper before
+    the long prints; anything that does not match its outline is a number to
+    change in flux_cad.py."""
+    from build123d import Circle, Pos, Rectangle, RectangleRounded, SlotOverall
+
+    def rect(x0, x1, z0, z1, r=0.0):
+        w, h = x1 - x0, z1 - z0
+        return Pos(x0 + w / 2, z0 + h / 2) * (RectangleRounded(w, h, r) if r else Rectangle(w, h))
+
+    def dots(holes, d):
+        return [Pos(x, z) * Circle(d / 2) for x, z in holes]
+
+    c = cad
+    sx, sz = c.SCREEN_X0, c.SCREEN_Z0
+    px, pz, pw, ph = c.OPENING
+    front = ([c.face_outline()],
+             [rect(sx, sx + c.screen_outer_w, sz, sz + c.screen_outer_h), rect(px, px + pw, pz, pz + ph, 2.5),
+              rect(c.PT3_X0, c.PT3_X0 + c.pt3_w, c.PT3_Z0, c.PT3_Z0 + c.pt3_h),
+              rect(c.DBM_X0, c.DBM_X1, c.DBM_Z0, c.DBM_Z0 + c.dbm_w)]
+             + dots(c.PT3_HOLES, 2.2) + dots([c.EYE], c.eye_bore) + dots([c.MIC], 2.0) + dots(c.CLAMPS, 2.0),
+             [('SCREEN: lay it here, glass down', sx + 82, sz + c.screen_outer_h - 8),
+              ('The lit picture should fall inside this window', sx + 82, pz + ph / 2),
+              ('HEAT', c.EYE[0] - 25, c.EYE[1] - 4), ('CAMERA', c.EYE[0] - 25, c.EYE[1] - 9),
+              ('SOUND', c.DBM_X1 + 11, c.MIC[1] + 2), ('METER', c.DBM_X1 + 11, c.MIC[1] - 3)])
+
+    def b(x):
+        return c.BOX_W - x
+    mirror = [(b(x), z) for x, z in c.PI_HOLES]
+    pd = [(b(x), z) for x, z in c.PD_HOLES]
+    back = ([c.face_outline()],
+            [rect(b(c.BATT_X1), b(c.BATT_X0), c.BATT_Z0, c.BATT_Z1),
+             rect(b(c.PI_X0 + c.pi_w), b(c.PI_X0), c.PI_ZBOT, c.PI_ZBOT + c.pi_d),
+             rect(b(c.PD_X0 + c.pd_pcb[0]), b(c.PD_X0), c.PD_Z0, c.PD_Z0 + c.pd_pcb[1]),
+             Pos(b(c.CHG_POS[0]), c.CHG_POS[1]) * SlotOverall(*c.chg_hole)]
+            + dots(mirror + pd, 2.7) + dots([(b(x), z) for x, z in c.BACK_HOLES], 3.4),
+            [('BATTERY: stand it', b((c.BATT_X0 + c.BATT_X1) / 2), 80), ('against this', b((c.BATT_X0 + c.BATT_X1) / 2), 75),
+             ('RASPBERRY PI', b(c.PI_X0 + 42), c.PI_ZBOT + 28), ('POWER BOARD', b(c.PI_X0 + 42), c.PD_Z0 + 28),
+             ('CHARGE', b(c.CHG_POS[0]), c.CHG_POS[1] + 10)])
+    return [('1 of 2: the front', front), ('2 of 2: the back, seen from behind', back)]
+
+
+def write_paper(cad, path):
+    """One HTML file, a page each, sized in millimetres; render.cjs prints it
+    to a PDF."""
+    pages = []
+    ox, oy = (215.9 - cad.BOX_W) / 2, 40.0
+    for title, (bold, thin, words) in paper_pages(cad):
+        body = ''.join(f'<path d="{sketch_path(s)}" fill="none" stroke="#000" stroke-width="0.5"/>' for s in bold)
+        body += ''.join(f'<path d="{sketch_path(s)}" fill="none" stroke="#000" stroke-width="0.25"/>' for s in thin)
+        body += ''.join(f'<text x="{fmt(x)}" y="{fmt(-z)}" font-size="4" text-anchor="middle">{w}</text>'
+                        for w, x, z in words)
+        ruler = '<path d="M0 0H150M0 -3V3M150 -3V3' + ''.join(f'M{10 * i} 0V2' for i in range(1, 15)) + \
+            '" fill="none" stroke="#000" stroke-width="0.3"/>'
+        pages.append(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="215.9mm" height="279.4mm" viewBox="0 0 215.9 279.4">'
+            f'<text x="{fmt(ox)}" y="18" font-size="6" font-weight="600">Flux paper check, {title}</text>'
+            f'<text x="{fmt(ox)}" y="26" font-size="4">Print at 100% (Actual size). The line at the bottom must measure '
+            'exactly 150 mm (5.9 in) on a ruler.</text>'
+            f'<g transform="translate({fmt(ox)} {fmt(oy + cad.BOX_H)})">{body}</g>'
+            f'<g transform="translate({fmt(ox)} 240)">{ruler}<text x="0" y="9" font-size="4">150 mm</text></g></svg>')
+    path.write_text('<!doctype html><meta charset="utf-8"><title>Flux paper check</title>'
+                    '<style>@page{size:215.9mm 279.4mm;margin:0}body{margin:0}svg{display:block;break-after:page}'
+                    'svg:last-child{break-after:auto}text{font-family:"Segoe UI",Arial,sans-serif}</style>'
+                    + ''.join(pages) + '\n', encoding='utf-8', newline='\n')
 
 
 def write_plate(made, names, path, gap=10.0, bed=200.0):
@@ -171,7 +207,7 @@ def write_plate(made, names, path, gap=10.0, bed=200.0):
     # refuses the body's mesh outright; every slicer opens this plain form.
     objects, items = [], []
     for n, (label, part) in enumerate(placed, start=1):
-        verts, tris = (centre * part).tessellate(0.01, 0.1)
+        verts, tris = (centre * part).tessellate(0.01, FACET_ANGLE.get(label, 0.1))
         # Each face comes back with its own copy of the points on its edges;
         # welded, the faces share them and the mesh is closed, which is what a
         # slicer checks before it will print without a repair.
@@ -205,7 +241,7 @@ def write_plate(made, names, path, gap=10.0, bed=200.0):
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         for name, text in (('[Content_Types].xml', types), ('_rels/.rels', rels),
                            ('3D/3dmodel.model', model)):
-            info = zipfile.ZipInfo(name, date_time=(2026, 10, 7, 0, 0, 0))
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 19, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, text)
 
@@ -217,90 +253,32 @@ def main():
 
     sys.path.insert(0, str(HERE))
     import flux_cad as cad
-    from build123d import ExportDXF, export_step, export_stl, export_gltf
-    from build123d.exporters import ColorIndex
+    from build123d import export_step, export_stl, export_gltf
 
-    for folder in ('step', 'stl', 'dxf', 'svg', 'preview'):
+    for folder in ('3mf', 'stl', 'step', 'paper', 'preview'):
         (HERE / folder).mkdir(exist_ok=True)
 
-    print(f'box {cad.BOX_W:.1f} x {cad.BOX_H:.1f} x {cad.BOX_D:.1f} mm')
-    sleeve = cad.sleeve()
-    front, back = cad.sensor_pill(), cad.back_sheet()
-    made = {
-        # Face down, the way it prints: the front on the bed, so the slicer
-        # opens it ready to go and the front takes the bed's finish.
-        'sleeve': cad.Rot(90, 0, 0) * sleeve,
-        'screen_fit_test': cad.screen_fit_test(),
-        'strip_fit_test': cad.strip_fit_test(sleeve),
-        'pi_spacer': cad.pi_spacer_part(),
-        # Both print face down, the face that shows on the bed.
-        'sensor_pill': cad.Rot(90, 0, 0) * front,
-        'logo_inlay': cad.Rot(90, 0, 0) * cad.logo_inlay(),
-        'stand': cad.stand(),
-        # Both flat, their front faces on the bed: the flap's peg stands up.
-        'lens_flap': cad.Rot(90, 0, 0) * cad.lens_flap(),
-        'camera_clamp': cad.Rot(90, 0, 0) * cad.camera_clamp(),
-    }
-    # The wordmark is one solid per letter; everything else must be one piece.
-    pieces = {'logo_inlay': len(cad.wordmark)}
-    for name, part in list(made.items()) + [('sensor pill', front), ('back sheet', back)]:
-        if len(part.solids()) != pieces.get(name, 1) or not part.is_valid:
-            sys.exit(f'{name} is not {pieces.get(name, 1)} valid solid(s) ({len(part.solids())} solids)')
-
-    found = cad.clash_report(sleeve, front, back)
-    if found:
-        for a, b, vol, bb in found:
-            print(f'  CLASH {a} x {b}: {vol:.2f} mm3 at x {bb.min.X:.1f}..{bb.max.X:.1f} '
-                  f'y {bb.min.Y:.1f}..{bb.max.Y:.1f} z {bb.min.Z:.1f}..{bb.max.Z:.1f}')
-        sys.exit(f'{len(found)} pair(s) collide inside the box')
-    print('clash check: nothing overlaps')
-    hard = cad.hard_parts(sleeve, back)
-    bad = cad.cable_report(hard)
-    if bad:
-        sys.exit(f'{len(bad)} cable route(s) pass through a part; run flux_cad.py --check')
-    print('cable check: every cable clears every part')
-    for problem in cad.screw_report(hard):
-        sys.exit(problem)
-    print('stand check: the screw takes the whole nut and touches nothing past it')
-    for problem in cad.arm_report(sleeve, back):
-        sys.exit(problem)
-    print('wall check: tilted down on the arm, the box clears the arm and the wall')
-    for problem in cad.sight_report(sleeve, back, front):
-        sys.exit(problem)
-    print('view check: nothing stands in the doorway counter\'s, the heat camera\'s or the table camera\'s view, '
-          'on a table or on the wall')
-    for problem in cad.shutter_report(sleeve):
-        sys.exit(problem)
-    print('cover check: shut, the flap covers the table camera\'s whole view; opening, it touches nothing')
+    body, pill, back = cad.check()      # stops here if anything is wrong
+    made = cad.printed_parts(body, pill, back)
 
     for name, out in PRINTED:
         path = HERE / 'stl' / f'{out}.stl'
-        export_stl(made[name], path, tolerance=0.01, angular_tolerance=0.1, ascii_format=True)
+        export_stl(made[name], path, tolerance=0.01, angular_tolerance=FACET_ANGLE.get(name, 0.1), ascii_format=True)
         print(f'stl/{out}.stl  {canonical_stl(path)} triangles')
 
-    (HERE / '3mf').mkdir(exist_ok=True)
     for out, colour, names in PLATES:
         write_plate(made, names, HERE / '3mf' / f'{out}.3mf')
         print(f'3mf/{out}.3mf  ({colour})')
 
-    for sheet, cut_name, engrave_name in PANELS:
-        cut, engrave = getattr(cad, cut_name)(), getattr(cad, engrave_name)()
-        (HERE / 'svg' / f'flux-{sheet}.svg').write_text(
-            laser_svg(cut, engrave, TITLES[sheet]), encoding='utf-8', newline='\n')
-        dxf = ExportDXF()
-        dxf.add_layer('CUT', color=ColorIndex.RED)
-        dxf.add_layer('ENGRAVE', color=ColorIndex.BLACK)
-        dxf.add_shape(cut, layer='CUT')
-        if engrave is not None:
-            dxf.add_shape(engrave, layer='ENGRAVE')
-        dxf.write(HERE / 'dxf' / f'flux-{sheet}.dxf')
-        print(f'svg/flux-{sheet}.svg  dxf/flux-{sheet}.dxf')
+    write_paper(cad, HERE / 'paper' / 'flux-paper-check.html')
+    print('paper/flux-paper-check.html')
 
     # Each made part on its own first: once a part is inside the assembly it
     # belongs to it, and OpenCascade will not write it out alone.
-    for name, part in (('sleeve', sleeve), ('sensor-pill', front), ('back-sheet', back)):
+    for name, part in (('body', body), ('back', back), ('sensor-pill', pill),
+                       ('stand', cad.stand()), ('screen-clamp', cad.clamp_part())):
         export_step(part, HERE / 'step' / f'flux-{name}.step', timestamp=STEP_STAMP)
-    whole = cad.assembly(sleeve, front, back)
+    whole = cad.assembly(body, pill, back)
     export_step(whole, HERE / 'step' / 'flux-assembly.step', timestamp=STEP_STAMP)
     print('step/flux-assembly.step and each made part')
     export_gltf(whole, HERE / 'preview' / 'flux-assembly.glb', binary=True,

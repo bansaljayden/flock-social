@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Flux, one box: the enclosure as a solid model.
 
-    python flux_cad.py            # every file in step/, stl/, svg/, dxf/
-    python flux_cad.py --check    # only the clash check
+    python flux_cad.py            # build and check everything
+
+The box holds a seven inch screen, a Raspberry Pi 5 with a 4G board on top of
+it, a battery and its power board, and two sensors side by side in a cream pill on the front: a heat
+camera that counts people and a meter that reads how loud the room is.
 
 Built with build123d on OpenCascade, the kernel FreeCAD uses, so the parts
 are true solids with real fillets, and the STEP files open in Fusion 360,
 Onshape, SolidWorks or FreeCAD as editable bodies. step/flux-assembly.step is
 the whole box with every part inside it, named and coloured.
+
+Every printed part prints with no supports: the body stands on its front,
+and everything inside it grows straight up from that front or out of a wall
+by no more than 45 degrees. overhang_report() checks it on the mesh itself.
 
 THE FRAME, as the box stands on the table facing you:
     X  across, left to right,   0 .. BOX_W
@@ -15,7 +22,8 @@ THE FRAME, as the box stands on the table facing you:
     Z  height,                  0 = the table
 All dimensions in millimetres. Every number is named here once; a measurement
 that turns out wrong is a one-line change and a re-run. Values off a drawing
-say where they came from. Values that are still guesses say MEASURE.
+say where they came from. Values that are still guesses say MEASURE, and the
+box is drawn with room to spare around each of them.
 """
 
 import argparse
@@ -23,10 +31,9 @@ import math
 import sys
 from pathlib import Path
 
-from build123d import (Align, Axis, Box, Color, Compound, Cylinder, Location, Part, Plane, Pos,
-                       RectangleRounded, Rectangle, Rot, Circle, SlotOverall, Sketch, Text, Sphere,
-                       HexLocations, Vector, extrude, fillet, chamfer, export_step, export_stl,
-                       export_gltf, ExportDXF, Unit, Mode)
+from build123d import (Align, Axis, Box, Color, Compound, Cone, Cylinder, Location, Plane, Polygon, Pos,
+                       RectangleRounded, Rot, Circle, SlotOverall, Text, Sphere, HexLocations, Vector,
+                       extrude, fillet, chamfer)
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / 'flux-assets'
@@ -55,6 +62,7 @@ def flat_font(path):
         font.save(str(out))
     return str(out)
 
+
 # ===========================================================================
 # MEASURED, from datasheets, drawings and labels.
 # ===========================================================================
@@ -62,26 +70,26 @@ def flat_font(path):
 # The screen: ROADOM 7 inch 1024x600 HDMI (board Z3-7), landscape. Its
 # listing gives 6.5 x 4.8 in, 0.5 in deep; the 7 inch 1024x600 panel on it is
 # the common 164.9 wide one with a 154.21 x 85.92 lit area. The board is 107
-# tall with an ear 7.8 above and below; the holes are scaled off the maker's
-# photo of its back (the HDMI socket's 15 mm shell as the ruler), within a
-# couple of millimetres of the near-identical board Waveshare publishes
-# (7inch HDMI LCD (C): 164.9 x 124.27, holes 156.9 x 114.96). An earlier
-# 162 x 119 with holes 149 x 113, read against the lit area alone, was wrong.
+# tall with an ear 7.8 above and below. Its screw holes are not used: ROADOM
+# publishes no drawing of them, so four printed clamps hold the board by its
+# edges instead, wherever the holes really are.
 screen_outer_w = 164.9
 screen_outer_h = 122.7
-screen_hole_dx = 157.6         # CHECK with a ruler, hole centre to hole centre, before the body
-screen_hole_dy = 115.5
 screen_active_w = 154.2        # the lit area: centred side to side on the panel,
 screen_active_h = 85.9         # and a little lower than centre top to bottom
 screen_border_l = 5.35
 screen_border_b = 19.9
+screen_thick = 14.5            # front of the glass to the back of its HDMI socket: 12.7 listed, plus the socket
+screen_glass_depth = 6.4       # front of the glass to the front of the ears (the board): the panel stack
+screen_pcb = 1.6               # MEASURE: the board itself; the clamps take up a millimetre either way
+screen_bare = 7.0              # MEASURE: the strip at each end of the board, by the ears, that a clamp may touch
 # On its back along its LEFT edge as you face it: the "5V+Touch" micro-USB,
 # opening sideways out of that edge, and the flat HDMI ribbon socket at the
 # bottom. Read off the maker's photograph of the back.
-screen_touch_z = 47.3          # board bottom (the ears) to the "5V+Touch" port: 39.5 up the PCB, off the maker's photo
+screen_touch_z = 47.3          # board bottom (the ears) to the "5V+Touch" port
 screen_touch_in = 2.0          # MEASURE: its mouth, in from the edge
 screen_fpc_x = 12.0            # MEASURE: the ribbon socket, in from the left edge
-screen_fpc_z0 = 16.0           # and up from the bottom: beside the HDMI socket, 25.8 up
+screen_fpc_z0 = 16.0           # and up from the bottom
 screen_fpc_z1 = 34.0
 glass_below = 11.3             # board bottom to the glass's lower edge: the ear, and half of 107 less 100
 glass_above = 11.3             # glass's upper edge to the board top
@@ -103,18 +111,18 @@ pi_under = 1.9
 pi_hole_inset = 3.5
 pi_hole_dx = 58.0
 pi_hole_dy = 49.0
+pi_pins_h = 8.5                # the 40-pin header, above the board
 cooler_h = 12.5                # Raspberry Pi Active Cooler, to its fan screws
-# Waveshare SIM7600G-H 4G HAT on 18 mm standoffs and a long-pin stacking
-# header: over an Active Cooler a HAT needs 15 mm or more, and this one has a
-# regulator and its SIM holder underneath. Its pins come through on top. At
-# 17 mm the makers' own models put its SIM holder half a millimetre into the
-# cooler's fan screws; 18 leaves a millimetre.
+jumper_h = 22.5                # a jumper's housing on one of those pins, and its bend
+# Waveshare SIM7600G-H 4G board on 18 mm standoffs and a long-pin stacking
+# header: over an Active Cooler a board needs 15 mm or more, and this one has
+# a regulator and its SIM holder underneath. Its pins come through on top.
 hat_gap = 18.0
 hat_w = 65.0
 hat_pcb = 1.6
 hat_parts_h = 3.0
 hat_pins_h = 6.0
-jumper_h = 22.5                # a jumper's housing on one of those pins, and its bend
+antenna_size = (14.0, 95.0, 1.2)   # the stick-on LTE strip, off its own drawing: across, long, thick
 
 # PureThermal 3 with the Lepton 3.5 (GroupGets drawing Rev 2): 25.8 wide, 28.9
 # tall, four M2 holes on a 20.7 x 23.9 grid. USB-C on the Lepton side, middle
@@ -131,125 +139,77 @@ lepton_half = 35.5             # half its 71 degree diagonal view
 pt3_back_h = 2.55              # the tallest part on the board's back
 usbc_plug_room = 11.0          # a right-angle USB-C plug under its bottom edge
 
-# Pololu #3419, the VL53L8CX doorway counter: 22.86 x 12.7, laid on its side,
-# sensor at the centre, two M2 holes 17.78 apart. Pins out the back.
-tof_w = 22.86
-tof_h = 12.7
-tof_hole_dx = 17.78
-tof_hole_off = 3.75            # the holes' line, off the board's centre line
-tof_sensor = (6.4, 3.0)
-tof_sensor_h = 1.75
-tof_half = 32.5                # half its 65 degree diagonal view
-# The counter counts by watching the floor: it learns how far away each of its
-# 64 zones is when the doorway is empty and sees a person as a patch nearer
-# than that. Looking straight out of the front, it saw the floor in 9 zones of
-# 64 and flickered in the rest. So it sits tilted inside the box and looks out
-# of a small angled chin at the bottom front corner: 50 degrees down from
-# straight ahead, which with the wall arm's 15 makes 65, the floor from about
-# 0.2 m to 2.4 m out from a box mounted 2.2 m up.
-tof_tilt = 50.0
-tof_chin_h = 9.0               # how far up the front the chin's facet reaches
-tof_chin_w = 30.0              # its width
-tof_chin_t = 5.2               # solid from the facet to the sensor's window face
-
-# PCB Artists I2C decibel meter PRO: 19.05 x 26.67; the microphone hears
-# through a hole in the board's bare back at (9.525, 11.09) from its corner.
+# PCB Artists I2C decibel meter: 19.05 x 26.67 (their drawing); the microphone
+# hears through a hole in the board's bare back, on its centre line, 11.09
+# from the end its five-pin plug is at. The board lies on its side with that
+# end to the right, so the plug has open space whether it leaves the end of
+# the board or stands up from it.
 dbm_w = 19.05
 dbm_h = 26.67
-dbm_port = (9.525, 11.09)
-dbm_stack = 22.0               # board, connector, plug, and the wires' bend
-
-# The table camera: Arducam 16MP IMX519 USB 3.0, autofocus, the kind with no
-# microphone (Arducam B0471; Amazon B0CXTBXS1L). Arducam's spec table: a
-# 34 x 34 board, 78 degrees across the diagonal, 65 side to side and 51 up and
-# down, a USB-C socket (USB 3.2 Gen 1). It ships on a back cover with a tripod
-# adapter: both come off, and the bare board sits in a cradle that holds it by
-# its edges, so its mounting holes, which Arducam does not publish, are never
-# needed. Everything else about the board is a guess until it is in hand.
-cam_board = 34.0               # the board, square: Arducam's figure
-cam_pcb = 1.6                  # MEASURE: the board's thickness
-cam_lens_at = (17.0, 17.0)     # MEASURE: the lens's centre from the board's left and bottom edges, seen from the front
-cam_lens_body = 8.5            # MEASURE: the autofocus lens module's square outline
-cam_lens_h = 6.0               # MEASURE: the board's front face to the front of the lens
-cam_aperture = 3.5             # MEASURE: the lens's clear glass, where its view starts
-cam_front_parts = 1.0          # MEASURE: the tallest part on the board's front, round the lens
-cam_back_parts = 3.2           # MEASURE: the tallest part on its back (the USB-C socket's own height)
-cam_margin = 1.5               # MEASURE: the bare strip round the board's edge, front and back, that the cradle may touch
-cam_usb_at = (17.0, 17.0)      # MEASURE: the USB-C socket's centre on the back, from the left and bottom edges seen from the front
-cam_half_h = 32.5              # half its 65 degrees side to side
-cam_half_v = 25.5              # half its 51 degrees up and down
-usbc_ra = (12.5, 7.0, 14.0)    # a right-angle USB-C plug's body: across, up, and out from the board, its cable turning right
-
-# The lens cover's servo: MG90S, metal gears (Amazon B0BWJ41FZB). Tower Pro's
-# drawing: a 22.5 x 12 body, tabs 32.5 across, 21 from its base to the tabs,
-# 35.5 to the top of the spline; sellers list 22.8 x 12.2 x 28.5 to the top of
-# the gear boss. Its three wires (brown GND, red 5 V, orange signal) leave the
-# end away from the shaft, low down.
-srv_len = 22.8                 # its body, end to end
-srv_wid = 12.2                 # and across
-srv_case_h = 22.7              # MEASURE: base to the top of the case, under the gear boss
-srv_boss_h = 28.5              # base to the top of the gear boss
-srv_tab_span = 32.5            # the tabs, end to end
-srv_tab_top = 21.0             # base to the tabs' top face (the drawing's 21)
-srv_tab_t = 2.5                # MEASURE: the tabs' thickness
-srv_hole_dx = 27.5             # MEASURE: the tabs' two screw holes, centre to centre (the common micro servo figure)
-srv_shaft_in = 6.0             # MEASURE: the shaft's centre in from the body's near end
-horn_reach = 9.0               # the one-arm horn from its kit, cut down to reach 9 from the shaft
-horn_arm = (4.0, 1.6)          # MEASURE: the horn arm's width and thickness
-horn_hub = (7.0, 3.5)          # MEASURE: the horn hub's diameter, and the horn's depth on the spline
-
-# ===========================================================================
-# STILL TO MEASURE
-# ===========================================================================
-
-screen_thick = 14.5           # front of the glass to the back of its HDMI socket: 12.7 listed, plus the socket
-screen_glass_depth = 6.4       # front of the glass to the front of the ears (the PCB): the panel stack
-plate = 3.175                  # the acrylic: Craftiff 1/8 in cast
+dbm_port = 11.09
+dbm_stack = 22.0               # board, connector, plug, and the wires' bend, if the plug stands up
+dbm_side = 20.0                # the same past the board's end, if it leaves sideways
 
 # ===========================================================================
 # DESIGN CHOICES
 # ===========================================================================
 
-wall = 2.5                     # the printed sleeve
+wall = 2.5                     # the printed sides
+front_t = 3.0                  # the printed front
 corner_r = 12.0                # the box's corners as you face it
-edge_front = 4.0               # the body's front edge, rounded: soft, not a box
-edge_back = 1.2                # and its back edge
+edge_front = 2.4               # the front edge: a 45 degree bevel, because that edge lies on the print bed
+edge_soft = 5.0                # and where the bevel meets the sides, rounded away
+edge_back = 1.2                # the body's back edge, rounded
 inner_r = corner_r - wall      # inside, following the outside, so the wall is even all round
-batt_pad = 3.5                 # the battery stands on a pad, its corner clear of the inside curve
-batt_room = 1.5                # spare round the battery front to back and side to side: Anker's
-                               # figures are nominal, and a power bank is never a millimetre bigger
-                               # than its box says by accident, but often half of one
-backer = 1.6                   # the printed plate behind the front sheet's strip
-side_room = 6.5                # beside the screen, each side: the touch plug on the left
+lip = 1.6                      # the front's thickness in front of the screen's glass
+screen_clear = 1.0             # round the screen in its pocket: its size is the listing's, not a drawing's
+screen_border = 2.5            # the screen's own black glass showing round its picture
+side_room = 9.0                # beside the screen, each side: the touch plug on the left
 cable_gap = 4.0                # behind the screen: the touch cable and the video ribbon
 strip_h = 48.0                 # the strip under the screen, base included
-pill = (76.0, 20.0)            # the sensor window under the screen, a cream pill: the eye, the light, the table camera
-lip = 1.6                      # the front's thickness in front of the screen's glass
-screen_border = 2.5            # the screen's own black glass showing round its picture
+batt_pad = 3.5                 # the battery stands on a pad, its corner clear of the inside curve
+batt_room = 1.5                # spare round the battery: Anker's figures are nominal
+fence_h = 40.0                 # the walls that hold the battery's foot: under the screen, so it drops straight in
+fence_t = 1.6
+
+pill_h = 21.0                  # the cream pill under the screen: the heat camera's eye and the sound meter's grille
+eye_dx = 15.4                  # each of them, off the middle of the box
+pill_t = 2.4                   # it sits on the front, not in it
+pill_bevel = 0.8
+collar = 2.4                   # its two collars, pushed through the front to set and hold it
+collar_gap = 0.15              # round each collar in its hole
+grille_dot = 1.7               # the sound grille: 19 holes
+grille_pitch = 2.9
+mic_bore = 10.2                # behind the grille: the meter's hole, or a 9.7 mm microphone capsule, looks through it
+
 logo_depth = 0.8               # the wordmark, pressed in and filled cream
-pocket_gap = 0.2               # round each acrylic piece in its pocket
+wordmark = 'Flux'
+wordmark_size = 9.0
 
 insert_dia = 4.2               # the brass M3 x 4 inserts, 4.2 across
-insert_depth = 5.0
+insert_depth = 7.0
 screw_dia = 3.4                # M3 clearance
+post_r = 4.0                   # the back's four posts, front to back
 pi_screw_dia = 2.7             # M2.5 clearance
-pi_spacer = 5.0                # back sheet to the Pi's board
+pi_spacer = 5.0                # back to the Pi's board: printed on the back, no loose spacers
 m2_pilot = 1.7                 # M2 screws cut their own thread in these
-post_len = 9.0                 # the back's corner posts
 
-led_dia = 3.1                  # a 3 mm LED pushes in and stops on its rim. Test-cut first.
-wordmark = 'Flux'
-wordmark_size = 7.5
+# The screen's clamps: four turn buttons. Each is screwed to a post beside the
+# screen and reaches over the edge of its board.
+clamp_t = 2.4
+clamp_w = 7.2
+clamp_reach = 11.0             # its tip, from its screw
+clamp_drop = 0.5               # the post stops this far short of the board's back, so the screw pulls the clamp down
 
-# The ports on the back, each a panel-mount extension to the part inside.
-chg_hole = 12.2                # CHARGE: Adafruit #6069 USB-C round panel mount, M12 thread
-chg_body = (12.0, 30.0)        # across, and how far it reaches in with its bend
-usb_cut = (26.5, 12.3)         # USB: Adafruit #4055 snap-in USB-A extension, its cutout
-usb_body = (18.6, 13.0, 36.0)  # its body behind the panel: across, up, deep
-lan_cut = (16.5, 14.0)         # ETHERNET: panel-mount RJ45 extension, the jack's face
-lan_ear_dx = 27.0              # its two screw ears, centre to centre: 27 on the common
-                               # Cat6 screw-ear extensions' own drawings (27.5 on Adafruit #909)
-lan_body = (21.0, 21.0, 32.0)  # iGreely's drawing: 21 across, square; deep, a similar jack's 28 and room
+back_t = 3.0                   # the printed back
+screw_seat = 1.6               # what is left of it under the heads of the Pi's and the power board's screws
+screw_skin = 0.2               # one printed layer closing each of those holes: the printer bridges it, the screw pushes through it
+# The one opening on the back. Adafruit #6069, a round USB-C panel socket with
+# an M12 thread, fills it; with no socket, a USB-C cable's own plug fits
+# through it and goes straight into the battery.
+chg_hole = (14.6, 12.4)
+chg_flange = (18.0, 6.0)       # its flange, inside: across, deep (its drawing)
+chg_tail = (11.0, 30.0)        # its tail: across, and how far it reaches in with the cable's bend
 
 # The power board between the battery and the Pi: 52Pi's "RPi5 PD Power"
 # (EP-0225). A Pi 5 wants 5 V at 5 A and a power bank's own 5 V stops at 3 A,
@@ -264,57 +224,30 @@ pd_parts_h = 4.0               # most of its parts; the capacitor and the jacks 
 pd_out_u = 10.8                # its OUTPUT USB-C, on the bottom edge, from the left: 52Pi's scaled photo
 pd_in_v = 21.0                 # its INPUT USB-C, on the right edge, up from the bottom: the same
 
-# The table camera's cradle and its lens cover. The cover is a flap inside the
-# box, between the front and the lens: from outside nobody can reach it, pry
-# it or tape it open, and the front shows only a dark window. The flap turns
-# on a pin in line with the servo's shaft, but the servo does not hold it: its
-# horn pushes a peg on the flap open and leaves it alone on the way back, and
-# a small spring pulls the flap shut against a stop. A slack servo, or one
-# with no power or no signal, leaves the lens covered.
-cam_clear = 0.3                # round the board in its cradle
-bay_wall = 1.8                 # the cradle's walls
-cam_lip = 1.2                  # the ledges the board's front rests on, over its bare edge
-clamp_t = 1.6                  # the printed clamp that holds the board in from behind, two M2 screws
-cam_grow = 0.5                 # the window, each side, past the camera's exact view
-flap_t = 1.2                   # the flap's thickness
-flap_blade = (12.0, 11.0)      # the part over the lens: 2 mm past its view each side at the flap
-flap_tail = 6.0                # the spring's hole, out from the pin
-flap_open = 45.0               # how far the flap turns open: enough to clear the whole view
-horn_shut = 135.0              # the horn's angle at 1000 us, from straight right, anticlockwise seen from the front;
-                               # 2000 us turns it 90 degrees clockwise. Its first 45 are slack: it only meets the flap's peg after that
-spring_len = 12.0              # the spring, hook to hook, at rest with the flap shut: 3 mm across, about 10 mm of coil.
-                               # Open, it stretches to 16.3
-spring_front = 3.5             # room for it between the front and the flap
-
 mount_nut_af = 11.4            # a 1/4"-20 hex nut, across its flats, with clearance
 mount_nut_th = 5.8
-mount_boss = 16.0               # round the nut: 1.4 of wall at its corners, and clear of the lens cover's servo
+mount_boss = 16.0              # round the nut
 # The arm bought for the wall: CAMVATE's 1/4"-20 mini ball head on a post
 # (sold as a pair, 24007), 120 mm tall in all, measured off CAMVATE's
 # drawing: an oval foot 50 x 28 x 5 with two screw holes, a 13.3 mm post, the
 # ball head (a 23 mm body with a wing knob, and a slot that lets it tilt 90
 # degrees), a 22 mm knurled wheel, and a 1/4"-20 screw about 7.3 mm proud of
-# the wheel. Rated 2 kg; the box is about 1.4. On the wall the post stands
-# out level and the head tilts up through its slot, so the screw stands
-# about 90 mm off the wall: far enough for the box to sit on it by the nut
-# in its base, its back about 40 mm clear of the wall.
-# The nut sits 1 mm above the base's outside so that short screw takes all
-# of it; 4 mm up, where it first was, the screw caught well under half.
-mount_floor = 1.0
-arm_screw = 6.3                # past the knurled wheel, scaled off CAMVATE's photo. Any length from 4 mm holds: past the nut there is nothing for 57 mm
+# the wheel. Rated 2 kg; the box is about 1.3.
+mount_floor = 1.2              # under the nut: thin, so the arm's short screw still takes four threads of it
+arm_screw = 6.3                # past the knurled wheel, scaled off CAMVATE's photo
 arm_wheel = (24.5, 4.6)        # diameter, thickness
 arm_ball = 8.5                 # radius; its centre 15.7 under the wheel
 arm_head = (23.0, 23.3)        # the ball head's body: diameter, length
 arm_post = (13.3, 65.0)        # diameter, length
 arm_foot = (50.0, 28.0, 5.0)
-arm_tilt = 15.0                # how far the box looks down at the door, on the wall
+arm_tilt = 15.0                # how far the box looks down, on the wall
 
 # The stand: a cream wedge the box leans back on, like a desk display. One
 # 1/4"-20 screw up through it into the box's mount nut holds them together;
 # without it the box stands upright on its own or goes on the wall mount.
 tilt = 12.0                    # degrees the box leans back on the stand
 stand_w = 130.0                # narrower than the box, so the box floats over it
-stand_back = 5.0               # its height under the box's back edge
+stand_back = 9.0               # its height under the box's back edge: room for a thumbscrew's head underneath
 stand_inset = 6.0              # how far it stands back from the box's front face
 stand_seat = 5.5               # from the screw head's seat up to the box's base
 stand_screw_len = 15.9         # 1/4"-20 x 5/8": through 5.5 of stand, the base and all of the nut
@@ -330,59 +263,52 @@ IN_X0, IN_X1 = wall, BOX_W - wall
 IN_Z0, IN_Z1 = wall, BOX_H - wall
 
 SL_Y0 = lip                                # the screen's glass, just behind the front's lip
-FRONT_Y = plate + backer                   # back face of the strip's backer
+FRONT_Y = front_t                          # the front's inside face
 SCREEN_Y1 = SL_Y0 + screen_thick           # back of the screen
 LAY_Y0 = SCREEN_Y1 + cable_gap             # the layer behind the screen starts here
 BATT_Y1 = LAY_Y0 + batt_thk
-SL_Y1 = BATT_Y1 + batt_room                # the sleeve's back
-BOX_D = SL_Y1 + plate
+SL_Y1 = BATT_Y1 + batt_room                # the body's back
+BOX_D = SL_Y1 + back_t
 
 SCREEN_X0 = (BOX_W - screen_outer_w) / 2
 SCREEN_Z0 = strip_h
-EAR_Y0 = SL_Y0 + screen_glass_depth
-WIN_X0 = SCREEN_X0 + screen_border_l + 1.0
-WIN_Z0 = SCREEN_Z0 + screen_border_b + 1.0
-WIN_W = screen_active_w - 2.0
-WIN_H = screen_active_h - 2.0
-SCREEN_HOLES = [(BOX_W / 2 + sx * screen_hole_dx / 2, SCREEN_Z0 + screen_outer_h / 2 + sz * screen_hole_dy / 2)
-                for sx in (-1, 1) for sz in (-1, 1)]
+EAR_Y0 = SL_Y0 + screen_glass_depth        # the board's front
+PCB_Y1 = EAR_Y0 + screen_pcb               # and its back, where the clamps press
+# The clamps' screws: beside the board, level with the bottom ears and just
+# under the top ones, clear of the corner posts behind them.
+CLAMP_X = (IN_X0 + 4.0, IN_X1 - 4.0)
+CLAMP_Z = (SCREEN_Z0 + 5.0, SCREEN_Z0 + screen_outer_h - 11.2)
+CLAMPS = [(x, z) for x in CLAMP_X for z in CLAMP_Z]
+CLAMP_POST_Y = PCB_Y1 - clamp_drop
 
-# The sensors in the pill, centred as a group: the eye, the counter, the light.
-EYE_X = BOX_W / 2 - 18.5
+# The two sensors in the pill, mirrored about the middle: the heat camera on
+# the left, the sound meter on the right.
+EYE_X = BOX_W / 2 - eye_dx
 PT3_X0 = EYE_X - pt3_w / 2
 PT3_Z0 = IN_Z0 + usbc_plug_room
 EYE = (EYE_X, PT3_Z0 + pt3_h - pt3_lepton_top)
-PT3_FACE = FRONT_Y + 0.5 + lepton_h        # the PT3 board's Lepton side
-# The counter, in its own frame: the centre of its sensor's face at TOF_S,
-# looking along TOF_N. It sits right of the wordmark, so the chin stays clear
-# of the letters.
-_t = math.radians(tof_tilt)
-TOF_N = (0.0, -math.cos(_t), -math.sin(_t))
-CHIN_D = tof_chin_h * math.tan(_t)          # how far back under the base the facet reaches
-_off = tof_chin_t + 0.3
-# Far right of the strip: its leads run back and up from the chin, and the
-# table camera's cradle and servo fill the middle.
-TOF_S = (BOX_W / 2 + 60.0, CHIN_D / 2 - _off * TOF_N[1], tof_chin_h / 2 - _off * TOF_N[2])
-TOF_LOC = Pos(*TOF_S) * Rot(tof_tilt, 0, 0)
-TOF_C = (TOF_S[0], TOF_S[2])
-# The two eyes, mirrored about the middle of the pill: the heat camera on the
-# left and the table camera on the right, level with each other and looking
-# the same way, so they see the same room 37 mm apart. The light sits between
-# them, where it reads as the box's own, and where anyone looking at the
-# camera's window also sees whether the box is on.
+LENS_Y = FRONT_Y + 0.5                     # the Lepton's face
+PT3_FACE = LENS_Y + lepton_h               # the PT3 board's Lepton side
+PT3_HOLES = [(EYE[0] + sx * pt3_hole_dx / 2, PT3_Z0 + pt3_h / 2 + sz * pt3_hole_dy / 2)
+             for sx in (-1, 1) for sz in (-1, 1)]
+MIC = (BOX_W / 2 + eye_dx, EYE[1])
+DBM_X1 = MIC[0] + dbm_port                 # the meter's board: its plug end,
+DBM_X0 = DBM_X1 - dbm_h                    # and its other end
+DBM_Z0 = MIC[1] - dbm_w / 2
 PILL_C = (BOX_W / 2, EYE[1])
-LED_POS = PILL_C
-CAM_C = (BOX_W - EYE[0], EYE[1])           # the table camera's lens, (x, z)
+pill_w = 2 * eye_dx + pill_h               # its round ends are centred on the two sensors
+PILL_Y0 = -pill_t                          # the pill's front face
 # The front's opening: the picture, and a thin border of the screen's own glass.
 OPENING = (SCREEN_X0 + screen_border_l - screen_border, SCREEN_Z0 + screen_border_b - screen_border,
            screen_active_w + 2 * screen_border, screen_active_h + 2 * screen_border)
 # The wordmark, low in the strip under the pill.
-LOGO_C = (BOX_W / 2, (IN_Z0 + PILL_C[1] - pill[1] / 2) / 2 + 1.0)
+LOGO_C = (BOX_W / 2, (edge_front + PILL_C[1] - pill_h / 2) / 2 + 0.6)
 
 BATT_X0 = IN_X0 + batt_pad
 BATT_X1 = BATT_X0 + batt_wid
 BATT_Z0 = IN_Z0 + batt_pad
 BATT_Z1 = BATT_Z0 + batt_len
+FENCE_X = BATT_X1 + batt_room              # the wall between the battery's foot and the Pi
 
 PI_X0 = IN_X1 - 24.5 - pi_w
 PI_ZBOT = IN_Z0 + 13.5
@@ -390,17 +316,8 @@ PI_BACK = SL_Y1 - pi_spacer
 PI_FRONT = PI_BACK - pi_pcb
 PI_HOLES = [(PI_X0 + pi_hole_inset + hx, PI_ZBOT + pi_hole_inset + hy)
             for hx in (0, pi_hole_dx) for hy in (0, pi_hole_dy)]
-
-# Forward on the right wall, so the power board's input plug passes behind it.
-DBM_C = (SL_Y1 - 39.5, PI_ZBOT + pi_d + 12.0 + dbm_h / 2)   # (y, z) of its centre, on the right wall
-# The port panel, high on the back, clear of the power board and the Pi.
-IO_Z = IN_Z1 - 21.0
-CHG_POS = (106.0, IO_Z)
-USB_POS = (129.0, IO_Z)
-LAN_POS = (156.0, IO_Z)
-# The power board on the back sheet over the Pi: high enough that the
-# right-angle plug under its output clears the Pi's header, and under the
-# port panel. Its parts face forward.
+# The power board on the back over the Pi: high enough that the right-angle
+# plug under its output clears the Pi's header. Its parts face forward.
 PD_X0 = PI_X0
 PD_Z0 = PI_ZBOT + pi_d + 7.0
 PD_Y1 = SL_Y1 - pd_pillar                  # its back face, on the pillars
@@ -409,74 +326,32 @@ PD_HOLES = [(PD_X0 + pi_hole_inset + hx, PD_Z0 + pi_hole_inset + hy)
             for hx in (0, pi_hole_dx) for hy in (0, pi_hole_dy)]
 PD_OUT = (PD_X0 + pd_out_u, PD_Y0 - 1.7, PD_Z0)            # opening down
 PD_IN = (PD_X0 + pd_pcb[0], PD_Y0 - 1.7, PD_Z0 + pd_in_v)  # opening right
-# As near the box's balance point as the base allows: the battery's weight
-# pulls it left, and the battery's own footprint is the one place a boss
-# cannot go. Clear of the camera's plug in front, the 4G board's behind, and
-# the lens cover's servo to its right.
-MOUNT_C = (BOX_W / 2 - 3.0, LAY_Y0 + 7.9)
+# The charging hole, high on the back and near the battery's ports.
+CHG_POS = (PI_X0 + 4.0, IN_Z1 - 21.0)
+# The nut in the base, in the middle from side to side. It sits between the
+# heat camera's plug in front and the 4G board's plug behind, which hangs down
+# to a few millimetres off the base.
+MOUNT_C = (BOX_W / 2, 29.5)
+# The 4G antenna: stuck on end to the inside of the right wall, past the ends
+# of the Pi's USB plugs, its lead off the bottom. x, y0, y1, z0, z1.
+ANTENNA = (IN_X1 - 0.1, 34.0, 34.0 + antenna_size[0], 12.0, 12.0 + antenna_size[1])
 
-CORNER_IN = wall + 4.5
-# The lower left one moves in past the battery, which stands in that corner.
+CORNER_IN = wall + post_r                  # beside the screen, so it drops straight in between the posts
+# The lower left one stands past the battery, which fills that corner.
 BACK_HOLES = [(CORNER_IN, BOX_H - CORNER_IN), (BOX_W - CORNER_IN, BOX_H - CORNER_IN),
-              (BATT_X1 + batt_room + 4.6, CORNER_IN), (BOX_W - CORNER_IN, CORNER_IN)]
-
-# The table camera, front to back: the flap just behind the front with the
-# spring in front of it, the servo's horn behind the flap, then the lens and
-# its board. The board stands just behind the screen's back plane, because
-# its top edge rises above the strip, behind the screen's lowest few
-# millimetres.
-CAM_Y0 = SCREEN_Y1 + 0.5 + cam_front_parts     # the board's front face
-CAM_Y1 = CAM_Y0 + cam_pcb                       # its back face
-CAM_LENS_Y = CAM_Y0 - cam_lens_h                # the front of the lens, where its view starts
-CAM_X0 = CAM_C[0] - cam_lens_at[0]
-CAM_Z0 = CAM_C[1] - cam_lens_at[1]
-CAM_USB = (CAM_X0 + cam_usb_at[0], CAM_Z0 + cam_usb_at[1])
-BAY_X0, BAY_X1 = CAM_X0 - cam_clear, CAM_X0 + cam_board + cam_clear
-BAY_Z0 = CAM_Z0 - cam_clear
-BAY_TOP = SCREEN_Z0 - 0.8                       # the cradle stops under the screen, which drops in past it
-BAY_Y1 = CAM_Y1 - 0.1                           # the walls' back, a hair in front of the board's, so the clamp pinches it
-SPRING_Y = FRONT_Y + spring_front / 2           # the spring's middle
-FLAP_Y0 = FRONT_Y + spring_front
-FLAP_Y1 = FLAP_Y0 + flap_t
-HORN_Y0 = FLAP_Y1 + 0.6
-HORN_Y1 = HORN_Y0 + horn_hub[1]                 # the top of the servo's gear boss
-LIP_Y0 = HORN_Y0 + horn_arm[1] + 0.3            # the cradle's floor and ledges start behind the horn
-SRV_YB = HORN_Y1 + srv_boss_h                   # the servo's base, its back end here
-# The servo lies on its side on the floor under the cradle, its shaft forward,
-# as far right as the part under the 4G board's lower edge (49.7 along it)
-# lets its back end come.
-SRV_X0 = PI_X0 + 49.7 - 0.4 - srv_len
-SRV_Z0 = IN_Z0 + 0.8
-SRV_AXIS = (SRV_X0 + srv_shaft_in, SRV_Z0 + srv_wid / 2)
-SRV_TAB_Y0 = SRV_YB - srv_tab_top               # the tabs' front face, on two posts
-SRV_HOLES = [(SRV_X0 + srv_len / 2 + s * srv_hole_dx / 2, SRV_AXIS[1]) for s in (-1, 1)]
-FLAP_R = math.dist(CAM_C, SRV_AXIS)             # the pin to the middle of the lens
-FLAP_A = math.degrees(math.atan2(CAM_C[1] - SRV_AXIS[1], CAM_C[0] - SRV_AXIS[0]))
-# The peg the horn pushes: where the horn's side meets it 45 degrees after it
-# starts, so the flap turns the last 45 of the horn's 90.
-_contact = math.degrees(math.asin((horn_arm[0] / 2 + 1.2) / 6.0))
-PEG_ANGLE = horn_shut - (90.0 - flap_open) - _contact
-SPRING_POST = (SRV_AXIS[0] + flap_tail, SRV_AXIS[1] + spring_len)
-# The stop, against the left side of the flap's arm 15 mm up it.
-STOP_PIN = (SRV_AXIS[0] + 15 * math.cos(math.radians(FLAP_A)) - 3.5 * math.sin(math.radians(FLAP_A)),
-            SRV_AXIS[1] + 15 * math.sin(math.radians(FLAP_A)) + 3.5 * math.cos(math.radians(FLAP_A)))
-# The cradle's clamp screws, at its two bottom corners, outside the servo.
-CLAMP_HOLES = [(BAY_X0 - 2.8, BAY_Z0 - 0.8), (BAY_X1 + 2.8, BAY_Z0 - 0.8)]
-# Opening, the flap's corner passes through the cradle's right wall: a slot
-# in the wall lets it, up to where the arc its far corner draws crosses it.
-RW_HIGH = SRV_AXIS[1] + math.sqrt((FLAP_R + flap_blade[1] / 2) ** 2 + (flap_blade[0] / 2) ** 2
-                                  - (BAY_X1 - SRV_AXIS[0]) ** 2) + 1.5
+              (FENCE_X + post_r + 0.4, CORNER_IN), (BOX_W - CORNER_IN, CORNER_IN)]
 
 
-def cone(width, half_deg, depth):
-    """The opening that clears a sensor's view at `depth` in front of it."""
-    return width + 2 * depth * math.tan(math.radians(half_deg)) + 1.0
+def view_dia(y, spare=1.0):
+    """How wide the heat camera's view is at depth y, at its widest (the
+    diagonal), with `spare` round it."""
+    return lepton_lens + 2 * (LENS_Y - y) * math.tan(math.radians(lepton_half)) + spare
 
 
-def cam_window(depth, grow=cam_grow):
-    """The table camera's view, across and up, at `depth` in front of its lens."""
-    return (cam_aperture + 2 * depth * math.tan(math.radians(cam_half_h)) + 2 * grow,
-            cam_aperture + 2 * depth * math.tan(math.radians(cam_half_v)) + 2 * grow)
+eye_bore = view_dia(0.0) + 1.6             # inside the pill's collar, at the front's face
+eye_face = max(view_dia(PILL_Y0 - 1.0), eye_bore)    # at the pill's face, with room for a millimetre of tape behind it
+eye_collar = eye_bore + 2.4                # the collars, outside
+mic_collar = mic_bore + 3.0
 
 
 # ===========================================================================
@@ -522,40 +397,20 @@ def face_outline(inset=0.0, r=None):
     return Pos(BOX_W / 2, BOX_H / 2) * RectangleRounded(BOX_W - 2 * inset, BOX_H - 2 * inset, max(0.05, rr))
 
 
-def turn(axis, deg):
-    """A turn about a line front to back through axis (x, z), anticlockwise
-    as seen from the front by `deg`."""
-    ax, az = axis
-    return Pos(ax, 0, az) * Rot(0, -deg, 0) * Pos(-ax, 0, -az)
-
-
-def cam_view(length, grow=0.0, back=0.0):
-    """The table camera's view: a rectangular pyramid from its lens out of the
-    front, `length` long, `grow` wider each side than its exact view. `back`
-    starts it that far behind the lens front, at the same size."""
-    from build123d import loft
-    y0 = CAM_LENS_Y + back
-    w0, h0 = cam_window(0, grow)
-    w1, h1 = cam_window(length, grow)
-    near = Plane(origin=(CAM_C[0], y0, CAM_C[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * Rectangle(w0, h0)
-    mid = Plane(origin=(CAM_C[0], CAM_LENS_Y, CAM_C[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * Rectangle(w0, h0)
-    far = Plane(origin=(CAM_C[0], CAM_LENS_Y - length, CAM_C[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * Rectangle(w1, h1)
-    view = loft([mid, far])
-    if back > 0:
-        view += loft([near, mid])
-    return view
-
-
 def pi_box(X0, X1, Y0, Y1, H0, H1):
     """A box in the Pi's own frame: X along the board, Y up from its bottom
     (USB-C) edge, H out of its parts side toward the screen."""
     return span(PI_X0 + X0, PI_X0 + X1, PI_FRONT - H0, PI_FRONT - H1, PI_ZBOT + Y0, PI_ZBOT + Y1)
 
 
+def volume(shape):
+    return sum(s.volume for s in shape.solids()) if shape else 0.0
+
+
 # ===========================================================================
-# THE SLEEVE: one printed part, the four sides with every post and frame.
-# Prints standing on its front rim, no supports: every post and rib runs front
-# to back, straight up off the bed.
+# THE BODY: one printed part, the front and the four sides, with everything
+# the parts inside screw or drop into. It prints standing on its front face
+# with no supports.
 # ===========================================================================
 
 def screen_opening():
@@ -563,288 +418,86 @@ def screen_opening():
     return Pos(x + w / 2, z + h / 2) * RectangleRounded(w, h, 2.5)
 
 
-def pill_outline(grow=0.0):
-    return Pos(*PILL_C) * RectangleRounded(pill[0] + 2 * grow, pill[1] + 2 * grow, pill[1] / 2 + grow - 0.01)
+def outer_shape():
+    """The body's outside, solid: its front edge a 45 degree bevel that rounds
+    away into the sides, its back edge softly rounded. A round front edge
+    would start on the print bed as a wafer overhanging almost flat."""
+    def ring(shape, y):
+        return [e for e in shape.edges() if abs(e.bounding_box().min.Y - y) < 1e-3
+                and abs(e.bounding_box().max.Y - y) < 1e-3]
+    body = slab(face_outline(), 0, SL_Y1)
+    body = chamfer(ring(body, 0), edge_front)
+    body = fillet(ring(body, edge_front), edge_soft)
+    return fillet(ring(body, SL_Y1), edge_back)
 
 
 def sleeve():
-    # The body: a solid with soft front and back edges, then hollowed. Its
-    # front is a 4.6 mm face. Over the screen it thins to a 1.6 mm lip, the
-    # screen pressed up behind it, its opening showing the picture and a thin
-    # border of the screen's own glass. Under it, a pocket for the sensor pill
-    # and the wordmark pressed in.
-    body = slab(face_outline(), 0, SL_Y1)
-    front_edges = [e for e in body.edges() if abs(e.center().Y) < 1e-3]
-    back_edges = [e for e in body.edges() if abs(e.center().Y - SL_Y1) < 1e-3]
-    body = fillet(front_edges, edge_front)
-    body = fillet([e for e in body.edges() if abs(e.center().Y - SL_Y1) < 1e-3], edge_back)
-    outer = body
-    body -= slab(face_outline(wall, inner_r), FRONT_Y, SL_Y1 + 1)
-    body -= span(SCREEN_X0 - 0.5, SCREEN_X0 + screen_outer_w + 0.5, SL_Y0, FRONT_Y + 1,
-                 SCREEN_Z0 - 0.5, SCREEN_Z0 + screen_outer_h + 0.5)
+    outer = outer_shape()
+    body = outer - slab(face_outline(wall, inner_r), FRONT_Y, SL_Y1 + 1)
+    # The screen's pocket, sunk into the front to a 1.6 mm lip, and the
+    # opening that shows the picture and a thin border of the glass.
+    c = screen_clear
+    body -= span(SCREEN_X0 - c, SCREEN_X0 + screen_outer_w + c, SL_Y0, FRONT_Y + 1,
+                 SCREEN_Z0 - c, SCREEN_Z0 + screen_outer_h + c)
     body -= slab(screen_opening(), -1, SL_Y0 + 0.01)
-    body -= slab(pill_outline(pocket_gap), -1, plate)
     body -= slab(logo_sketch(), -1, logo_depth)
 
-    # The camera's four posts, M2 screws from behind. Each sinks half a
-    # millimetre into the backer so they print as one.
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            x, z = EYE[0] + sx * pt3_hole_dx / 2, PT3_Z0 + pt3_h / 2 + sz * pt3_hole_dy / 2
-            body += cyl_y(x, FRONT_Y - 0.5, z, 4.6, PT3_FACE - FRONT_Y + 0.5)
+    # The heat camera's four posts, M2 screws from behind.
+    for x, z in PT3_HOLES:
+        body += cyl_y(x, FRONT_Y - 0.5, z, 4.6, PT3_FACE - FRONT_Y + 0.5)
 
-    # The counter's chin: the bottom front corner filled solid a little wider
-    # than the chin, then scooped back to a facet square to its view, its two
-    # ends rounded into the corner so it reads as a shaped window and never
-    # opens into the box.
-    body += outer & (TOF_LOC * span(-tof_chin_w / 2 - 2.0, tof_chin_w / 2 + 2.0, -_off - 80, -0.3, -80, 80))
-    scoop = Plane(origin=(0, 0, -80), x_dir=(1, 0, 0), z_dir=(0, 0, 1)) * \
-        Pos(0, -_off - 40) * RectangleRounded(tof_chin_w, 80, 5.0)
-    body -= TOF_LOC * extrude(scoop, amount=160)
-    # Its two posts, square to the board, M2 screws from behind.
-    for sx in (-1, 1):
-        body += TOF_LOC * cyl_y(sx * tof_hole_dx / 2, -0.8, tof_hole_off, 4.0, 0.8 + tof_sensor_h)
+    # The sound meter's frame: three low walls round its board, open at its
+    # plug's end. The board sticks down inside it on foam tape.
+    g, t = 0.25, 1.2
+    body += span(DBM_X0 - g - t, DBM_X1, FRONT_Y - 0.5, FRONT_Y + 3.0, DBM_Z0 - g - t, DBM_Z0 + dbm_w + g + t) - \
+        span(DBM_X0 - g, DBM_X1 + 1, FRONT_Y - 1, FRONT_Y + 4.0, DBM_Z0 - g, DBM_Z0 + dbm_w + g)
 
-    # The screen's four posts, from the lip back to its ears, ribbed to the
-    # top wall or down into the strip.
-    for x, z in SCREEN_HOLES:
-        body += cyl_y(x, SL_Y0 - 0.5, z, 8.0, EAR_Y0 - SL_Y0 + 0.5)
-        if z > BOX_H / 2:
-            body += span(x - 1.5, x + 1.5, SL_Y0 - 0.5, EAR_Y0, z, IN_Z1 + 0.5)
-        else:
-            body += span(x - 1.5, x + 1.5, SL_Y0 - 0.5, EAR_Y0, SCREEN_Z0 - 2.0, z)
+    # The screen's clamp posts, one block each, out of the side wall.
+    for x, z in CLAMPS:
+        x0, x1 = (IN_X0 - 0.5, x + 3.6) if x < BOX_W / 2 else (x - 3.6, IN_X1 + 0.5)
+        body += span(x0, x1, FRONT_Y - 0.5, CLAMP_POST_Y, z - 4.0, z + 4.0)
 
-    # The back's four posts, filled to the walls they sit against.
+    # The back's four posts, the whole depth of the box, filled to the walls
+    # they stand against.
     for x, z in BACK_HOLES:
-        body += cyl_y(x, SL_Y1 - post_len, z, 9.0, post_len)
-        # A web to the nearer floor or roof; the rounded corners hold the rest.
-        body += span(x - 4.5, x + 4.5, SL_Y1 - post_len, SL_Y1, z, IN_Z0 - 0.5 if z < BOX_H / 2 else IN_Z1 + 0.5)
+        body += cyl_y(x, FRONT_Y - 0.5, z, 2 * post_r, SL_Y1 - FRONT_Y + 0.5)
+        body += span(x - post_r, x + post_r, FRONT_Y - 0.5, SL_Y1, z, IN_Z0 - 0.5 if z < BOX_H / 2 else IN_Z1 + 0.5)
 
-    # A wall the battery stands against, so it cannot lean into the Pi, and
-    # the pad it stands on.
-    body += span(BATT_X1 + batt_room, BATT_X1 + batt_room + 1.6, LAY_Y0 + 6, SL_Y1 - post_len - 1, IN_Z0 - 0.5, IN_Z0 + 70)
-    body += span(BATT_X0 + 2, BATT_X1 - 2, LAY_Y0 + 2, BATT_Y1 - 2, IN_Z0 - 0.5, BATT_Z0)
+    # The battery's corner: the pad it stands on, a wall between its foot and
+    # the Pi, and two ribs in front that keep it off the back of the screen.
+    body += span(BATT_X0 + 2, BATT_X1 - 2, FRONT_Y - 0.5, BATT_Y1 - 2, IN_Z0 - 0.5, BATT_Z0)
+    body += span(FENCE_X, FENCE_X + fence_t, FRONT_Y - 0.5, SL_Y1 - 1.0, IN_Z0 - 0.5, fence_h)
+    for x in (BATT_X0 + 10.0, BATT_X1 - 10.0):
+        body += span(x - 0.8, x + 0.8, FRONT_Y - 0.5, LAY_Y0 - 0.4, IN_Z0 - 0.5, fence_h)
 
-    # The sound meter's frame on the right wall.
-    fy, fz = DBM_C
-    frame = span(IN_X1 - 2.0, IN_X1 + 0.5, fy - dbm_w / 2 - 1.6, fy + dbm_w / 2 + 1.6,
-                 fz - dbm_h / 2 - 1.6, fz + dbm_h / 2 + 1.6)
-    frame -= span(IN_X1 - 2.1, IN_X1 + 0.1, fy - dbm_w / 2 - 0.2, fy + dbm_w / 2 + 0.2,
-                  fz - dbm_h / 2 - 0.2, fz + dbm_h / 2 + 0.2)
-    body += frame
-
-    # The mount's boss, a 1/4"-20 nut dropped in from inside.
-    body += cyl_z(MOUNT_C[0], MOUNT_C[1], 0, mount_boss, mount_floor + mount_nut_th + 1.0)
-
-    body += table_camera_bay()
+    # The mount's boss, a 1/4"-20 nut dropped in from inside, with a 45
+    # degree ramp under it so it prints in the open.
+    top = mount_floor + mount_nut_th + 1.0
+    x, y = MOUNT_C
+    r = mount_boss / 2
+    body += cyl_z(x, y, 0.5, mount_boss, top - 0.5)
+    foot, rise = IN_Z0 - 0.5, top - (IN_Z0 - 0.5)
+    ramp = Polygon((y - r - rise, foot), (y, foot), (y, top), (y - r, top), align=None)
+    body += extrude(Plane(origin=(x - r, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0)) * ramp, amount=2 * r)
 
     # --- cuts ---
-    for x, z in SCREEN_HOLES:
-        body -= cyl_y(x, EAR_Y0 - insert_depth, z, insert_dia, insert_depth + 0.01)
+    for x, z in CLAMPS:
+        body -= cyl_y(x, CLAMP_POST_Y - 5.0, z, m2_pilot, 5.01)
     for x, z in BACK_HOLES:
-        body -= cyl_y(x, SL_Y1 - insert_depth - 2, z, insert_dia, insert_depth + 2.01)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            x, z = EYE[0] + sx * pt3_hole_dx / 2, PT3_Z0 + pt3_h / 2 + sz * pt3_hole_dy / 2
-            body -= cyl_y(x, FRONT_Y + 0.2, z, m2_pilot, 20)
-    for sx in (-1, 1):
-        body -= TOF_LOC * cyl_y(sx * tof_hole_dx / 2, -_off + 1.0, tof_hole_off, m2_pilot, 20)
-
-    # The eye, the counter's window and the light, through the ledge behind
-    # the pill, the same size as the pill's own holes so the eye looks
-    # straight into the dark.
-    body -= cyl_y(EYE[0], plate - 1, EYE[1], eye_dia(), backer + 2)
-    body -= tof_view_cut()
-    body -= cyl_y(LED_POS[0], plate - 1, LED_POS[1], 4.2, backer + 2)
-    # The table camera's window, its view and half a millimetre, from the lens
-    # out; and a notch in the cradle's left wall for the light's wires.
-    body -= cam_view(CAM_LENS_Y + 1, cam_grow)
-    body -= span(BAY_X0 - bay_wall - 0.5, BAY_X0 + cam_lip + 0.1, FRONT_Y - 1, LIP_Y0 + 1.5,
-                 LED_POS[1] - 2.8, LED_POS[1] + 2.8)
-    # Pilot holes: the clamp's two screws and the servo's two, all M2 from behind.
-    for x, z in CLAMP_HOLES:
-        body -= cyl_y(x, BAY_Y1 - 8, z, m2_pilot, 8.01)
-    for x, z in SRV_HOLES:
-        body -= cyl_y(x, SRV_TAB_Y0 - 8, z, m2_pilot, 8.01)
-
-    # The meter hears the room through the right wall.
-    body -= cyl_x(IN_X1 - 1, fy - dbm_w / 2 + dbm_port[0], fz - dbm_h / 2 + dbm_port[1], 2.5, wall + 2)
-
+        body -= cyl_y(x, SL_Y1 - insert_depth, z, insert_dia, insert_depth + 0.01)
+    for x, z in PT3_HOLES:
+        body -= cyl_y(x, FRONT_Y + 0.5, z, m2_pilot, 20)
+    # The pill's two collars go through these; the sensors look out of them.
+    body -= cyl_y(EYE[0], -1, EYE[1], eye_collar + 2 * collar_gap, FRONT_Y + 1.5)
+    body -= cyl_y(MIC[0], -1, MIC[1], mic_collar + 2 * collar_gap, FRONT_Y + 1.01)
     # The mount: the bolt's hole up through the base, and the nut's pocket.
     body -= cyl_z(MOUNT_C[0], MOUNT_C[1], -1, 6.8, 20)
-    nut = extrude(Plane.XY.offset(mount_floor) * Pos(*MOUNT_C) * RegularHex(mount_nut_af), amount=20)
-    body -= nut
+    body -= extrude(Plane.XY.offset(mount_floor) * Pos(*MOUNT_C) * RegularHex(mount_nut_af), amount=20)
 
     # No vents in the body: the top, the sides and the front stay clean, and
-    # the air goes in low and out high through dot grilles in the back sheet.
+    # the air goes in low and out high through dot grilles in the back.
     # Nothing added inside may show outside: trim to the rounded outline.
     return body & outer
-
-
-def table_camera_bay():
-    """The table camera's cradle and the flap's posts, part of the body.
-
-    The board drops in from behind onto three ledges (left, right and under
-    it) that touch only its bare edge, between two walls and on a floor that
-    locate it to 0.3 mm, and a printed clamp screwed on behind presses it onto
-    them. Every wall runs front to back, so the body still prints face down
-    with no supports: the slot the flap swings through in the right wall is
-    bridged over at its top, and the floor starts behind the horn, bridged
-    between the two walls."""
-    wl = span(BAY_X0 - bay_wall, BAY_X0, FRONT_Y - 0.5, BAY_Y1, BAY_Z0 - bay_wall, BAY_TOP)
-    wr = span(BAY_X1, BAY_X1 + bay_wall, FRONT_Y - 0.5, BAY_Y1, BAY_Z0 - bay_wall, BAY_TOP)
-    floor = span(BAY_X0 - bay_wall, BAY_X1 + bay_wall, LIP_Y0, BAY_Y1, BAY_Z0 - bay_wall, BAY_Z0)
-    ledges = (span(BAY_X0 - 0.1, BAY_X0 + cam_lip, LIP_Y0, CAM_Y0, BAY_Z0 - 0.1, BAY_TOP) +
-              span(BAY_X1 - cam_lip, BAY_X1 + 0.1, LIP_Y0, CAM_Y0, BAY_Z0 - 0.1, BAY_TOP) +
-              span(BAY_X0 - 0.1, BAY_X1 + 0.1, LIP_Y0, CAM_Y0, BAY_Z0 - 0.1, BAY_Z0 + cam_lip))
-    part = wl + wr + floor + ledges
-    for x, z in CLAMP_HOLES:
-        part += cyl_y(x, FRONT_Y - 0.5, z, 4.6, BAY_Y1 - FRONT_Y + 0.5)
-    # The slot the flap swings through, in the right wall and its clamp boss.
-    part -= span(BAY_X1 - 1, CLAMP_HOLES[1][0] + 3.3, FLAP_Y0 - 0.5, FLAP_Y1 + 0.5, BAY_Z0 - bay_wall - 4, RW_HIGH)
-    # The servo's two posts, to the front faces of its tabs.
-    for x, z in SRV_HOLES:
-        part += cyl_y(x, FRONT_Y - 0.5, z, 4.0, SRV_TAB_Y0 - FRONT_Y + 0.5)
-    # The flap's pin, in line with the servo's shaft and stopping short of its
-    # horn; the stop the flap's arm rests on, shut; the spring's post, capped.
-    part += cyl_y(SRV_AXIS[0], FRONT_Y - 0.5, SRV_AXIS[1], 3.0, FLAP_Y1 + 0.3 - FRONT_Y + 0.5)
-    part += cyl_y(STOP_PIN[0], FRONT_Y - 0.5, STOP_PIN[1], 2.4, FLAP_Y1 + 0.3 - FRONT_Y + 0.5)
-    part += cyl_y(SPRING_POST[0], FRONT_Y - 0.5, SPRING_POST[1], 2.0, FLAP_Y0 - 0.3 - FRONT_Y + 0.5)
-    part += cyl_y(SPRING_POST[0], FLAP_Y0 - 1.0, SPRING_POST[1], 3.6, 0.7)
-    return part
-
-
-def flap_sketch():
-    """The flap, shut, drawn in (x, z): its hub on the pin, the arm up to the
-    blade over the lens, and the tail the spring pulls."""
-    ax, az = SRV_AXIS
-    sk = Pos(ax, az) * Circle(3.4)
-    sk += Pos((ax + CAM_C[0]) / 2, (az + CAM_C[1]) / 2) * Rot(0, 0, FLAP_A) * Rectangle(FLAP_R, 4.0)
-    sk += Pos(*CAM_C) * RectangleRounded(flap_blade[0], flap_blade[1], 2.5)
-    sk += Pos(ax + flap_tail / 2, az) * SlotOverall(flap_tail + 3.5, 3.5)
-    sk -= Pos(ax, az) * Circle(1.7)
-    sk -= Pos(ax + flap_tail, az) * Circle(0.7)
-    return sk
-
-
-def lens_flap(open_deg=0.0):
-    """The flap, turned `open_deg` clockwise (seen from the front) from shut,
-    with the peg the horn pushes standing out of its back."""
-    a = math.radians(PEG_ANGLE)
-    peg = cyl_y(SRV_AXIS[0] + 6.0 * math.cos(a), FLAP_Y1 - 0.2, SRV_AXIS[1] + 6.0 * math.sin(a), 2.4,
-                HORN_Y0 + horn_arm[1] - 0.2 - FLAP_Y1 + 0.2)
-    return turn(SRV_AXIS, -open_deg) * (slab(flap_sketch(), FLAP_Y0, FLAP_Y1) + peg)
-
-
-def servo_horn(deg=horn_shut):
-    """The servo's one-arm horn at `deg`, anticlockwise from straight right."""
-    ax, az = SRV_AXIS
-    reach = horn_reach - horn_arm[0] / 2
-    arm = Pos(ax, az) * Rot(0, 0, deg) * Pos(reach / 2, 0) * SlotOverall(reach + horn_arm[0], horn_arm[0])
-    return slab(arm, HORN_Y0, HORN_Y0 + horn_arm[1]) + cyl_y(ax, HORN_Y0, az, horn_hub[0], horn_hub[1])
-
-
-def horn_at(open_deg):
-    """Where the horn stands when the flap is `open_deg` open."""
-    return horn_shut - (90.0 - flap_open) - open_deg
-
-
-def flap_spring(open_deg=0.0):
-    """The spring, from the flap's tail to its post, in front of the flap."""
-    a = math.radians(-open_deg)
-    tail = (SRV_AXIS[0] + flap_tail * math.cos(a), SPRING_Y, SRV_AXIS[1] + flap_tail * math.sin(a))
-    return tube([tail, (SPRING_POST[0], SPRING_Y, SPRING_POST[1])], 3.0)
-
-
-def servo_body():
-    """The MG90S lying on its side, shaft forward: its case, the tabs on the
-    two posts, the gear boss and the spline the horn presses onto."""
-    x0, z0 = SRV_X0, SRV_Z0
-    case = span(x0, x0 + srv_len, SRV_YB - srv_case_h, SRV_YB, z0, z0 + srv_wid)
-    cx = x0 + srv_len / 2
-    tabs = span(cx - srv_tab_span / 2, cx + srv_tab_span / 2, SRV_TAB_Y0, SRV_TAB_Y0 + srv_tab_t, z0, z0 + srv_wid)
-    for x, z in SRV_HOLES:
-        tabs -= cyl_y(x, SRV_TAB_Y0 - 1, z, 2.0, srv_tab_t + 2)
-    boss = cyl_y(SRV_AXIS[0], HORN_Y1, SRV_AXIS[1], srv_wid, SRV_YB - srv_case_h - HORN_Y1)
-    spline = cyl_y(SRV_AXIS[0], HORN_Y1 - 3.0, SRV_AXIS[1], 4.8, 3.0)
-    return case + tabs + boss + spline
-
-
-def table_camera_body():
-    """The Arducam board: the board, the lens module on its front, the parts
-    round the lens, and the parts and USB-C socket on its back."""
-    x0, z0, m = CAM_X0, CAM_Z0, cam_margin
-    board = span(x0, x0 + cam_board, CAM_Y0, CAM_Y1, z0, z0 + cam_board)
-    lens = span(CAM_C[0] - cam_lens_body / 2, CAM_C[0] + cam_lens_body / 2, CAM_LENS_Y, CAM_Y0,
-                CAM_C[1] - cam_lens_body / 2, CAM_C[1] + cam_lens_body / 2)
-    front = span(x0 + m, x0 + cam_board - m, CAM_Y0 - cam_front_parts, CAM_Y0, z0 + m, z0 + cam_board - m)
-    back = span(x0 + m + 0.2, x0 + cam_board - m - 0.2, CAM_Y1, CAM_Y1 + cam_back_parts,
-                z0 + m + 0.2, z0 + cam_board - m - 0.2)
-    return board + lens + front + back
-
-
-def table_camera_plug():
-    """A right-angle USB-C plug in the board's socket, its cable turning right."""
-    ux, uz = CAM_USB
-    return span(ux - usbc_ra[0] / 2, ux + usbc_ra[0] / 2, CAM_Y1 + 0.6, CAM_Y1 + usbc_ra[2],
-                uz - usbc_ra[1] / 2, uz + usbc_ra[1] / 2)
-
-
-def clamp_sketch():
-    """The clamp, in (x, z): a frame over the board's bare edge with an
-    opening for its back parts and the plug, and two ears for its screws."""
-    m = cam_margin
-    sk = Pos((BAY_X0 + BAY_X1) / 2, (BAY_Z0 + CAM_Z0 + cam_board + cam_clear) / 2) * \
-        RectangleRounded(BAY_X1 - BAY_X0, CAM_Z0 + cam_board + cam_clear - BAY_Z0, 1.5)
-    for x, z in CLAMP_HOLES:
-        sk += Pos(x, z) * Circle(2.6)
-        sk += Pos((x + (BAY_X0 + 2 if x < CAM_C[0] else BAY_X1 - 2)) / 2, z + 1.4) * \
-            Rectangle(abs((BAY_X0 + 2 if x < CAM_C[0] else BAY_X1 - 2) - x), 2.8)
-    sk -= Pos(CAM_X0 + cam_board / 2, CAM_Z0 + cam_board / 2) * RectangleRounded(cam_board - 2 * m, cam_board - 2 * m, 1.0)
-    for x, z in CLAMP_HOLES:
-        sk -= Pos(x, z) * Circle(1.2)
-    return sk
-
-
-def camera_clamp():
-    return slab(clamp_sketch(), CAM_Y1, CAM_Y1 + clamp_t)
-
-
-def RegularHex(across_flats):
-    from build123d import RegularPolygon
-    return RegularPolygon(across_flats / math.sqrt(3), 6, major_radius=True)
-
-
-def slab_z_slot(x, y, length, width, z0, z1):
-    """A rounded slot along X through a horizontal wall, from z0 to z1."""
-    return extrude(Plane.XY.offset(z0) * Pos(x, y) * SlotOverall(length, width), amount=z1 - z0)
-
-
-def slot_x(x0, y, z, length, width, depth):
-    """A rounded slot along Z through the right wall, from x0 outward."""
-    pl = Plane(origin=(x0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0))
-    return extrude(pl * Pos(y, z) * Rot(0, 0, 90) * SlotOverall(length, width), amount=depth)
-
-
-# ===========================================================================
-# THE SHEETS, laser cut from 3 mm black acrylic. Each is drawn as the 2D shape
-# the laser cuts, seen from outside, and only then given its thickness.
-# ===========================================================================
-
-def pill_cut_sketch():
-    """The sensor pill: the eye, the light, and the table camera's window,
-    its view at the pill's face and half a millimetre. The counter looks out
-    of the chin."""
-    sk = pill_outline()
-    sk -= Pos(*EYE) * Circle(eye_dia() / 2)
-    sk -= Pos(*LED_POS) * Circle(led_dia / 2)
-    sk -= Pos(*CAM_C) * RectangleRounded(*cam_window(CAM_LENS_Y), 1.0)
-    return sk
-
-
-def front_cut_sketch():
-    """What the laser cuts for the front, if the pill is cut rather than printed."""
-    return pill_cut_sketch()
 
 
 def logo_sketch():
@@ -852,28 +505,43 @@ def logo_sketch():
                                align=(Align.CENTER, Align.CENTER))
 
 
-def eye_dia():
-    return cone(lepton_lens, lepton_half, 0.5 + backer + plate) + 0.5
+def logo_inlay():
+    """The wordmark as its own part, filling its 0.8 mm pocket: printed in cream
+    on a multi-colour printer, or painted in with a cream paint pen instead."""
+    return slab(logo_sketch(), 0, logo_depth)
 
 
-def tof_view_cut(length=None, half=None):
-    """The counter's view, from the sensor out. Short and at the diagonal's
-    angle, it is the window cut through the chin; long and at the true 22.5
-    degrees each way, it is what nothing outside the box may stand in."""
-    sk = Plane(origin=(0, -0.3, 0), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * \
-        RectangleRounded(tof_sensor[0] + 2.0, tof_sensor[1] + 2.0, 1.0)
-    return TOF_LOC * extrude(sk, amount=_off + 1.5 if length is None else length,
-                             taper=-(tof_half if half is None else half))
+# ===========================================================================
+# THE PILL, the back, and the small printed parts.
+# ===========================================================================
+
+def grille_sketch():
+    """Nineteen holes: one, six round it, twelve round those."""
+    ring = [(grille_pitch * math.cos(math.radians(60 * i)), grille_pitch * math.sin(math.radians(60 * i)))
+            for i in range(7)]
+    pts = [(0.0, 0.0)] + ring[:6]
+    for a, b in zip(ring, ring[1:]):
+        pts += [(2 * a[0], 2 * a[1]), (a[0] + b[0], a[1] + b[1])]
+    dots = [Pos(MIC[0] + x, MIC[1] + z) * Circle(grille_dot / 2) for x, z in pts]
+    return sum(dots[1:], dots[0])
 
 
-def tof_sight():
-    """The counter's real view, 3 m of it."""
-    return tof_view_cut(3000, 22.5)
-
-
-def front_engrave_sketch():
-    """Nothing is engraved on the pill."""
-    return None
+def sensor_pill():
+    """The cream pill. It sits on the front; behind it two collars push
+    through the front's two holes, which sets it straight. The heat camera
+    looks out of a flared eye, cut to its view; the meter hears through the
+    grille. Prints face down."""
+    x, z = PILL_C
+    part = slab(Pos(x, z) * RectangleRounded(pill_w, pill_h, pill_h / 2 - 0.01), PILL_Y0, 0)
+    part = chamfer([e for e in part.edges() if abs(e.bounding_box().max.Y - PILL_Y0) < 1e-3], pill_bevel)
+    part += cyl_y(EYE[0], -0.5, EYE[1], eye_collar, collar + 0.5)
+    part += cyl_y(MIC[0], -0.5, MIC[1], mic_collar, collar + 0.5)
+    # The eye: widest at the face, straight through the collar.
+    part -= cyl_y(EYE[0], -0.01, EYE[1], eye_bore, collar + 1)
+    part -= Pos(EYE[0], PILL_Y0, EYE[1]) * Rot(-90, 0, 0) * \
+        Cone(eye_face / 2, eye_bore / 2, pill_t, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    part -= cyl_y(MIC[0], PILL_Y0 + 1.4, MIC[1], mic_bore, 20)
+    return part - slab(grille_sketch(), PILL_Y0 - 1, PILL_Y0 + 2)
 
 
 def back_cut_sketch():
@@ -883,84 +551,56 @@ def back_cut_sketch():
     sk = face_outline()
     for x, z in BACK_HOLES:
         sk -= Pos(a(x), z) * Circle(screw_dia / 2)
-    for x, z in PI_HOLES:
-        sk -= Pos(a(x), z) * Circle(pi_screw_dia / 2)
-    for x, z in PD_HOLES:
-        sk -= Pos(a(x), z) * Circle(pi_screw_dia / 2)
-    sk -= Pos(a(CHG_POS[0]), CHG_POS[1]) * Circle(chg_hole / 2)
-    sk -= Pos(a(USB_POS[0]), USB_POS[1]) * RectangleRounded(usb_cut[0], usb_cut[1], 1.0)
-    sk -= Pos(a(LAN_POS[0]), LAN_POS[1]) * RectangleRounded(lan_cut[0], lan_cut[1], 0.8)
-    for s in (-1, 1):
-        sk -= Pos(a(LAN_POS[0] + s * lan_ear_dx / 2), LAN_POS[1]) * Circle(1.6)
+    sk -= Pos(a(CHG_POS[0]), CHG_POS[1]) * SlotOverall(*chg_hole)
     # Air: in low behind the Pi's board, out high over it. Two fields of
-    # 2.6 mm holes on a hex grid, the look of a speaker cloth, not a radio's slots.
+    # 2.6 mm holes on a hex grid, the look of a speaker cloth.
     for cx, cz, nx, nz in ((PI_X0 + 34.0, PI_ZBOT + 25.0, 10, 8), (PI_X0 + 42.5, 112.0, 16, 7)):
         dots = [loc * Circle(1.3) for loc in HexLocations(2.4, nx, nz)]
         sk -= Pos(a(cx), cz) * sum(dots[1:], dots[0])
     return sk
 
 
-def back_engrave_sketch():
-    def label(txt, pos):
-        return Pos(BOX_W - pos[0], pos[1] + 12.5) * Text(
-            txt, font_size=3.0 * 1.38, font_path=flat_font(FONT_LABEL), align=(Align.CENTER, Align.CENTER))
-    label = label('CHARGE', CHG_POS) + label('USB', USB_POS) + label('ETHERNET', LAN_POS)
-    mark = Pos(BOX_W - (PI_X0 + pi_w / 2), PI_ZBOT + pi_d + 10) * Text(
-        'Flux', font_size=7 * 1.38, font_path=flat_font(FONT_WORDMARK), align=(Align.CENTER, Align.CENTER))
-    return label + mark
-
-
-def logo_inlay():
-    """The wordmark as its own part, filling its 0.8 mm pocket: printed in cream
-    on a multi-colour printer, or painted in with a cream paint pen instead."""
-    return slab(logo_sketch(), 0, logo_depth)
-
-
-def sensor_pill():
-    return slab(pill_cut_sketch(), 0, plate)
+def back_mark_sketch():
+    charge = Pos(BOX_W - CHG_POS[0], CHG_POS[1] + 13.0) * Text(
+        'CHARGE', font_size=4.0 * 1.38, font_path=flat_font(FONT_LABEL), align=(Align.CENTER, Align.CENTER))
+    mark = Pos(BOX_W - (BATT_X0 + BATT_X1) / 2, 30.0) * Text(
+        wordmark, font_size=12 * 1.38, font_path=flat_font(FONT_WORDMARK), align=(Align.CENTER, Align.CENTER))
+    return charge + mark
 
 
 def back_sheet():
-    return slab(back_cut_sketch(), SL_Y1, SL_Y1 + plate, flip=True)
+    """The printed back. Its outside lies on the bed; the Pi's four spacers
+    stand up from its inside. The screws for the Pi and the power board come
+    from outside, their heads sunk into it; one thin layer is left across each
+    hole, because a ring printed over a wider hole would start in mid-air."""
+    part = slab(face_outline(), SL_Y1, BOX_D, flip=True)
+    part = chamfer([e for e in part.edges() if abs(e.bounding_box().min.Y - BOX_D) < 1e-3], 1.0)
+    part = part & slab(back_cut_sketch(), SL_Y1 - 1, BOX_D + 1, flip=True)
+    for x, z in PI_HOLES:
+        part += cyl_y(x, PI_BACK, z, 6.0, pi_spacer + 0.5)
+    for x, z in PI_HOLES + PD_HOLES:
+        part -= cyl_y(x, PI_BACK - 1, z, pi_screw_dia, SL_Y1 + screw_seat - screw_skin - PI_BACK + 1)
+        part -= cyl_y(x, SL_Y1 + screw_seat, z, 5.6, back_t)
+    return part - slab(back_mark_sketch(), BOX_D - 0.6, BOX_D + 1, flip=True)
 
 
-def engraving(sketch, y, depth=0.2, flip=False):
-    """The engraving as a thin solid on a sheet's outside face, for pictures."""
-    if flip:
-        return slab(sketch, y, y + depth, flip=True)
-    return slab(sketch, y - depth, y)
+def clamp_part(x=0.0, z=0.0, y=0.0, toward=1):
+    """One of the screen's four clamps, its screw at (x, z), its front face at
+    y, reaching right (toward=1) or left."""
+    length = clamp_reach + clamp_w / 2
+    sk = Pos(x + toward * (length / 2 - clamp_w / 2), z) * SlotOverall(length, clamp_w)
+    return slab(sk - Pos(x, z) * Circle(1.2), y, y + clamp_t)
 
 
-# ===========================================================================
-# PRINTED SMALL PARTS AND FIT TESTS
-# ===========================================================================
-
-def pi_spacer_part():
-    return Cylinder(3.0, pi_spacer, align=(Align.CENTER, Align.CENTER, Align.MIN)) - \
-        Cylinder(pi_screw_dia / 2, pi_spacer, align=(Align.CENTER, Align.CENTER, Align.MIN))
+def screen_clamps():
+    """All four, where they go."""
+    parts = [clamp_part(x, z, PCB_Y1, 1 if x < BOX_W / 2 else -1) for x, z in CLAMPS]
+    return Compound(children=parts)
 
 
-def screen_fit_test():
-    m = 8                      # a frame around the screen, small enough for any bed
-    w, h = screen_outer_w + 2 * m, screen_outer_h + 2 * m
-    t = 4.0
-    part = extrude(RectangleRounded(w, h, 6), amount=t)
-    part -= extrude(Rectangle(screen_active_w - 2, screen_active_h - 2), amount=t)
-    part -= Pos(0, 0, t - 1.6) * extrude(Rectangle(screen_outer_w + 3, screen_outer_h + 3), amount=2)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            part -= Pos(sx * screen_hole_dx / 2, sy * screen_hole_dy / 2, 0) * Cylinder(1.7, t, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    return part
-
-
-def strip_fit_test(whole):
-    """The strip, cut out of the sleeve, laid on its front to print: the
-    pill's pocket, the heat camera's posts, the light's hole, the table
-    camera's window and cradle with the flap's pin, stop and spring post and
-    the servo's two posts, and the counter's chin with its two posts."""
-    piece = whole & span(PILL_C[0] - pill[0] / 2 - 8, TOF_S[0] + tof_chin_w / 2 + 2,
-                         0, max(PT3_FACE + 1, CHIN_D + 6, SRV_TAB_Y0), 0, BAY_TOP)
-    return Rot(90, 0, 0) * piece
+def RegularHex(across_flats):
+    from build123d import RegularPolygon
+    return RegularPolygon(across_flats / math.sqrt(3), 6, major_radius=True)
 
 
 # ===========================================================================
@@ -969,12 +609,16 @@ def strip_fit_test(whole):
 # ===========================================================================
 
 def screen_body():
-    glass = span(SCREEN_X0, SCREEN_X0 + screen_outer_w, SL_Y0, EAR_Y0,
-                 SCREEN_Z0 + glass_below, SCREEN_Z0 + screen_outer_h - glass_above)
-    board = span(SCREEN_X0, SCREEN_X0 + screen_outer_w, EAR_Y0, SCREEN_Y1, SCREEN_Z0, SCREEN_Z0 + screen_outer_h)
-    for x, z in SCREEN_HOLES:
-        board -= cyl_y(x, EAR_Y0 - 1, z, 3.2, 3)
-    return glass + board
+    x0, x1 = SCREEN_X0, SCREEN_X0 + screen_outer_w
+    z0, z1 = SCREEN_Z0, SCREEN_Z0 + screen_outer_h
+    glass = span(x0, x1, SL_Y0, EAR_Y0, z0 + glass_below, z1 - glass_above)
+    board = span(x0, x1, EAR_Y0, PCB_Y1, z0, z1)
+    # The parts on its back, everywhere but the bare ends by the ears.
+    back = span(x0, x1, PCB_Y1, SCREEN_Y1, z0, z1)
+    for a, b in ((x0 - 1, x0 + screen_bare), (x1 - screen_bare, x1 + 1)):
+        back -= span(a, b, PCB_Y1 - 1, SCREEN_Y1 + 1, z0 - 1, z0 + 11)
+        back -= span(a, b, PCB_Y1 - 1, SCREEN_Y1 + 1, z1 - 17, z1 + 1)
+    return glass + board + back
 
 
 def touch_plug():
@@ -1003,25 +647,6 @@ def camera_plug():
     return span(EYE[0] - 6.5, EYE[0] + 6.5, PT3_FACE - 4.5, LAY_Y0 + 4, IN_Z0 + 0.3, PT3_Z0)
 
 
-def counter_body():
-    return TOF_LOC * (span(-tof_w / 2, tof_w / 2, tof_sensor_h, tof_sensor_h + 1.6, -tof_h / 2, tof_h / 2) +
-                      span(-tof_sensor[0] / 2, tof_sensor[0] / 2, 0, tof_sensor_h,
-                           -tof_sensor[1] / 2, tof_sensor[1] / 2))
-
-
-TOF_LEADS = tof_sensor_h + 1.6 + 6 + jumper_h - 4      # the leads' far end, behind the sensor
-
-
-def tof_point(lx, ly, lz):
-    """A point given in the counter's own frame, in the box's."""
-    v = (TOF_LOC * Pos(lx, ly, lz)).position
-    return (v.X, v.Y, v.Z)
-
-
-def counter_leads():
-    return TOF_LOC * span(-tof_w / 2, tof_w / 2, tof_sensor_h + 1.6, TOF_LEADS, -tof_h / 2, tof_h / 2)
-
-
 def battery_body():
     b = span(BATT_X0, BATT_X1, LAY_Y0, BATT_Y1, BATT_Z0, BATT_Z1)
     return fillet(b.edges().filter_by(Axis.Z), 4.0)
@@ -1031,13 +656,38 @@ def battery_plugs():   # right-angle plugs out of its top end
     return span(BATT_X0 + 4, BATT_X1 - 4, LAY_Y0 + 4, BATT_Y1 - 4, BATT_Z1, BATT_Z1 + 21)
 
 
+def meter_body():
+    """The sound meter's board and the parts that may stand on it."""
+    return span(DBM_X0, DBM_X1, FRONT_Y + 0.6, FRONT_Y + 2.2, DBM_Z0, DBM_Z0 + dbm_w) + \
+        span(DBM_X0 + 1, DBM_X1 - 0.5, FRONT_Y + 2.2, FRONT_Y + 8.5, DBM_Z0 + 1, DBM_Z0 + dbm_w - 1)
+
+
+def meter_plug():
+    """Its plug and the wires' bend, both ways it can leave the board."""
+    up = span(DBM_X1 - 9, DBM_X1 - 0.5, FRONT_Y + 8.5, FRONT_Y + dbm_stack, DBM_Z0 + 2, DBM_Z0 + dbm_w - 2)
+    side = span(DBM_X1 - 0.6, DBM_X1 + dbm_side, FRONT_Y + 1.5, FRONT_Y + 9.5, DBM_Z0 + 2, DBM_Z0 + dbm_w - 2)
+    return up + side
+
+
+def charge_jack():
+    x, z = CHG_POS
+    return (cyl_y(x, SL_Y1 - chg_flange[1], z, chg_flange[0], chg_flange[1]) +
+            cyl_y(x, SL_Y1 - chg_tail[1], z, chg_tail[0], chg_tail[1]) +
+            cyl_y(x, SL_Y1 - 0.5, z, 11.9, back_t + 0.5 + 6.0))
+
+
 def pi_board():
     board = pi_box(0, pi_w, 0, pi_d, -pi_pcb, 0)
     board = fillet(board.edges().filter_by(Axis.Y), 2.9)
+    # What stands off the board's back, within the spacers' 5 mm, clear of
+    # the bare ring round each hole.
+    under = pi_box(2, pi_w - 2, 2, pi_d - 2, -pi_pcb - pi_under, -pi_pcb)
+    for x, z in PI_HOLES:
+        under -= cyl_y(x, PI_FRONT - 1, z, 6.6, 8)
+    board += under
     for x, z in PI_HOLES:
         board -= cyl_y(x, PI_FRONT - 1, z, 2.7, pi_pcb + 2)
-    # What stands off the board's back, within the spacers' 5 mm.
-    return board + pi_box(2, pi_w - 2, 2, pi_d - 2, -pi_pcb - pi_under, -pi_pcb)
+    return board
 
 
 def pi_ports():
@@ -1050,6 +700,23 @@ def cooler_body():
     return pi_box(0.6, 64.0, 6.6, 49.0, 0, cooler_h)
 
 
+def jumpers():
+    """The meter's four wires, on the Pi's pins where they come through the
+    top of the 4G board."""
+    return pi_box(5.5, 34.0, 48.5, 56.5, hat_gap + hat_pcb, hat_gap + hat_pcb + jumper_h)
+
+
+def pi_low_plugs():
+    """The Pi's power and video, and the 4G board's micro-USB over them."""
+    return (pi_box(5.0, 17.4, -13.0, -1.3, -2.0, 9.0) + pi_box(18.0, 34.0, -13.0, -1.7, -1.0, 9.0) +
+            pi_box(6.0, 18.0, -13.0, -1.5, hat_gap + hat_pcb - 3, hat_gap + hat_pcb + 7))
+
+
+def pi_usb_plugs():
+    # The four USB-A: the heat camera, the screen's touch and the 4G board.
+    return pi_box(88.0, 108.0, 21.5, 54.6, -1.0, 17.0)
+
+
 def hat_body():
     return (pi_box(0, hat_w, 0, pi_d, hat_gap, hat_gap + hat_pcb + hat_parts_h) +
             pi_box(62.8, 65.4, 8.2, 46.7, hat_gap, hat_gap + hat_pcb + 8.5) +
@@ -1057,24 +724,9 @@ def hat_body():
             pi_box(7.13, 57.93, 50.0, 55.0, hat_gap, hat_gap + hat_pcb + hat_pins_h))
 
 
-def jumpers():
-    return pi_box(7.0, 34.0, 48.5, 56.5, hat_gap + hat_pcb, hat_gap + hat_pcb + jumper_h)
-
-
-def pi_low_plugs():
-    return (pi_box(5.0, 17.4, -13.0, -1.3, -2.0, 9.0) + pi_box(18.0, 34.0, -13.0, -1.7, -1.0, 9.0) +
-            pi_box(6.0, 18.0, -13.0, -1.5, hat_gap + hat_pcb - 3, hat_gap + hat_pcb + 7))
-
-
-def pi_usb_plugs():
-    # The four USB-A: camera, touch, modem, and the back's USB port. Below
-    # them the Ethernet, through a right-angle RJ45 adapter to the back's port.
-    return pi_box(88.0, 108.0, 21.5, 54.6, -1.0, 17.0) + pi_box(88.0, 106.0, 1.0, 19.5, -1.0, 15.0)
-
-
-def meter_body():
-    fy, fz = DBM_C
-    return span(IN_X1 - dbm_stack, IN_X1 - 0.8, fy - dbm_w / 2, fy + dbm_w / 2, fz - dbm_h / 2, fz + dbm_h / 2)
+def antenna_body():
+    x, y0, y1, z0, z1 = ANTENNA
+    return span(x - antenna_size[2], x, y0, y1, z0, z1)
 
 
 def pd_board():
@@ -1096,27 +748,6 @@ def pd_board():
     return part
 
 
-def usb_jack():
-    x, z = USB_POS
-    w, h, d = usb_body
-    return span(x - w / 2, x + w / 2, SL_Y1 - d, SL_Y1, z - h / 2, z + h / 2)
-
-
-def lan_jack():
-    x, z = LAN_POS
-    w, h, d = lan_body
-    return span(x - w / 2, x + w / 2, SL_Y1 - d, SL_Y1, z - h / 2, z + h / 2)
-
-
-def charge_jack():
-    x, z = CHG_POS
-    return span(x - chg_body[0] / 2, x + chg_body[0] / 2, SL_Y1 - chg_body[1], SL_Y1, z - chg_body[0] / 2, z + chg_body[0] / 2)
-
-
-def led_body():
-    return cyl_y(LED_POS[0], FRONT_Y - 1.5, LED_POS[1], 3.8, 7)
-
-
 def mount_nut():
     return extrude(Plane.XY.offset(mount_floor) * Pos(*MOUNT_C) * RegularHex(mount_nut_af - 0.4), amount=mount_nut_th)
 
@@ -1136,93 +767,61 @@ def _usb_port(stack, front):
 
 
 def _pin(n):
-    """Where a jumper leaves pin n of the 40, on top of the 4G HAT."""
+    """Where a jumper leaves pin n of the 40, on top of the 4G board."""
     col = (n - 1) // 2
     inner = n % 2 == 1
-    return (PI_X0 + 8.4 + col * 2.54, PI_FRONT - hat_gap - hat_pcb - hat_pins_h - 2,
-            PI_ZBOT + (51.23 if inner else 53.77))
+    return (PI_X0 + 8.4 + col * 2.54, PI_FRONT - hat_gap - hat_pcb - 18.0, PI_ZBOT + (51.23 if inner else 53.77))
 
 
 HAT_USB = (PI_X0 + 11.8, PI_FRONT - hat_gap - hat_pcb - 1.5, PI_ZBOT - 12.0)
+HAT_MAIN = (PI_X0 + 24.6, PI_FRONT - hat_gap - hat_pcb - 1.0, PI_ZBOT + 3.6)
 PI_USBC = (PI_X0 + 11.2, PI_FRONT + 1.0, PI_ZBOT - 12.0)
 PI_HDMI = (PI_X0 + 25.8, PI_FRONT - 1.7, PI_ZBOT - 10.0)
-PI_LAN = (PI_X0 + 88.0, PI_FRONT - 7.0, PI_ZBOT + 10.2)
-HAT_MAIN = (PI_X0 + 24.6, PI_FRONT - hat_gap - hat_pcb - 1.0, PI_ZBOT + 3.6)
 BATT_PORTS = ((BATT_X0 + 18, BATT_Y1 - 26, BATT_Z1 + 8), (BATT_X0 + 34, BATT_Y1 - 26, BATT_Z1 + 8))
-# The 4G antenna: a stick-on LTE strip, 95 x 14 on its own drawing, standing
-# on end inside the right wall behind the sound meter, its u.FL lead off the
-# bottom end. x, y0, y1, z0, z1.
-ANTENNA = (IN_X1 - 0.1, DBM_C[0] + dbm_w / 2 + 2.1, DBM_C[0] + dbm_w / 2 + 16.1, 11.0, 106.0)
+TOUCH_X = IN_X0 + 3.5
 
 CABLES = {
     # name: (diameter, kind, points)
-    # The Pi 5 has four USB-A ports and the box has five things for them. The
-    # table camera takes a blue USB 3 port (the pair next to the Ethernet); the
-    # heat camera takes the one the back's USB port had, over the servo and
-    # behind the door counter's leads, and the back's USB port is left with
-    # its lead coiled, unplugged.
     'Cable: heat camera to Pi USB': (4.0, 'data', [
-        (EYE[0], PT3_FACE - 2, IN_Z0 + 4), (EYE[0], 24, IN_Z0 + 4), (EYE[0] + 4, 28, 14),
-        (88, 26, 19), (132, 26, 19), (136, 39.5, 19), (166, 46, 20), (174, 50, 40), (174, 52, 60),
+        (EYE[0], PT3_FACE + 3, IN_Z0 + 4), (EYE[0], 19, IN_Z0 + 5), (EYE[0] + 8, 21, 10.6), (106, 21, 10.6),
+        (160, 27, 10),
+        (178, 46, 30), (178, 50, 56),
         (_usb_port('upper', True)[0] + 14, _usb_port('upper', True)[1], _usb_port('upper', True)[2]),
         _usb_port('upper', True)]),
-    'Cable: table camera to Pi USB 3': (4.0, 'data', [
-        (CAM_USB[0] + usbc_ra[0] / 2, CAM_Y1 + 10, CAM_USB[1]), (CAM_USB[0] + usbc_ra[0] / 2 + 6, CAM_Y1 + 10, CAM_USB[1]),
-        (124, 30, 37), (138, 33, 42), (160, 40, 44), (172, 44, 45),
-        (_usb_port('lower', True)[0] + 14, _usb_port('lower', True)[1], 45),
-        _usb_port('lower', True)]),
-    # The servo's three wires, from the end of its case away from the shaft,
-    # up past the door counter's leads to the Pi's header: red to pin 4 (5 V),
-    # brown to pin 14 (GND), orange to pin 16 (GPIO 23). TABLE_SHUTTER_GPIO=23.
-    'Cable: lens cover servo to Pi pins': (2.0, 'light', [
-        (SRV_X0 + srv_len, SRV_YB - 3, SRV_AXIS[1]), (SRV_X0 + srv_len + 4, SRV_YB - 3.5, SRV_AXIS[1]),
-        (133, 34, 20), (133, 33, 40), (120, 33, 56), (_pin(16)[0], 33, 62), _pin(16)]),
     'Cable: screen touch to Pi USB': (4.0, 'data', [
-        (IN_X0 + 2.5, SCREEN_Y1 - 1, SCREEN_Z0 + screen_touch_z), (IN_X0 + 2.5, SCREEN_Y1 + 2, SCREEN_Z0 + screen_touch_z),
-        (150, SCREEN_Y1 + 2, SCREEN_Z0 + screen_touch_z), (170, 18, 78), (172, 48, 70),
+        (TOUCH_X, SCREEN_Y1 - 1, SCREEN_Z0 + screen_touch_z), (TOUCH_X, SCREEN_Y1 + 2, SCREEN_Z0 + screen_touch_z),
+        (150, SCREEN_Y1 + 2, SCREEN_Z0 + screen_touch_z), (172, 22, 78), (178, 52, 72),
         (_usb_port('upper', False)[0] + 14, _usb_port('upper', False)[1], _usb_port('upper', False)[2]),
         _usb_port('upper', False)]),
-    'Cable: 4G modem to Pi USB': (4.0, 'data', [
-        HAT_USB, (HAT_USB[0], HAT_USB[1], IN_Z0 + 3), (100, 45.0, IN_Z0 + 3), (150, 45.0, IN_Z0 + 3),
-        (168, 46, 14), (174, 50, 36), (_usb_port('lower', False)[0] + 14, _usb_port('lower', False)[1], 45),
-        _usb_port('lower', False)]),
-    'Cable: back Ethernet port to Pi Ethernet': (5.0, 'data', [
-        (LAN_POS[0], SL_Y1 - lan_body[2], LAN_POS[1]), (LAN_POS[0], SL_Y1 - lan_body[2] - 6, LAN_POS[1]),
-        (LAN_POS[0] - 4, 28, LAN_POS[1] - 12),
-        (150, 34, 118), (150, 32, 80), (174, 56, 74), (175, 57, 40), (PI_LAN[0] + 16, PI_LAN[1], PI_LAN[2]), PI_LAN]),
+    # Off the 4G board's lower edge, along the base behind the mount's nut, and
+    # up into the Pi's blue USB 3 port nearer the board.
+    'Cable: 4G board to Pi USB': (4.0, 'data', [
+        HAT_USB, (HAT_USB[0] + 4, HAT_USB[1] + 1, IN_Z0 + 2.6), (150, 45, IN_Z0 + 2.6), (168, 46, 14), (177, 50, 36),
+        (_usb_port('lower', False)[0] + 14, _usb_port('lower', False)[1], 45), _usb_port('lower', False)]),
+    'Cable: 4G antenna lead': (1.4, 'antenna', [
+        HAT_MAIN, (HAT_MAIN[0], 40, 18), (140, 36, 18),
+        (ANTENNA[0] - 2.6, (ANTENNA[1] + ANTENNA[2]) / 2, ANTENNA[3] + 4)]),
     'Cable: back CHARGE port to battery': (4.5, 'power', [
-        (CHG_POS[0], SL_Y1 - chg_body[1], CHG_POS[1]), (CHG_POS[0], SL_Y1 - chg_body[1] - 6, CHG_POS[1]),
-        (CHG_POS[0] - 6, 30, CHG_POS[1] + 8),
-        (75, 38, 160), (BATT_PORTS[1][0] + 4, BATT_PORTS[1][1], 160), BATT_PORTS[1]]),
-    # Up out of the battery, over the port panel, down the right side behind
-    # the meter, and into the board's input from the right.
+        (CHG_POS[0], SL_Y1 - chg_tail[1], CHG_POS[1]), (CHG_POS[0], SL_Y1 - chg_tail[1] - 5, CHG_POS[1]),
+        (CHG_POS[0] - 8, 34, CHG_POS[1] + 7), (BATT_PORTS[1][0] + 5, BATT_PORTS[1][1], 160), BATT_PORTS[1]]),
+    # Up out of the battery, along the top, down the right side, and into the
+    # power board's input from the right.
     'Cable: battery to PD board': (4.5, 'power', [
-        BATT_PORTS[0], (BATT_PORTS[0][0], BATT_PORTS[0][1], 158), (40, 30, 164), (160, 30, 164),
-        (172, 36, 150), (172, PD_IN[1], 114), (PD_IN[0] + 14, PD_IN[1], PD_IN[2]), PD_IN]),
+        BATT_PORTS[0], (BATT_PORTS[0][0], BATT_PORTS[0][1], 158), (40, 28, 165), (164, 28, 165),
+        (177, 36, 150), (177, PD_IN[1], 114), (PD_IN[0] + 14, PD_IN[1], PD_IN[2]), PD_IN]),
     # Right-angle plugs at both ends: off the board's output, left over the
-    # top of the Pi, down behind the end of the battery's wall (the gap beside
-    # it is narrower than the cable), and under the Pi into its USB-C.
+    # top of the Pi, down past the end of the Pi, and under it into its USB-C.
     'Cable: PD board to Pi USB-C': (4.5, 'power', [
         PD_OUT, (PD_OUT[0], PD_OUT[1], PD_OUT[2] - 3.5), (PI_X0 - 1.5, 54, PD_OUT[2] - 3.5),
-        (PI_X0 - 2.1, 61, PI_ZBOT + pi_d), (PI_X0 - 2.1, 61, PI_ZBOT), (PI_X0 + 6, 56, 11),
+        (PI_X0 - 2.3, 58, PI_ZBOT + pi_d), (PI_X0 - 2.3, 58, PI_ZBOT), (PI_X0 + 5, 54, 11),
         (PI_USBC[0] - 3, PI_USBC[1] - 3, 9), PI_USBC]),
     'Cable: screen video ribbon to Pi HDMI': (2.0, 'ribbon', [
         (SCREEN_X0 + screen_fpc_x + 4, SCREEN_Y1 + 1, SCREEN_Z0 + 15), (PI_X0 - 2, SCREEN_Y1 + 1.5, SCREEN_Z0 + 15),
-        (PI_X0 - 2, 18.6, 46), (PI_X0 - 2, 26, 30), (PI_X0 - 2, 30, 13), (PI_X0 + 4, 50, 12),
-        (PI_HDMI[0], 54, PI_HDMI[2]), PI_HDMI]),
-    'Cable: Qwiic to door counter': (2.0, 'i2c', [
-        _pin(3), (_pin(3)[0], 34, 60), (TOF_C[0], 34, 44), tof_point(0, TOF_LEADS + 3, 0),
-        tof_point(0, TOF_LEADS - 2, 0)]),
-    'Cable: Qwiic to sound meter': (2.0, 'i2c', [
-        _pin(5), (_pin(5)[0] + 2, 30, 78), (140, 30, 84), (IN_X1 - dbm_stack - 1, DBM_C[0], DBM_C[1])]),
-    'Cable: counter select': (1.6, 'light', [
-        _pin(22), (_pin(22)[0], 30, 58), (TOF_C[0] + 4, 34, 44), tof_point(4, TOF_LEADS + 3, 0),
-        tof_point(4, TOF_LEADS - 2, 0)]),
-    'Cable: LINK light': (1.6, 'light', [
-        _pin(18), (_pin(18)[0], 30, 62), (BAY_X0 - bay_wall - 3.4, 24, 50), (BAY_X0 - bay_wall - 3.4, 14, 40),
-        (BAY_X0 - bay_wall - 3.4, LIP_Y0 + 0.5, LED_POS[1]), (LED_POS[0], FRONT_Y + 6, LED_POS[1])]),
-    'Cable: 4G antenna lead': (1.4, 'antenna', [
-        HAT_MAIN, (HAT_MAIN[0], 40, 18), (138, 36, 18), (ANTENNA[0] - 2.5, (ANTENNA[1] + ANTENNA[2]) / 2, ANTENNA[3] + 4)]),
+        (PI_X0 - 2, 18.6, 46), (PI_X0 - 2, 26, 30), (PI_X0 - 2, 30, 15), (PI_X0 + 4, 50, 14),
+        (PI_HDMI[0], 53, PI_HDMI[2] + 2), PI_HDMI]),
+    'Cable: sound meter to Pi pins': (3.0, 'i2c', [
+        (DBM_X1 - 1, FRONT_Y + 5, MIC[1]), (DBM_X1 + 12, FRONT_Y + 7, MIC[1]), (DBM_X1 + 14, 22, 44),
+        (110, 23, 60), (_pin(5)[0], 24, 66), _pin(5)]),
 }
 
 
@@ -1247,20 +846,12 @@ def cable_part(name):
     return tube(points, d)
 
 
-def antenna_body():
-    x, y0, y1, z0, z1 = ANTENNA
-    return span(x - 1.2, x, y0, y1, z0, z1)
-
-
 def hard_parts(sl, back):
     """Everything solid a cable or the stand's screw must not pass through."""
-    return {'sleeve': sl, 'back sheet': back, 'screen': screen_body(), 'battery': battery_body(),
-            'Pi': pi_board() + pi_ports(), 'cooler': cooler_body(), '4G board': hat_body(),
-            'camera': camera_body(), 'counter': counter_body(), 'sound meter': meter_body(),
-            'PD board': pd_board(), 'charging port': charge_jack(), 'USB port': usb_jack(),
-            'Ethernet port': lan_jack(), 'mount nut': mount_nut(), 'antenna': antenna_body(),
-            'table camera': table_camera_body(), 'camera clamp': camera_clamp(), 'servo': servo_body(),
-            'lens flap': lens_flap()}
+    return {'body': sl, 'back': back, 'screen': screen_body(), 'screen clamps': screen_clamps(),
+            'battery': battery_body(), 'Pi': pi_board() + pi_ports(), 'cooler': cooler_body(),
+            '4G board': hat_body(), '4G antenna': antenna_body(), 'heat camera': camera_body(), 'sound meter': meter_body(), 'PD board': pd_board(),
+            'charging port': charge_jack(), 'mount nut': mount_nut()}
 
 
 def screw_report(hard):
@@ -1336,19 +927,19 @@ def stand():
     # box's base and lines up with the nut: a clearance hole, and a pocket
     # from underneath wide enough for a thumbscrew's head.
     x, y = MOUNT_C
-    way = cyl_z(x, y, -60, 6.8, 60) + cyl_z(x, y, -80, 20.0, 80 - stand_seat)
-    # The counter looks down past the stand's front edge; the edge is scooped
-    # where its view would graze it.
-    return part - box_to_world() * (way + tof_view_cut(200, 22.5 + 3))
+    return part - box_to_world() * (cyl_z(x, y, -60, 6.8, 70) + cyl_z(x, y, -80, 20.0, 80 - stand_seat))
+
+
+def stand_to_print():
+    """The stand turned over, its slope on the bed, so the screw's pocket
+    opens upward and nothing in it hangs in the air."""
+    return Rot(180, 0, 0) * stand_in_box_frame()
 
 
 def stand_screw():
     """The 1/4"-20 x 5/8" screw up through the stand into the mount nut, in the box's frame."""
     x, y = MOUNT_C
     return cyl_z(x, y, -stand_seat - 6.35, 9.5, 6.35) + cyl_z(x, y, -stand_seat, 6.35, stand_screw_len)
-
-
-BACK_FACE = SL_Y1 + plate          # the back sheet's outside
 
 
 def _arm_parts():
@@ -1399,75 +990,42 @@ def wall_part():
     return _arm_parts()['wall']
 
 
-def cam_sight():
-    """The table camera's real view, 3 m of it."""
-    return cam_view(3000)
-
-
 def eye_sight():
     """The heat camera's view, its 71 degree diagonal as a cone, 3 m of it."""
-    sk = Plane(origin=(EYE[0], FRONT_Y + 0.5, EYE[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * Circle(lepton_lens / 2)
+    sk = Plane(origin=(EYE[0], LENS_Y, EYE[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0)) * Circle(lepton_lens / 2)
     return extrude(sk, amount=3000, taper=-lepton_half)
 
 
-def sight_report(sl, back, front=None):
-    """Nothing may stand in the counter's view, the heat camera's or the table
-    camera's: not the box, not the stand on a table, not the arm or the wall,
-    and not the lens cover once it is open."""
-    parts = _arm_parts()
+def sight_report(sl, back, pill):
+    """Nothing may stand in the heat camera's view: not the box, not the pill,
+    even held a millimetre off the front by tape, not the stand, not the arm
+    or the wall."""
+    arm = _arm_parts()
+    view = eye_sight()
     found = []
-    others = [('box', sl), ('back sheet', back), ('stand', stand_in_box_frame()),
-              ('arm', parts['black']), ('wall', parts['wall'])]
-    if front is not None:
-        others.append(('sensor pill', front))
-    views = (('doorway counter', tof_sight(), others),
-             ('heat camera', eye_sight(), others),
-             ('table camera', cam_sight(), others + [('open lens cover', lens_flap(flap_open)),
-                                                     ('servo horn', servo_horn(horn_at(flap_open)))]))
-    for vname, view, things in views:
-        for name, part in things:
-            common = view & part
-            if common and sum(s_.volume for s_ in common.solids()) > 0.01:
-                found.append(f'the {name} is in the {vname}\'s view')
+    for name, part in (('body', sl), ('back', back), ('sensor pill', pill), ('pill on tape', Pos(0, -1.0, 0) * pill),
+                       ('stand', stand_in_box_frame()), ('arm', arm['black']), ('wall', arm['wall'])):
+        if volume(view & part) > 0.01:
+            found.append(f'the {name} is in the heat camera\'s view')
     return found
 
 
-def shutter_report(sl):
-    """The lens cover, shut and on its way open. Shut, it covers the whole of
-    the camera's view where it crosses it. Turning, at every step of the way
-    and with the horn wherever it is then, neither the flap, the horn nor the
-    spring may touch the body or any part (the flap's pin, the spring's post
-    and the horn's own spline aside), and the horn only meets the flap's peg
-    in the second half of its travel."""
+def assembly_report(sl):
+    """The screen must go straight in from behind, and the battery after it:
+    each is swept along its way in and must touch nothing. Then a screwdriver
+    down to every screw inside the body."""
     found = []
-    crossing = cam_view(CAM_LENS_Y - FLAP_Y0) & span(0, BOX_W, FLAP_Y0 + 0.05, FLAP_Y1 - 0.05, 0, BOX_H)
-    left = crossing - lens_flap(0)
-    if left and sum(s.volume for s in left.solids()) > 0.001:
-        found.append('shut, the lens cover leaves part of the camera\'s view open')
-    others = {'table camera': table_camera_body(), 'camera clamp': camera_clamp(), 'servo': servo_body(),
-              'heat camera': camera_body(), 'door counter': counter_body(), 'light': led_body(),
-              'counter leads': counter_leads()}
-    steps = [(0.0, horn_shut), (0.0, horn_shut - 22.5)] + \
-        [(f, horn_at(f)) for f in (0.0, flap_open / 4, flap_open / 2, 3 * flap_open / 4, flap_open)]
-    for f, h in steps:
-        flap, horn, spring = lens_flap(f), servo_horn(h), flap_spring(f)
-        for pname, p, skip in (('lens cover', flap, ()), ('servo horn', horn, ('servo',)),
-                               ('flap spring', spring, ())):
-            for oname, o in [('body', sl)] + list(others.items()):
-                if oname in skip or (pname == 'flap spring' and oname == 'body'):
-                    continue
-                common = p & o
-                if common and sum(s.volume for s in common.solids()) > 0.01:
-                    found.append(f'{f:.0f} degrees open, the {pname} touches the {oname}')
-        if h > horn_at(0) + 0.5:
-            common = flap & horn
-            if common and sum(s.volume for s in common.solids()) > 0.01:
-                found.append(f'the horn meets the flap at {h:.0f} degrees, before its slack is taken up')
-    # The spring may rest on its post, but not run through the body anywhere else.
-    for f in (0.0, flap_open):
-        common = flap_spring(f) & (sl - cyl_y(SPRING_POST[0], FRONT_Y - 1, SPRING_POST[1], 4.0, 10))
-        if common and sum(s.volume for s in common.solids()) > 0.01:
-            found.append(f'{f:.0f} degrees open, the flap spring touches the body')
+    c = 0.3
+    path = span(SCREEN_X0 - c, SCREEN_X0 + screen_outer_w + c, PCB_Y1 + 0.1, SL_Y1 + 5,
+                SCREEN_Z0 - c, SCREEN_Z0 + screen_outer_h + c)
+    if volume(path & sl) > 0.01:
+        found.append('the screen cannot go straight in: the body is in its way')
+    if volume(span(BATT_X0, BATT_X1, LAY_Y0, SL_Y1 + 5, BATT_Z0, BATT_Z1) & sl) > 0.01:
+        found.append('the battery cannot go straight in: the body is in its way')
+    for what, holes, y in (('a screen clamp', CLAMPS, PCB_Y1 + clamp_t), ('the heat camera', PT3_HOLES, PT3_FACE + 1.6)):
+        for x, z in holes:
+            if volume(cyl_y(x, y + 0.1, z, 4.5, SL_Y1 + 20 - y) & sl) > 0.01:
+                found.append(f'no way for a screwdriver to {what}\'s screw at x {x:.0f}, z {z:.0f}')
     return found
 
 
@@ -1494,44 +1052,106 @@ def stand_in_box_frame():
 
 
 # ===========================================================================
-# THE CLASH CHECK: every pair of parts that must not overlap, intersected.
+# THE CHECKS: what prints, and every pair of parts that must not overlap.
 # ===========================================================================
 
+def printed_parts(sl, pill, back):
+    """Every printed part, turned the way it prints, standing on z = 0."""
+    def down(p):
+        return Pos(0, 0, -p.bounding_box().min.Z) * p
+    return {
+        'body': down(Rot(90, 0, 0) * sl),
+        'back': down(Rot(-90, 0, 0) * back),
+        'sensor_pill': down(Rot(90, 0, 0) * pill),
+        'stand': down(stand_to_print()),
+        'screen_clamp': down(Rot(90, 0, 0) * clamp_part()),
+        'logo_inlay': down(Rot(90, 0, 0) * logo_inlay()),
+    }
+
+
+# The widest flat ceiling each part may have: small ones a printer bridges by
+# itself. All that is left: the pressed-in letters, the nut's pocket, the
+# grille's dots and the skins over the back's screw holes.
+BRIDGES = {'body': 7.0, 'back': 7.0, 'sensor_pill': 2.0, 'stand': 1.0, 'screen_clamp': 1.0, 'logo_inlay': 1.0}
+
+
+def overhang_report(parts):
+    """Every part must print with no supports. On the part's own mesh, in the
+    direction it prints, every facet that faces down and leans out further
+    than 45 degrees is collected, joined into patches with its neighbours,
+    and each patch must be a bridge: no wider than BRIDGES allows, its width
+    taken as 4 x area / outline, which is a disc's or a square's own width
+    and up to twice a strip's."""
+    found = []
+    limit = math.cos(math.radians(43.0))        # 45 degrees, and the mesh's own rounding
+    for name, part in parts.items():
+        verts, tris = part.tessellate(0.02, 0.15)
+        pts = [(round(v.X, 3), round(v.Y, 3), round(v.Z, 3)) for v in verts]
+        bad = []
+        for a, b, c in tris:
+            p, q, r = pts[a], pts[b], pts[c]
+            u = [q[i] - p[i] for i in range(3)]
+            v = [r[i] - p[i] for i in range(3)]
+            n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            size = math.sqrt(sum(k * k for k in n))
+            if size > 1e-9 and n[2] / size < -limit and max(p[2], q[2], r[2]) > 0.05:
+                bad.append((p, q, r))
+        group, owner = list(range(len(bad))), {}
+
+        def root(i):
+            while group[i] != i:
+                group[i] = group[group[i]]
+                i = group[i]
+            return i
+        for i, t in enumerate(bad):
+            for p in t:
+                if p in owner:
+                    group[root(i)] = root(owner[p])
+                else:
+                    owner[p] = i
+        patches = {}
+        for i, t in enumerate(bad):
+            patches.setdefault(root(i), []).extend(t)
+        for patch in patches.values():
+            low = [min(p[k] for p in patch) for k in range(3)]
+            size = [max(p[k] for p in patch) - low[k] for k in range(3)]
+            area, rim = 0.0, {}
+            for p, q, r in zip(patch[::3], patch[1::3], patch[2::3]):
+                area += abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / 2
+                for edge in ((p, q), (q, r), (r, p)):
+                    edge = tuple(sorted(edge))
+                    rim[edge] = rim.get(edge, 0) + 1
+            outline = sum(math.dist(*edge) for edge, n in rim.items() if n == 1)
+            wide = 4 * area / outline if outline else 0.0
+            if wide > BRIDGES[name]:
+                found.append(f'{name}: an overhang {wide:.1f} mm wide, {size[0]:.1f} x {size[1]:.1f} mm at '
+                             f'({low[0]:.1f}, {low[1]:.1f}), {low[2]:.1f} mm up')
+    return found
+
+
 INSIDE = {
-    'screen': screen_body, 'battery': battery_body, 'battery plugs': battery_plugs,
-    'Pi': lambda: pi_board() + pi_ports(), 'cooler': cooler_body, '4G board': hat_body,
-    'jumpers': jumpers, 'Pi lower plugs': pi_low_plugs, 'Pi USB plugs': pi_usb_plugs,
-    'camera': camera_body, 'camera plug': camera_plug, 'counter': counter_body,
-    'counter leads': counter_leads, 'sound meter': meter_body, 'PD board': pd_board,
-    'charging port': charge_jack, 'USB port': usb_jack, 'Ethernet port': lan_jack,
-    'light': led_body, 'mount nut': mount_nut, 'antenna': antenna_body,
+    'screen': screen_body, 'screen clamps': screen_clamps, 'battery': battery_body, 'battery plugs': battery_plugs,
+    'Pi': lambda: pi_board() + pi_ports(), 'cooler': cooler_body, 'jumpers': jumpers,
+    'Pi lower plugs': pi_low_plugs, 'Pi USB plugs': pi_usb_plugs,
+    'heat camera': camera_body, 'heat camera plug': camera_plug, 'sound meter': meter_body,
+    'sound meter plug': meter_plug, 'PD board': pd_board, 'charging port': charge_jack, 'mount nut': mount_nut,
     'touch plug': touch_plug, 'touch cable': touch_cable, 'video ribbon': video_ribbon,
-    'table camera': table_camera_body, 'table camera plug': table_camera_plug, 'camera clamp': camera_clamp,
-    'servo': servo_body, 'servo horn': servo_horn, 'lens flap': lens_flap, 'flap spring': flap_spring,
+    '4G board': hat_body, '4G antenna': antenna_body,
 }
 # What each part is meant to touch: what it is fixed to or plugged into.
 ALLOWED = {
     frozenset(p) for p in [
-        ('sleeve', 'camera'), ('sleeve', 'counter'), ('sleeve', 'sound meter'), ('sleeve', 'light'),
-        ('sleeve', 'mount nut'), ('sleeve', 'touch plug'), ('sleeve', 'video ribbon'), ('sleeve', 'antenna'),
-        ('back sheet', 'PD board'),
-        ('back sheet', 'charging port'), ('sleeve', 'charging port'),
-        ('back sheet', 'USB port'), ('back sheet', 'Ethernet port'),
-        ('camera', 'camera plug'), ('counter', 'counter leads'),
+        ('heat camera', 'heat camera plug'), ('sound meter', 'sound meter plug'),
         ('Pi', 'cooler'), ('Pi', 'jumpers'), ('Pi', 'Pi lower plugs'), ('Pi', 'Pi USB plugs'),
-        ('cooler', '4G board'), ('4G board', 'jumpers'), ('4G board', 'Pi lower plugs'),
-        ('jumpers', 'Pi lower plugs'), ('battery', 'battery plugs'),
-        ('screen', 'touch plug'), ('screen', 'video ribbon'), ('screen', 'touch cable'),
-        ('touch plug', 'touch cable'),
-        ('sleeve', 'table camera'), ('sleeve', 'camera clamp'), ('table camera', 'camera clamp'),
-        ('table camera', 'table camera plug'), ('sleeve', 'servo'), ('servo', 'servo horn'),
-        ('sleeve', 'flap spring'), ('lens flap', 'flap spring'),
+        ('battery', 'battery plugs'), ('screen', 'touch plug'), ('screen', 'video ribbon'),
+        ('screen', 'touch cable'), ('touch plug', 'touch cable'),
+        ('4G board', 'jumpers'), ('4G board', 'cooler'), ('4G board', 'Pi lower plugs'),
     ]
 }
 
 
-def clash_report(sleeve_part, front, back):
-    parts = {'sleeve': sleeve_part, 'sensor pill': front, 'back sheet': back}
+def clash_report(sl, pill, back):
+    parts = {'body': sl, 'sensor pill': pill, 'back': back}
     parts.update({k: f() for k, f in INSIDE.items()})
     names = list(parts)
     found = []
@@ -1540,10 +1160,9 @@ def clash_report(sleeve_part, front, back):
             if frozenset((a, b)) in ALLOWED:
                 continue
             common = parts[a] & parts[b]
-            vol = sum(s.volume for s in common.solids()) if common else 0.0
+            vol = volume(common)
             if vol > 0.01:
-                bb = common.bounding_box()
-                found.append((a, b, vol, bb))
+                found.append((a, b, vol, common.bounding_box()))
     return found
 
 
@@ -1551,13 +1170,10 @@ def clash_report(sleeve_part, front, back):
 # THE ASSEMBLY, named and coloured, for the STEP file and the pictures.
 # ===========================================================================
 
-BLACK_ACRYLIC = Color(0.05, 0.05, 0.06)
-BLACK_PLA = Color(0.11, 0.11, 0.12)
 NAVY = Color(15 / 255, 23 / 255, 42 / 255)        # the brand's --navy, #0f172a
-CABLE_COLOURS = {'data': Color(0.84, 0.85, 0.87), 'power': Color(0.88, 0.48, 0.25),
-                 'ribbon': Color(0.79, 0.64, 0.15), 'i2c': Color(0.23, 0.51, 0.96),
-                 'light': Color(0.13, 0.77, 0.37), 'antenna': Color(0.6, 0.62, 0.66)}
 CREAM = Color(244 / 255, 239 / 255, 227 / 255)    # the brand's --cream, #f4efe3
+CABLE_COLOURS = {'data': Color(0.84, 0.85, 0.87), 'power': Color(0.88, 0.48, 0.25),
+                 'ribbon': Color(0.79, 0.64, 0.15), 'i2c': Color(0.23, 0.51, 0.96), 'antenna': Color(0.6, 0.62, 0.66)}
 
 
 def labelled(shape, label, color):
@@ -1567,42 +1183,32 @@ def labelled(shape, label, color):
 
 
 def brass_inserts():
-    """The eight inserts, melted into the screen's posts and the back's."""
-    parts = [cyl_y(x, EAR_Y0 - 4.0, z, insert_dia, 4.0) for x, z in SCREEN_HOLES]
-    parts += [cyl_y(x, SL_Y1 - 4.0, z, insert_dia, 4.0) for x, z in BACK_HOLES]
+    """The four inserts, melted into the back's posts."""
+    parts = [cyl_y(x, SL_Y1 - 4.0, z, insert_dia, 4.0) for x, z in BACK_HOLES]
     return sum(parts[1:], parts[0])
 
 
-def assembly(sleeve_part, front, back):
+def assembly(sl, pill, back):
+    clamps = [clamp_part(x, z, PCB_Y1, 1 if x < BOX_W / 2 else -1) for x, z in CLAMPS]
     parts = [
-        labelled(sleeve_part, 'Body (printed, navy)', NAVY),
-        labelled(front, 'Sensor pill (cream)', CREAM),
+        labelled(sl, 'Body (printed, navy)', NAVY),
+        labelled(pill, 'Sensor pill (printed, cream)', CREAM),
         labelled(logo_inlay(), 'Flux wordmark (cream)', CREAM),
-        labelled(back, 'Back sheet (navy)', NAVY),
-        labelled(usb_jack(), 'USB port', Color(0.75, 0.75, 0.78)),
-        labelled(lan_jack(), 'Ethernet port', Color(0.75, 0.75, 0.78)),
-        labelled(engraving(back_engrave_sketch(), SL_Y1 + plate, flip=True), 'Back engraving', Color(0.8, 0.8, 0.82)),
+        labelled(back, 'Back (printed, navy)', NAVY),
         labelled(screen_body(), '7 inch touchscreen', Color(0.02, 0.03, 0.05)),
+        labelled(sum(clamps[1:], clamps[0]), 'Screen clamps (printed, 4)', CREAM),
         labelled(battery_body(), 'Anker A1336 battery', Color(0.85, 0.45, 0.1)),
         labelled(pi_board(), 'Raspberry Pi 5', Color(0.1, 0.45, 0.25)),
         labelled(pi_ports(), 'Pi 5 ports', Color(0.75, 0.75, 0.78)),
         labelled(cooler_body(), 'Active Cooler', Color(0.3, 0.3, 0.32)),
         labelled(hat_body(), 'SIM7600G-H 4G HAT', Color(0.15, 0.3, 0.6)),
+        labelled(antenna_body(), '4G antenna strip', Color(0.6, 0.62, 0.66)),
         labelled(camera_body(), 'PureThermal 3 + Lepton 3.5', Color(0.6, 0.1, 0.15)),
-        labelled(counter_body(), 'VL53L8CX door counter', Color(0.45, 0.3, 0.65)),
         labelled(meter_body(), 'Decibel meter', Color(0.1, 0.55, 0.55)),
         labelled(pd_board(), 'RPi5 PD Power board (52Pi)', Color(0.08, 0.08, 0.09)),
         labelled(charge_jack(), 'CHARGE port', Color(0.85, 0.85, 0.85)),
-        labelled(led_body(), 'LINK light', Color(0.5, 0.95, 0.5)),
         labelled(mount_nut(), '1/4-20 mount nut', Color(0.7, 0.7, 0.72)),
-        labelled(brass_inserts(), 'Brass M3 inserts (8)', Color(0.85, 0.66, 0.25)),
-        labelled(antenna_body(), '4G antenna strip', Color(0.6, 0.62, 0.66)),
-        labelled(table_camera_body(), 'Arducam IMX519 table camera', Color(0.05, 0.25, 0.18)),
-        labelled(camera_clamp(), 'Camera clamp (printed, navy)', NAVY),
-        labelled(lens_flap(), 'Lens cover flap (printed, navy)', NAVY),
-        labelled(flap_spring(), 'Lens cover spring', Color(0.75, 0.76, 0.78)),
-        labelled(servo_body(), 'MG90S lens cover servo', Color(0.1, 0.1, 0.12)),
-        labelled(servo_horn(), 'Servo horn', Color(0.93, 0.93, 0.9)),
+        labelled(brass_inserts(), 'Brass M3 inserts (4)', Color(0.85, 0.66, 0.25)),
         labelled(stand_in_box_frame(), 'Stand (printed, cream)', CREAM),
         labelled(stand_screw(), 'Stand screw (1/4-20 x 5/8)', Color(0.66, 0.67, 0.7)),
         labelled(camera_arm(), 'CAMVATE wall arm (24007)', Color(0.07, 0.07, 0.08)),
@@ -1614,50 +1220,43 @@ def assembly(sleeve_part, front, back):
 
 # ===========================================================================
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--check', action='store_true', help='only the clash check')
-    args = ap.parse_args()
-
+def check():
+    """Build the box and run every check on it, all of them even when one
+    fails, and stop if any did. Returns the body, the pill and the back."""
     print(f'box {BOX_W:.1f} x {BOX_H:.1f} x {BOX_D:.1f} mm')
-    sl = sleeve()
-    front, back = sensor_pill(), back_sheet()
-    for name, part in (('sleeve', sl), ('front sheet', front), ('back sheet', back)):
+    sl, pill, back = sleeve(), sensor_pill(), back_sheet()
+    bad = []
+    for name, part in (('body', sl), ('sensor pill', pill), ('back', back), ('stand', stand()), ('clamp', clamp_part())):
         if len(part.solids()) != 1 or not part.is_valid:
-            sys.exit(f'{name} is not one valid solid ({len(part.solids())} solids)')
-    found = clash_report(sl, front, back)
-    for a, b, vol, bb in found:
-        print(f'  CLASH {a} x {b}: {vol:.2f} mm3 at x {bb.min.X:.1f}..{bb.max.X:.1f} '
-              f'y {bb.min.Y:.1f}..{bb.max.Y:.1f} z {bb.min.Z:.1f}..{bb.max.Z:.1f}')
-    if found:
-        sys.exit(f'{len(found)} pair(s) collide')
-    print('clash check: nothing overlaps')
-    hard = hard_parts(sl, back)
-    bad = cable_report(hard)
-    for a, b, vol, bb in bad:
-        print(f'  CABLE {a} through {b}: {vol:.2f} mm3 at x {bb.min.X:.1f}..{bb.max.X:.1f} '
-              f'y {bb.min.Y:.1f}..{bb.max.Y:.1f} z {bb.min.Z:.1f}..{bb.max.Z:.1f}')
-    if bad:
-        sys.exit(f'{len(bad)} cable route(s) pass through a part')
-    print('cable check: every cable clears every part')
-    for problem in screw_report(hard):
-        sys.exit(problem)
-    print('stand check: the screw takes the whole nut and touches nothing past it')
-    for problem in arm_report(sl, back):
-        sys.exit(problem)
-    print('wall check: tilted down on the arm, the box clears the arm and the wall')
-    for problem in sight_report(sl, back, front):
-        sys.exit(problem)
-    print('view check: nothing stands in the doorway counter\'s, the heat camera\'s or the table camera\'s view, '
-          'on a table or on the wall')
-    for problem in shutter_report(sl):
-        sys.exit(problem)
-    print('cover check: shut, the flap covers the table camera\'s whole view; opening, it touches nothing')
-    if args.check:
-        return
+            bad.append(f'{name} is not one valid solid ({len(part.solids())} solids, valid {part.is_valid})')
+            print('FAIL  ' + bad[-1])
 
-    # (written by export.py from here, which owns the file layout)
-    return sl, front, back
+    def where(bb):
+        return f'at x {bb.min.X:.1f}..{bb.max.X:.1f} y {bb.min.Y:.1f}..{bb.max.Y:.1f} z {bb.min.Z:.1f}..{bb.max.Z:.1f}'
+    hard = hard_parts(sl, back)
+    for title, problems in (
+            ('clash: nothing inside overlaps anything',
+             [f'{a} x {b}: {v:.2f} mm3 {where(bb)}' for a, b, v, bb in clash_report(sl, pill, back)]),
+            ('cables: every cable clears every part',
+             [f'{a} through {b}: {v:.2f} mm3 {where(bb)}' for a, b, v, bb in cable_report(hard)]),
+            ('assembly: the screen and the battery go straight in, and a screwdriver reaches every screw',
+             assembly_report(sl)),
+            ('stand: the screw takes the whole nut and touches nothing past it', screw_report(hard)),
+            ('wall: tilted down on the arm, the box clears the arm and the wall', arm_report(sl, back)),
+            ('view: nothing stands in the heat camera\'s view, on a table or on the wall', sight_report(sl, back, pill)),
+            ('print: no part needs supports', overhang_report(printed_parts(sl, pill, back)))):
+        print(('ok    ' if not problems else 'FAIL  ') + title)
+        for p in problems:
+            print('        ' + p)
+        bad += problems
+    if bad:
+        sys.exit(f'{len(bad)} problem(s)')
+    return sl, pill, back
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
+    check()
 
 
 if __name__ == '__main__':
