@@ -79,6 +79,7 @@ const ringClocks = () => clocks.splice(0).forEach((fn) => fn());
 const polls = new Set();
 const listening = [];
 const real = { setInterval: global.setInterval, clearInterval: global.clearInterval };
+let pollEvery;
 const pollStopped = () => until(() => polls.size === 0);
 const watch = (target) => {
   const add = target.addEventListener;
@@ -89,7 +90,8 @@ const watch = (target) => {
 };
 
 beforeEach(() => {
-  global.setInterval = (...args) => { const id = real.setInterval(...args); polls.add(id); return id; };
+  pollEvery = null;
+  global.setInterval = (fn, wait) => { const id = real.setInterval(fn, pollEvery ?? wait); polls.add(id); return id; };
   global.clearInterval = (id) => { polls.delete(id); real.clearInterval(id); };
   watch(window);
   watch(document);
@@ -312,6 +314,72 @@ describe('a sign-in is registered by its own request', () => {
     await flush();
     expect(registrations()).toEqual([]);
     expect(localStorage.getItem('flock_push_token')).toBe('token-one');
+  }, 30000);
+
+  test('a token whose answer was lost leaves with the sign-out', async () => {
+    localStorage.setItem('flockToken', tokenFor(7));
+    const { firebase, api } = load();
+    await until(() => mockPhone.listeners.tokenReceived);
+    await pollStopped();
+    global.fetch.mockClear();
+    global.fetch.mockImplementation((url) => (String(url).includes('/register')
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(jsonRes({ ok: true }))));
+    mockPhone.getToken = () => Promise.resolve({ token: 'token-two' });
+    mockPhone.deleteToken = () => Promise.reject(new Error('offline'));
+    mockPhone.listeners.tokenReceived({ token: 'token-two' });
+    await until(() => registrations().length > 0);
+    firebase.unregisterPushToken();
+    await api.logout();
+    await flush();
+    const [, opts] = global.fetch.mock.calls.find(([url]) => String(url).includes('/api/auth/logout'));
+    expect(JSON.parse(opts.body).pushToken).toBe('token-two');
+    expect(localStorage.getItem('flock_push_token_delete_owed')).toBe('1');
+  }, 30000);
+
+  test('a first token that comes after the tries have run out is registered', async () => {
+    pollEvery = 10;
+    const session = tokenFor(7);
+    localStorage.setItem('flockToken', session);
+    let asked = 0;
+    mockPhone.getToken = () => { asked += 1; return Promise.reject(new Error('No APNS token yet')); };
+    load();
+    await until(() => asked > 0);
+    await pollStopped();
+    expect(registrations()).toEqual([]);
+    mockPhone.getToken = () => Promise.resolve({ token: 'token-one' });
+    mockPhone.listeners.tokenReceived?.({ token: 'token-one' });
+    await until(() => registrations().length > 0);
+    expect(registrations()).toEqual([[`Bearer ${session}`, 'token-one']]);
+  }, 30000);
+
+  test('notifications allowed in the phone settings register on the way back in', async () => {
+    const session = tokenFor(7);
+    localStorage.setItem('flockToken', session);
+    localStorage.setItem('flock_notif_denied', 'true');
+    mockPhone.checkPermissions = () => Promise.resolve({ receive: 'denied' });
+    load();
+    await pollStopped();
+    expect(registrations()).toEqual([]);
+    mockPhone.checkPermissions = GRANTED;
+    window.dispatchEvent(new Event('focus'));
+    await until(() => registrations().length > 0);
+    expect(registrations()).toContainEqual([`Bearer ${session}`, 'token-one']);
+  }, 30000);
+
+  test('a launch registers the phone once, with the token it named first', async () => {
+    const session = tokenFor(7);
+    localStorage.setItem('flockToken', session);
+    localStorage.setItem('flock_push_token', 'token-one');
+    let hand;
+    mockPhone.getToken = () => new Promise((resolve) => { hand = () => resolve({ token: 'token-one' }); });
+    load();
+    await until(() => hand);
+    mockPhone.listeners.tokenReceived?.({ token: 'token-one' });
+    expect(localStorage.getItem('flock_push_token')).toBe('token-one');
+    hand();
+    await pollStopped();
+    expect(registrations()).toEqual([[`Bearer ${session}`, 'token-one']]);
   }, 30000);
 
   test('signing out before the first answer still owes the deletion the phone refused', async () => {
