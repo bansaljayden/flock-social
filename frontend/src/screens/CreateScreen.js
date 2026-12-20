@@ -34,6 +34,7 @@ export default function CreateScreen({
   onVenuePhotoError,
   persistFailedFlockMessage,
   resolveEventTime,
+  resolveVenuePhoto,
   // Everything else is declared in FlockAppInner and stays declared there.
   Toggle,
   authUser,
@@ -187,9 +188,17 @@ export default function CreateScreen({
       try {
         const data = await apiCreateFlock({ name: capturedName, venue_name: venueName, venue_address: venueAddr, venue_id: venueId, venue_latitude: venueLat || undefined, venue_longitude: venueLng || undefined, venue_rating: venueRating || undefined, venue_photo_url: venuePhoto || undefined, event_time: capturedEventTime, invited_user_ids: invitedIds.length > 0 ? invitedIds : undefined, budget_enabled: capturedBudget || undefined, budget_context: capturedBudget ? capturedBudgetCtx : undefined, ghost_mode_enabled: capturedBudget ? capturedGhostMode : undefined });
         const f = data.flock;
+        // A pick known only by its name and id comes back with the rest, looked up by the server.
+        const place = {
+          addr: venueAddr || f.venue_address || null,
+          photo: venuePhoto || resolveVenuePhoto(f.venue_photo_url) || null,
+          rating: venueRating || f.venue_rating || null,
+          lat: venueLat ?? f.venue_latitude ?? null,
+          lng: venueLng ?? f.venue_longitude ?? null,
+        };
         const initialMessages = [];
         if (venueName) {
-          const venueCardData = { name: venueName, addr: venueAddr, place_id: venueId, photo_url: venuePhoto, rating: venueRating, stars: venueRating, price: venuePriceLevel ? '$'.repeat(venuePriceLevel) : null, price_level: venuePriceLevel, type: capturedVenue?.type || (capturedVenue?.types?.[0] ? capturedVenue.types[0].replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Place'), category: capturedVenue?.category || null, crowd: (typeof capturedVenue?.crowd === 'number' ? capturedVenue.crowd : null), lat: venueLat, lng: venueLng };
+          const venueCardData = { name: venueName, addr: place.addr, place_id: venueId, photo_url: place.photo, rating: place.rating, stars: place.rating, price: venuePriceLevel ? '$'.repeat(venuePriceLevel) : null, price_level: venuePriceLevel, type: capturedVenue?.type || (capturedVenue?.types?.[0] ? capturedVenue.types[0].replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Place'), category: capturedVenue?.category || null, crowd: (typeof capturedVenue?.crowd === 'number' ? capturedVenue.crowd : null), lat: place.lat, lng: place.lng };
           const venueCardTempId = Date.now();
           initialMessages.push({
             id: venueCardTempId,
@@ -231,7 +240,7 @@ export default function CreateScreen({
         if (invitesShort) {
           showToast(`Invited ${acceptedInvites} of ${invitedIds.length}. The rest can join from the invite link.`);
         }
-        const newFlock = { id: f.id, name: f.name, host: authUser?.name || 'You', creatorId: f.creator_id, members: [], invited: invitedNames, memberCount: 1, time: formatEventTime(f.event_time || capturedEventTime), eventTime: f.event_time || capturedEventTime, status: 'voting', venue: f.venue_name || 'TBD', venueAddress: venueAddr, venueId: venueId, venuePhoto: venuePhoto, venueRating: venueRating, venuePriceLevel: venuePriceLevel, venueLat: venueLat, venueLng: venueLng, cashPool: null, budgetEnabled: f.budget_enabled || capturedBudget, budgetContext: f.budget_context || capturedBudgetCtx, budgetLocked: false, budgetCeiling: null, ghostModeEnabled: f.ghost_mode_enabled || capturedGhostMode, votes: [], messages: initialMessages };
+        const newFlock = { id: f.id, name: f.name, host: authUser?.name || 'You', creatorId: f.creator_id, members: [], invited: invitedNames, memberCount: 1, time: formatEventTime(f.event_time || capturedEventTime), eventTime: f.event_time || capturedEventTime, status: 'voting', venue: f.venue_name || 'TBD', venueAddress: place.addr, venueId: venueId, venuePhoto: place.photo, venueRating: place.rating, venuePriceLevel: venuePriceLevel, venueLat: place.lat, venueLng: place.lng, cashPool: null, budgetEnabled: f.budget_enabled || capturedBudget, budgetContext: f.budget_context || capturedBudgetCtx, budgetLocked: false, budgetCeiling: null, ghostModeEnabled: f.ghost_mode_enabled || capturedGhostMode, votes: [], messages: initialMessages };
 
         hapticSuccess();
         newlyCreatedFlockRef.current = f.id;

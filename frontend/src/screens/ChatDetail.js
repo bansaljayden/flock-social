@@ -1237,10 +1237,10 @@ export default function ChatDetail({
     const handleConfirmVenue = (row) => {
       const venueName = typeof row === 'string' ? row : row.venue;
       const rowPlaceId = typeof row === 'string' ? null : (row.place_id || null);
-      const card = (flock.messages || []).find(m => m.message_type === 'venue_card' && m.venue_data && (
-        (rowPlaceId && m.venue_data.place_id === rowPlaceId) || m.venue_data.name === venueName
-      ))?.venue_data || null;
-      const pin = allVenues.find(v => (rowPlaceId && v.place_id === rowPlaceId) || v.name === venueName) || null;
+      // Two branches of one name are two places: the name decides only where an id is missing.
+      const isIt = (v) => (rowPlaceId && v.place_id ? v.place_id === rowPlaceId : v.name === venueName);
+      const card = (flock.messages || []).find(m => m.message_type === 'venue_card' && m.venue_data && isIt(m.venue_data))?.venue_data || null;
+      const pin = allVenues.find(isIt) || null;
       setShowVotePanel(false);
       // A card as the server stores it carries latitude/longitude (utils/venuePayload.js); lat/lng
       // is only the sender's own copy before it went through.

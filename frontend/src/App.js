@@ -8495,6 +8495,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // saveFlockVenue() leaves out null fields, because the server refuses `venue_latitude:
   // null`, and handles sign-in, session expiry and the error text.
+  // A plan's picks are sent one after another, so the server ends on the last one, and only the
+  // newest pick's answer changes the screen. `held` is what a refusal goes back to.
+  const venueWritesRef = useRef(new Map());
   const updateFlockVenue = useCallback((flockId, venue) => {
     const vName = venue.name;
     const vAddr = venue.addr || venue.formatted_address || '';
@@ -8507,11 +8510,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // What is on screen right now, so a refusal can put it back rather than
     // leaving the user looking at a venue the flock is not actually at.
     const before = flocksRef.current.find(f => f.id === flockId) || null;
-    const previous = before && {
-      venue: before.venue, venueAddress: before.venueAddress, venueId: before.venueId,
-      venueLat: before.venueLat, venueLng: before.venueLng, venuePhoto: before.venuePhoto,
-      venueRating: before.venueRating, venuePriceLevel: before.venuePriceLevel,
-    };
+    const line = venueWritesRef.current.get(flockId) || { newest: 0, tail: null, held: null };
+    venueWritesRef.current.set(flockId, line);
+    const pick = (line.newest += 1);
+    if (!line.tail) {
+      line.held = before && {
+        venue: before.venue, venueAddress: before.venueAddress, venueId: before.venueId,
+        venueLat: before.venueLat, venueLng: before.venueLng, venuePhoto: before.venuePhoto,
+        venueRating: before.venueRating, venuePriceLevel: before.venuePriceLevel, status: before.status,
+      };
+    }
     // Confirmed in the same write, not a second PUT.
     const confirming = venue.status === 'confirmed';
     const previousStatus = before ? before.status : null;
@@ -8524,12 +8532,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // A flock that exists only in local state (no numeric id) has nothing to
     // save against; the optimistic write is the whole story.
     if (typeof flockId !== 'number') return Promise.resolve(true);
-    return saveFlockVenue(flockId, { name: vName, addr: vAddr, place_id: vId, lat: vLat, lng: vLng, rating: vRating, photo_url: vPhoto, status: confirming ? 'confirmed' : undefined })
+    const send = () => saveFlockVenue(flockId, { name: vName, addr: vAddr, place_id: vId, lat: vLat, lng: vLng, rating: vRating, photo_url: vPhoto, status: confirming ? 'confirmed' : undefined });
+    const save = line.tail ? line.tail.then(send) : send();
+    const tail = save.then(() => {}, () => {}).then(() => { if (line.tail === tail) line.tail = null; });
+    line.tail = tail;
+    return save
       .then((data) => {
         // Assigning the raw value would point an <img> at the frontend origin.
         const saved = data?.flock;
         if (!saved) return;
-        setFlocks(prev => prev.map(f => f.id === flockId ? {
+        const asSaved = (f) => ({
           ...f,
           venue: saved.venue_name ?? f.venue,
           venueAddress: saved.venue_address ?? f.venueAddress,
@@ -8539,12 +8551,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           venuePhoto: resolveVenuePhoto(saved.venue_photo_url) ?? f.venuePhoto,
           venueRating: saved.venue_rating ?? f.venueRating,
           status: saved.status === 'planning' ? 'voting' : (saved.status || f.status),
-        } : f));
+        });
+        if (line.held) line.held = asSaved(line.held);
+        if (pick !== line.newest) return true;
+        setFlocks(prev => prev.map(f => f.id === flockId ? asSaved(f) : f));
         if (confirming) showToast('Locked in. Everyone in the flock has been told.');
         return true;
       })
       .catch((err) => {
-        if (previous) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, ...previous, status: previousStatus || f.status } : f));
+        // A later pick is on screen now, and its own answer decides.
+        if (pick !== line.newest) return false;
+        const previous = line.held;
+        if (previous) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, ...previous } : f));
         // Only a lock-in that was on screen and has just been taken back.
         hapticRefused(err, lockingIn && !!previous);
         // A dead session already announced itself through api.js's own toast.
@@ -15714,6 +15732,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         onVenuePhotoError,
         persistFailedFlockMessage,
         resolveEventTime,
+        resolveVenuePhoto,
         Toggle,
         authUser,
         colors,

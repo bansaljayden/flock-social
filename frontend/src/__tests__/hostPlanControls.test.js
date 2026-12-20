@@ -1212,6 +1212,25 @@ describe('locking in a venue voted from a shared card', () => {
       name: "Joe's Bar", place_id: 'pj1', addr: '2 Joe St', lat: 40.72, lng: -73.99, status: 'confirmed',
     }));
   });
+
+  test('of two branches with one name, the one voted for', () => {
+    const branch = (id, place_id, addr, latitude) => ({
+      id, sender: 'Bo', senderId: MEMBER, text: '', sentAt: '2026-09-25T20:00:00',
+      message_type: 'venue_card', reactions: [],
+      venue_data: { name: "Joe's Bar", place_id, addr, latitude, longitude: -73.99 },
+    });
+    const lockIn = (messages) => {
+      const updateFlockVenue = jest.fn(() => Promise.resolve(true));
+      const { unmount } = mount({ flock: { votes: [{ venue: "Joe's Bar", place_id: 'pj1', voters: ['Bo'] }], messages }, updateFlockVenue });
+      fireEvent.click(screen.getByRole('button', { name: 'Lock it in' }));
+      unmount();
+      return updateFlockVenue.mock.calls[0][1];
+    };
+    const other = branch(104, 'pj2', '9 Far Ave', 41.5);
+    expect(lockIn([other, branch(105, 'pj1', '2 Joe St', 40.72)])).toMatchObject({ place_id: 'pj1', addr: '2 Joe St', lat: 40.72 });
+    // Only the other branch is in the chat: its address is not this one's.
+    expect(lockIn([other])).toMatchObject({ place_id: 'pj1', addr: '', lat: null });
+  });
 });
 
 // CreateScreen makes the flock with memberCount 1 and every exit from its made step lands

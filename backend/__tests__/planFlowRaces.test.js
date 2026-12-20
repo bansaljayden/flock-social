@@ -754,6 +754,26 @@ test('a slow answer about a place never lands over a later pick, and never holds
   }
 });
 
+test('an answer about a place that comes after the wait still reaches the plan', async () => {
+  const host = await mkUser('Host Late');
+  const picked = await mkFlock(host, { hoursFromNow: 24 });
+  for (const [id, save] of [
+    ['ChIJlateplace01', () => call('PUT', `/api/flocks/${picked}`, { token: host.token, body: { venue_name: 'Oakwood', venue_id: 'ChIJlateplace01' } })],
+    ['ChIJlateplace02', () => call('POST', '/api/flocks', { token: host.token, body: { name: 'Tacos', venue_name: 'Oakwood', venue_id: 'ChIJlateplace02' } })],
+  ]) {
+    let answerNow;
+    const later = new Promise((resolve) => { answerNow = resolve; });
+    await withGoogle(async () => { await later; return googleSays(id); }, async () => {
+      const saved = await save();
+      assert.strictEqual(saved.body.flock.venue_latitude, null, 'the plan did not wait for it');
+      answerNow();
+      const until = Date.now() + 3000;
+      while ((await venueOf(saved.body.flock.id)).venue_latitude === null && Date.now() < until) await sleep(10);
+      assert.deepStrictEqual(await venueOf(saved.body.flock.id), onElm(id));
+    });
+  }
+});
+
 test('whatever comes of the lookup, the answer is the pick the plan holds by then', async () => {
   const host = await mkUser('Host Twice');
   const flockId = await mkFlock(host, { hoursFromNow: 24 });
