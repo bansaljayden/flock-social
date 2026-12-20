@@ -390,7 +390,7 @@ function loadMigrations(dir, files) {
 async function healFalselyAppliedMigrations(client, loaded, applied) {
   const byFile = new Map();
   const all = [];
-  for (const [file, info] of loaded) {
+  for (const file of loaded.keys()) {
     if (!applied.has(file)) continue;
     const { reqs } = effectiveRequirements(file, loaded);
     if (reqs.length === 0) continue;
