@@ -628,7 +628,7 @@ export default function ModerationDashboard() {
                           onChange={(e) => { const v = e.target.value; setReasons((p) => ({ ...p, [r.id]: v })); }}
                           disabled={busyId === r.id}
                           maxLength={1000}
-                          placeholder="Reason for the audit log (optional)"
+                          placeholder="Reason (optional)"
                           aria-label="Reason for actions on this report"
                           style={S.reasonInput}
                         />
@@ -985,7 +985,7 @@ function VenueClaim({ venue: v, busy, error, reason, onReason, onDecide }) {
             onChange={(e) => onReason(e.target.value)}
             disabled={busy}
             maxLength={1000}
-            placeholder="Reason for the audit log (optional)"
+            placeholder="Reason (optional)"
             aria-label={`Reason for the decision on ${v.business_name || 'this venue'}`}
             style={S.reasonInput}
           />
