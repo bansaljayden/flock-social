@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
+import useRestoredPage from '../hooks/useRestoredPage';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -146,6 +147,10 @@ const money = (n) => {
   if (!Number.isFinite(v)) return null;
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 };
+
+// How long after the last read a tab somebody comes back to is read again, by what it is
+// showing. A page that failed gets its next try almost at once.
+const REREAD_AFTER_MS = { ready: 60000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
 
 // The server's own bounds on an amount (routes/guest.js, the same validators POST
 // /api/budget/:id/submit carries).
@@ -324,14 +329,21 @@ export default function GuestInvite() {
   // Which answer the page is showing, as a number that only goes up.
   const stateSeq = useRef(0);
   const claim = useCallback(() => { stateSeq.current += 1; return stateSeq.current; }, []);
+  const askedAt = useRef(0);
+  const [visit, setVisit] = useState(0);
 
-  // `quiet` is for the refresh that runs AFTER a successful write.
+  // `quiet` is for the refresh that runs AFTER a successful write. `back` is for a tab
+  // somebody came back to: a read that fails leaves the plan up, and a closed link is said.
   const load = useCallback(async (opts = {}) => {
     const seq = claim();
     const current = () => seq === stateSeq.current;
+    askedAt.current = Date.now();
 
     if (opts.showLoading) setPhase('loading');
-    const fail = (next) => { if (!opts.quiet && current()) setPhase(next); };
+    const fail = (next) => {
+      if (opts.quiet || (opts.back && next !== 'gone')) return;
+      if (current()) setPhase(next);
+    };
     const url = `${API}/api/guest/${encodeURIComponent(token)}`;
     // The signed-in viewer, if there is one (previewOptions above).
     let viewer = previewOptions();
@@ -367,6 +379,20 @@ export default function GuestInvite() {
     }
     load();
   }, [token, load]);
+
+  const comeBack = useCallback(() => {
+    const wait = REREAD_AFTER_MS[phase];
+    if (wait === undefined || document.visibilityState === 'hidden') return;
+    if (Date.now() - askedAt.current < wait) return;
+    meAskedFor.current = null;
+    load({ back: true });
+    setVisit((n) => n + 1);
+  }, [phase, load]);
+  useRestoredPage(comeBack);
+  useEffect(() => {
+    document.addEventListener('visibilitychange', comeBack);
+    return () => document.removeEventListener('visibilitychange', comeBack);
+  }, [comeBack]);
 
   const flock = data && data.flock ? data.flock : null;
   const flockName = (flock && flock.name) || '';
@@ -571,7 +597,7 @@ export default function GuestInvite() {
       stale = true;
       if (!landed && meAskedFor.current === guestToken) meAskedFor.current = null;
     };
-  }, [phase, serverHasMe, guest, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, serverHasMe, guest, token, visit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stash the token, then hand the browser to the app's signup entry.
   const goJoin = (where) => {
