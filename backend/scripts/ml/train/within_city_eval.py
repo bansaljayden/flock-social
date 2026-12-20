@@ -1,96 +1,19 @@
-"""
-WITHIN-CITY EVALUATION — how accurate is the delta model on the population it
-actually serves, in cities it has already seen?
+"""How good the model is in cities it already knows, which is how production uses it. The
+numbers in model_metadata.json come from cities the model never saw.
 
-WHY THIS SCRIPT EXISTS
-----------------------
-model_metadata.json reports leave-one-city-out (LOCO) numbers: every fold hands
-the model a city it has never seen. Production does the opposite — it serves
-philly, lehigh and la, which are 73,640 / 67,860 / 127,345 rows of the training
-frame. Nobody had ever measured the model on a held-out slice INSIDE a city it
-knows, so the honest serving number (realtime_served MAE 27.54, within_10 22.8%)
-might have been a worst case that badly understates production, or it might have
-been the truth. This script decides that.
+Scored on live rows the server would give to the model, against the venue's usual curve on
+the same rows. The saved model has seen every row, so each split trains a new one:
 
-WHAT IT MEASURES, AND ON WHICH ROWS
------------------------------------
-The evaluated population is `serving_population_mask(baseline) & is_realtime`,
-imported from prepare_features.py — the same predicate prepare_features filters
-TRAINING with and quick_eval.py gates on. It is not re-implemented here.
+  date    train on live rows up to a cutoff and every weekly row, test on later dates
+  venue   leave out a fifth of the venues in each city, with all their rows
 
-Every reported number is `baseline + clamp(delta, -30, 30)` versus the SAME
-rows' `baseline` alone. Baseline-alone is the honest floor: if the delta layer
-does not beat it on the served population, the delta layer does not earn its
-place, and no breakdown rescues that.
+A random split would put the same venue-hour on both sides. The two category baselines are
+averages of the label, so each split refits them on its training side.
 
-THE SPLITS, AND WHY THERE ARE TWO
----------------------------------
-A model cannot be evaluated on rows it was fitted on. `best_model.pkl` is a
-full-frame fit — every training row is in-sample for it — so a within-city
-measurement REQUIRES a refit. Both splits below refit from scratch with the
-shipped recipe (FIXED_PARAMS, RANDOM_STATE, cpu, pinned threads) into this
-script's scratch directory. Nothing in train/ or models/ is written.
+Run:  FLOCK_TRAIN_DEVICE=cpu FLOCK_TRAIN_THREADS=12 python within_city_eval.py
 
-  date  (HEADLINE — production's actual situation)
-        Train on every realtime row observed on or before a cutoff date, plus
-        every weekly anchor row. Test on realtime rows observed AFTER it. The
-        venue is known, the city is known, only the moment is new. That is
-        exactly what production does: it scores a venue it has collected for,
-        at a future hour.
-
-  venue (CONTROL — a venue the corpus has never contained at all)
-        Hold out a seeded 20% of venue_ids inside EVERY city and remove EVERY
-        row of those venues — weekly as well as realtime — from the fit. Test
-        rows come only from held-out venues, so venue_id is strictly disjoint
-        and no venue-hour cell can appear on both sides.
-
-        The held-out venues' WEEKLY rows go too. A weekly label IS the baseline
-        production already holds for any servable venue, so keeping them would
-        probably transmit nothing new, and the bias it could introduce runs
-        AGAINST the model (a weekly row teaches delta = 0 on that venue's
-        feature vector). Dropping them makes the disjointness an assertion
-        instead of an argument. The cost is that the venue split fits on ~20%
-        fewer rows than the date split, so a slice of its gap to the date split
-        is training-set size, not venue familiarity. Held-out venues still have
-        a baseline to reconstruct against: baselines come from the export's SQL
-        over the database, not from rows in this frame.
-
-Why not a random row split: a venue-hour cell holds up to 8 rows, so a random
-split puts the same (venue, dow, hour) on both sides and the model scores its
-own neighbours. Both splits above are disjoint on their grouping key and
-prove it (assert_split_disjoint).
-
-Why the date split is not itself a leak: with venue_id, latitude and longitude
-all excluded from the feature set, no feature carries a per-venue history of
-live readings, and baseline_busyness is built by buildBaselines.js from WEEKLY
-rows only (see export_training_data.js) so it contains no realtime label at
-all — not the row's own, not another date's. What the date split does allow is
-the model recognising a venue from its quasi-identifying features (rating,
-review_count, gtypes, neighbor_baseline). That is not leakage: production has
-those same features for those same venues. It is the advantage of having seen
-the venue, which is precisely what this script set out to measure, and the
-venue split is the control that isolates it.
-
-THE ONE LABEL-DERIVED FEATURE, REFITTED PER SPLIT
--------------------------------------------------
-category_baseline and refined_category_baseline are means of busyness_pct.
-prepare_features fits them on the whole training frame (this is the documented
-open leak in metadata.training_contracts.known_residual_leak). Leaving them
-alone would let every held-out row's own label sit inside its own feature. Both
-splits therefore REFIT both maps on the training side only, with
-build_category_baseline_maps — the same function, the same smoothing — and
-overwrite those two columns for train and test alike. No other feature touches
-a label: neighbour features and smooth_baseline_hours are built from
-baseline_busyness, the climate norms and venue medians use no label, and the
-four user-feedback features are constant across this corpus.
-
-RUN
----
-    FLOCK_TRAIN_DEVICE=cpu FLOCK_TRAIN_THREADS=12 python within_city_eval.py
-
-Writes: <scratch>/within_city_eval/*.pkl (cache + refitted models)
-        ../WITHIN-CITY-EVAL.md is written by hand from results.json.
-Reads:  training_data.csv, features_train.pkl, best_model.pkl (all read-only).
+It reads training_data.csv, features_train.pkl and best_model.pkl, and writes only to its own
+scratch folder.
 """
 
 import json
@@ -114,10 +37,7 @@ from features_io import X_FILE_KEY, load_features, x_is_external  # noqa: E402
 logging.basicConfig(level=logging.INFO, format='[%(levelname)s] %(message)s')
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Reproducibility, pinned the same way train_model.py pins it. CPU because
-# CUDA histogram training is not bit-reproducible (train_model.resolve_device).
-# ---------------------------------------------------------------------------
+# The CPU: GPU training does not repeat exactly.
 os.environ.setdefault('FLOCK_TRAIN_DEVICE', 'cpu')
 os.environ.setdefault('FLOCK_TRAIN_THREADS', '12')
 DEVICE = os.environ['FLOCK_TRAIN_DEVICE']
@@ -127,9 +47,7 @@ if DEVICE != 'cpu':
     raise SystemExit('within_city_eval.py refuses to run on anything but cpu: the '
                      'refits must be reproducible. Unset FLOCK_TRAIN_DEVICE.')
 
-# The registered recipe, copied from train_model.FIXED_PARAMS (the size switches
-# do not reach this script). Copied rather than imported because importing
-# train_model runs its module-level device probe.
+# Copied from train_model.py, because importing it looks for a GPU. A test keeps the two equal.
 FIXED_PARAMS = {
     'subsample': 0.9, 'reg_lambda': 1.0, 'reg_alpha': 0.5,
     'n_estimators': 800, 'min_child_weight': 7, 'max_depth': 8,
@@ -137,8 +55,7 @@ FIXED_PARAMS = {
 }
 CLAMP = (-30.0, 30.0)
 
-# The last 15 days of the realtime corpus (2026-05-04 .. 2026-05-18) — ~30% of
-# realtime rows, enough for per-city numbers in the three cities that matter.
+# The last 15 days of the live rows, about 30% of them.
 DATE_CUTOFF = '2026-05-03'
 VENUE_HOLDOUT_FRACTION = 0.20
 
@@ -151,7 +68,7 @@ RESULTS_PATH = SCRATCH / 'results.json'
 
 FOCUS_CITIES = ['philly', 'lehigh', 'la']
 
-# Hour bands. dinner and evening are the two the product is actually used in.
+# People mostly use the app at dinner and in the evening.
 HOUR_BANDS = [
     ('overnight_0_5', range(0, 6)),
     ('morning_6_10', range(6, 11)),
@@ -161,8 +78,7 @@ HOUR_BANDS = [
     ('evening_21_23', range(21, 24)),
 ]
 
-# Training-side live observations per venue. The spending question is whether
-# the top buckets are meaningfully better than the bottom ones.
+# How many live readings a venue has on the training side.
 OBS_BUCKETS = [
     ('0', 0, 0),
     ('1-9', 1, 9),
@@ -174,9 +90,7 @@ OBS_BUCKETS = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Metrics — byte-identical arithmetic to train_model._metrics / quick_eval.
-# ---------------------------------------------------------------------------
+# The same arithmetic as train_model.py and quick_eval.py.
 def metrics(target, preds) -> dict:
     target = np.asarray(target, dtype=float)
     preds = np.asarray(preds, dtype=float)
@@ -196,14 +110,14 @@ def metrics(target, preds) -> dict:
 
 
 def reconstruct(raw_delta, baseline) -> np.ndarray:
-    """Production's reconstruction (services/mlPredictor.js), unrounded."""
+    """The server's reconstruction, without its rounding."""
     lo, hi = CLAMP
     return np.clip(np.asarray(baseline, dtype=float)
                    + np.clip(np.asarray(raw_delta, dtype=float), lo, hi), 0, 100)
 
 
 def head_to_head(y_actual, model_pred, baseline_pred, min_rows=100) -> dict:
-    """Model vs baseline-alone on IDENTICAL rows. One population, two predictors."""
+    """The model and the baseline alone, on the same rows."""
     n = len(y_actual)
     if n < min_rows:
         return {'rows': int(n), 'note': f'fewer than {min_rows} rows — not measured'}
@@ -225,36 +139,12 @@ def head_to_head(y_actual, model_pred, baseline_pred, min_rows=100) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# STAGE 1 — rebuild the training frame WITH venue_id and observed_date.
-#
-# features_train.pkl carries X, y, baseline, cities, hour and venue_category —
-# but not venue_id and not observed_date, and neither can be recovered by
-# reading training_data.csv alongside it, because main() drops rows (null
-# labels, always-zero venues, baseline == 0) and a positional zip of the two is
-# misaligned.
-#
-# So the frame is REBUILT by calling prepare_features' own transforms in
-# main()'s order, and the rebuild is then PROVEN correct by asserting the
-# resulting X is bit-identical to features_train.pkl['X']. If it is, the
-# venue_id and observed_date columns riding along are aligned to X by
-# construction.
-# ---------------------------------------------------------------------------
+# features_train.pkl holds no venue or date, and the CSV cannot be lined up with it, because
+# rows were dropped on the way. So the frame is rebuilt with prepare_features' own steps, and X
+# has to come out identical to the saved one.
 def filter_and_weight_like_prepare_features(train_df: pd.DataFrame) -> pd.DataFrame:
-    """The serving filter and the sample weights, in prepare_features.main()'s order.
-
-    main() counts each live reading's run of identical consecutive-hour
-    readings on the whole frame BEFORE the serving filter removes any row (a
-    run is broken by an hour that is not there, not by one that is filtered
-    out), then filters, excludes unknown-provenance realtime rows, and lets
-    assign_sample_weights write the tier ladder over the run-length divisor
-    and solve the weekly anchor against the realtime total. The rebuild used
-    to write its own ladder (live 1.0, forecast 0.3, weekly 0.05), which
-    stopped being main()'s the day live weights were divided by run length, so
-    verify_rebuild's sample_weight check refused every rebuild. Calling the
-    same functions in the same order is the only way the two cannot drift
-    again; __tests__/withinCityEval.test.js runs
-    test_within_city_rebuild.py, which pins it on a small frame.
+    """The serving filter and the sample weights, in main()'s order: live runs are counted
+    before the filter removes any row.
     """
     train_df['live_run_length'] = pf.live_run_lengths(train_df)
     train_df = train_df[serving_population_mask(train_df['baseline_busyness'])].copy()
@@ -266,28 +156,15 @@ def filter_and_weight_like_prepare_features(train_df: pd.DataFrame) -> pd.DataFr
 
 
 def apply_live_feature_policy() -> None:
-    """main()'s FLOCK_LIVE_FEATURES policy, applied the way main() applies it.
-
-    'off' drops the five live features from get_feature_columns through
-    drop_features, before any feature is built. The rebuild ignored it, so an
-    ablation run's rebuilt frame kept five columns features_train.pkl never
-    had and verify_rebuild refused it. Read at call time from the module, so
-    the policy is prepare_features' own and cannot be restated differently.
-    """
+    """main()'s FLOCK_LIVE_FEATURES switch, applied the same way."""
     if pf.LIVE_FEATURE_POLICY == 'off':
         pf.drop_features(pf.LIVE_FEATURE_NAMES, 'FLOCK_LIVE_FEATURES=off (ablation)')
 
 
 def time_holdout_like_prepare_features(train_df: pd.DataFrame,
                                        holdout_dates: pd.DataFrame) -> pd.DataFrame:
-    """main()'s time holdout: resolved over BOTH export frames, cut from the train one.
-
-    main() removes every realtime row observed on or after the held-out date
-    from the training frame before anything is fitted (FLOCK_TIME_HOLDOUT_DAYS,
-    default 14). The rebuild kept those rows, so its row count differed from
-    features_train.pkl's and verify_rebuild refused it. The last live date is
-    read over both frames, as main() reads it; the holdout frame needs only
-    the three columns resolve_time_holdout looks at.
+    """main()'s time holdout: the cutoff is read from both exports, and only the training one
+    loses rows.
     """
     time_holdout = pf.resolve_time_holdout([train_df, holdout_dates])
     train_df, split = pf.split_time_holdout(train_df, time_holdout['from_date'])
@@ -296,14 +173,12 @@ def time_holdout_like_prepare_features(train_df: pd.DataFrame,
     return train_df
 
 
-# What a cached frame was built under. A frame built under another policy, or
-# by an older rebuild, is a different frame, and verify_rebuild would refuse
-# it; it is rebuilt instead of reused.
+# What a saved frame was built under; anything else is rebuilt.
 REBUILD_VERSION = 3
 
 
 def _source_identity(name: str):
-    """(size, mtime in ns) of an export file the rebuild reads, or None."""
+    """(size, modified time) of an export file, or None."""
     p = SCRIPT_DIR / name
     if not p.exists():
         return None
@@ -315,9 +190,6 @@ def rebuild_cache_key() -> dict:
     import features_io
     return {
         'rebuild_version': REBUILD_VERSION,
-        # The label quarantine and the export the frame is rebuilt
-        # from: a frame cached before the quarantine, or from another export,
-        # is rebuilt rather than reused (and never refused against a fresh one).
         'label_quarantine_sha256': features_io.quarantine_sha256(),
         'training_data_csv': _source_identity('training_data.csv'),
         'holdout_data_csv': _source_identity('holdout_data.csv'),
@@ -330,14 +202,8 @@ def rebuild_cache_key() -> dict:
 
 
 def load_reference_pickle() -> dict:
-    """features_train.pkl, read once, before anything is rebuilt.
-
-    This script rebuilds the whole training frame in memory and makes whole copies
-    of X from it, so a frame whose X had to live beside the pickle (features_io) is
-    the size it cannot hold. The pickle itself decides (its X_file key, whatever the
-    file beside it is called), and the refusal comes before the rebuild; so does the
-    failure for a pickle that names an X file that is not there. An X held in the
-    pickle is loaded here and nowhere else: the dict goes on to verify_rebuild.
+    """features_train.pkl. Refused when its X lives in a file beside it: this script copies X
+    whole, and that one would not fit in memory.
     """
     path = SCRIPT_DIR / 'features_train.pkl'
     try:
@@ -350,9 +216,7 @@ def load_reference_pickle() -> dict:
         raise SystemExit(f'{path.name} keeps X beside it ({name}): within_city_eval.py rebuilds '
                          'the frame and copies X in memory and does not support that layout. '
                          'Run it on a frame that keeps X in the pickle.')
-    # The rebuild makes one row per source row and is compared with the pickle
-    # row for row; masked copies of the realtime rows are refused by name here,
-    # before the rebuild, rather than as a row-count mismatch after it.
+    # The rebuild makes one row per source row, so masked copies are refused.
     pf.refuse_masked_copies(ref, 'within_city_eval.py')
     return ref
 
@@ -364,7 +228,7 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
         logger.info('Loading cached rebuilt frame from %s', FRAME_CACHE)
         with open(FRAME_CACHE, 'rb') as f:
             stored = pickle.load(f)
-        # A bare DataFrame is a cache from before the key existed.
+        # A bare frame is an old cache without a key.
         if isinstance(stored, dict) and stored.get('key') == rebuild_cache_key():
             cached = stored['frame']
         else:
@@ -372,7 +236,7 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
                         'policies; rebuilding it')
     if cached is not None:
         if not cached.attrs.get('feature_cols'):
-            # DataFrame.attrs does not survive every pandas pickle round-trip.
+            # Some pandas pickles lose attrs.
             cached.attrs['feature_cols'] = list(
                 feature_cols if feature_cols is not None
                 else load_features(SCRIPT_DIR / 'features_train.pkl')['feature_cols'])
@@ -384,15 +248,12 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
     train_df = pd.read_csv(SCRIPT_DIR / 'training_data.csv')
     logger.info('  raw rows: %d', len(train_df))
     pf.require_export_columns(train_df, SCRIPT_DIR / 'training_data.csv', 'training_data.csv')
-    # Before any row is dropped, as main() builds it. main() adds the holdout
-    # CSV's venues too; no holdout city lies within a neighbour box of a
-    # training venue, so the training rows' values are the same.
+    # Before any row is dropped. No holdout city is near a training venue, so its rows are not
+    # needed.
     neighbor_table = pf.build_neighbor_table([train_df])
     live_reading_table = pf.build_live_reading_table([train_df], neighbor_table)
 
-    # Corpus contract, same order as main(). The holdout CSV takes no part in
-    # the training frame, so only the train half is replayed; the weather
-    # policy is per-frame and the recovery is idempotent.
+    # In main()'s order, for the training frame only.
     pf.recover_weather_codes(train_df, 'train')
     pf.audit_calendar_coverage(train_df, 'train')
 
@@ -423,10 +284,7 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
     train_df = pf.add_neighbor_features(train_df, neighbor_table)
     train_df = pf.add_live_features(train_df, live_reading_table, neighbor_table)
     train_df = pf.add_holiday_features(train_df)
-    # main() adds the game-night columns last, whether or not the family is
-    # a feature (get_feature_columns decides that through
-    # sports_features_enabled). Without them a sports-on features_train.pkl
-    # has six columns the rebuild never made.
+    # main() adds these columns last.
     train_df = pf.add_sports_features(train_df)
 
     train_df['baseline_busyness'] = train_df['baseline_busyness'].fillna(0)
@@ -436,8 +294,7 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
 
     feature_cols = pf.get_feature_columns(train_df)
     train_df[feature_cols] = train_df[feature_cols].fillna(0)
-    # is_realtime rides along by name: it left feature_cols on 2026-09-25 and
-    # every slice below is cut on it.
+    # Not a feature, but every slice below needs it.
     keep = feature_cols + ['busyness_pct', 'delta_label', 'baseline_busyness', 'city',
                            'label_provenance', 'venue_category', 'sample_weight',
                            'venue_id', 'observed_date', 'day_of_week', 'price_level',
@@ -454,11 +311,8 @@ def rebuild_training_frame(feature_cols=None) -> pd.DataFrame:
 
 
 def verify_rebuild(frame: pd.DataFrame, ref=None) -> dict:
-    """Prove the rebuilt frame is the SAME frame features_train.pkl was cut from.
-
-    Without this the whole script is a different measurement of a different
-    matrix. Bit-identical X is the only claim worth making: it means the
-    venue_id / observed_date columns are aligned to X row for row.
+    """The rebuilt X has to equal the saved one exactly. Then the venue and date columns line up
+    with it too.
     """
     logger.info('Verifying the rebuild against features_train.pkl...')
     if ref is None:
@@ -505,18 +359,12 @@ def verify_rebuild(frame: pd.DataFrame, ref=None) -> dict:
     return checks
 
 
-# ---------------------------------------------------------------------------
-# Splits
-# ---------------------------------------------------------------------------
 def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
                           key_scope='all') -> dict:
-    """A split that is not disjoint on its grouping key is not a measurement.
+    """The two sides may not share a key.
 
-    key_scope='realtime' restricts the key census to the train side's LIVE rows.
-    That is only correct for the venue_with_anchor split, where a held-out
-    venue's weekly rows are deliberately kept — a weekly label IS the baseline
-    and carries no live observation. Anywhere else it would hide a leak, so the
-    scope is passed in explicitly per split rather than inferred.
+    key_scope='realtime' looks at live rows only, for the one split that keeps a held-out
+    venue's weekly rows.
     """
     tr, te = np.asarray(train_idx), np.asarray(test_idx)
     if key_scope == 'realtime':
@@ -525,10 +373,7 @@ def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
         tr_keys_from = tr
     if np.intersect1d(tr, te).size:
         raise SystemExit(f'{label}: {np.intersect1d(tr, te).size} rows are in both sides.')
-    # Normalised to str: read_csv hands back a distinct NaN OBJECT per row in an
-    # object column, so a raw set() of observed_date counted 1,565,912 "keys"
-    # that were all the same missing value. The disjointness answer was right;
-    # the key census it printed was noise.
+    # As text: read_csv gives every missing value its own object, and each would count as a key.
     keys = frame[key_col].fillna('__missing__').astype(str).values
     keys_tr = set(keys[tr_keys_from].tolist())
     keys_te = set(keys[te].tolist())
@@ -547,9 +392,7 @@ def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
         raise SystemExit(
             f'{label}: {len(shared)} values of {key_col} appear on BOTH sides '
             f'(e.g. {sorted(map(str, shared))[:5]}). The split leaks.')
-    # And the venue-hour cell check the brief calls out by name: for the venue
-    # split no (venue, dow, hour) may be shared. For the date split it may be —
-    # deliberately, and the control split is what isolates that.
+    # A venue-hour on both sides is only allowed in the date split.
     cell = (frame['venue_id'].astype(str) + '|' + frame['day_of_week'].astype(str)
             + '|' + frame['hour'].astype(str))
     shared_cells = set(cell.values[tr_keys_from]) & set(cell.values[te])
@@ -557,9 +400,7 @@ def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
     if key_col == 'venue_id' and key_scope == 'all' and shared_cells:
         raise SystemExit(f'{label}: {len(shared_cells)} venue-hour cells on both sides.')
     if key_scope == 'realtime':
-        # The claim being asserted: every row of a held-out venue that survived
-        # into training is WEEKLY. If one live row slipped through, the split is
-        # the leaky one it was designed not to be.
+        # Whatever is left of a held-out venue in training has to be weekly rows.
         held = set(frame['venue_id'].astype(str).values[te].tolist())
         tr_live = frame['is_realtime'].values[tr] == 1
         leaked = np.isin(frame['venue_id'].astype(str).values[tr][tr_live], list(held)).sum()
@@ -567,9 +408,7 @@ def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
         if leaked:
             raise SystemExit(f'{label}: {leaked} LIVE rows of held-out venues are in '
                              'training. The anchor-only exemption is not holding.')
-    # For the date split shared cells are EXPECTED and reported, not fatal: the
-    # same venue observed live on two different dates is the situation
-    # production is in, and the venue split is the control that prices it.
+    # Expected for the date split, and reported.
     report['shared_venue_hour_cells_expected'] = (key_col != 'venue_id')
     logger.info('  %s split disjoint on %s: %d train keys, %d test keys, 0 shared',
                 label, key_col, len(keys_tr), len(keys_te))
@@ -577,7 +416,7 @@ def assert_split_disjoint(frame, train_idx, test_idx, key_col, label,
 
 
 def date_split(frame) -> tuple:
-    """Train = realtime on/before cutoff + ALL weekly anchor rows. Test = after."""
+    """Train: live rows up to the cutoff and every weekly row. Test: later live rows."""
     rt = frame['is_realtime'].values == 1
     date = frame['observed_date'].fillna('').astype(str).values
     after = rt & (date > DATE_CUTOFF)
@@ -587,14 +426,8 @@ def date_split(frame) -> tuple:
 
 
 def scattered_date_split(frame) -> tuple:
-    """CONTROL for the date split: 15 dates drawn from ACROSS the whole window.
-
-    The forward date split holds out the LAST 15 days, so it tests two things at
-    once — a date the model has not seen, and a date LATER than every date it
-    has seen. This split holds out the same NUMBER of dates, seeded, spread over
-    the full 2026-03-10 .. 2026-05-18 range, so the model interpolates instead of
-    extrapolating. The difference between the two is the price of forward
-    extrapolation, which is the only one of the two production actually pays.
+    """15 dates spread over the whole window instead of the last 15. The difference from the
+    date split is what predicting forward costs.
     """
     rt = frame['is_realtime'].values == 1
     date = frame['observed_date'].fillna('').astype(str).values
@@ -607,7 +440,7 @@ def scattered_date_split(frame) -> tuple:
 
 
 def venue_split(frame) -> tuple:
-    """Hold out a seeded 20% of venues in EVERY city; ALL their rows leave the fit."""
+    """Leave out a fifth of the venues in every city, with all their rows."""
     rng = np.random.default_rng(RANDOM_STATE)
     venues = frame[['city', 'venue_id']].drop_duplicates()
     held = set()
@@ -624,19 +457,9 @@ def venue_split(frame) -> tuple:
 
 
 def venue_with_anchor_split(frame) -> tuple:
-    """The venue split, but the held-out venues' WEEKLY rows stay in training.
-
-    Exists to price one mechanism. The strict venue split beats baseline-alone
-    by twice as much as either date split does, which is backwards — an unseen
-    venue should be the harder case, not the easier one. The suspect is the
-    weight-0.05 weekly anchor: a weekly row's delta label is 0 BY CONSTRUCTION,
-    and the date splits leave one in training for the exact (venue, dow, hour)
-    cell being scored, which pulls the predicted delta toward zero on precisely
-    the rows the product serves. The strict venue split removes that pull; this
-    split puts it back and changes nothing else, so the difference between the
-    two IS the anchor's cost.
-
-    Identical venue holdout (same seed, same 3,121 venues) as venue_split.
+    """The same venues left out, but their weekly rows stay in training. The difference from the
+    venue split is what the weekly rows do: their delta is always 0, which pulls the
+    prediction towards the usual curve.
     """
     tr_strict, test_idx = venue_split(frame)
     held = np.ones(len(frame), dtype=bool)
@@ -646,15 +469,9 @@ def venue_with_anchor_split(frame) -> tuple:
     return train_idx, test_idx
 
 
-# ---------------------------------------------------------------------------
-# The one label-derived feature pair, refitted on the training side only.
-# ---------------------------------------------------------------------------
 def refit_category_features(frame, train_idx, X):
-    """Rebuild category_baseline / refined_category_baseline from train rows only.
-
-    Same function, same smoothing, same fillna chain as
-    prepare_features.add_baseline_features — only the fitting population
-    changes. Returns a COPY of X; the caller's matrix is untouched.
+    """The two category baselines refitted on the training rows, as prepare_features fits them.
+    Returns a copy of X.
     """
     feature_cols = frame.attrs['feature_cols']
     maps = pf.build_category_baseline_maps(frame.iloc[train_idx])
@@ -676,15 +493,10 @@ def refit_category_features(frame, train_idx, X):
     }
 
 
-# ---------------------------------------------------------------------------
-# Refit + score
-# ---------------------------------------------------------------------------
 def _fit_key(X, y, sample_weight, train_idx, test_idx) -> str:
-    """What a cached refit was fitted from: the label quarantine it ran under
-    (2026-11-27), the parameters, the split and the training rows themselves.
-    A cache from any other inputs, an unstamped one from before the quarantine
-    included, is never read: its predictions may come from a fit on readings the
-    provider generated."""
+    """What a saved refit was trained on. A cache from other inputs, or without this key, is not
+    used.
+    """
     import hashlib
     import json as _json
     import features_io
@@ -694,7 +506,7 @@ def _fit_key(X, y, sample_weight, train_idx, test_idx) -> str:
     for a in (np.asarray(train_idx), np.asarray(test_idx), np.asarray(y)[train_idx],
               np.asarray(sample_weight)[train_idx], np.asarray(X.shape)):
         h.update(np.ascontiguousarray(a).tobytes())
-    # Every training and every test feature row, a bounded slice at a time.
+    # A slice at a time.
     for idx in (np.asarray(train_idx), np.asarray(test_idx)):
         for start in range(0, len(idx), 100_000):
             h.update(np.ascontiguousarray(X[idx[start:start + 100_000]]).tobytes())
@@ -722,7 +534,7 @@ def fit_and_predict(X, y, sample_weight, train_idx, test_idx, tag):
 
 
 def breakdowns(frame, test_idx, y_actual, model_pred, baseline_pred, train_obs_by_venue):
-    """Per city, per hour band, per training-side live-observation count."""
+    """Per city, hour band and number of live readings."""
     out = {'by_city': {}, 'by_hour_band': {}, 'by_venue_obs_count': {}}
     city = frame['city'].values[test_idx]
     hour = frame['hour'].values[test_idx]
@@ -748,9 +560,8 @@ def breakdowns(frame, test_idx, y_actual, model_pred, baseline_pred, train_obs_b
         r['distinct_test_venues'] = int(len(set(venue[m].tolist())))
         out['by_venue_obs_count'][name] = r
 
-    # Correlation between a venue's training-side live depth and its test error,
-    # at VENUE level so 400-row venues do not dominate. This is the number the
-    # spending decision hangs on; a bucket table can hide a flat trend.
+    # Per venue, so the large ones do not dominate: do more live readings go with a smaller
+    # error?
     err = np.abs(y_actual - model_pred)
     berr = np.abs(y_actual - baseline_pred)
     dfv = pd.DataFrame({'venue': venue, 'obs': obs, 'err': err, 'berr': berr})
@@ -796,9 +607,7 @@ def run_split(name, frame, X_base, y, y_actual, baseline, sample_weight,
         'headline': head_to_head(yt, model_pred, bl),
     }
 
-    # Contamination reference: the SHIPPED artifact scored on the same rows. It
-    # was fitted on them, so this is in-sample and must never be read as
-    # accuracy — it is here to size how much of any good number is memory.
+    # The shipped model has seen these rows. It only shows how much of a good number is memory.
     ship_pred = reconstruct(shipped_model.predict(X_base[test_idx]), baseline[test_idx])
     result['shipped_model_in_sample'] = {
         **head_to_head(yt, ship_pred, bl),
@@ -815,19 +624,10 @@ def run_split(name, frame, X_base, y, y_actual, baseline, sample_weight,
 
 
 def paired_familiarity_test(frame, y_actual, baseline, preds, tests):
-    """Does having a venue's own live history in training actually help?
+    """Does a venue's own live history help?
 
-    The strict venue split beats baseline-alone by +2.25 MAE while the two date
-    splits manage +1.21 and +0.83. The obvious reading — that an UNSEEN venue is
-    easier than a seen one — is absurd on its face, so it is either a population
-    difference or a real effect, and the bucket tables cannot separate the two
-    because the three splits score different rows.
-
-    This can. Take the rows that are held out by BOTH the venue split and the
-    scattered-date split: held-out venue AND held-out date. Every one of them is
-    out-of-sample for both models. The venue model has never seen that venue
-    live; the scattered-date model has seen it live on other dates. Same rows,
-    same labels, same baselines, one difference.
+    Scores the rows left out by both the venue split and the scattered dates. Neither model
+    saw them, and only one has seen the venue live.
     """
     common = np.intersect1d(tests['venue'], tests['scattered_date'])
     if len(common) < 500:
@@ -852,12 +652,8 @@ def paired_familiarity_test(frame, y_actual, baseline, preds, tests):
         'reading': ('positive familiar_minus_unfamiliar_mae means the model that HAD '
                     'the venue live history was WORSE on the identical rows.'),
     }
-    # By depth. The bucket tables in by_venue_obs_count are confounded — venues
-    # with more live rows also have BETTER baselines (their baseline within-10
-    # runs 22-27% against 19-20% for shallow venues), so a shrinking improvement
-    # there could just be shrinking headroom. This breakdown is not confounded:
-    # within a depth band, both models are scored on the same rows against the
-    # same baseline, and the only difference is the live history one of them had.
+    # Venues with more live rows also have better baselines, so the groups are compared on the
+    # same rows.
     out['by_depth'] = {}
     for name, lo, hi in OBS_BUCKETS:
         m = (seen >= lo) & (seen <= hi)
@@ -876,14 +672,12 @@ def paired_familiarity_test(frame, y_actual, baseline, preds, tests):
 
 
 def main():
-    # The trainer's size switches (FLOCK_MAX_DEPTH, FLOCK_N_ESTIMATORS) do not
-    # reach this experiment, which fits the registered size only; refuse them
-    # rather than report a number measured at a size nobody asked for.
+    # This measures the registered size only.
     for var in ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS'):
         if var in os.environ:
             raise SystemExit(f'{var} is set, but {os.path.basename(__file__)} fits the '
                              'registered size only (800 trees, depth 8). Unset it to run.')
-    # Read once, before the rebuild: an X kept beside the pickle is refused here.
+    # Read before the rebuild, so a file it cannot use stops it early.
     ref = load_reference_pickle()
     t0 = time.time()
     frame = rebuild_training_frame(ref['feature_cols'])
@@ -918,12 +712,8 @@ def main():
         'splits': {},
     }
 
-    # Reference points that need no fit, so the split numbers can be read
-    # against something. (a) baseline-alone over the WHOLE realtime-served
-    # population — the same 369,076 rows metadata.training_metrics_by_population
-    # .realtime_served reports the LOCO model on, so LOCO's improvement over
-    # baseline is directly comparable to this script's. (b) how deep the live
-    # data actually is per venue, which is the thing a purchase would add to.
+    # Two numbers that need no training: the baseline alone on all live rows, and how many live
+    # readings each venue has.
     rt_all = (frame['is_realtime'].values == 1) & serving_population_mask(baseline)
     results['reference'] = {
         'baseline_alone_on_all_realtime_served':

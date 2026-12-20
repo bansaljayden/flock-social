@@ -1,20 +1,9 @@
-"""
-SHIP GATE. Scores the freshly-trained model on the holdout, compares it to the
-popular_times baseline AND to the incumbent artifact, and writes the verdict
-mlPredictor.init() reads.
+"""The release check. Scores the new model on the holdout cities against the popular-times
+baseline and against the model it would replace, and writes the verdict mlPredictor.init()
+reads.
 
-Training metrics: re-uses LOCO CV numbers from model_metadata.json (already
-computed honestly in train_model.py).
-Holdout: one forward pass with the full-trained model.
-
-The gate slice is the population production serves: mlPredictor routes a venue
-with no baseline to the rule engine, so the gate filters to baseline > 0 as
-training does, with the filter imported from prepare_features so the two cannot
-drift.
-
-The incumbent is loaded and scored on the same holdout, and is required by
-default, so a retrain that beats the raw baseline but not the model it would
-replace cannot ship.
+Only rows the server would give to the model are scored, with the same filter training uses.
+The old model is required by default: beating the baseline is not enough.
 """
 
 import json
@@ -28,9 +17,8 @@ import numpy as np
 from features_io import load_features, LabelTrustError
 from model_files import has_onnx
 from prepare_features import serving_population_mask
-# realtime_flags is re-exported: eval_two_head.py imports it from here.
+# eval_two_head.py imports realtime_flags from here.
 from prepare_features import realtime_flags  # noqa: F401
-# Which training rows are masked copies of realtime rows (FLOCK_LIVE_MASK_COPIES=on).
 from prepare_features import masked_copy_blocks, masked_copy_flags
 
 logging.basicConfig(level=logging.INFO, format='[%(levelname)s] %(message)s')
@@ -40,44 +28,22 @@ SCRIPT_DIR = Path(__file__).parent
 MODELS_DIR = SCRIPT_DIR.parent / 'models'
 INCUMBENT_DIR = MODELS_DIR / 'incumbent'
 
-# Relative-improvement thresholds (unchanged doctrine).
+# How much better than the baseline a model has to be.
 GATE_MAE_IMPROVEMENT = 5.0
 GATE_R2_IMPROVEMENT = 0.10
 
-# Absolute floor. The gate is `baseline + clamp(delta)` versus
-# `baseline` on the same rows, so any error SHARED by both sides cancels and the
-# gate cannot see corpus-wide corruption.
-#
-# 2026-08-18: the floor is now derived from measurement, not a constant. The old
-# constant (29.2, kept below as the no-incumbent fallback) was v2.5's realtime
-# within-10 measured on the PRE-clock-fix axis; on the corrected axis the
-# incumbent itself scores far below it, so the constant stopped meaning "do not
-# ship something users would be worse off with" and started meaning "ship
-# nothing". Per RETRAIN.md / MODEL-METRICS.md: re-derive the floor from
-# measurement, do not lower it to admit a model. The honest measurement of
-# "worse off" is the incumbent scored on the SAME corrected holdout rows, so
-# the floor is the incumbent's measured within-10 on the head-to-head slice,
-# and the challenger's within-10 is compared on those identical rows. The
-# derivation is recorded in ship_gate.floor_derivation.
+# The share of forecasts within 10 points has to be at least the old model's on the same rows.
+# This fixed number is only used when there is no old model.
 STATIC_FLOOR_FALLBACK = 29.2  # pre-clock-fix v2.5 figure; used only when no
-                              # incumbent exists (ML_ALLOW_NO_INCUMBENT path).
 
-# Explicit, recorded escape hatches. Neither may be used for a release.
+# For local work only, never for a release. Both are recorded.
 ALLOW_NO_INCUMBENT = os.environ.get('ML_ALLOW_NO_INCUMBENT', '').lower() == 'true'
 ALLOW_APPROXIMATE_INCUMBENT = os.environ.get('ML_ALLOW_APPROXIMATE_INCUMBENT', '').lower() == 'true'
 
-# The band gate. Everything this script measures is a point metric
-# on the city holdout. The number the product is judged on is different: the
-# share of served forecasts within one crowd band of the live reading, on the
-# venues the product serves, forward in time (the admin Overview "Model" card).
-# That is measured by bandEval.js, which replays the EXPORTED artifact through
-# the serving code, so it can only run after export_model.py. This script
-# therefore records its own verdict as point_gate_pass and leaves overall_pass
-# FALSE, verdict pending_band_gate; bandEval.js --gate sets overall_pass to
-# (point_gate_pass AND band gate). mlPredictor.init() refuses an artifact whose
-# overall_pass is false, so an artifact that skipped the band gate cannot load.
-# ML_ALLOW_NO_BAND_GATE=true keeps the old single-gate verdict, recorded as
-# band_gate_required false; it is for local debugging, never a release.
+# This script scores single points. What the product is judged on is how often the forecast
+# lands in the right crowd band, and bandEval.js --gate measures that on the exported model.
+# Until it has run, overall_pass stays false and the server will not load the model.
+# ML_ALLOW_NO_BAND_GATE=true skips it, for local work.
 ALLOW_NO_BAND_GATE = os.environ.get('ML_ALLOW_NO_BAND_GATE', '').lower() == 'true'
 
 
@@ -92,139 +58,35 @@ def metrics(y_true, y_pred):
         'within_10': round(float(np.mean(errors <= 10) * 100), 1),
         'within_15': round(float(np.mean(errors <= 15) * 100), 1),
         'within_20': round(float(np.mean(errors <= 20) * 100), 1),
-        # The band metrics above can be bought with lattice alignment, so this
-        # sits next to them.
-        #
-        # Every live label in this corpus is a multiple of 5 (14,237 of 14,237
-        # checked; the 21-point grid migration 025 records). A prediction that
-        # also lands on a multiple of 5 is being scored against values that are
-        # always multiples of 5, and `within_k` pays for that coincidence
-        # whether or not the prediction moved closer to the truth.
-        #
-        # This is not hypothetical. Sweeping the serve-time deviation weight
-        # produced w = 1.0 as a strict winner on MAE, within_10 AND within_15,
-        # +4.8 points of within_10 over the shipped weight, from a
-        # one-constant change. It was an artifact: at that weight the score
-        # becomes baseline + median(observed - baseline), which lands on the
-        # grid 82.9% of the time against 46-48% elsewhere, and the absolute
-        # error quantiles were FLAT (median 20 at both weights, p75 35, p90 55).
-        # Section 8.10 of ML-RESEARCH.md has the numbers.
-        #
-        # The baseline is the worst offender and the most misleading, because it
-        # is 100% on-grid by construction: it is a rounded average of
-        # multiple-of-5 weekly rows. So `within_k` structurally flatters DOING
-        # NOTHING against any correction that moves off the lattice (8.11).
-        #
-        # Read it as a confound, not a criterion: a candidate whose within_10
-        # gain arrives with a jump in on_grid_pct has probably bought the metric
-        # rather than earned it. Nothing gates on this and nothing should; it is
-        # here so the number cannot be quoted without its caveat visible.
+        # The share of predictions that are a multiple of 5. Every live label is one, so a
+        # prediction that lands on the grid scores better within 10 without being closer. Read
+        # it beside within_10; nothing is decided on it.
         'on_grid_pct': round(float(np.mean(np.mod(np.round(y_pred), 5) == 0) * 100), 1),
-        # And the companion that removes the confound instead of flagging it
-        # (ML-RESEARCH 8.15).
-        #
-        # on_grid_pct above says how EXPOSED a candidate is. It does not say
-        # what the candidate is worth once the exposure is taken away, and two
-        # candidates at different alignments still cannot be compared on
-        # within_10 by reading it.
-        #
-        # Snapping every candidate to the same lattice fixes that in one line.
-        # All of them become 100% on-grid, so none can buy the metric with
-        # alignment, and what is left is where the predictions actually sit.
-        #
-        # It has now been used in both directions, which is the only reason to
-        # trust it: it killed the w = 1.0 deviation weight (8.10, whose entire
-        # +4.8 within_10 was lattice) and it CLEARED the score quantile map
-        # (8.14/8.15, whose +3.8 raw survives as +2.6 equalised).
-        #
-        # Read it beside within_10, never instead of it. Snapping discards
-        # sub-5 resolution, so it cannot separate two candidates that differ
-        # only inside a band, and the number a user is owed is still the raw
-        # one, because the raw one is what the card shows.
+        # within_10 with every prediction rounded to the same grid, so two models can be
+        # compared without that advantage.
         'within_10_grid_equalised': round(float(np.mean(
             np.abs(y_true - np.round(np.clip(y_pred, 0, 100) / 5) * 5) <= 10) * 100), 1),
     }
 
 
 def reconstruct(raw_delta, baseline):
-    """Production's reconstruction, byte-for-byte with mlPredictor.js
-    reconstructScore (dispersion lab 2026-08-19, RETRAIN-V27-LOG.md):
-    baseline + clamp(delta, -50, 50), clipped 0-100, then the 1-point extremes
-    push -- scores < 25 get -1, > 65 get +1, re-clipped. The clamp deliberately
-    overrides metadata.delta_clamp_range (+-30, the training-time record): the
-    lab measured +-50 + push as the only candidate clearing the gate (W10
-    +0.26pp CI [+0.17, +0.37], MAE -0.0002, 2000-resample date-block
-    bootstrap). The gate must score the reconstruction production actually
-    performs, so if reconstructScore changes, this changes with it. (Serving
-    rounds to an integer at the end; this stays float, the convention every
-    prior gate number was computed under -- sub-half-point, direction-free.)
+    """The server's arithmetic, as in mlPredictor.js reconstructScore: baseline plus the delta
+    clamped to 50 points, a 1-point push at the extremes, and the score map when it is on.
 
-    Then, ONLY when CROWD_QMAP_ENABLED=true, the score quantile map below --
-    the same flag and the same table mlPredictor reads. Off by default, and
-    ship_gate.score_qmap_enabled records which arithmetic produced the run's
-    numbers so a verdict cannot be read against the wrong reconstruction."""
+    If reconstructScore changes, this has to change with it.
+    """
     score = np.clip(baseline + np.clip(raw_delta, -50, 50), 0, 100)
     score = np.where(score < 25, score - 1, np.where(score > 65, score + 1, score))
     score = np.clip(score, 0, 100)
     if QMAP_ENABLED:
         score = apply_score_qmap(score)
-    # ROUNDED since 2026-08-28, closing WITHIN-CITY-EVAL.md 10.1: production
-    # publishes Math.round()ed integers onto a corpus whose baselines are all
-    # integers and whose labels are all multiples of 5, so an unrounded float
-    # here scored a predictor that can never land exactly on the inclusive
-    # within-N boundary against a baseline that lands there on 2.3-3.8% of
-    # rows. That artifact understated the model's within-10 by about a point
-    # in every city and flipped philly's sign. Both the challenger and the
-    # incumbent flow through this same function, so the head-to-head stays
-    # internally comparable; numbers from runs before this date are about one
-    # point lower for reconstruction-artifact reasons, not model reasons.
+    # Production publishes whole numbers, so whole numbers are scored.
     return np.round(score)
 
 
-# ---------------------------------------------------------------------------
-# score-qmap — the SAME two arrays services/mlPredictor.js carries, applied with
-# the same np.interp semantics (constant at both ends, linear between knots), so
-# the gate scores the arithmetic production performs. ARMED by default since
-# 2026-08-28 (within-10 is the primary metric); CROWD_QMAP_ENABLED=false
-# is the kill switch on both sides, and a run's reconstruction is recorded
-# either way so a verdict cannot be read against the wrong arithmetic.
-#
-# The one deliberate difference is the final rounding, and it is the difference
-# that already existed between reconstructScore and this function: serving
-# publishes an integer, the gate stays float because every prior gate number was
-# computed that way. If the table changes on either side, it changes on both.
-#
-# Fitted 2026-08-20 on the earliest 30% of gate dates (<= 2026-03-28, 21,148
-# rows) from the shipped 2.6.0-starling artifacts and scored forward on 46,101.
-# The table is that artifact's quantile grid; mlPredictor refuses to apply it to
-# any other model_version. This script does not, and cannot: see the second
-# reason below. mlTrainingContracts.test.js pins QMAP_FITTED_ON here against the
-# JS constant, which keeps the two tables identical but says nothing about which
-# model a run was scored through. That gap is closed at LOAD time instead, by
-# evaluateShipGate in services/mlPredictor.js, which refuses an artifact whose
-# recorded score_qmap_fitted_on is not its own model_version
-# (__tests__/mlPipeline.test.js).
-# ---------------------------------------------------------------------------
-# Both sides default on, and mlTrainingContracts pins that they read the flag
-# identically. Do not change one without the other: a gate that scores different
-# arithmetic than the serve path performs is worse than a gate whose thresholds
-# need recalibrating.
-#
-# The open problem, recorded rather than papered over. With the map on, the model
-# measures MAE 33.13 against the popular-times comparator's 31.20 on the same
-# rows (RETRAIN.md), so no_mae_regression is False, so rt_pass is False, so the
-# legacy admission path is closed. The only remaining door is GATE-B, whose first
-# arm wants +5.0pp of within-10 against the incumbent, and the last real retrain
-# moved that +1.4pp. So the next honest retrain is refused by arithmetic rather
-# than by quality, and the thresholds were calibrated on the UNMAPPED
-# reconstruction before the map was armed on 2026-08-28. Either the thresholds
-# are recalibrated for the mapped distribution or the map comes off both sides.
-#
-# A second reason it cannot simply be left on: nothing here compares
-# QMAP_FITTED_ON to the model under test, and it cannot, because export_model.py
-# stamps model_version AFTER this script runs. So a v2.7 candidate would be gated
-# through v2.6's quantile grid and then served unmapped by mlPredictor's version
-# check, and the two numbers would describe different products.
+# The score map: the same table and the same switch as services/mlPredictor.js, and the two must
+# stay equal (mlTrainingContracts.test.js). It was fitted on 2.6.0-starling, and the server
+# ignores it for any other model, so a newer model is checked with CROWD_QMAP_ENABLED=false.
 QMAP_ENABLED = os.environ.get('CROWD_QMAP_ENABLED', 'true').lower() != 'false'
 QMAP_FITTED_ON = '2.6.0-starling'
 QMAP_X = np.array([0, 5, 8, 10, 12, 14, 16, 18, 20, 21, 23, 25, 27, 28, 29, 31,
@@ -239,16 +101,11 @@ def apply_score_qmap(score):
     return np.clip(np.interp(score, QMAP_X, QMAP_Y), 0, 100)
 
 
-# ---------------------------------------------------------------------------
-# Incumbent comparison
-# ---------------------------------------------------------------------------
 def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature_cols,
                       X_hold, hold_baseline):
-    """Score the previous artifact on the SAME holdout rows as the challenger.
+    """Score the previous model on the same holdout rows as the new one.
 
-    Returns (result_dict, incumbent_passes). `incumbent_passes` is False whenever
-    the comparison could not be made honestly — an unavailable comparison is a
-    gate failure, not a free pass.
+    Returns (result, passed). When the two cannot be compared fairly, passed is False.
     """
     model_path = INCUMBENT_DIR / 'best_model.pkl'
     if not model_path.exists():
@@ -284,8 +141,7 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
         except (json.JSONDecodeError, OSError):
             inc_version = None
 
-    # Case A — identical feature set: score the incumbent on the challenger's own
-    # matrix. Same rows, same columns, nothing approximated.
+    # The same features: score the old model on the same matrix.
     if inc_feature_cols == list(current_feature_cols):
         inc_pred = reconstruct(inc_model.predict(X_hold), hold_baseline)
         inc_baseline = hold_baseline
@@ -293,9 +149,8 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
         comparable = True
         rows_note = None
     else:
-        # Case B — the feature set changed.
-        # The honest comparison is the incumbent run through its OWN preserved
-        # holdout pickle, on the same holdout ROWS.
+        # Different features: score the old model on its own saved holdout, which has to hold
+        # the same rows.
         inc_hold_path = INCUMBENT_DIR / 'features_holdout.pkl'
         if not inc_hold_path.exists():
             logger.error(
@@ -310,10 +165,8 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
                     'challenger_feature_count': len(current_feature_cols),
                     'incumbent_version': inc_version}, False
 
-        # The label quarantine: an incumbent holdout prepared before
-        # it carries no stamp, and is refused rather than read. That makes the
-        # comparison incomparable, the same as a pickle that was never kept,
-        # and the band gate decides alone; the pickle stays untrusted.
+        # A holdout saved before the label check carries no stamp and is not read. The
+        # comparison is then left to the band check.
         try:
             inc_hold = load_features(inc_hold_path, mmap=False, verify=True)
         except LabelTrustError as err:
@@ -346,11 +199,8 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
                          'y_actual values — they are not the same rows')
             logger.error('APPROXIMATE incumbent comparison: %s', rows_note)
 
-    # Both models must be judged on rows BOTH of them would serve. The LOO
-    # baseline change and the smoothing fix move which rows have a baseline at
-    # all, and scoring the incumbent on a row where ITS baseline is 0 caps its
-    # reconstruction at clamp(delta) <= 50 against actuals up to 100 — that would
-    # flatter the challenger and make this arm easier to pass, not harder.
+    # Only rows both models would serve. Where the old model had no baseline it would score
+    # badly for no fault of its own.
     cmp_mask = gate_mask & serving_population_mask(inc_baseline)
     dropped = int(gate_mask.sum() - cmp_mask.sum())
     if int(cmp_mask.sum()) < 100:
@@ -382,8 +232,7 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
     no_regression = mae_change >= 0
     result = {
         'status': 'compared',
-        # Consumed by the GATE-B evaluation in main and stripped before the
-        # metadata write: aligned per-row arrays for the head-to-head rows.
+        # For GATE-B in main, and removed before the metadata is written.
         '_gate_rows': {
             'y': hold_y_actual[cmp_mask],
             'challenger': np.asarray(challenger_pred)[cmp_mask],
@@ -417,11 +266,9 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
 
 def date_block_bootstrap(dates, y_true, pred_challenger, pred_incumbent,
                          n_resamples=2000, seed=26):
-    """CI for (challenger - incumbent) deltas by resampling observation DATES
-    with replacement, the same block structure every measured qmap number used
-    (RETRAIN.md GATE-B: 2000-resample date-block bootstrap). Rows sharing a
-    date move together, so day-level weather and event shocks stay intact
-    inside each resample instead of being shuffled away."""
+    """A confidence interval for (new - old), by drawing whole dates with replacement. Rows of
+    one date share its weather and events, so they stay together.
+    """
     dates = np.asarray(dates)
     uniq = np.unique(dates)
     if len(uniq) < 5:
@@ -447,47 +294,21 @@ def date_block_bootstrap(dates, y_true, pred_challenger, pred_incumbent,
     }
 
 
-# ---------------------------------------------------------------------------
-# GATE-B — ARMED 2026-08-28 as the EITHER-PATH gate. RETRAIN.md drafted B1-B5
-# to replace the two MAE-protective baseline arms for a candidate that SPENDS
-# MAE to buy within-10, and that trade was taken when the qmap was armed. The
-# arming interpretation, recorded here because the draft predated the decision:
-#
-#   * The legacy arms (beat the popular-times baseline, no MAE regression) and
-#     GATE-B's B1-B3 are ALTERNATIVE admission paths: a routine retrain that
-#     does not spend MAE still ships the old way, and a deliberate
-#     dispersion-spending candidate ships the B way. Requiring B1's +5pp of
-#     every future incremental retrain would end shipping permanently, which
-#     the draft cannot have meant.
-#   * Arm 3 (the absolute within-10 floor, re-derived per run) and arm 4's
-#     comparability requirement bind on BOTH paths. Arm 4's no-MAE-regression
-#     clause is subsumed by B2's priced allowance on the B path, exactly as
-#     B2's own derivation prices it against the incumbent.
-#   * B4's ordering half: the fixed table was measured 2026-08-20 at zero
-#     reversals over 144,956 pairs. That measurement belongs to THIS table, so
-#     gate_b() re-verifies monotonicity by enumeration every run and fails if
-#     the table stops being the measured one, rather than re-measuring pairs
-#     it has no harness for.
-#   * B5 is a serving property (band from the mapped number, confidence from
-#     the map's own measurement); mlPredictor.js implements both and the node
-#     suites pin them. Recorded in the verdict as a pointer, not re-proved
-#     here.
-#   * mae_vs_baseline_broken is written with both figures whenever the mapped
-#     number spends MAE against the popular-times baseline, per the draft:
-#     the strongest argument against the trade appears in the verdict itself.
-# ---------------------------------------------------------------------------
+# The second way to pass, for a model that gives up some mean error to be within 10 points more
+# often (GATE-B in RETRAIN.md). It needs clearly more hits within 10, a limited loss in mean
+# error, no loss within 20, and the score map it was measured with. The floor and a fair
+# comparison with the old model are required either way.
 GATE_B_W10_MIN = 5.0
 GATE_B_W10_CI_LOWER_MIN = 2.5
 GATE_B_MAE_MAX = 3.5
 GATE_B_MAE_CI_UPPER_MAX = 4.0
-# The 2026-08-20 measured table, fingerprinted: B4 fails if the arrays change,
-# because the zero-reversal pair measurement belongs to these exact knots.
+# The map GATE-B was measured with. It fails if the table changes.
 GATE_B_MEASURED_TABLE = (float(np.sum(QMAP_X)), float(np.sum(QMAP_Y)), len(QMAP_X))
 
 
 def gate_b(y_true, pred_challenger, pred_incumbent, dates,
            inc_metrics, new_metrics):
-    """Evaluate B1-B4. Returns (passed, detail dict)."""
+    """Evaluate B1-B4. Returns (passed, details)."""
     w10_delta = round(new_metrics['within_10'] - inc_metrics['within_10'], 2)
     mae_regress = round(new_metrics['mae'] - inc_metrics['mae'], 4)
     w20_delta = round(new_metrics['within_20'] - inc_metrics['within_20'], 2)
@@ -513,32 +334,21 @@ def gate_b(y_true, pred_challenger, pred_incumbent, dates,
 
 def main():
     logger.info('Loading training features...')
-    # Only baseline, y_actual and feature_cols are read here: an X kept beside the
-    # pickle (features_io) is memory-mapped and never touched.
+    # Only the baseline, the labels and the column names are read here.
     train_data = load_features(SCRIPT_DIR / 'features_train.pkl')
     train_baseline = train_data['baseline']
     train_y_actual = train_data['y_actual']
     feature_cols = train_data['feature_cols']
-    # The training diagnostic below sets the popular_times baseline beside
-    # training_metrics, which train_model.py measures on the ORIGINAL rows of a
-    # matrix that carries masked copies of its realtime rows
-    # (FLOCK_LIVE_MASK_COPIES=on). The baseline is measured on those same rows:
-    # the first `original` of them (masked_copy_blocks requires that order),
-    # which is every row of a pickle prepared without the switch.
+    # The baseline on the original rows, which is what training_metrics was measured on.
     original_rows = masked_copy_blocks(masked_copy_flags(train_data))['original']
     train_baseline, train_y_actual = train_baseline[:original_rows], train_y_actual[:original_rows]
     del train_data  # the rest of the training pickle is not read here
 
     logger.info('Loading holdout features + trained model...')
-    # The holdout cities are a few hundred thousand rows: an X kept beside this
-    # pickle is read into memory, as an X inside it always was, after its SHA-256 is
-    # checked against the pickle (a stale .npy of the same shape would pass the rest).
+    # Small enough to load whole, after its checksum is compared.
     hold_data = load_features(SCRIPT_DIR / 'features_holdout.pkl', mmap=False, verify=True)
     X_hold = hold_data['X']
-    # The model consumes X by position. If the two pickles were written by
-    # different runs, a position means something else and every holdout number
-    # is silently wrong. (The gate slice's is_realtime used to be read out of X
-    # by position too; since 2026-09-25 it is the carried key, realtime_flags.)
+    # The model reads columns by position, so both files have to come from the same run.
     if list(hold_data['feature_cols']) != list(feature_cols):
         raise SystemExit(
             'features_train.pkl and features_holdout.pkl carry different feature '
@@ -556,13 +366,7 @@ def main():
     with open(SCRIPT_DIR / 'best_model.pkl', 'rb') as f:
         model_data = pickle.load(f)
     model = model_data['model']
-    # The challenger gets the same check the incumbent already gets thirty lines
-    # up. `model_data['feature_cols']` was read and discarded, so the gate would
-    # happily score a pickle whose columns are a different ORDER than the matrix
-    # it is handed: XGBoost's width check catches a different COUNT and nothing
-    # catches a permutation. That is the exact failure train_model.py and
-    # export_model.py each spend a comment block preventing, left open on the
-    # one artifact whose quality is being decided.
+    # XGBoost notices a different number of columns but not a different order.
     challenger_cols = model_data.get('feature_cols')
     if challenger_cols is not None and list(challenger_cols) != list(feature_cols):
         raise SystemExit(
@@ -576,8 +380,7 @@ def main():
                    'lengths differ only')
             + '\nRe-run prepare_features.py and train_model.py against the same corpus.')
 
-    # ============= TRAINING SET BASELINE COMPARISON =============
-    # Model CV metrics already in metadata (computed honestly via LOCO in train_model.py)
+    # The training numbers come from train_model.py's cross-validation.
     with open(MODELS_DIR / 'model_metadata.json') as f:
         meta = json.load(f)
     model_train_metrics = meta['training_metrics']
@@ -593,7 +396,7 @@ def main():
     train_r2_delta = model_train_metrics['r2'] - baseline_train_metrics['r2']
     logger.info(f'Δ         — MAE improvement: {train_mae_delta:+.4f}  R² improvement: {train_r2_delta:+.4f}')
 
-    # ============= HOLDOUT SET (one forward pass) =============
+    # The holdout, in one pass.
     logger.info('\nPredicting on holdout (one forward pass)...')
     hold_pred_absolute = reconstruct(model.predict(X_hold), hold_baseline)
     hold_baseline_pred = np.clip(hold_baseline, 0, 100)
@@ -609,9 +412,7 @@ def main():
     hold_r2_delta = model_hold_metrics['r2'] - baseline_hold_metrics['r2']
     logger.info(f'Δ         — MAE improvement: {hold_mae_delta:+.4f}  R² improvement: {hold_r2_delta:+.4f}')
 
-    # ============= the gate slice: realtime AND servable =============
-    # `served` is the SAME predicate prepare_features filters
-    # training with — imported, not re-implemented.
+    # The rows that count: live rows the server would give to the model.
     served = serving_population_mask(hold_baseline)
     rt_all = hold_is_realtime == 1
     rt_mask = rt_all & served
@@ -627,7 +428,7 @@ def main():
         f'  weekly rows with baseline>0: {weekly_count:,}'
     )
 
-    # Kept as a labelled diagnostic so the change in the gate basis is visible.
+    # The same without the baseline filter, reported only.
     rt_unfiltered = None
     if int(rt_all.sum()) >= 100:
         u_model = metrics(hold_y_actual[rt_all], hold_pred_absolute[rt_all])
@@ -660,14 +461,8 @@ def main():
         rt_mae_delta = None
         rt_r2_delta = None
 
-    # LIVE-OBSERVED-only diagnostic. The gate slice mixes label
-    # provenances: 'live' rows are real observed foot traffic, but 'forecast'
-    # rows carry BestTime's OWN forecast as the label — beating the popular_times
-    # baseline there measures agreement with a vendor's model, not with reality.
-    # Reported and persisted but NOT the gate basis: rows collected before
-    # label_source existed are 'unknown' and cannot be separated retroactively,
-    # so gating on live-only would judge new models on a much thinner slice than
-    # the incumbent was judged on.
+    # Live readings only, reported but not decided on: a forecast row holds BestTime's own
+    # forecast, and older rows do not say which kind they are.
     live_slice = None
     hold_prov = hold_data.get('label_provenance')
     if hold_prov is not None and rt_count >= 100:
@@ -696,7 +491,7 @@ def main():
         logger.info(f'  Model     — MAE: {wk_model_metrics["mae"]}  R²: {wk_model_metrics["r2"]}')
         logger.info(f'  Baseline  — MAE: {wk_baseline_metrics["mae"]}  R²: {wk_baseline_metrics["r2"]}')
 
-    # Per-holdout-city, on the gate slice.
+    # Per holdout city.
     logger.info('\nPer-holdout-city breakdown (gate slice):')
     per_city = {}
     for city in np.unique(hold_cities):
@@ -711,7 +506,6 @@ def main():
         logger.info(f'  {city:10s} — Model MAE: {cm["mae"]:6.2f} (baseline {bm["mae"]:6.2f}, '
                     f'Δ={bm["mae"]-cm["mae"]:+5.2f})  W10: {cm["within_10"]}%')
 
-    # ============= INCUMBENT =============
     incumbent = None
     incumbent_pass = None
     gate_b_result = None
@@ -719,22 +513,15 @@ def main():
     if rt_count >= 100:
         incumbent, incumbent_pass = compare_incumbent(
             rt_mask, hold_y_actual, hold_pred_absolute, feature_cols, X_hold, hold_baseline)
-        # GATE-B (armed 2026-08-28): evaluated whenever the mapped
-        # reconstruction is in force and the head-to-head produced aligned
-        # rows. Dates come from the holdout pickle; an older pickle without
-        # observed_date yields no bootstrap, B1/B2's CI arms cannot hold, and
-        # admission falls back to the legacy path with that fact logged.
+        # GATE-B needs the score map and rows that line up with the old model. Without dates
+        # there is no interval, and only the first way to pass is left.
         if QMAP_ENABLED and incumbent and incumbent.get('_gate_rows'):
             rows = incumbent.pop('_gate_rows')
             inc_m, new_m = incumbent.pop('_metrics_pair')
             hold_dates_all = hold_data.get('observed_date')
             gate_dates = None
             if hold_dates_all is not None:
-                # cmp_mask is a FULL-length holdout mask (compare_incumbent
-                # indexes hold_y_actual with it directly), so it applies to
-                # the full-length dates array as-is. Chaining [rt_mask] first
-                # shortened the array and made this an IndexError on exactly
-                # the well-formed runs the gate exists to admit.
+                # cmp_mask covers the whole holdout, like the dates.
                 gate_dates = np.asarray(hold_dates_all)[rows['cmp_mask']] \
                     if len(np.asarray(hold_dates_all)) == len(hold_y_actual) else None
             if gate_dates is None:
@@ -758,22 +545,9 @@ def main():
             incumbent.pop('_gate_rows', None)
             incumbent.pop('_metrics_pair', None)
 
-    # When the pickle cannot line the incumbent up, the band gate can. compare_incumbent scores the
-    # incumbent through its preserved features_holdout.pkl, which works only while the holdout ROWS
-    # are the ones it was built on. v2.6.0-starling's pickle holds the 395,464 spring rows of
-    # 2026-08-18, unknown-provenance realtime rows included; every holdout built
-    # excludes those, so the comparison is 'incomparable' for any
-    # candidate with a changed feature set, and the gate failed by construction
-    # (measured on the local dry run: 395,464 rows against 240,657). The one
-    # hatch, ML_ALLOW_APPROXIMATE_INCUMBENT, compares metrics on different rows.
-    #
-    # The band gate replays models/incumbent/crowd_model.onnx (or its .gz, by
-    # the rule the serving code reads by: model_files.has_onnx) through the
-    # serving code on the SAME live readings as the candidate, which is the
-    # comparison this arm exists to make, done on identical rows. So when the
-    # band gate is required and the incumbent artifact is there to replay, arms
-    # 3 and 4 are deferred to it and recorded as deferred, never passed. An
-    # absent incumbent is still a failure here.
+    # When the old model's saved holdout has other rows, it cannot be compared here. The band
+    # check can: it replays both models on the same live readings. So the two comparisons are
+    # left to it, and recorded as left, never as passed. A missing old model still fails.
     incumbent_deferred = bool(
         not ALLOW_NO_BAND_GATE
         and incumbent is not None
@@ -787,7 +561,6 @@ def main():
                        'replays models/incumbent/ through the serving code on the same live '
                        'readings as the candidate.', incumbent.get('reason'))
 
-    # ============= SHIP VERDICT =============
     logger.info('\n========== SHIP GATE ==========')
     logger.info('Criteria (ALL must hold):')
     logger.info('  1. vs popular_times on the gate slice: MAE down ≥%.0f OR R² up ≥%.2f',
@@ -798,12 +571,8 @@ def main():
                 STATIC_FLOOR_FALLBACK)
     logger.info('  4. no regression against the incumbent artifact')
 
-    # ---- Floor derivation. RETRAIN.md: re-derive the floor from
-    # measurement, do not lower it to admit a model. "Worse off" means "worse
-    # than the incumbent users get today", so the floor is the incumbent's
-    # within-10 measured THIS RUN on the corrected holdout (head-to-head slice,
-    # rows where both models have a baseline), and the challenger's within-10 is
-    # taken on those identical rows so the comparison is apples to apples.
+    # The floor is what people get today: the old model's share within 10, measured now on the
+    # same rows.
     if incumbent and incumbent.get('status') == 'compared':
         floor_value = incumbent['incumbent_realtime_within_10']
         floor_basis = 'incumbent_measured_within_10_same_rows'
@@ -858,22 +627,12 @@ def main():
 
     admission_path = None
     if rt_pass is not None:
-        # EITHER-PATH ADMISSION (GATE-B armed 2026-08-28, see the block above
-        # gate_b()): the legacy arms admit a routine retrain exactly as
-        # before; B1-B3 admit a deliberate dispersion-spending candidate. The
-        # floor (arm 3) binds on both paths, and an honest incumbent
-        # comparison is required on both, with the legacy path additionally
-        # requiring arm 4's no-MAE-regression exactly as it always has.
+        # Either way in. The floor and a fair comparison with the old model are required for
+        # both.
         legacy_admission = bool(rt_pass and incumbent_pass)
         if legacy_admission:
             admission_path = 'legacy'
-        # `incumbent_pass`, not `status`. compare_incumbent returns
-        # status='compared' together with a FALSE pass flag for the
-        # approximate_different_rows case, which is the same row count over
-        # different y_actual. The legacy path respects that flag; this branch
-        # read the status only and admitted the run anyway, which contradicts
-        # the header thirty lines up: an honest incumbent comparison is required
-        # on BOTH paths.
+        # `incumbent_pass`, not the status: an approximate comparison also says 'compared'.
         elif gate_b_pass and incumbent is not None and incumbent_pass:
             admission_path = 'gate_b'
         overall_pass = bool(floor_pass and admission_path is not None)
@@ -907,8 +666,7 @@ def main():
                     'substitute: most of those rows are weekly snapshots where the label equals '
                     'the baseline by construction.')
 
-    # The band gate decides the rest (see ALLOW_NO_BAND_GATE above). A point
-    # failure stays a failure whatever the band gate later says.
+    # The band check decides the rest. A failure here stays a failure.
     point_gate_pass = bool(overall_pass)
     band_gate_required = not ALLOW_NO_BAND_GATE
     if band_gate_required:
@@ -925,18 +683,15 @@ def main():
                        'Recorded as band_gate_required false. Not for a release.')
 
     meta['ship_gate'] = {
-        # Decision — realtime holdout rows that production would actually serve.
+        # Live holdout rows the server would serve.
         'overall_pass': overall_pass,
         'gate_basis': gate_basis,
         'verdict': verdict,
-        # The point gate's own verdict, which bandEval.js --gate ANDs with the
-        # band gate to produce overall_pass.
+        # bandEval.js --gate combines this with its own result.
         'point_gate_pass': point_gate_pass,
         'band_gate_required': band_gate_required,
         'band_gate_status': 'pending' if band_gate_required else 'waived',
-        # True when arms 3 and 4 could not be computed from the incumbent's
-        # pickle and were handed to the band gate, which replays both artifacts
-        # on identical live readings (see incumbent_deferred above).
+        # True when the comparison with the old model was left to the band check.
         'incumbent_deferred_to_band_gate': incumbent_deferred,
         'realtime_rows': rt_count,
         'excluded_no_baseline_rows': excluded_no_baseline,
@@ -947,15 +702,10 @@ def main():
         'floor_basis': floor_basis,
         'floor_subject_within_10': floor_subject_within10,
         'floor_derivation': floor_derivation,
-        # Which reconstruction produced every number above. False is the shipped
-        # state; a run with it True scored a DIFFERENT published number than the
-        # gate's thresholds were calibrated against, and the two-metric
-        # alternative in RETRAIN.md is the only gate that may read it.
+        # Whether the score map was on for the numbers above.
         'score_qmap_enabled': bool(QMAP_ENABLED),
         'score_qmap_fitted_on': QMAP_FITTED_ON if QMAP_ENABLED else None,
-        # GATE-B record (armed 2026-08-28). The draft's own requirement: when
-        # the mapped number spends MAE against the popular-times baseline, the
-        # verdict says so with both figures, in the artifact, not in a doc.
+        # Which way the model passed, and both figures when it costs mean error.
         'admission_path': admission_path,
         'gate_b': gate_b_result,
         'mae_vs_baseline_broken': bool(rt_mae_delta is not None and rt_mae_delta < 0),
@@ -967,11 +717,11 @@ def main():
         'floor_pass': floor_pass,
         'incumbent_pass': incumbent_pass,
         'incumbent': incumbent,
-        # Diagnostic: the pre-fix slice, and the live-observed-only slice.
+        # Reported only.
         'realtime_unfiltered_diagnostic': rt_unfiltered,
         'live_slice': live_slice,
         'per_city': per_city,
-        # Diagnostics only — dominated by weekly rows where baseline == label.
+        # Reported only: mostly weekly rows, where the baseline equals the label.
         'training_mae_improvement': round(train_mae_delta, 4),
         'training_r2_improvement': round(train_r2_delta, 4),
         'holdout_mae_improvement': round(hold_mae_delta, 4),
