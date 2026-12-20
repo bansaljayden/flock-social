@@ -17,6 +17,7 @@ import UsualNightStrip from '../venue/UsualNightStrip';
 import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
 import { venueCardFor } from '../../lib/planAsDm';
+import { initialOf } from '../../lib/initialOf';
 
 // The consent question's two answers, drawn the same: neither is the filled one (the
 // consent block, below, says why).
@@ -714,7 +715,7 @@ export default function BirdiePanel({
                                 initial, which shows when there is none or it will not
                                 load. */}
                             <div aria-hidden="true" style={{ position: 'relative', width: '32px', height: '32px', borderRadius: 'var(--r-pill)', overflow: 'hidden', backgroundColor: 'var(--bg-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '700', flexShrink: 0 }}>
-                              {d.name.trim().charAt(0).toUpperCase()}
+                              {initialOf(d.name)}
                               {typeof d.image === 'string' && d.image && (
                                 <img data-share-friend-photo src={d.image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                               )}

@@ -7,6 +7,7 @@ import Icons from './ui/Icons';
 import InviteFriendButton from './ui/InviteFriendButton';
 import { BirdieStill, BirdNote, WARM_BIRD } from './ui/BirdieBird';
 import { SkeletonRow, SkeletonStatus } from './ui/Skeleton';
+import { initialOf } from '../lib/initialOf';
 
 const NewDmModal = ({
   DialogBehavior,
@@ -76,7 +77,7 @@ const NewDmModal = ({
                 onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
               >
                 <div style={{ width: '44px', height: '44px', borderRadius: 'var(--r-pill)', background: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-body)', fontWeight: '600', color: 'white', flexShrink: 0, overflow: 'hidden' }}>
-                  {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '44px', height: '44px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : user.name[0]?.toUpperCase()}
+                  {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '44px', height: '44px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(user.name)}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0 }}>{user.name}</h3>

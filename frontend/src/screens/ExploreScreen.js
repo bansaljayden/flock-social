@@ -17,6 +17,7 @@ import { useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability from '../components/venue/TableAvailability';
 import { SkeletonRow, SkeletonStatus, EventCardSkeleton } from '../components/ui/Skeleton';
 import { getEventDetails, userMessage } from '../services/api';
+import { initialOf } from '../lib/initialOf';
 
 // The count words, singular and plural: "1 result" / "All 12 results" on the chip on the
 // map, "See 1 result" / "See all 12" on the button in the list.
@@ -480,7 +481,7 @@ export default function ExploreScreen({
                 return (
                   <div key={user.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', marginBottom: '8px' }}>
                     <button className="hit44" aria-label={`About ${user.name}`} onClick={() => openUserProfile({ id: user.id, name: user.name, image: user.profile_image_url })} style={{ width: '42px', height: '42px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, border: 'none', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-body)', fontWeight: '600', color: 'white', flexShrink: 0, cursor: 'pointer' }}>
-                      {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '42px', height: '42px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : user.name[0]?.toUpperCase()}
+                      {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '42px', height: '42px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(user.name)}
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: 0 }}>{user.name}</p>

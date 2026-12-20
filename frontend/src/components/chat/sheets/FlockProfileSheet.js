@@ -1,6 +1,7 @@
 // The plan's details, opened from the chat header.
 import React, { useEffect, useRef } from 'react';
 import Icons from '../../ui/Icons';
+import { initialOf } from '../../../lib/initialOf';
 import './sheets.css';
 
 /* Focusable-descendant selector, mirroring App.js's DialogBehavior and EmergencySheet's
@@ -237,7 +238,7 @@ function MemberRow({ member, onOpen }) {
       <span className="cs-avatar" aria-hidden="true" style={{ borderColor: colour }}>
         {member.avatarUrl
           ? <img src={member.avatarUrl} alt="" className="cs-avatar-img" />
-          : <span className="cs-avatar-initial" style={{ color: colour }}>{(member.name || '?').charAt(0).toUpperCase()}</span>}
+          : <span className="cs-avatar-initial" style={{ color: colour }}>{initialOf(member.name)}</span>}
       </span>
       <span className="cs-row-label">
         {member.name}
@@ -347,7 +348,7 @@ export default function FlockProfileSheet({
                   <span className="cs-avatar" aria-hidden="true">
                     {p.avatarUrl
                       ? <img src={p.avatarUrl} alt="" className="cs-avatar-img" />
-                      : <span className="cs-avatar-initial">{(p.name || '?').charAt(0).toUpperCase()}</span>}
+                      : <span className="cs-avatar-initial">{initialOf(p.name)}</span>}
                   </span>
                   <span className="cs-row-label">
                     {p.name}

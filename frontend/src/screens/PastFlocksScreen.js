@@ -4,6 +4,7 @@ import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { FlockListSkeleton } from '../components/ui/Skeleton';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
+import { initialOf } from '../lib/initialOf';
 
 export default function PastFlocksScreen({
   // Declared at App.js module scope and shared with screens other than this one, so it
@@ -101,7 +102,7 @@ export default function PastFlocksScreen({
                             <div key={m.id ?? j} style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid var(--bg-card-solid)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginLeft: j > 0 ? '-6px' : 0 }}>
                               {m.profile_image_url
                                 ? <img src={m.profile_image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                : <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white' }}>{m.name?.[0]?.toUpperCase() || '?'}</span>}
+                                : <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white' }}>{initialOf(m.name)}</span>}
                             </div>
                           ))}
                           {members.length > 4 && <div style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid var(--bg-card-solid)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, marginLeft: '-6px' }}>+{members.length - 4}</div>}

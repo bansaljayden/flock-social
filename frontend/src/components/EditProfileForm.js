@@ -7,6 +7,7 @@ import { connectSocket } from '../services/socket';
 import { syncPushRegistration } from '../services/firebase';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from './ui/SupportAddress';
+import { cutTo } from '../lib/initialOf';
 
 const EditProfileForm = ({
   authUser,
@@ -116,7 +117,7 @@ const EditProfileForm = ({
                   setEditLoading(true);
                   // Optimistic: the bio shows everywhere it renders the moment
                   // Save is tapped, and rolls back if the server says no.
-                  const trimmedBio = editBio.trim().slice(0, 200);
+                  const trimmedBio = cutTo(editBio.trim(), 200);
                   const prevBio = profileBio;
                   setProfileBio(trimmedBio);
                   try {
@@ -255,7 +256,7 @@ const EditProfileForm = ({
                         value={editBio}
                         maxLength={200}
                         rows={3}
-                        onChange={(e) => setEditBio(e.target.value.slice(0, 200))}
+                        onChange={(e) => setEditBio(cutTo(e.target.value, 200))}
                         placeholder="A line or two about you. Friends see it on your card."
                         style={{ ...styles.input, width: '100%', resize: 'none', lineHeight: 1.4, fontFamily: 'inherit' }}
                         autoComplete="off"

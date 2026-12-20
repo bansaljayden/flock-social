@@ -1,12 +1,8 @@
 /** What it never draws: an online dot, a last-seen time or a place. */
 import React from 'react';
+import { initialOf } from '../../lib/initialOf';
 
 export const FACE_SIZES = [28, 32, 36];
-
-const initialOf = (name) => {
-  const ch = String(name || '').trim().charAt(0);
-  return ch ? ch.toUpperCase() : '?';
-};
 
 export default function Face({
   name,

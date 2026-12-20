@@ -22,6 +22,7 @@ import { displayVenueTypes, placeTypeLabel } from '../../lib/venueTypes';
 // A Birdie answer's later day, over today's forecast (planDay, below).
 import UsualNightStrip from '../venue/UsualNightStrip';
 import { isLaterDay } from '../../lib/usualNight';
+import { initialOf } from '../../lib/initialOf';
 
 // The header photo and Google's credit for it, as one piece, keyed by photo so each photo
 // starts clean.
@@ -539,7 +540,7 @@ const VenueDetailSheet = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <div style={{ width: '24px', height: '24px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500' }}>
-                        {(r.name || '?').charAt(0).toUpperCase()}
+                        {initialOf(r.name)}
                       </div>
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)' }}>{r.name || 'Anonymous'}</span>
                     </div>

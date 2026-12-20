@@ -28,6 +28,7 @@ import { SkeletonBlock } from '../components/ui/Skeleton';
 // Google's attribution for the venue lists and the pinned venue, and the
 // button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
+import { initialOf } from '../lib/initialOf';
 
 /* The stream is the chat module's now, and this is the first screen wired to it. */
 
@@ -530,7 +531,7 @@ export default function DmDetail({
             onClick={() => openUserProfile({ id: selectedDmId, name: selectedDm.name, image: selectedDm.image })}
             style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', backgroundColor: 'rgba(255,255,255,0.2)', border: 'none', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '600', color: 'white', flexShrink: 0, cursor: 'pointer' }}
           >
-            {selectedDm.image ? <img src={selectedDm.image} alt="" style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : (selectedDm.name?.[0]?.toUpperCase() || '?')}
+            {selectedDm.image ? <img src={selectedDm.image} alt="" style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(selectedDm.name)}
           </button>
           <h2 style={{ flex: 1, fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontWeight: '600', color: 'white', fontSize: 'var(--t-title)', margin: 0, lineHeight: '1.3', minWidth: 0 }}>{selectedDm.name}</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -1044,7 +1045,7 @@ export default function DmDetail({
         ) : (
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <div style={{ width: '60px', height: '60px', borderRadius: 'var(--r-pill)', background: colors.navyBg, margin: '0 auto 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-display)', fontWeight: '600', color: 'white', overflow: 'hidden' }}>
-              {selectedDm.image ? <img src={selectedDm.image} alt="" style={{ width: '60px', height: '60px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : (selectedDm.name?.[0]?.toUpperCase() || '?')}
+              {selectedDm.image ? <img src={selectedDm.image} alt="" style={{ width: '60px', height: '60px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(selectedDm.name)}
             </div>
             <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>{dmBlocked[String(selectedDmId)] ? selectedDm.name : `Chat with ${selectedDm.name}`}</h3>
             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>{dmBlocked[String(selectedDmId)] ? 'These messages are not available.' : dmFirstMessageAsks ? 'Your first message goes with a friend request.' : 'Say hi to start the conversation.'}</p>

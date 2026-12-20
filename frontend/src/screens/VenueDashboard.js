@@ -47,6 +47,7 @@ import { fallbackVenueCover } from '../lib/venueCover';
 import { PhotoCredit, creditAt, usableCredit } from '../components/ui/GoogleCredit';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../components/ui/SupportAddress';
+import { initialOf } from '../lib/initialOf';
 
 // An hour label from the forecast ("12 AM") as the owner reads it in a sentence.
 const spokenHourLabel = (label) => (label === '12 AM' ? 'midnight' : label === '12 PM' ? 'noon' : label);
@@ -84,7 +85,7 @@ const reviewWhen = (iso) => {
 // skipped, so "The Copper Finch" reads C rather than a T that stands for nothing.
 const venueInitial = (name) => {
   const rest = String(name || '').trim().replace(/^the\s+/i, '');
-  return (rest || 'V').charAt(0).toUpperCase();
+  return initialOf(rest || 'V');
 };
 
 // The venue's own forecast also needs Roost.

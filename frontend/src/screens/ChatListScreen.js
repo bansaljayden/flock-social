@@ -2,6 +2,7 @@ import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { onVenuePhotoError } from '../lib/venuePhoto';
+import { initialOf } from '../lib/initialOf';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 
 export default function ChatListScreen({
@@ -187,7 +188,7 @@ export default function ChatListScreen({
                   <button className="hit44 press-row" key={`dm-${dm.userId}`} onClick={() => { setSelectedDmId(dm.userId); setCurrentScreen('dmDetail'); setDirectMessages(prev => prev.map(d => d.userId === dm.userId ? { ...d, unread: 0 } : d)); }} style={{ width: '100%', textAlign: 'left', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '12px 14px', marginBottom: '6px', border: dm.unread ? `1.5px solid ${colors.navy}15` : `1px solid var(--border-default)`, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px', transition: 'opacity 0.2s', boxShadow: dm.unread ? '0 2px 12px rgba(13,40,71,0.08)' : '0 1px 4px rgba(0,0,0,0.03)' }}>
                     <div style={{ position: 'relative', flexShrink: 0 }}>
                       <div style={{ width: '46px', height: '46px', borderRadius: 'var(--r-pill)', background: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', overflow: 'hidden' }}>
-                        {dm.image ? <img src={dm.image} alt="" style={{ width: '46px', height: '46px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : (dm.name?.[0]?.toUpperCase() || '?')}
+                        {dm.image ? <img src={dm.image} alt="" style={{ width: '46px', height: '46px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(dm.name)}
                       </div>
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
