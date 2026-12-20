@@ -40,8 +40,7 @@ const props = (over = {}) => {
     reviewText: '',
     reviewSubmitting: false,
     flocks: [],
-    flocksRef: { current: [] },
-    meRef: { current: null },
+    pickSuggests: false,
     // The sheet's own crowd read: none of this place, none on the way.
     venueDetailCrowd: null,
     venueOwnerView: false,

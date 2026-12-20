@@ -952,7 +952,7 @@ export default function ConsumerVenueCard({
   crowdColorFor,
   crowdInkFor,
   resolveVenuePhoto,
-  // All forty are const, so none of them can be reassigned later in the same render and
+  // All are const, so none of them can be reassigned later in the same render and
   // read stale through the props object the call site builds.
   activeVenue,
   allVenues,
@@ -971,6 +971,8 @@ export default function ConsumerVenueCard({
   pickingVenueForCreate,
   pickingVenueForDm,
   pickingVenueForFlockId,
+  pickSuggests,
+  pickVenueForFlock,
   pinDmVenueNow,
   selectedDmId,
   sensorData,
@@ -994,7 +996,6 @@ export default function ConsumerVenueCard({
   // The party Discover is browsing for (App.js's tableParty): the flock a
   // venue is being picked for, else two.
   tableParty,
-  updateFlockVenue,
   venueDetailHistory,
   venueDetailReturnTo,
   // The card's own option, default unchanged from the old parameter list: the
@@ -1212,7 +1213,7 @@ export default function ConsumerVenueCard({
                       setCurrentTab('chat');
                       setCurrentScreen('dmDetail');
                     } else if (pickingVenueForFlockId) {
-                      updateFlockVenue(pickingVenueForFlockId, venueData);
+                      pickVenueForFlock(pickingVenueForFlockId, venueData);
                       setActiveVenue(null);
                       setPickingVenueForCreate(false);
                       setSelectedFlockId(pickingVenueForFlockId);
@@ -1225,7 +1226,7 @@ export default function ConsumerVenueCard({
                       setPickingVenueForCreate(false);
                       setCurrentScreen('create');
                     }
-                  }} className="hit44 glass-btn glass-primary" style={{ width: '100%', padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.steel, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>{Icons.check('currentColor', 14)} Select Venue</button>
+                  }} className="hit44 glass-btn glass-primary" style={{ width: '100%', padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.steel, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>{Icons.check('currentColor', 14)} {pickSuggests ? 'Suggest to flock' : 'Select Venue'}</button>
                 ) : venueDetailReturnTo ? (
                   /* Drawn like "Details" two rows down. .hit44 still gives it a 44x44 target. */
                   <button onClick={() => {

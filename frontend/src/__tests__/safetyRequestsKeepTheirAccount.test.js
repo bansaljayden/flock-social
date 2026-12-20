@@ -68,7 +68,7 @@ test('captured with nobody signed in, nothing is sent for anyone', async () => {
 
 test('App.js takes the account before each wait for a fix and sends with it', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  expect(app).toMatch(/const account = currentAccount\(\);\s*const first = geolocationAvailable\(\) \? await getSosPosition\(/);
+  expect(app).toMatch(/const account = currentAccount\(\);\s*try \{[^}]{0,160}const first = geolocationAvailable\(\) \? await getSosPosition\(/);
   expect(app).toMatch(/includeLocation: !!loc,\s*fresh: true,\s*account,\s*\}\);/);
   expect(app).toMatch(/const account = currentAccount\(\);\s*const pos = await new Promise\(/);
   expect(app).toMatch(/longitude: pos\.coords\.longitude,\s*account,\s*\}\);/);

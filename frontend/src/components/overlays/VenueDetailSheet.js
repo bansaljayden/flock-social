@@ -120,8 +120,6 @@ const VenueDetailSheet = ({
   setCurrentTab,
   setCurrentScreen,
   flocks,
-  flocksRef,
-  meRef,
   // The sheet's own crowd read, { placeId, read, loading, failed }, which
   // openVenueDetail makes beside Place Details (App.js venueDetailCrowd has
   // why it is not the map card's crowdData). Drawn as the forecast and
@@ -140,9 +138,9 @@ const VenueDetailSheet = ({
   showToast,
   setModerationTarget,
   pinDmVenueNow,
-  updateFlockVenue,
-  updateFlockVotes,
-  shareVenueToChat,
+  // Whether a pick for that flock is only a suggestion, and the pick itself (lib/venuePick.js).
+  pickSuggests,
+  pickVenueForFlock,
 }) => {
   // The gate lives in App.js; this only stops a future caller crashing on
   // venueDetailModal.name before the sheet has anything to draw.
@@ -629,22 +627,18 @@ const VenueDetailSheet = ({
                   setCurrentTab('chat');
                   setCurrentScreen('dmDetail');
                 } else if (pickingVenueForFlockId) {
-                  // A member puts it on the table instead: a venue card in the chat, with
-                  // their vote on it.
-                  const picked = flocksRef.current.find(f => f.id === pickingVenueForFlockId);
-                  const pickerIsCreator = !picked || String(picked.creatorId) === String(meRef.current?.id);
-                  const pickedVenue = { name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, photo_url: photoUrl, photo_attribution: photoCredit, location: venueDetailModal.geometry?.location ? { latitude: venueDetailModal.geometry.location.lat, longitude: venueDetailModal.geometry.location.lng } : undefined, type: venueDetailModal.category || null };
-                  if (pickerIsCreator) {
-                  updateFlockVenue(pickingVenueForFlockId, { name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, photo_url: photoUrl, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
-                  } else {
-                    shareVenueToChat(pickingVenueForFlockId, pickedVenue);
-                    const current = picked.votes || [];
-                    updateFlockVotes(pickingVenueForFlockId, [
-                      ...current.map(v => ({ ...v, voters: v.voters.filter(x => x !== 'You') })),
-                      { venue: pickedVenue.name, type: pickedVenue.type, place_id: pickedVenue.place_id || null, voters: ['You'] },
-                    ]);
-                    showToast(`${pickedVenue.name} is on the table, with your vote.`);
-                  }
+                  pickVenueForFlock(pickingVenueForFlockId, {
+                    name: venueDetailModal.name,
+                    addr: venueDetailModal.formatted_address,
+                    place_id: venueDetailModal.place_id,
+                    type: venueDetailModal.category || null,
+                    rating: venueDetailModal.rating,
+                    stars: venueDetailModal.rating,
+                    price_level: venueDetailModal.price_level,
+                    photo_url: photoUrl,
+                    photo_attribution: photoCredit,
+                    location: { latitude: venueMapAt.lat, longitude: venueMapAt.lng },
+                  });
                   setVenueDetailModal(null);
                   setPickingVenueForCreate(false);
                   setSelectedFlockId(pickingVenueForFlockId);
@@ -659,7 +653,7 @@ const VenueDetailSheet = ({
                   setCurrentScreen('create');
                 }
               }} className={directionsIsPrimary ? 'hit44 glass-btn' : 'hit44 glass-btn glass-primary'} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navy : colors.navyBg}`, background: directionsIsPrimary ? 'var(--bg-card-solid)' : colors.navyBg, color: directionsIsPrimary ? colors.navy : 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', boxShadow: directionsIsPrimary ? 'none' : '0 4px 12px rgba(13,40,71,0.10)', position: 'relative', overflow: 'hidden' }}>
-                {pickingVenueForDm ? Icons.pin(directionsIsPrimary ? colors.navy : 'white', 16) : venueDetailReturnTo ? Icons.arrowLeft(directionsIsPrimary ? colors.navy : 'white', 16) : Icons.plus('white', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : (pickingVenueForFlockId && String(flocksRef.current.find(f => f.id === pickingVenueForFlockId)?.creatorId) !== String(meRef.current?.id)) ? 'Suggest to flock' : 'Add to Flock'}
+                {pickingVenueForDm ? Icons.pin(directionsIsPrimary ? colors.navy : 'white', 16) : venueDetailReturnTo ? Icons.arrowLeft(directionsIsPrimary ? colors.navy : 'white', 16) : Icons.plus('white', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : pickSuggests ? 'Suggest to flock' : 'Add to Flock'}
               </button>
             </div>
           </div>
