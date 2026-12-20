@@ -25,16 +25,24 @@ export const photoHrefFor = (path) => Array.from(`${BASE_URL}${path}`, (c) => (
   (c.charCodeAt(0) < 33 || '"\'\\<>'.includes(c)) ? encodeURIComponent(c) : c
 )).join('');
 
-// School and work network filters commonly block *.railway.app while allowing
-// this site's own domain, and that one difference took the whole demo down on
-// exactly the machines students browse on (a school laptop,
-// 2026-08-27). In production the demo therefore calls same-origin /relay,
-// which vercel.json rewrites to the backend server-side, so the browser only
-// ever talks to this site. Dev has no Vercel in front, so it keeps the direct
-// base.
-const DEMO_BASE = process.env.NODE_ENV === 'production'
-  ? '/relay/public'
-  : `${BASE_URL}/api/public`;
+// WHERE THE DEMO ASKS: the API's own address, then this site's /relay when a
+// network will not let the browser reach it.
+//
+// Who is asking has to be the visitor. The backend gives each address three
+// venues' crowd levels a day and twenty searches an hour, and everything that
+// comes through /relay reaches it from Cloudflare's one address unless the
+// relay signs the visitor's own (api/demo-relay.js). It did not from the move
+// to Cloudflare until 2026-12-19, and the demo only asked through /relay: three
+// crowd levels a day for the whole site, then "Sign up" on every pin for
+// everyone else.
+//
+// /relay stays as the second try. School and work filters block *.railway.app
+// and allow this site's own domain (a school laptop, 2026-08-27), which
+// api.flockcorp.com is part of, but a filter can still allow only the host in
+// the address bar. Dev has no relay in front of it.
+const DEMO_BASES = process.env.NODE_ENV === 'production'
+  ? [`${BASE_URL}/api/public`, '/relay/public']
+  : [`${BASE_URL}/api/public`];
 
 // ---------------------------------------------------------------------------
 // Live crowd demo for the marketing site. A real slice of the app's Discover
@@ -201,7 +209,8 @@ function httpError(status, data) {
   return demoError('The demo hit a snag on our side. Try again in a minute.');
 }
 
-// One retry, and only for our own clock running out.
+// One more try: when our own clock runs out, and when the API's address cannot
+// be reached from here at all.
 //
 // MEASURED against production on 2026-08-26, from a cold service:
 //   /api/public/demo/venues, first call after idle   23.1 s
@@ -215,16 +224,20 @@ function httpError(status, data) {
 // chance. Warming up is a one-shot condition that fixes itself, so the second
 // attempt lands in a fraction of a second.
 //
-// Narrow on purpose. A retry only happens when OUR timer fired: a caller that
-// aborted (the component moved on, the visitor picked another pin), an offline
-// device, a 429 and a 404 all still fail on the first answer, because none of
-// them gets better by being asked twice.
-async function fetchDemo(url, signal) {
+// Narrow on purpose. A caller that aborted (the component moved on, the visitor
+// picked another pin), an offline device, a 429 and a 404 all still fail on the
+// first answer, because none of them gets better by being asked twice. A 429
+// above all: asking again through /relay would be a way round the limit.
+//
+// The second try goes through /relay in both cases, since a filter that drops
+// packets looks the same from here as a server that is slow to wake.
+export async function fetchDemo(path, signal, [direct, relay = direct] = DEMO_BASES) {
   try {
-    return await fetchOnce(url, signal);
+    return await fetchOnce(direct + path, signal);
   } catch (e) {
-    if (!e || !e.timedOut || signal?.aborted) throw e;
-    return fetchOnce(url, signal);
+    const again = e && (e.timedOut || (e.unreachable && relay !== direct));
+    if (!again || signal?.aborted) throw e;
+    return fetchOnce(relay + path, signal);
   }
 }
 
@@ -255,7 +268,9 @@ async function fetchOnce(url, signal) {
         timeout.timedOut = true;
         throw timeout;
       }
-      throw demoError('Could not reach the demo. School and work networks often block it, so try a phone off the wifi. Otherwise check your connection and try again.');
+      const unreachable = demoError('Could not reach the demo. School and work networks often block it, so try a phone off the wifi. Otherwise check your connection and try again.');
+      unreachable.unreachable = true;
+      throw unreachable;
     }
     // A rate limiter, a proxy or a cold container can answer with HTML. Reading
     // the body must never be the thing that decides what the visitor is told.
@@ -583,12 +598,12 @@ export default function LiveDemo() {
   }, []);
 
   const loadCard = useCallback(async (placeId, { quiet } = {}) => {
-    const url = `${DEMO_BASE}/demo/venue/${encodeURIComponent(placeId)}?${new URLSearchParams(clockParams())}`;
+    const path = `/demo/venue/${encodeURIComponent(placeId)}?${new URLSearchParams(clockParams())}`;
     if (quiet) {
       // The minute loop. It borrows no state and reports no failures: the next
       // tick tries again and the card keeps saying how old it really is.
       try {
-        const data = await fetchDemo(url);
+        const data = await fetchDemo(path);
         if (selectedIdRef.current === placeId) applyCard(data);
       } catch { /* the freshness line already tells the truth */ }
       return;
@@ -598,7 +613,7 @@ export default function LiveDemo() {
     setPhase('card-loading');
     setAnnounce('Scoring venues.');
     try {
-      const data = await fetchDemo(url, signal);
+      const data = await fetchDemo(path, signal);
       applyCard(data);
       setAnnounce(cardSentence(data));
       setPhase('ready');
@@ -609,10 +624,10 @@ export default function LiveDemo() {
   }, [applyCard, beginRequest, showError]);
 
   // 2 decimals is about 1km: neighborhood is all a venue search needs.
-  const venuesUrl = useCallback((center, q) => {
+  const venuesPath = useCallback((center, q) => {
     const params = new URLSearchParams({ lat: center.lat.toFixed(2), lng: center.lng.toFixed(2), ...clockParams() });
     if (q) params.set('q', q);
-    return `${DEMO_BASE}/demo/venues?${params}`;
+    return `/demo/venues?${params}`;
   }, []);
 
   const loadVenues = useCallback(async (center, q) => {
@@ -623,7 +638,7 @@ export default function LiveDemo() {
     setAnnounce('Scoring venues.');
     lastSearchRef.current = { center, q, hour: new Date().getHours() };
     try {
-      const data = await fetchDemo(venuesUrl(center, q), signal);
+      const data = await fetchDemo(venuesPath(center, q), signal);
       if (signal.aborted) return;
       const list = Array.isArray(data.venues) ? data.venues : [];
       setVenues(list);
@@ -648,7 +663,7 @@ export default function LiveDemo() {
       if (signal.aborted) return;
       showError(e);
     }
-  }, [applyCard, beginRequest, loadCard, showError, venuesUrl]);
+  }, [applyCard, beginRequest, loadCard, showError, venuesPath]);
 
   // The card re-scores itself every minute but the pins were scored once, at
   // load. Leave the page open past the top of the hour and the pins were still
@@ -659,7 +674,7 @@ export default function LiveDemo() {
     const last = lastSearchRef.current;
     if (!last) return;
     try {
-      const data = await fetchDemo(venuesUrl(last.center, last.q));
+      const data = await fetchDemo(venuesPath(last.center, last.q));
       if (Array.isArray(data.venues)) {
         setVenues(data.venues);
         // Google can hand back a different set an hour later. Keep the venue
@@ -669,7 +684,7 @@ export default function LiveDemo() {
         lastSearchRef.current = { ...last, hour: new Date().getHours() };
       }
     } catch { /* the next tick tries again */ }
-  }, [venuesUrl]);
+  }, [venuesPath]);
 
   // --- map ------------------------------------------------------------------
   // Built only once the section is close to the viewport, and only ever as an
