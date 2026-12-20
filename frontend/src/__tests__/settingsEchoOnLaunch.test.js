@@ -203,6 +203,71 @@ describe('the queue', () => {
   }, 15000);
 });
 
+describe('a save the server did not take', () => {
+  let said;
+  const hear = (e) => { said.push(e.detail.message); };
+  beforeEach(() => {
+    window.dispatchEvent(new CustomEvent('flock-session-cleared'));
+    localStorage.clear();
+    said = [];
+    window.addEventListener('flock-toast', hear);
+    api.isLoggedIn.mockReturnValue(true);
+    api.updateUserSettings.mockReset();
+    api.updateUserSettings.mockImplementation(() => Promise.resolve({}));
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    window.removeEventListener('flock-toast', hear);
+  });
+  const pass = async (ms) => {
+    jest.advanceTimersByTime(ms);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  };
+  const refuseOnce = (status) => api.updateUserSettings
+    .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('refused'), { status })));
+
+  test.each([429, 500, 502, 503])('%i: it is sent again by itself, and nothing is said', async (status) => {
+    refuseOnce(status);
+    queueSync({ safetyOn: 'false' });
+    await pass(700);
+    expect(api.updateUserSettings).toHaveBeenCalledTimes(1);
+    await pass(5000);
+    expect(api.updateUserSettings).toHaveBeenCalledTimes(2);
+    expect(api.updateUserSettings).toHaveBeenLastCalledWith({ safetyOn: 'false' });
+    expect(localStorage.getItem('flock_settings_owed')).toBeNull();
+    expect(said).toEqual([]);
+  });
+
+  test("a launch before it has landed does not put the account's older value back", async () => {
+    refuseOnce(503);
+    queueSync({ safetyOn: 'false' });
+    await pass(700);
+    let fresh;
+    let freshApi;
+    jest.isolateModules(() => {
+      freshApi = require('../services/api');
+      fresh = require('../services/userSettings');
+    });
+    freshApi.isLoggedIn.mockReturnValue(true);
+    freshApi.updateUserSettings.mockImplementation(() => Promise.resolve({}));
+    freshApi.getUserSettings.mockImplementation(() => Promise.resolve({ settings: { safetyOn: 'true', theme: 'dark' } }));
+    expect(await handedOn(fresh.pullSettings())).toEqual({ theme: 'dark' });
+    expect(localStorage.getItem('flock_safety_on')).toBe('false');
+    await pass(700);
+    expect(freshApi.updateUserSettings).toHaveBeenCalledWith({ safetyOn: 'false' });
+  });
+
+  test('one it will never take is said once and not sent again', async () => {
+    refuseOnce(400);
+    queueSync({ flockOrder: [1] });
+    await pass(700);
+    expect(said).toEqual(['That setting did not save to your account. It still applies on this device.']);
+    await pass(600000);
+    expect(api.updateUserSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the end of a session', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -526,7 +591,7 @@ describe('another tab', () => {
     await wait(700); // on the wire
     queueSync({ pinnedFlockIds: [1, 2] });
     queueSync({ pinnedFlockIds: [1] });
-    fail(Object.assign(new Error('Server error'), { status: 500 })); // not saved, not retried
+    fail(Object.assign(new Error('Settings payload too large'), { status: 400 })); // not saved, not retried
     await wait(700);
     expect(api.updateUserSettings).toHaveBeenLastCalledWith({ pinnedFlockIds: [1] });
     expect(api.updateUserSettings).toHaveBeenCalledTimes(2);
