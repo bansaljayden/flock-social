@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 
@@ -25,7 +26,7 @@ test('test_realtime_flag.py passes: the carried flag is read, the feature is gon
     assert.ok(Number(summary[2]) >= 7, `only ${summary[2]} checks ran`);
   });
 
-test('an artifact without is_realtime in feature_names builds a vector without it', () => {
+test('an artifact without is_realtime in feature_names builds a vector without it', { skip: NO_MODEL }, () => {
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-realtime-flag';
   const { _internals: I } = require('../services/mlPredictor');
   const features = { hour: 20, is_realtime: 1, day_of_week: 5 };

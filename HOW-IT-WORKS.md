@@ -394,8 +394,7 @@ beats it.
 > With no artifact on disk, `mlPredictor.js` logs
 > `Model files not found — using rule engine` once at boot and every prediction
 > is answered by `crowdEngine.js`. That is a designed path: a clone of this repo
-> serves the rule engine, and the ML test suites in `backend/__tests__/` read
-> the artifacts directly and need them present to pass.
+> serves the rule engine, and the tests that need the model are skipped.
 
 The difference from busyness charts elsewhere: those measure who already showed
 up. Flock's venue votes also capture which venues groups are *considering* right

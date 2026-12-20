@@ -1,6 +1,7 @@
 // A models directory that ships only crowd_model.onnx.gz.
 
 const { test, before, after } = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');

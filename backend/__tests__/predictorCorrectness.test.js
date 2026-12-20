@@ -1,6 +1,7 @@
 // Predictor correctness — the busyness number on every venue card.
 
 const { test, before } = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');

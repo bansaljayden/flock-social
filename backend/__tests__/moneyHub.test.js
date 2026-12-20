@@ -1744,6 +1744,7 @@ test('every Roost trial the repo writes down is in its file, and is the trial ch
   const { TRIAL_DAYS } = require('../services/venueBilling');
   assert.ok(STATED_TRIALS.length >= 5);
   for (const t of STATED_TRIALS) {
+    if (t.private && !fs.existsSync(path.join(REPO, t.file))) continue;
     const text = fs.readFileSync(path.join(REPO, t.file), 'utf8');
     const m = new RegExp(t.pattern).exec(text);
     assert.ok(m, `${t.id}: the pattern no longer finds a trial in ${t.file}. Move the list and the file together.`);

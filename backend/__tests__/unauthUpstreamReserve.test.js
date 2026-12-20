@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.WEATHER_API_KEY = process.env.WEATHER_API_KEY || 'test-key';
@@ -111,7 +112,7 @@ const eventVenue = (i) => ({
   hoursByDay: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ open: 9, close: 23, closeMinute: 0 }]])),
 });
 
-test('an anonymous flood cannot spend the whole Ticketmaster event day', async () => {
+test('an anonymous flood cannot spend the whole Ticketmaster event day', { skip: NO_MODEL }, async () => {
   stubFetch();
   try {
     const limits = mlPredictor.eventBudgetStatus().limits;

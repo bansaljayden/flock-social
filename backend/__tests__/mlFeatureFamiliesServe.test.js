@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 require('./helpers/sharedOnnxSession');
 const B = require('../scripts/ml/train/bandEval');
@@ -27,7 +28,7 @@ const SPORTS_ROWS = [
   { is_home: true, event_local_date: '2026-09-06', event_local_time: '16:10:00', venue_lat: 40.8, venue_lon: -75.2 },
 ];
 
-test('predictBusyness hands a live-and-sports artifact the vector the band replay builds, and adds no offset after it', async () => {
+test('predictBusyness hands a live-and-sports artifact the vector the band replay builds, and adds no offset after it', { skip: NO_MODEL }, async () => {
   const fx = FX.buildFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-families-'));
   const csv = path.join(dir, 'fixture.csv');
@@ -187,7 +188,7 @@ for (const [label, env, version = null] of [
   // And the shipped version itself, as production serves it.
   ['with the model and the nowcast on, for the shipped version, as production serves it', { CROWD_SERVE_MODE: 'model', CROWD_NOWCAST_ENABLED: 'true' }, '2.8.0-starling'],
 ]) {
-  test(`a live-feature artifact's number says yes to live readings exactly when one reached it, ${label}`, async () => {
+  test(`a live-feature artifact's number says yes to live readings exactly when one reached it, ${label}`, { skip: NO_MODEL }, async () => {
     const { rows, I, liveReadingsReached } = await serveLiveArtifact(env, { version });
     const switched = Object.keys(env).length > 0;
     let held = 0;

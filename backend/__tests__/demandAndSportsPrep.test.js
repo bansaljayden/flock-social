@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const DEMAND = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'addDemandVenues.js'), 'utf8');
 const SPORTS = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collectSportsSchedules.js'), 'utf8');
@@ -112,7 +113,7 @@ test('the feature builder derives game nights with three honest zero cases', () 
     'the market gate: a Phillies game is not a feature of a Tokyo Tuesday');
 });
 
-test('the ablation is one feature build compared against itself, at the registered recipe', () => {
+test('the ablation is one feature build compared against itself, at the registered recipe', { skip: NO_MODEL }, () => {
   const ABL = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'train', 'sports_ablation.py'), 'utf8');
   assert.match(ABL, /os\.environ\['CROWD_QMAP_ENABLED'\] = 'false'/,
     'the map was fitted on the incumbent; applying it to fresh fits measures the map, not the features');

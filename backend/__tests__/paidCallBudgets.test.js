@@ -6,6 +6,7 @@ const http = require('node:http');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 process.env.JWT_SECRET = 'paid-call-budgets-test-secret';
 // Captured at module load by badge / publicCrowd / venueSearch / crowd / ai.
@@ -553,15 +554,12 @@ test('a transient 429 still gets its one retry', async () => {
 });
 
 
-const META = JSON.parse(fs.readFileSync(
-  path.join(__dirname, '..', 'scripts', 'ml', 'models', 'model_metadata.json'), 'utf8'));
-
 const DENVER = {
   place_id: 'PLACE_A', types: ['bar'], rating: 4.4, price_level: 2,
   user_ratings_total: 120, location: { latitude: 39.74, longitude: -104.98 },
 };
 
-test('a null weather reading never becomes 20 degrees', async () => {
+test('a null weather reading never becomes 20 degrees', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   const ts = new Date(2026, 0, 15, 20, 0); // January, so a cold month exists to confuse it
   const map = mlInternals.buildFeatureMap(DENVER, null, ts, {}, {}, 50, {});
@@ -579,7 +577,7 @@ test('a null weather reading never becomes 20 degrees', async () => {
   assert.strictEqual(map.is_raining, 0);
 });
 
-test('a real reading is passed through untouched', async () => {
+test('a real reading is passed through untouched', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   const ts = new Date(2026, 0, 15, 20, 0);
   const map = mlInternals.buildFeatureMap(
@@ -589,7 +587,7 @@ test('a real reading is passed through untouched', async () => {
   assert.strictEqual(map.weather_unknown, 0);
 });
 
-test('a freezing reading of 20 is still honoured — only the invented one is gone', async () => {
+test('a freezing reading of 20 is still honoured — only the invented one is gone', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   const map = mlInternals.buildFeatureMap(
     DENVER, { temp: 20, conditionId: 800 }, new Date(2026, 0, 15, 20, 0), {}, {}, 50, {});
@@ -624,7 +622,7 @@ test('the model is not told weather it never got', async () => {
   }
 });
 
-test('venue coordinates reach the feature vector', () => {
+test('venue coordinates reach the feature vector', { skip: NO_MODEL }, () => {
   // Every live caller shapes a venue as { location: { latitude, longitude } }.
   const ts = new Date(2026, 10, 25, 20, 0); // Thanksgiving Eve week, NYC
   const nyc = { ...DENVER, location: { latitude: 40.71, longitude: -74.0 } };
@@ -682,7 +680,9 @@ test('the batch and alternatives queries use the same wrapped window', async () 
   assert.strictEqual(alts.params.length, 7);
 });
 
-test('a model with no climatology falls back rather than inventing a temperature', () => {
+test('a model with no climatology falls back rather than inventing a temperature', { skip: NO_MODEL }, () => {
+  const META = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'scripts', 'ml', 'models', 'model_metadata.json'), 'utf8'));
   assert.ok(META.temp_norms && Object.keys(META.temp_norms).length > 0,
     'the shipped artifact carries the climatology the imputation reads');
   assert.strictEqual(mlInternals.tempForFeature({ temp: 12 }, 39.74, 1), 12);

@@ -1,6 +1,7 @@
 // What is asserted is structure and arithmetic, never a tuned number: 1.
 
 const { test, before } = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');

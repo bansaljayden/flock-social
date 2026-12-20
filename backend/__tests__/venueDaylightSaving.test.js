@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 // Baselines, feedback and neighbours are read from Postgres.
 const pool = require('../config/database');
@@ -406,7 +407,7 @@ async function eventWindows(venue, nowIso, startHour, count, baseWall, rangeOk) 
   }
 }
 
-test('each slot\'s event window is read at the slot\'s real hour', async () => {
+test('each slot\'s event window is read at the slot\'s real hour', { skip: NO_MODEL }, async () => {
   const { labels, calls } = await eventWindows(
     bar({ place_id: 'dst-events-fall', location: { latitude: 40.76, longitude: -73.95 } }),
     FALL_NOW, 0, 5, wall(2026, 11, 1, 0), false);
@@ -420,7 +421,7 @@ test('each slot\'s event window is read at the slot\'s real hour', async () => {
   ]);
 });
 
-test('the one range prefetch covers every slot, including the real hour the autumn change adds', async () => {
+test('the one range prefetch covers every slot, including the real hour the autumn change adds', { skip: NO_MODEL }, async () => {
   const { calls } = await eventWindows(
     bar({ place_id: 'dst-events-range', location: { latitude: 40.77, longitude: -73.94 } }),
     FALL_NOW, 0, 6, wall(2026, 11, 1, 0), true);
@@ -431,7 +432,7 @@ test('the one range prefetch covers every slot, including the real hour the autu
   assert.equal(calls[0].end, '2026-11-01T10:59:59Z');
 });
 
-test('a single prediction on the far side of the change reads its event window at the right hour', async () => {
+test('a single prediction on the far side of the change reads its event window at the right hour', { skip: NO_MODEL }, async () => {
   const calls = [];
   const realFetch = global.fetch;
   process.env.TICKETMASTER_API_KEY = 'dst-test-key';

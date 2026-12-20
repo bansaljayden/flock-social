@@ -11,6 +11,8 @@ jest.mock('../website/LiveDemo', () => ({ __esModule: true, default: () => null 
 
 const CSS = fs.readFileSync(path.join(__dirname, '..', 'website', 'LandingPage.css'), 'utf8');
 
+const PUBLIC = path.join(__dirname, '..', '..', 'public');
+
 const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const entries = Object.entries(ANNOTATIONS);
 
@@ -122,8 +124,10 @@ describe.each(entries)('%s', (id, a) => {
   });
 });
 
-test('a capture cut down to its sheet names nothing above the cut, and its files are that cut', () => {
-  const cut = entries.filter(([, a]) => a.shot.crop);
+const cut = entries.filter(([, a]) => a.shot.crop);
+const cutFiles = (a) => [...new Set([a.shot.src, ...a.shot.srcSet.split(',').map((c) => c.trim().split(' ')[0])])];
+
+test('a capture cut down to its sheet names nothing above the cut', () => {
   expect(cut.map(([id]) => id)).toEqual(['budget', 'bill']);
   for (const [id, a] of cut) {
     const { crop } = a.shot;
@@ -134,17 +138,23 @@ test('a capture cut down to its sheet names nothing above the cut, and its files
       expect(n.dot[1]).toBeGreaterThan(crop + 2);
       if (n.y !== undefined) expect(n.y).toBeGreaterThan(crop + 2);
     }
-    const files = [a.shot.src, ...a.shot.srcSet.split(',').map((c) => c.trim().split(' ')[0])];
-    for (const url of new Set(files)) {
-      expect(url).toMatch(/-sheet(@2x|-480w)\.webp$/);
-      const [w, hgt] = webpSize(path.join(__dirname, '..', '..', 'public', url));
-      // The cut keeps the whole width and (100 - crop)% of the 390:844 height.
-      expect(hgt / w).toBeCloseTo(((844 / 390) * (100 - crop)) / 100, 2);
-    }
+    for (const url of cutFiles(a)) expect(url).toMatch(/-sheet(@2x|-480w)\.webp$/);
   }
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-device \{[^}]*padding: 0;[^}]*border: 0;[^}]*background: var\(--phone-glass\);/);
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-phone \.lp-shot \{ border-radius: 5\.1cqw 5\.1cqw 7cqw 7cqw; \}/);
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-stage \{ margin: calc\(16\.8 \/ var\(--anno-w\) \* 100%\) 0 0; \}/);
+});
+
+// The captures are not in every checkout.
+const haveCaptures = fs.existsSync(path.join(PUBLIC, cut[0][1].shot.src));
+(haveCaptures ? test : test.skip)('the files of a cut capture are that cut', () => {
+  for (const [, a] of cut) {
+    for (const url of cutFiles(a)) {
+      const [w, hgt] = webpSize(path.join(PUBLIC, url));
+      // The cut keeps the whole width and (100 - crop)% of the 390:844 height.
+      expect(hgt / w).toBeCloseTo(((844 / 390) * (100 - a.shot.crop)) / 100, 2);
+    }
+  }
 });
 
 test('the page draws all five, one marker per note, and on a phone the numbers match the list', () => {

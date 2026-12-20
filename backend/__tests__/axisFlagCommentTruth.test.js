@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -75,7 +76,7 @@ test('no comment claims the retrain is still outstanding while the flag is true'
   }
 });
 
-test('the comments name the version that flipped the flag, so the claim is checkable', () => {
+test('the comments name the version that flipped the flag, so the claim is checkable', { skip: NO_MODEL }, () => {
   if (!flagIsTrue) return;
   const version = require('../scripts/ml/models/model_metadata.json').model_version;
   assert.ok(commentProse(crowdEngineSrc).includes(version),

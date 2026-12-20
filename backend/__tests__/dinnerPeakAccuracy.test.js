@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const path = require('node:path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 process.env.TZ = 'UTC'; // Railway. The whole point of the venue-clock work.
 process.env.JWT_SECRET = 'dinner-peak-accuracy-secret';
@@ -274,7 +275,7 @@ function peakSlotFor(cb, cat, day) {
   return slot;
 }
 
-test('the shipped artifact is on the venue-local clock — the retrain reached the weights', () => {
+test('the shipped artifact is on the venue-local clock — the retrain reached the weights', { skip: NO_MODEL }, () => {
   const cb = metadata().category_baselines || {};
   assert.ok(Object.keys(cb).length > 0, 'no category_baselines in metadata — this proof needs them');
 
@@ -309,7 +310,7 @@ test('the shipped artifact is on the venue-local clock — the retrain reached t
     + 'that is the signature of the pre-fix bucket axis, so the artifact is stale');
 });
 
-test('the night categories peak in the evening as stored, and the old shift would ruin it', () => {
+test('the night categories peak in the evening as stored, and the old shift would ruin it', { skip: NO_MODEL }, () => {
   // WAS: 'the night categories peak in the evening ONLY AFTER the shift'.
   const cb = metadata().category_baselines || {};
   // Friday. A bar, a brewery and a nightclub cannot peak before dark.
@@ -328,7 +329,7 @@ test('the night categories peak in the evening as stored, and the old shift woul
   }
 });
 
-test("a 6 PM lookup now reads the venue's 6 PM slot, not its midnight", () => {
+test("a 6 PM lookup now reads the venue's 6 PM slot, not its midnight", { skip: NO_MODEL }, () => {
   // This model is still `label_type: 'delta'`, so score = baseline + clamp(delta, +/-30)
   // and the baseline IS the answer — which is why this arithmetic is worth pinning.
   const meta = metadata();
@@ -358,7 +359,7 @@ test('the corpus covers 34 seed cities, so a real user\'s venue has no baseline'
     'Atlanta is in the corpus now — re-check whether Kome has a baseline row before trusting the fallback story');
 });
 
-test('a venue with no baseline is served the category curve, and the payload says so', async () => {
+test('a venue with no baseline is served the category curve, and the payload says so', { skip: NO_MODEL }, async () => {
   const { body } = await card('localHour=18&localDay=5', 'unsupported');
   assert.equal(body.predictionMethod, 'rule_engine_no_baseline',
     'the trained model must not be claimed for a venue it refused to score');

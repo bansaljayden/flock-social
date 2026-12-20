@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const B = require('../scripts/ml/train/bandEval');
 const crowdEngine = require('../services/crowdEngine');
@@ -397,7 +398,7 @@ function mismatchesOf(prepared, production, replay) {
   return bad;
 }
 
-test('the replay publishes what predictBusyness publishes, row for row, under every switch setting', async () => {
+test('the replay publishes what predictBusyness publishes, row for row, under every switch setting', { skip: NO_MODEL }, async () => {
   const fx = FX.buildFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-bandeval-'));
   const csv = path.join(dir, 'fixture.csv');
@@ -547,7 +548,7 @@ test('--candidate-serve names a configuration in which the model answers, and th
   assert.deepEqual([...new Set(B.SERVE_CONFIGS.map((c) => c.serveMode))].sort(), [...I.SERVE_MODES].sort());
 });
 
-test('the replay\'s parts are the model path\'s on every row, under model_when_fresh too, while the curve keeps its offset', async () => {
+test('the replay\'s parts are the model path\'s on every row, under model_when_fresh too, while the curve keeps its offset', { skip: NO_MODEL }, async () => {
   const fx = FX.buildFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-bandeval-parts-'));
   const csv = path.join(dir, 'fixture.csv');
@@ -579,7 +580,7 @@ test('the replay\'s parts are the model path\'s on every row, under model_when_f
   }
 });
 
-test('the gate scores the candidate as --candidate-serve says, records it, and the rows file carries the mix and its parts', async () => {
+test('the gate scores the candidate as --candidate-serve says, records it, and the rows file carries the mix and its parts', { skip: NO_MODEL }, async () => {
   const fx = FX.buildFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-bandeval-candserve-'));
   const csv = path.join(dir, 'fixture.csv');

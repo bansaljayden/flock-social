@@ -4,6 +4,7 @@
 'use strict';
 
 const { test } = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
 const fs = require('fs');

@@ -1,6 +1,7 @@
 // Run: node --test (from backend/)
 
 const test = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert');
 const http = require('node:http');
 const fs = require('node:fs');

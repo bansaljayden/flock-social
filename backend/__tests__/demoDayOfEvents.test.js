@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 process.env.TICKETMASTER_API_KEY = 'demo-events-test-key';
@@ -62,7 +63,7 @@ const area = async (lat, lng) => {
   return body;
 };
 
-test('the pins and the big card are scored from one lookup per neighbourhood', async () => {
+test('the pins and the big card are scored from one lookup per neighbourhood', { skip: NO_MODEL }, async () => {
   places = [place('one', 40.711, -74.001), place('two', 40.712, -74.002), place('far', 40.761, -73.981)];
   const body = await area(40.71, -74.0);
   assert.strictEqual(body.venues.length, 3);
@@ -89,7 +90,7 @@ test('a place whose clock cannot be read does not break the lookup', async () =>
   assert.strictEqual(eventCalls.length, 0);
 });
 
-test('a neighbourhood whose current hour is stored buys no day for its pins', async () => {
+test('a neighbourhood whose current hour is stored buys no day for its pins', { skip: NO_MODEL }, async () => {
   places = [place('five', 42.361, -71.061), place('six', 42.401, -71.101), place('seven', 42.441, -71.141)];
   for (const p of places) {
     await mlPredictor._internals.getNearbyEvents(p.location.latitude, p.location.longitude, new Date());

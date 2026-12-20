@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const { _internals: I } = require('../services/mlPredictor');
 
@@ -223,7 +224,7 @@ test('test_live_features.py passes: nothing at or after a row\'s slot reaches it
   assert.match(r.stdout, /\b0 failure\(s\)/);
 });
 
-test('serving builds the five features for an artifact that lists them, and defaults them otherwise', async () => {
+test('serving builds the five features for an artifact that lists them, and defaults them otherwise', { skip: NO_MODEL }, async () => {
   const log = console.log;
   console.log = () => {};
   try { await require('../services/mlPredictor').init(); } finally { console.log = log; }

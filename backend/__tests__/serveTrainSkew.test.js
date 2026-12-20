@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 // The park in the 24-hour strip test has no UTC offset, so the strip lays its slots on
 // the machine's local clock.
@@ -224,7 +225,7 @@ test('skew (d): categoryGlobalMean — explicit metadata key wins, else the tabl
   assert.equal(I.categoryGlobalMean({}), null);
 });
 
-test('skew (d): out-of-vocab category fills with the global mean, refined falls back to category (training fillna chain)', async () => {
+test('skew (d): out-of-vocab category fills with the global mean, refined falls back to category (training fillna chain)', { skip: NO_MODEL }, async () => {
   assert.equal(await mlPredictor.init(), true,
     'the checked-in artifact must load — same doctrine as mlPredictorHarness.test.js');
   const meta = I.getMetadata();
@@ -278,7 +279,7 @@ test('skew (d): out-of-vocab category fills with the global mean, refined falls 
 // November carry no cell (2.8.0-starling's corpus ran to 11 November: 3, 4, 5, 9, 10, 11).
 const CORPUS_MONTHS = [3, 4, 5, 9];
 
-test('skew (e): the shipped artifact carries climatology for its corpus months only', async () => {
+test('skew (e): the shipped artifact carries climatology for its corpus months only', { skip: NO_MODEL }, async () => {
   assert.equal(await mlPredictor.init(), true);
   const norms = I.getMetadata().temp_norms || {};
   const keys = Object.keys(norms);
@@ -289,7 +290,7 @@ test('skew (e): the shipped artifact carries climatology for its corpus months o
     + 'null branch in monthClimateNorm stops firing for them on its own');
 });
 
-test('skew (e): monthClimateNorm answers only for a month the artifact has, climateNorm still imputes', async () => {
+test('skew (e): monthClimateNorm answers only for a month the artifact has, climateNorm still imputes', { skip: NO_MODEL }, async () => {
   assert.equal(await mlPredictor.init(), true);
   const norms = I.getMetadata().temp_norms || {};
   const LAT = 40.6; // Lehigh Valley, band 40
@@ -306,7 +307,7 @@ test('skew (e): monthClimateNorm answers only for a month the artifact has, clim
   assert.equal(I.climateNorm(LAT, 5), may, 'an in-corpus month is the same number through both doors');
 });
 
-test('skew (e): outside the corpus months the vector claims no anomaly, and a normal December is not 25 degrees cold', async () => {
+test('skew (e): outside the corpus months the vector claims no anomaly, and a normal December is not 25 degrees cold', { skip: NO_MODEL }, async () => {
   assert.equal(await mlPredictor.init(), true);
   const venue = {
     place_id: 'skew-anomaly-test',
@@ -344,7 +345,7 @@ test('skew (e): outside the corpus months the vector claims no anomaly, and a no
   assert.equal(at(4, 15, 11, 82).is_warm_anomaly_evening, 0, 'hour 11 is not the evening');
 });
 
-test('skew (e): an imputed temperature still lands on anomaly 0, in and out of the corpus months', async () => {
+test('skew (e): an imputed temperature still lands on anomaly 0, in and out of the corpus months', { skip: NO_MODEL }, async () => {
   assert.equal(await mlPredictor.init(), true);
   const venue = {
     place_id: 'skew-anomaly-impute',

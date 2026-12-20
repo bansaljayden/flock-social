@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const EVAL_PATH = path.join(TRAIN_DIR, 'within_city_eval.py');
@@ -43,7 +44,7 @@ test('within_city_eval refits with train_model.py\'s shipped hyperparameters', (
     + 'trained. Re-copy the params and re-run the eval.');
 });
 
-test('within_city_eval reconstructs with the clamp the metadata ships', () => {
+test('within_city_eval reconstructs with the clamp the metadata ships', { skip: NO_MODEL }, () => {
   const src = read(EVAL_PATH);
   const m = src.match(/^CLAMP = \((-?[0-9.]+), (-?[0-9.]+)\)/m);
   assert.ok(m, 'CLAMP literal not found in within_city_eval.py');

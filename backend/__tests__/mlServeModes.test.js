@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 // Every case here opens the shipped graph for a fresh predictor and again for
 // the replay; this makes those one open (see the helper for why).
@@ -118,7 +119,7 @@ for (const [label, env, golden] of [
   ["set to values that are not 'on' (typo, '1')", { CROWD_SERVE_MODE: 'curve-offset', CROWD_NOWCAST_ENABLED: '1' }, GOLDEN.qmapDefault],
   ['unset, quantile map off', { CROWD_QMAP_ENABLED: 'false' }, GOLDEN.qmapOff],
 ]) {
-  test(`both switches ${label}: every served number is the number recorded for the served artifact`, async () => {
+  test(`both switches ${label}: every served number is the number recorded for the served artifact`, { skip: NO_MODEL }, async () => {
     const { out, sql, unknown, version } = await serveFixture(env);
     assert.deepEqual(unknown, []);
     if (version !== GOLDEN.version) {
@@ -444,7 +445,7 @@ async function serveFlatCurveCase(env, { live = [['2026-09-06', 17, 0], ['2026-0
   }
 }
 
-test('with both switches on, the hour\'s own reading never reaches the number through the offset', async () => {
+test('with both switches on, the hour\'s own reading never reaches the number through the offset', { skip: NO_MODEL }, async () => {
   const on = await serveFlatCurveCase({ CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' });
   assert.equal(on.predictionMethod, 'ml');
   assert.equal(on.recentDeviation, null, 'one earlier reading is below the floor, so no offset');
@@ -464,7 +465,7 @@ test('with both switches on, the hour\'s own reading never reaches the number th
   assert.equal(co.recentDeviation, null);
 });
 
-test('with both switches off no stored median is added after an artifact that takes the offset as an input, and the hour\'s own reading reaches nothing', async () => {
+test('with both switches off no stored median is added after an artifact that takes the offset as an input, and the hour\'s own reading reaches nothing', { skip: NO_MODEL }, async () => {
   // On the flat curve of 20 that is 9.
   assert.equal(I.artifactLearnsOffset(JSON.parse(fs.readFileSync(path.join(MODELS_DIR, 'model_metadata.json'), 'utf8'))), true);
   const off = await serveFlatCurveCase({});
@@ -483,7 +484,7 @@ test('with both switches off no stored median is added after an artifact that ta
 
 // ── Through predictBusyness ─────────────────────────────────────────────────
 
-test('with the switches on, the rule-engine exits answer exactly as they do off, and switched numbers say what made them', async () => {
+test('with the switches on, the rule-engine exits answer exactly as they do off, and switched numbers say what made them', { skip: NO_MODEL }, async () => {
   const off = await serveFixture({});
   const on = await serveFixture({ CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' });
   assert.deepEqual(on.unknown, []);
@@ -508,7 +509,7 @@ test('with the switches on, the rule-engine exits answer exactly as they do off,
 
 // ── The words that attribute a switched number ─────────────────────────────
 
-test('describeServedArithmetic names the switched arithmetic, and nothing for a number neither switch changed', async () => {
+test('describeServedArithmetic names the switched arithmetic, and nothing for a number neither switch changed', { skip: NO_MODEL }, async () => {
   const { describeServedArithmetic } = crowdEngine;
   assert.equal(describeServedArithmetic(null), null);
   assert.equal(describeServedArithmetic({ predictionMethod: 'rule_engine_fallback', serveMode: 'curve_offset' }), null);
@@ -573,7 +574,7 @@ test('a reading carried at full weight is attributed as that reading, with its a
   assert.equal(describeServedArithmetic(ml({ nowcast: null, offsetChangedBySwitch: false, recentDeviation: { offset: -5 } })), null);
 });
 
-test('through predictBusyness, a model the nowcast tables were not fitted on is never handed a carried reading: the reading is one of its inputs', async () => {
+test('through predictBusyness, a model the nowcast tables were not fitted on is never handed a carried reading: the reading is one of its inputs', { skip: NO_MODEL }, async () => {
   const two = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' });
   assert.equal(two.nowcast, null);
   assert.equal(two.serveMode, 'model');
@@ -592,7 +593,7 @@ test('through predictBusyness, a model the nowcast tables were not fitted on is 
   assert.equal(one.usedLiveReadings, true);
 });
 
-test('for an artifact that takes the offset as an input no switch changes an offset after it: the number is the same on or off, and the yes or no follows its inputs', async () => {
+test('for an artifact that takes the offset as an input no switch changes an offset after it: the number is the same on or off, and the yes or no follows its inputs', { skip: NO_MODEL }, async () => {
   // Yesterday's readings are too old for the nowcast (over NOWCAST_MAX_LAG_HOURS) but
   // inside the offset's window.
   const live = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-05', 12, 40], ['2026-09-06', 19, 100]];
@@ -635,7 +636,7 @@ test('for an artifact that takes the offset as an input no switch changes an off
   assert.ok(!('usedLiveReadings' in off));
 });
 
-test('each forecast hour says yes or no to live readings, including an hour no source is named for', async () => {
+test('each forecast hour says yes or no to live readings, including an hour no source is named for', { skip: NO_MODEL }, async () => {
   // Readings too old to be the newest reading but inside the offset window, and 19:00's
   // own reading.
   const same = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-06', 19, 0]];
@@ -652,7 +653,7 @@ test('each forecast hour says yes or no to live readings, including an hour no s
     'where no source is named the number is the switched-off number');
 });
 
-test('with only the no-curve fallback on, each forecast hour says yes or no to live readings, and a reading among the model\'s inputs is a yes', async () => {
+test('with only the no-curve fallback on, each forecast hour says yes or no to live readings, and a reading among the model\'s inputs is a yes', { skip: NO_MODEL }, async () => {
   // CROWD_NO_CURVE_FALLBACK is a switch too: while it is on, the strip's hours say what
   // made them, so the venue dashboard can name a peak the category table made.
   const same = [['2026-09-05', 10, 0], ['2026-09-05', 11, 0], ['2026-09-06', 19, 0]];
@@ -685,7 +686,7 @@ test('with only the no-curve fallback on, each forecast hour says yes or no to l
   assert.equal(liveReadingsReached(null), false);
 });
 
-test('each forecast hour carries its own yes or no, a source only where a switch made the number, and a switched-off hour neither', async () => {
+test('each forecast hour carries its own yes or no, a source only where a switch made the number, and a switched-off hour neither', { skip: NO_MODEL }, async () => {
   const OFF_KEYS = ['baselineScore', 'eventsObserved', 'eventsUnavailableReason', 'hour', 'label', 'predictionMethod', 'score'];
   const off = await serveFlatCurveCase({}, { hourly: [17, 5] });
   assert.equal(off.length, 5);
@@ -852,7 +853,7 @@ const RECORDED_ENV = {
   now_qmapoff: { CROWD_NOWCAST_ENABLED: 'true', CROWD_QMAP_ENABLED: 'false' },
 };
 
-test('the served artifact serves byte for byte what was recorded for it, under every switch configuration', async () => {
+test('the served artifact serves byte for byte what was recorded for it, under every switch configuration', { skip: NO_MODEL }, async () => {
   const crypto = require('crypto');
   const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
   const meta = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, 'model_metadata.json'), 'utf8'));
@@ -943,7 +944,7 @@ test('a fresh reading is exactly one rule (b)\'s nowcast would carry: the nowcas
   assert.match(bandEvalSrc, /mode === 'model_when_fresh' && !I\.isFreshReading\(r\.nowcastPick\)/);
 });
 
-test('unset, model and an unknown value serve the same responses and send the same statements, the nowcast on or off', async () => {
+test('unset, model and an unknown value serve the same responses and send the same statements, the nowcast on or off', { skip: NO_MODEL }, async () => {
   const warn = console.warn;
   for (const nowcast of [{}, { CROWD_NOWCAST_ENABLED: 'true' }]) {
     const unset = await serveFixture({ ...nowcast });
@@ -959,7 +960,7 @@ test('unset, model and an unknown value serve the same responses and send the sa
   }
 });
 
-test('model_when_fresh: each number is the model setting\'s where the reading is fresh and the curve_offset setting\'s elsewhere, response for response', async () => {
+test('model_when_fresh: each number is the model setting\'s where the reading is fresh and the curve_offset setting\'s elsewhere, response for response', { skip: NO_MODEL }, async () => {
   // With the nowcast on, as production runs it.
   const now = { CROWD_NOWCAST_ENABLED: 'true' };
   const mix = await serveFixture({ ...now, CROWD_SERVE_MODE: 'model_when_fresh' });
@@ -1016,7 +1017,7 @@ test('model_when_fresh: each number is the model setting\'s where the reading is
   });
 });
 
-test('model_when_fresh through predictBusyness: an hour-old reading gets the model, a two-hour-old one or the hour\'s own gets the curve', async () => {
+test('model_when_fresh through predictBusyness: an hour-old reading gets the model, a two-hour-old one or the hour\'s own gets the curve', { skip: NO_MODEL }, async () => {
   const mixEnv = { CROWD_SERVE_MODE: 'model_when_fresh', CROWD_NOWCAST_ENABLED: 'true' };
   const modelEnv = { CROWD_SERVE_MODE: 'model', CROWD_NOWCAST_ENABLED: 'true' };
   const coEnv = { CROWD_SERVE_MODE: 'curve_offset', CROWD_NOWCAST_ENABLED: 'true' };
@@ -1036,7 +1037,7 @@ test('model_when_fresh through predictBusyness: an hour-old reading gets the mod
   assert.equal(ownHour.score, 20, 'nothing of the 19:00 reading reaches the number');
 });
 
-test('model_when_fresh across a forecast strip: each hour takes its own side, with its own source', async () => {
+test('model_when_fresh across a forecast strip: each hour takes its own side, with its own source', { skip: NO_MODEL }, async () => {
   // Stored as of 19:00: 0 at 17:00 and 100 at 19:00. 17:00 has no earlier
   // reading, 18:00 and 20:00 have one an hour old, 19:00 and 21:00 two hours.
   const mixEnv = { CROWD_SERVE_MODE: 'model_when_fresh', CROWD_NOWCAST_ENABLED: 'true' };

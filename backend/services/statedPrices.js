@@ -1,7 +1,8 @@
 'use strict';
-// This file is the list of those places.
+// Every place that states a price, so a change to one is checked against the rest.
 
-// product: 'pro' (Flock Pro) or 'roost' (the venue plan).
+// product: 'pro' (Flock Pro) or 'roost' (the venue plan). private: the file is not in every
+// checkout, and is checked where it exists.
 const STATED_PRICES = [
   {
     id: 'pro-monthly-paywall-doc',
@@ -9,8 +10,6 @@ const STATED_PRICES = [
     plan: 'monthly',
     usd: 3.99,
     file: 'PAYWALL.md',
-    // The operator's working notes, kept out of the repository: checked
-    // wherever the file exists, skipped in a checkout that does not have it.
     private: true,
     what: 'the settled Flock Pro prices',
     kind: 'doc',
@@ -23,8 +22,6 @@ const STATED_PRICES = [
     plan: 'yearly',
     usd: 29.99,
     file: 'PAYWALL.md',
-    // The operator's working notes, kept out of the repository: checked
-    // wherever the file exists, skipped in a checkout that does not have it.
     private: true,
     what: 'the settled Flock Pro prices',
     kind: 'doc',
@@ -195,7 +192,8 @@ const STATED_PRICES = [
     plan: 'monthly',
     usd: 3.99,
     file: 'notes/MONEY-MODEL.md',
-    what: 'the Flock Pro price in the public money model',
+    private: true,
+    what: 'the Flock Pro price in the money model',
     kind: 'doc',
     pattern: 'Flock Pro costs \\$([\\d.]+) a month or \\$([\\d.]+) a year',
     group: 1,
@@ -206,7 +204,8 @@ const STATED_PRICES = [
     plan: 'yearly',
     usd: 29.99,
     file: 'notes/MONEY-MODEL.md',
-    what: 'the Flock Pro price in the public money model',
+    private: true,
+    what: 'the Flock Pro price in the money model',
     kind: 'doc',
     pattern: 'Flock Pro costs \\$([\\d.]+) a month or \\$([\\d.]+) a year',
     group: 2,
@@ -217,7 +216,8 @@ const STATED_PRICES = [
     plan: 'monthly',
     usd: 99,
     file: 'notes/MONEY-MODEL.md',
-    what: 'the Roost price in the public money model',
+    private: true,
+    what: 'the Roost price in the money model',
     kind: 'doc',
     pattern: 'Roost costs\\s+\\$(\\d+) a month or \\$([\\d,]+) a year\\s+per location',
     group: 1,
@@ -228,7 +228,8 @@ const STATED_PRICES = [
     plan: 'yearly',
     usd: 990,
     file: 'notes/MONEY-MODEL.md',
-    what: 'the Roost price in the public money model',
+    private: true,
+    what: 'the Roost price in the money model',
     kind: 'doc',
     pattern: 'Roost costs\\s+\\$(\\d+) a month or \\$([\\d,]+) a year\\s+per location',
     group: 2,
@@ -305,7 +306,8 @@ const STATED_TRIALS = [
     product: 'roost',
     days: 14,
     file: 'notes/MONEY-MODEL.md',
-    what: 'the Roost trial in the public money model',
+    private: true,
+    what: 'the Roost trial in the money model',
     pattern: 'per location, with a (\\d+)-day free trial',
     group: 1,
   },

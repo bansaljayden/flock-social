@@ -8,6 +8,8 @@ const path = require('path');
 
 const FRONTEND = path.join(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(FRONTEND, rel), 'utf8');
+// The captures and the video poster are not in every checkout.
+const captureTest = fs.existsSync(path.join(FRONTEND, 'public', 'screenshots', 'home-reel-v4.avif')) ? test : test.skip;
 
 // Canvas size and alpha from the WebP container header, no native dependency.
 function webpInfo(buf) {
@@ -52,12 +54,9 @@ describe('the hero screenshot preload lives on / only', () => {
     const avif = page.indexOf('<source type="image/avif" srcSet="/screenshots/home-reel-v4.avif" />');
     expect(avif).toBeGreaterThan(-1);
     expect(page.indexOf('<source type="image/webp" srcSet="/screenshots/nest-dark-v4@2x.webp" />')).toBeGreaterThan(avif);
-    for (const f of ['home-reel-v4.avif', 'nest-dark-v4@2x.webp']) {
-      expect(fs.existsSync(path.join(FRONTEND, 'public', 'screenshots', f))).toBe(true);
-    }
   });
 
-  test('the AVIF is the whole capture, 780 by 1688, as the reel draws it', () => {
+  captureTest('the AVIF is the whole capture, 780 by 1688, as the reel draws it', () => {
     // ISO-BMFF image spatial extents ("ispe"): version/flags, then width and height as
     // 32-bit big-endian integers.
     const buf = fs.readFileSync(path.join(FRONTEND, 'public', 'screenshots', 'home-reel-v4.avif'));
@@ -68,14 +67,15 @@ describe('the hero screenshot preload lives on / only', () => {
     expect(buf.length).toBeLessThan(40000);
   });
 
-  /* The -v3 set is the dark theme at 780 x 1688 with a 480px cut of each, the home screen
-     also as the reel's AVIF and the PNG fallback the PWA lists. */
-  test('the shipped captures stay inside their weight: each @2x, each 480px cut, the PNG and the set', () => {
+  /* The dark theme at 780 x 1688 with a 480px cut of each, the home screen also as the
+     reel's AVIF and the PNG fallback the PWA lists. */
+  captureTest('the shipped captures stay inside their weight: each @2x, each 480px cut, the PNG and the set', () => {
     const dir = path.join(FRONTEND, 'public', 'screenshots');
     const files = fs.readdirSync(dir).filter((f) => /-v4[@.-]/.test(f));
     // 36 captures, and the home page's budget and bill plates cut down to
-    // their sheets (-v3-sheet, an @2x and a 480px cut each, 2026-11-06 pass).
+    // their sheets (an @2x and a 480px cut each).
     expect(files.length).toBe(40);
+    expect(files).toEqual(expect.arrayContaining(['home-reel-v4.avif', 'nest-dark-v4@2x.webp']));
     expect(files.filter((f) => /-v4-sheet[@-]/.test(f)).sort()).toEqual([
       'bill-split-dark-v4-sheet-480w.webp', 'bill-split-dark-v4-sheet@2x.webp',
       'budget-dark-v4-sheet-480w.webp', 'budget-dark-v4-sheet@2x.webp',
@@ -150,7 +150,7 @@ describe('every width-described image candidate is the width it claims', () => {
     expect(sets.filter((s) => /video-poster/.test(s.set))).toHaveLength(1);
   });
 
-  test('each candidate file exists and has the declared pixel width', () => {
+  captureTest('each candidate file exists and has the declared pixel width', () => {
     for (const { set } of sets) {
       for (const entry of set.split(',').map((x) => x.trim())) {
         const [url, desc] = entry.split(/\s+/);

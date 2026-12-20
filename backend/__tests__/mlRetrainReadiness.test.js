@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 const B = require('../scripts/ml/train/bandEval');
 const crowdEngine = require('../services/crowdEngine');
@@ -35,7 +36,7 @@ async function withFixtureCsv(fn) {
   }
 }
 
-test('--incumbent-serve=curve_offset+nowcast scores the incumbent as rule (b) under today\'s weights', async () => {
+test('--incumbent-serve=curve_offset+nowcast scores the incumbent as rule (b) under today\'s weights', { skip: NO_MODEL }, async () => {
   await withFixtureCsv(async (csv) => {
     B.pinUtcClock();
     const corpus = await B.readCorpus([csv]);
@@ -88,7 +89,7 @@ test('--incumbent-serve=curve_offset+nowcast scores the incumbent as rule (b) un
   });
 });
 
-test('the rows file carries what the runbook needs to report the paper\'s configuration on the same readings', async () => {
+test('the rows file carries what the runbook needs to report the paper\'s configuration on the same readings', { skip: NO_MODEL }, async () => {
   await withFixtureCsv(async (csv, dir) => {
     const rowsOut = path.join(dir, 'band_rows.csv');
     const sportsCsv = path.join(dir, 'sports_events.csv');

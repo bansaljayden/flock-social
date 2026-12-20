@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 process.env.TICKETMASTER_API_KEY = 'event-fanout-test-key';
 process.env.JWT_SECRET = 'event-lookup-fanout-test-secret';
@@ -69,7 +70,7 @@ const show = (name, start, extra = {}) => ({
 const at = (ms) => ({ dateTime: new Date(ms).toISOString() });
 const eventAt = (ms) => getNearbyEvents(40.62, -75.37, new Date(ms));
 
-test('a strip built after the last answers expired asks once, like the first one', async () => {
+test('a strip built after the last answers expired asks once, like the first one', { skip: NO_MODEL }, async () => {
   await strip();
   assert.strictEqual(calls, 1, 'a first strip is one wide call');
   now += 150 * MINUTE;
@@ -78,7 +79,7 @@ test('a strip built after the last answers expired asks once, like the first one
   assert.ok(later.every((h) => h.eventsObserved === true), 'and every hour was checked');
 });
 
-test('the same 24 hours, asked again after an hour, are bought again and not kept', async () => {
+test('the same 24 hours, asked again after an hour, are bought again and not kept', { skip: NO_MODEL }, async () => {
   // The clock moves and the strip does not, so every hour is one the first
   // strip already answered.
   const base = new Date(now);
@@ -127,7 +128,7 @@ function holdReads() {
   return held;
 }
 
-test('a strip asks for its weather, its events and its curve together, and scores when all three are in', async () => {
+test('a strip asks for its weather, its events and its curve together, and scores when all three are in', { skip: NO_MODEL }, async () => {
   for (const last of ['weather', 'events', 'curve']) {
     __resetEventBudget();
     const held = holdReads();
@@ -147,7 +148,7 @@ test('a strip asks for its weather, its events and its curve together, and score
   }
 });
 
-test('strips built side by side on one street share one wide call', async () => {
+test('strips built side by side on one street share one wide call', { skip: NO_MODEL }, async () => {
   const spent = charged();
   const doors = [1, 2, 3, 4, 5].map((i) => ({
     ...VENUE, place_id: `event-fanout-door-${i}`, location: { latitude: 40.62 + i / 10000, longitude: -75.37 },
@@ -159,7 +160,7 @@ test('strips built side by side on one street share one wide call', async () => 
   assert.ok(strips.every((s) => s.length === 24 && s.every((h) => h.eventsObserved === true)));
 });
 
-test('another street at the same moment is another question', async () => {
+test('another street at the same moment is another question', { skip: NO_MODEL }, async () => {
   const far = { ...VENUE, place_id: 'event-fanout-far', location: { latitude: 41.2, longitude: -75.37 } };
   await Promise.all([VENUE, far].map((v) => mlPredictor.predictHourlyForecast(
     v, WEATHER, new Date(now).getHours(), 24, new Date(now))));
@@ -199,7 +200,7 @@ test('a strip missing other hours does not wait for this one\'s', async () => {
   assert.strictEqual(calls, 2, 'and no hour is left to ask for itself');
 });
 
-test('side by side while Ticketmaster is down, they share that too', async () => {
+test('side by side while Ticketmaster is down, they share that too', { skip: NO_MODEL }, async () => {
   provider = timeout;
   await Promise.all([1, 2, 3, 4, 5].map((i) => mlPredictor.predictHourlyForecast(
     { ...VENUE, place_id: `event-fanout-down-${i}` }, WEATHER, new Date(now).getHours(), 24, new Date(now))));
@@ -217,7 +218,7 @@ test('answers still in hand are not bought again', async () => {
   assert.strictEqual(calls, 0, 'the same 24 hours, 20 minutes later, are all in the cache');
 });
 
-test('while Ticketmaster is not answering, one strip asks twice and not 25 times', async () => {
+test('while Ticketmaster is not answering, one strip asks twice and not 25 times', { skip: NO_MODEL }, async () => {
   for (const [name, down, reason] of [
     ['a timeout', timeout, 'timeout'],
     ['a 503', status(503), 'provider_error'],
@@ -238,7 +239,7 @@ test('while Ticketmaster is not answering, one strip asks twice and not 25 times
   }
 });
 
-test('a minute later one call tests it: a failure closes it again, an answer opens it', async () => {
+test('a minute later one call tests it: a failure closes it again, an answer opens it', { skip: NO_MODEL }, async () => {
   provider = timeout;
   await strip();
   now += MINUTE;
@@ -257,7 +258,7 @@ test('a minute later one call tests it: a failure closes it again, an answer ope
   assert.strictEqual(calls, 2, 'one failure after a recovery does not stop the next venue');
 });
 
-test('one dropped call does not cost the strip its events', async () => {
+test('one dropped call does not cost the strip its events', { skip: NO_MODEL }, async () => {
   provider = async (n) => {
     if (n === 1) return timeout();
     return { ok: true, status: 200, json: async () => ({}) };
@@ -285,7 +286,7 @@ test('one dropped call does not cost the strip its events', async () => {
   assert.strictEqual(calls, 3);
 });
 
-test('a Ticketmaster that only fails the wide question still answers every hour', async () => {
+test('a Ticketmaster that only fails the wide question still answers every hour', { skip: NO_MODEL }, async () => {
   asked = [];
   const wide = (q) => Date.parse(q.get('endDateTime')) - Date.parse(q.get('startDateTime')) > 4 * HOUR;
   provider = async () => (wide(asked[asked.length - 1]) ? status(503)() : { ok: true, status: 200, json: async () => ({}) });
@@ -354,7 +355,7 @@ test('hours another strip brought meanwhile are not bought again after a failure
   assert.strictEqual(calls, 2);
 });
 
-test('a strip Ticketmaster rejects is not asked twice as a strip', async () => {
+test('a strip Ticketmaster rejects is not asked twice as a strip', { skip: NO_MODEL }, async () => {
   provider = async (n) => (n === 1 ? status(400)() : { ok: true, status: 200, json: async () => ({}) });
   asked = [];
   const out = await strip();
@@ -372,7 +373,7 @@ test('a question Ticketmaster rejects says nothing about the next venue', async 
   assert.strictEqual(calls, 4, 'four places, four questions');
 });
 
-test('a body nobody can read counts as a failure, so it stops the strip like one', async () => {
+test('a body nobody can read counts as a failure, so it stops the strip like one', { skip: NO_MODEL }, async () => {
   provider = listing([null]);
   const out = await strip();
   assert.strictEqual(calls, 2, `unreadable answers: ${calls} calls`);
@@ -387,7 +388,7 @@ test('a body nobody can read counts as a failure, so it stops the strip like one
   assert.strictEqual(calls, 1, 'the wide call was the second failure in a row');
 });
 
-test('a 200 that is not a listing is a failure, not 24 empty hours', async () => {
+test('a 200 that is not a listing is a failure, not 24 empty hours', { skip: NO_MODEL }, async () => {
   for (const body of ['maintenance', null, [], { _embedded: { events: 'soon' } }]) {
     __resetEventBudget();
     provider = async () => ({ ok: true, status: 200, json: async () => body });
@@ -425,7 +426,7 @@ test('a time nobody can read is not held against Ticketmaster or charged', async
   assert.strictEqual((await getNearbyEvents(34, -80, new Date(now))).observed, true, 'the next real question is asked');
 });
 
-test('a single hour that fails late does not replace the answer its strip brought', async () => {
+test('a single hour that fails late does not replace the answer its strip brought', { skip: NO_MODEL }, async () => {
   // The card's own pair: the current hour and the strip, started together.
   let failLate;
   provider = () => new Promise((resolve) => { failLate = () => resolve({ ok: false, status: 503, json: async () => ({}) }); });
@@ -459,7 +460,7 @@ test('a single hour that fails late does not replace the answer its strip brough
   assert.strictEqual((await eventAt(START)).nearestName, 'On now', 'one hour, one answer');
 });
 
-test('an event with no start time is on for its own evening, not for every hour of the strip', async () => {
+test('an event with no start time is on for its own evening, not for every hour of the strip', { skip: NO_MODEL }, async () => {
   const undated = (extra) => show('Doors TBA', { localDate: '2026-12-18' }, extra);
   provider = listing([undated({ timezone: 'America/New_York' })]);
   await strip();
@@ -481,7 +482,7 @@ test('an event with no start time is on for its own evening, not for every hour 
   assert.strictEqual((await eventAt(seven)).hasEvent, false, 'with no zone it is left out');
 });
 
-test('when the page fills up, one more wide call starts where it ended', async () => {
+test('when the page fills up, one more wide call starts where it ended', { skip: NO_MODEL }, async () => {
   // 200 shows, the last of them five hours in: the page ran out there, and that
   // hour may have more shows than it listed.
   const page = (most, last) => Array.from({ length: 200 }, (_, i) => show(`Show ${i}`, at(START + (i < 199 ? most : last))));
@@ -507,7 +508,7 @@ test('when the page fills up, one more wide call starts where it ended', async (
   assert.strictEqual(calls, 25);
 });
 
-test('wide questions that fail on their own never stop the single hours', async () => {
+test('wide questions that fail on their own never stop the single hours', { skip: NO_MODEL }, async () => {
   const wide = (q) => Date.parse(q.get('endDateTime')) - Date.parse(q.get('startDateTime')) > 4 * HOUR;
   const onlyHours = async () => (wide(asked[asked.length - 1]) ? status(503)() : { ok: true, status: 200, json: async () => ({}) });
   const ahead = (venue) => mlPredictor.prefetchStripEvents(venue, new Date(now).getHours(), 24, new Date(now));

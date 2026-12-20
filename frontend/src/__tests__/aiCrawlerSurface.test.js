@@ -328,11 +328,12 @@ describe('the handler', () => {
 // ───────────────────────────────────────────────────────────────────────────
 describe('llms.txt stays true to the shipped model', () => {
   const llms = read(path.join(FRONTEND, 'public', 'llms.txt'));
-  const meta = JSON.parse(read(path.join(
-    FRONTEND, '..', 'backend', 'scripts', 'ml', 'models', 'model_metadata.json'
-  )));
+  // The trained model is not in every checkout.
+  const META = path.join(FRONTEND, '..', 'backend', 'scripts', 'ml', 'models', 'model_metadata.json');
+  const meta = fs.existsSync(META) ? JSON.parse(read(META)) : null;
+  const modelTest = meta ? test : test.skip;
 
-  test('the five crowd-model figures match model_metadata.json', () => {
+  modelTest('the five crowd-model figures match model_metadata.json', () => {
     // Re-recorded 2026-11-28 from 3.0.0-starling's metadata (2.8.0's were
     // 3,533,480 rows, 367,007 held out, 31 cities and 104 signals, and
     // v2.6.0's 1,934,988, 395,464, 30 and 106; llms.txt gives those as the
@@ -354,7 +355,7 @@ describe('llms.txt stays true to the shipped model', () => {
   const GENERATED_TRAINING_READINGS = 1323204;
   const MIAMI_REAL = 9912;
   const MIAMI_GENERATED = 29840;
-  test("the model's size, the corpus split and the point gate's rows match model_metadata.json", () => {
+  modelTest("the model's size, the corpus split and the point gate's rows match model_metadata.json", () => {
     const flat = llms.replace(/\s+/g, ' ');
     const by = meta.training_metrics_by_population;
     expect(meta.best_params.n_estimators).toBe(2000);
@@ -373,6 +374,7 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/verified live readings/);
     expect(meta.ship_gate.realtime_rows).toBe(MIAMI_REAL);
     expect(Object.keys(meta.ship_gate.per_city)).toEqual(['miami']);
+    expect(meta.ship_gate.band_gate.status).toBe('set_aside');
     expect(MIAMI_REAL + MIAMI_GENERATED).toBe(39752);
     expect(flat).toContain(`the ${MIAMI_REAL.toLocaleString('en-US')} realtime rows among them that have a usable curve, all of them real live readings in Miami from September 5 to October 12, 2026.`);
   });
@@ -380,7 +382,6 @@ describe('llms.txt stays true to the shipped model', () => {
   // Report the measured agreement, version and population, with the scope visible.
   test('the November provider benchmark is stated directly with its measurement scope', () => {
     const flat = llms.replace(/\s+/g, ' ');
-    expect(meta.ship_gate.band_gate.status).toBe('set_aside');
     expect(flat).toContain("Starling 2.8.0 reached 96% accuracy on the November provider-data benchmark (96.2% within 10 points on 712,165 readings from November 12 to 25, 2026 in six cities, scored against the provider's readings).");
     expect(flat).toContain('Published on November 26, 2026, that provider-data benchmark passed all eight tests of a gate fixed in advance.');
     expect(flat).toContain('The other provider-data benchmark scores were 94.3% within 10 points across 31 cities, and 87.1% and 84.5% across those 31 cities in replays without a fresh reading (88.2% and 86.3% in the six gate cities).');
@@ -452,11 +453,13 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/held out from September/);
   });
 
+  modelTest('the model reads the offset the crowd sentences describe', () => {
+    expect(meta.feature_names).toContain('recent_offset');
+  });
+
   test('the crowd sentences limit live readings to the venues and the weeks Flock had them', () => {
     const flat = llms.replace(/\s+/g, ' ');
     expect(flat).not.toMatch(/Each venue's number/);
-    // The sentence is true of an artifact that reads the offset as an input.
-    expect(meta.feature_names).toContain('recent_offset');
     expect(flat).toContain("Where Flock knows a venue's usual pattern, the number starts from Starling's forecast: that pattern plus Starling's prediction of how far each hour will move from it. One of Starling's inputs is how far a venue's readings from Flock's data provider over the last four weeks ran above or below that pattern, and that input is empty today: the readings the provider sent from October 23, 2026 on were made from its own weekly forecast, so Flock set them aside, and none has come in since November 25, 2026. A place Flock has no pattern for yet gets an estimate from what is typical for its kind.");
     expect(flat).not.toMatch(/runs? out by late December/);
     expect(flat).not.toMatch(/live readings from the last four weeks|For a venue Flock read live/);
@@ -473,7 +476,7 @@ describe('llms.txt stays true to the shipped model', () => {
   });
 
   // A version string is a claim like any other.
-  test('llms.txt credits the model version and training date that actually shipped', () => {
+  modelTest('llms.txt credits the model version and training date that actually shipped', () => {
     const version = meta.model_version.replace(/-starling$/i, '');
     expect(llms).toContain(`version ${version} "Starling"`);
 
@@ -484,7 +487,7 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(llms).toContain(`as of the ${stamp} training run`);
   });
 
-  test('the holdout cities named are the ones in the metadata, disjoint from training', () => {
+  modelTest('the holdout cities named are the ones in the metadata, disjoint from training', () => {
     expect(meta.evaluation.holdout_cities.sort()).toEqual(['barcelona', 'miami', 'tokyo']);
     expect(llms).toContain('Barcelona, Miami, and Tokyo');
     for (const c of meta.evaluation.holdout_cities) {

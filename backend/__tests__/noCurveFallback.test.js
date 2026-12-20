@@ -47,6 +47,7 @@ delete process.env.ML_SHIP_GATE_OVERRIDE;
 for (const k of ['CROWD_NO_CURVE_FALLBACK', 'CROWD_SERVE_MODE', 'CROWD_NOWCAST_ENABLED']) delete process.env[k];
 
 const { test } = require('node:test');
+if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');

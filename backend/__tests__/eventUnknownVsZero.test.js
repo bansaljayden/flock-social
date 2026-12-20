@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const { NO_MODEL } = require('./helpers/trainedModel');
 
 // No live upstream: with no key, getNearbyEvents answers observed:false with
 // reason 'no_api_key', which is exactly the state under test.
@@ -51,7 +52,7 @@ const OBSERVED_QUIET = {
 };
 
 
-test('an unobserved lookup fills the event slots the way a quiet night does, and that is the decision', async () => {
+test('an unobserved lookup fills the event slots the way a quiet night does, and that is the decision', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   const quiet = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, OBSERVED_QUIET, {}, 50, {});
   for (const reason of ['no_api_key', 'budget_exhausted', 'provider_error', 'timeout', 'lookup_failed']) {
@@ -64,7 +65,7 @@ test('an unobserved lookup fills the event slots the way a quiet night does, and
   }
 });
 
-test('the placeholders on an unobserved shape never reach the vector as numbers', async () => {
+test('the placeholders on an unobserved shape never reach the vector as numbers', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   // A shape that says observed:false while still carrying figures.
   const map = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, {
@@ -81,7 +82,7 @@ test('the placeholders on an unobserved shape never reach the vector as numbers'
   assert.strictEqual(map.etype_sports, 0);
 });
 
-test('an observed event still lands in the vector unchanged', async () => {
+test('an observed event still lands in the vector unchanged', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   const map = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, {
     observed: true, unavailableReason: null,
@@ -96,7 +97,7 @@ test('an observed event still lands in the vector unchanged', async () => {
   assert.strictEqual(map.large_event_nearby, 1);
 });
 
-test('a shape with no observed flag keeps its numbers: the vector fires on a stated failure, not on a missing field', async () => {
+test('a shape with no observed flag keeps its numbers: the vector fires on a stated failure, not on a missing field', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
   // The opposite polarity to ownerReportContext, on purpose.
   const map = mlInternals.buildFeatureMap(VENUE, WEATHER, TS, {
@@ -108,7 +109,7 @@ test('a shape with no observed flag keeps its numbers: the vector fires on a sta
 });
 
 
-test('a prediction made without an event lookup says so, names the reason, and pays for it', async () => {
+test('a prediction made without an event lookup says so, names the reason, and pays for it', { skip: NO_MODEL }, async () => {
   const ready = await mlPredictor.init();
   const r = await mlPredictor.predictBusyness(VENUE, WEATHER, TS);
 
@@ -156,7 +157,7 @@ test('the hourly strip states the event provenance on every entry, not just the 
   }
 });
 
-test('an observed strip says observed, so the flag distinguishes rather than always warning', async () => {
+test('an observed strip says observed, so the flag distinguishes rather than always warning', { skip: NO_MODEL }, async () => {
   // The other polarity, and the reason it is here: a fix that hardcoded false would pass
   // the test above.
   const listed = { ...VENUE, place_id: 'observed-strip-venue', location: { latitude: 41.88, longitude: -87.63 } };
@@ -194,7 +195,7 @@ test('a strip hour whose prediction threw still states that nothing was checked'
   }
 });
 
-test('the exception exit of predictBusyness states the provenance the three rule engine exits already did', async () => {
+test('the exception exit of predictBusyness states the provenance the three rule engine exits already did', { skip: NO_MODEL }, async () => {
   const beforeLookup = { ...VENUE, get location() { throw new Error('coords'); } };
   const r1 = await mlPredictor.predictBusyness(beforeLookup, WEATHER, TS);
   assert.strictEqual(r1.predictionMethod, 'rule_engine_fallback');
