@@ -453,7 +453,7 @@ export default function BirdiePanel({
                         // crowd row; a number derived from the venue's name is a lie, not
                         // a design.
                         const crowd = typeof v.crowd === 'number' ? v.crowd : null;
-                        const crowdColor = crowd == null ? null : crowd > 84 ? 'var(--accent-red-text)' : crowd > 39 ? '#B45309' : 'var(--accent-green-text)';
+                        const crowdColor = crowd == null ? null : crowd > 84 ? 'var(--accent-red-text)' : crowd > 39 ? 'var(--accent-amber-text)' : 'var(--accent-green-text)';
                         const crowdBar = crowd == null ? null : crowd > 84 ? '#EF4444' : crowd > 39 ? '#F59E0B' : '#22C55E';
                         // photo_url is a proxy ref path from the backend — the
                         // old place-id URL never resolved (proxy takes ?ref=).

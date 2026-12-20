@@ -298,9 +298,10 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
     perPersonImpact = 1.5;
   }
 
+  // `color` paints the dot, `ink` the words.
   // Open venues — group size doesn't matter
   if (category === 'open') {
-    return { text: 'No issues for groups', color: '#22C55E', icon: 'check' };
+    return { text: 'No issues for groups', color: '#22C55E', ink: 'var(--accent-green-text)' };
   }
 
   // Time pressure — peak hours make groups harder to seat
@@ -323,16 +324,16 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
 
   // Ticketed venues — simpler messaging
   if (category === 'ticketed') {
-    if (size >= 6) return { text: 'Book ahead for group', color: '#F59E0B', icon: 'clock' };
-    return { text: 'Buy tickets anytime', color: '#22C55E', icon: 'check' };
+    if (size >= 6) return { text: 'Book ahead for group', color: '#F59E0B', ink: 'var(--accent-amber-text)' };
+    return { text: 'Buy tickets anytime', color: '#22C55E', ink: 'var(--accent-green-text)' };
   }
 
-  if (effectiveLoad < 40) return { text: 'Walk right in', color: '#22C55E', icon: 'check' };
-  if (effectiveLoad < 55) return { text: 'Should be fine', color: '#22C55E', icon: 'check' };
-  if (effectiveLoad < 70) return { text: 'Might wait briefly', color: '#F59E0B', icon: 'clock' };
-  if (effectiveLoad < 85) return { text: 'Expect a wait', color: '#F59E0B', icon: 'clock' };
-  if (effectiveLoad < 95) return { text: category === 'fine_dining' || size >= 5 ? 'Reservation needed' : 'Call ahead recommended', color: '#EF4444', icon: 'alert' };
-  return { text: 'Reservation needed', color: '#EF4444', icon: 'alert' };
+  if (effectiveLoad < 40) return { text: 'Walk right in', color: '#22C55E', ink: 'var(--accent-green-text)' };
+  if (effectiveLoad < 55) return { text: 'Should be fine', color: '#22C55E', ink: 'var(--accent-green-text)' };
+  if (effectiveLoad < 70) return { text: 'Might wait briefly', color: '#F59E0B', ink: 'var(--accent-amber-text)' };
+  if (effectiveLoad < 85) return { text: 'Expect a wait', color: '#F59E0B', ink: 'var(--accent-amber-text)' };
+  if (effectiveLoad < 95) return { text: category === 'fine_dining' || size >= 5 ? 'Reservation needed' : 'Call ahead recommended', color: '#EF4444', ink: 'var(--accent-red-text)' };
+  return { text: 'Reservation needed', color: '#EF4444', ink: 'var(--accent-red-text)' };
 }
 
 // The forecast panel, drawn by the card below and by the venue sheet
@@ -652,7 +653,7 @@ export function CrowdForecastPanel({
                       <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>The {cd.ownerReport.noun || 'venue'} says {cd.ownerReport.percent}%.</span>
                     )}
                     {Math.abs(cd.calibration.predictionDrift) > 15 && (
-                      <span style={{ fontSize: 'var(--t-meta)', padding: '1px 6px', borderRadius: 'var(--r-sm)', backgroundColor: cd.calibration.predictionDrift > 0 ? 'rgba(239,68,68,0.1)' : 'rgba(34,197,94,0.1)', color: cd.calibration.predictionDrift > 0 ? colors.red : '#16a34a', fontWeight: '500' }}>
+                      <span style={{ fontSize: 'var(--t-meta)', padding: '1px 6px', borderRadius: 'var(--r-sm)', backgroundColor: cd.calibration.predictionDrift > 0 ? 'rgba(239,68,68,0.1)' : 'rgba(34,197,94,0.1)', color: cd.calibration.predictionDrift > 0 ? colors.redText : 'var(--accent-green-text)', fontWeight: '500' }}>
                         {cd.calibration.predictionDrift > 0 ? 'Trending busier than expected' : 'Trending quieter than expected'}
                       </span>
                     )}
@@ -757,7 +758,7 @@ export function CrowdForecastPanel({
                     return (
                       <>
                         <div style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: admission.color, flexShrink: 0 }} />
-                        <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: admission.color }}>{admission.text}</span>
+                        <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: admission.ink }}>{admission.text}</span>
                         <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>({partySize})</span>
                         <button className="hit44" onClick={() => setPartySize(null)} style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline', marginLeft: 'auto' }}>Change</button>
                       </>

@@ -352,7 +352,7 @@ const VenueDetailSheet = ({
                     {venueDetailModal.opening_hours && (
                       <div style={{ flex: 1, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '10px', textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
                         <div style={{ marginBottom: '2px' }}>{Icons.clock(openTile.open ? colors.steel : colors.red, 18)}</div>
-                        <p data-open-tile="true" style={{ fontSize: 'var(--t-meta)', color: openTile.open ? colors.steel : colors.red, fontWeight: '500', margin: 0 }}>{openTile.text}</p>
+                        <p data-open-tile="true" style={{ fontSize: 'var(--t-meta)', color: openTile.open ? colors.steel : colors.redText, fontWeight: '500', margin: 0 }}>{openTile.text}</p>
                       </div>
                     )}
                   </div>

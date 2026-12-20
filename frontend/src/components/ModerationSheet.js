@@ -177,8 +177,8 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
               <RowIcon glyph={Icons.flag} color="var(--text-primary)" /> Report {reportingContent ? noun : who}
             </button>
             {userId && (
-              <button style={{ ...sheetBtn, color: '#EF4444' }} onClick={() => setMode('block')}>
-                <RowIcon glyph={Icons.ban} color="#EF4444" /> Block {who}
+              <button style={{ ...sheetBtn, color: 'var(--accent-red-text)' }} onClick={() => setMode('block')}>
+                <RowIcon glyph={Icons.ban} color="var(--accent-red-text)" /> Block {who}
               </button>
             )}
             <button style={{ ...sheetBtn, borderBottom: 'none', justifyContent: 'center', color: 'var(--text-secondary)' }} onClick={onClose}>Cancel</button>
