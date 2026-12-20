@@ -116,6 +116,45 @@ test('an event on Plans can be changed, and a save that fails keeps what was typ
   expect(errors).toEqual([]);
 });
 
+test.describe('a plan started from an event', () => {
+  test.use({ geolocation: { latitude: 40.6259, longitude: -75.3705 }, permissions: ['geolocation'] });
+
+  test('takes the name of the event it is for now, and its venue can come off', async ({ page }) => {
+    const day = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+    const event = (id, name, hall) => ({
+      id, name, category: 'concert', date: day, time: '20:00:00', datetime_utc: null, venue_name: hall, venue_address: '1 Elm St, Bethlehem, PA', location: { latitude: 40.62, longitude: -75.37 }, image_url: null, price_range: null, url: null,
+    });
+    await page.route((url) => url.pathname === '/api/events/featured', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events: [event('e1', 'Jazz Night', 'Blue Hall'), event('e2', 'Comedy Hour', 'Red Room')], total: 2 }),
+    }));
+    const errors = await land(page, 'planevent');
+    const name = page.locator('#flock-name-input');
+    const startFrom = async (title) => {
+      await page.getByRole('button', { name: 'Discover', exact: true }).click();
+      await page.getByRole('button', { name: 'Events and friends' }).click();
+      await page.getByRole('button', { name: 'Events', exact: true }).click();
+      const card = page.locator('div', { has: page.getByRole('heading', { name: title }) }).last();
+      await card.locator('xpath=ancestor-or-self::div[.//button][1]').getByRole('button', { name: 'Start Flock' }).click();
+      await expect(name).toBeVisible({ timeout: 20_000 });
+    };
+
+    await startFrom('Jazz Night');
+    await expect(name).toHaveValue('Jazz Night');
+    await page.getByRole('main').getByRole('button', { name: 'Back', exact: true }).click();
+    await startFrom('Comedy Hour');
+    await expect(name).toHaveValue('Comedy Hour');
+    await expect(page.getByText('Which day?')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Remove Red Room' }).click();
+    await expect(name).toHaveValue('');
+    await expect(page.getByText('Which day?')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Browse venues/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
 test('the keyboard does not cover the Plans form', async ({ page }) => {
   const errors = await land(page, 'planskeys');
   await page.getByRole('button', { name: 'Plans', exact: true }).click();
