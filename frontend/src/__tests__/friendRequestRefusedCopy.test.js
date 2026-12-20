@@ -57,5 +57,5 @@ test('the three callers read the error the way this relies on', () => {
   // A first message to a stranger, which carries the request: its own fallback.
   expect(app).toMatch(/await sendFriendRequest\(userId, \{ message: payload\.text, client_id: payload\.client_id \}\);[\s\S]{0,2600}showToast\(userMessage\(err, "That message didn't send\. Tap it to retry\."\), 'error'\);/);
   // And the not-connected strip in a DM.
-  expect(read('screens', 'DmDetail.js')).toMatch(/await sendFriendRequest\(selectedDmId\);[\s\S]{0,200}showToast\(userMessage\(err, "That request didn't send\. Try again\."\), 'error'\);/);
+  expect(read('screens', 'DmDetail.js')).toMatch(/await sendFriendRequest\(selectedDmId\);[\s\S]{0,200}showToast\(userMessage\(err, FRIEND_REQUEST_REFUSED\), 'error'\);/);
 });
