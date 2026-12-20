@@ -14,6 +14,7 @@ import { crowdLabelFor } from '../../lib/crowd';
 import { TABLE_PARTY_DEFAULT } from '../../lib/tableSummaries';
 import { tableCompactText } from '../venue/TableAvailability';
 import { loadMapEngine } from './mapEngine';
+import { createMapRecovery } from './mapRecovery';
 import { keylessBasemapStyle, KEYLESS_BASEMAP_ALLOWED } from './keylessBasemap';
 import { scrubUrlTokens } from '../../lib/scrubUrlTokens';
 import { buildFlockStyle, satelliteStyleUrl } from './flockStyle';
@@ -394,7 +395,7 @@ export const googleMarkBottom = (noticeHeight, bottomLeftClear) => Math.max(
   bottomLeftClear ? bottomLeftClear + 8 : 0,
 );
 
-const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, fitRequest = null }) => {
+const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, onRebuild = null, fitRequest = null }) => {
   const mapRef = useRef(null);
   const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
   const mapInstanceRef = useRef(null);
@@ -424,6 +425,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   const [keyRefused, setKeyRefused] = useState(false);
   const keyRefusedRef = useRef(false);
   const keyProbeAtRef = useRef(0);
+  // What a dropped connection left out of the map, and the asking again for it.
+  const recoveryRef = useRef(null);
   // Counts style swaps. A recovery reload stands down when a newer swap has
   // started, so it never cancels a style still on its way in.
   const styleSwapRef = useRef(0);
@@ -775,6 +778,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         return;
       }
       if (ipView && typeof onIpStartView === 'function') onIpStartView(ipView);
+      const recovery = createMapRecovery(map);
+      recoveryRef.current = recovery;
       // Without a listener, MapLibre surfaces style/tile load errors (bad key, network)
       // rather than failing quietly.
       map.on('error', (e) => {
@@ -786,6 +791,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         const refuse = () => {
           if (cancelled) return;
           keyRefusedRef.current = true;
+          recovery.stop();
           setKeyRefused(true);
           setMapFailed(true);
         };
@@ -798,7 +804,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
             .then((r) => { if (r.status === 401 || r.status === 403) refuse(); })
             .catch(() => {});
         }
+        if (!keyRefusedRef.current) recovery.missed(e);
       });
+      map.on('idle', recovery.settled);
       failTimer = setTimeout(() => { if (!mapLoadedRef.current) setMapFailed(true); }, 12000);
       map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 
@@ -875,6 +883,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         hideBasemapTwins(map, venuesRef.current, mapIsDarkRef.current);
         mapLoadedRef.current = true;
         setMapReady(true);
+        // It may have arrived after the 12 seconds that called it failed.
+        setMapFailed(false);
         // A refused key leaves the basemap empty even though 'load' fired; the
         // failure panel stays up (keyRefused) rather than pins over nothing.
       });
@@ -983,6 +993,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       clearTimeout(overlapTimer);
       clearTimeout(crowdTimer);
       if (permStatus && onPermChange) permStatus.removeEventListener('change', onPermChange);
+      if (recoveryRef.current) recoveryRef.current.stop();
+      recoveryRef.current = null;
       const map = mapInstanceRef.current;
       if (!map) return;
       markersRef.current.forEach(({ marker }) => marker.remove());
@@ -1003,6 +1015,26 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---------- the connection or the screen comes back ----------
+  const neverOpened = BASEMAP_AVAILABLE && mapFailed && !mapReady && !keyRefused;
+  const wasVisibleRef = useRef(mapVisible);
+  useEffect(() => {
+    const again = () => {
+      if (document.hidden || !mapVisible) return;
+      if (neverOpened) { if (onRebuild) onRebuild(); }
+      else if (recoveryRef.current) recoveryRef.current.askNow();
+    };
+    const cameBack = mapVisible && !wasVisibleRef.current;
+    wasVisibleRef.current = mapVisible;
+    if (cameBack) again();
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [mapVisible, neverOpened, onRebuild]);
+
   /* setStyle throws away every source and layer the app added, so anything Flock owns has
      to go back on afterwards. */
   const rehydrateAfterStyleSwap = useCallback((map) => {
@@ -1021,10 +1053,10 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         // The key works again, but the failed sources stay failed through a diff, so the
         // style is reloaded whole.
         keyRefusedRef.current = false;
-        if (typeof map.reloadStyle !== 'function') { setKeyRefused(false); return; }
+        if (typeof map.reloadStyle !== 'function') { setKeyRefused(false); setMapFailed(false); return; }
         map.once('styledata', () => rehydrateAfterStyleSwap(map));
         map.once('idle', () => {
-          if (!keyRefusedRef.current && mapInstanceRef.current === map) setKeyRefused(false);
+          if (!keyRefusedRef.current && mapInstanceRef.current === map) { setKeyRefused(false); setMapFailed(false); }
         });
         map.reloadStyle(current);
       };
@@ -1535,6 +1567,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       {((!mapReady && mapFailed) || keyRefused) && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 10, backgroundColor: mapIsDark ? MAP_GROUND.dark : MAP_GROUND.light, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '500', margin: 0 }}>The map could not load. Search still works.</p>
+          {BASEMAP_AVAILABLE && onRebuild && (
+            <button type="button" className="hit44" onClick={onRebuild} style={{ marginTop: '12px', minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+          )}
         </div>
       )}
       {!mapReady && !mapFailed && (
@@ -1791,4 +1826,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   );
 });
 
-export default MapLibreMapView;
+// "Try again" builds a new map in a new box, so nothing of the one that failed is left behind.
+const MapLibreMapViewWithRetry = (props) => {
+  const [attempt, setAttempt] = useState(0);
+  const rebuild = useCallback(() => setAttempt((n) => n + 1), []);
+  return <MapLibreMapView key={attempt} {...props} onRebuild={rebuild} />;
+};
+
+export default MapLibreMapViewWithRetry;
