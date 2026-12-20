@@ -88,7 +88,8 @@ describe('primeBootReads and takeBootRead', () => {
   test('each Nest loader takes its read at its first call only', () => {
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
     for (const [key, fn] of [['trustedContacts', 'getTrustedContacts'], ['userStats', 'getUserStats'], ['pendingRequests', 'getPendingRequests'], ['myAvailability', 'getMyAvailability'], ['friendsAvailability', 'getFriendsAvailability'], ['entitlements', 'getEntitlements'], ['profile', 'getUserProfile'], ['blocks', 'getBlockedUsers']]) {
-      expect(app.split(`(takeBootRead('${key}') || ${fn}())`).length - 1).toBe(1);
+      expect(app.split(`takeBootRead('${key}') || ${fn}()`).length - 1).toBe(1);
+      expect(app.split(`takeBootRead('${key}')`).length - 1).toBe(1);
     }
   });
 
