@@ -94,7 +94,7 @@ export default function SearchResultsOverlay({
                         type="text"
                         initialValue={venueQuery}
                         onCommit={handleVenueQueryChange}
-                        placeholder="Search restaurants, bars, venues..."
+                        placeholder="Search places"
                         /* A field they can tap is a field they can still search with. */
                         style={{ width: '100%', padding: '12px 40px 12px 38px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: `2px solid ${venueQuery ? colors.navy : colors.borderDefault}`, fontSize: 'var(--t-label)', outline: 'none', boxSizing: 'border-box', transition: 'opacity 0.2s ease', fontWeight: '500' }}
                         autoComplete="off"

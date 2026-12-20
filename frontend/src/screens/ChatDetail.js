@@ -1625,9 +1625,11 @@ export default function ChatDetail({
               style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', padding: '0 2px', border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left' }}
             >
                 <span id="chat-header-name" style={{ maxWidth: '100%', fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontWeight: '600', color: 'white', fontSize: 'var(--t-title)', lineHeight: '1.2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.name}</span>
-                <span id="chat-header-plan-state" style={{ maxWidth: '100%', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '2px', overflow: 'hidden' }}>
-                  {/* Reads the live socket, not a literal. */}
-                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? 'Called off' : 'Still voting'}</span><span aria-hidden="true" style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', flexShrink: 0 }}>·</span><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{connectionState === 'online' ? 'online' : connectionState === 'offline' ? 'offline' : 'reconnecting...'}</span></>}
+                <span id="chat-header-plan-state" style={{ maxWidth: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '5px', height: '17px', lineHeight: '17px', marginTop: '2px', overflow: 'hidden' }}>
+                  {/* Reads the live socket, not a literal. One line high: what does not fit wraps out of
+                      sight whole, so a lost connection is said first and "online" last. */}
+                  {!isTyping && connectionState !== 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', whiteSpace: 'nowrap' }}>{connectionState === 'offline' ? 'offline' : 'reconnecting...'}<span aria-hidden="true"> ·</span></span>}
+                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? 'Called off' : 'Still voting'}</span>{connectionState === 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', display: 'flex', gap: '5px', whiteSpace: 'nowrap' }}><span aria-hidden="true">·</span><span>online</span></span>}</>}
                 </span>
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -1717,7 +1719,7 @@ export default function ChatDetail({
                 type="text"
                 initialValue={chatSearch}
                 onCommit={setChatSearch}
-                placeholder="Search messages in this flock..."
+                placeholder="Search this chat"
                 style={{ width: '100%', padding: '10px 36px 10px 36px', borderRadius: 'var(--r-xl)', border: `2px solid ${chatSearch ? colors.navy : colors.borderDefault}`, fontSize: 'var(--t-label)', outline: 'none', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontWeight: '500', transition: 'border-color 0.2s' }}
                 autoComplete="off"
               />
