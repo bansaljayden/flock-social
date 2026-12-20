@@ -383,8 +383,7 @@ test('Los Angeles, zone from the reporter: 11:59 AM counts, 12:01 PM does not', 
 });
 
 test('a phone zone that does not fit the venue longitude is not the venue clock', async () => {
-  // The reviewer's case: a 9 PM plan in New York, a venue ml_venues has no zone for, and
-  // a phone set to Asia/Riyadh.
+  // A 9 PM plan in New York, at a venue with no known zone, sent from a phone set to Asia/Riyadh.
   state.timezone = null;
   const r = await report('2026-11-07T21:00:00Z', { time_zone: 'Asia/Riyadh', local_day: 6, local_hour: 16 });
   assert.equal(r.status, 201, r.text);

@@ -34,7 +34,7 @@ test.before(async () => {
   });
   await client.connect();
 
-  // The reviewer's database, built exactly.
+  // A database whose search_path starts with a schema of its own.
   await client.query('CREATE SCHEMA migrations');
   await client.query('SET search_path = migrations, public');
   await client.query(`CREATE TABLE migrations.schema_migrations (

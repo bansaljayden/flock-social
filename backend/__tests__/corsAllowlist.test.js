@@ -142,8 +142,6 @@ test('every origin decision in server.js goes through the one predicate', () => 
   );
 });
 
-// Check of 546a734, which moved globalBackstopLimiter above cors because
-// "one request header on any URL bought an unbounded stream of Sentry events".
 test('the refusal carries a 4xx status, so Sentry does not capture it and the handler does not log a stack', async () => {
   const express = require('express');
   const http = require('node:http');
@@ -255,7 +253,6 @@ test('the global error handler answers the refusal itself instead of falling thr
     + 'how the branch stops matching');
 });
 
-// Check of ce3b14c, which is the commit directly above.
 test('an error that declares a 4xx is answered as one, with one line and no stack', async () => {
   const express = require('express');
   const http = require('node:http');

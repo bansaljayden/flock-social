@@ -402,7 +402,7 @@ test('FIXED U7: a plan whose status cannot be read as open keeps the vote and sa
   assertQueriesUnderstood();
 });
 
-test('HELD: taking back a vote you do not have is still a quiet 200 on an open plan', async () => {
+test('taking back a vote you do not have is still a quiet 200 on an open plan', async () => {
   as(1, 'Ava');
   world.members.push({ user_id: 1, status: 'accepted' });
 
@@ -484,7 +484,7 @@ test('FIXED V3: a guest who said out does not count, the way a member who declin
 });
 
 
-test('HELD: one member is one vote, however many times they post and however fast', async () => {
+test('one member is one vote, however many times they post and however fast', async () => {
   as(1, 'Ava'); as(2, 'Bo');
   world.members.push({ user_id: 1, status: 'accepted' }, { user_id: 2, status: 'accepted' });
 
@@ -518,7 +518,7 @@ test('a switched vote takes flockvote:, then the plan\'s row, before it touches 
   assertQueriesUnderstood();
 });
 
-test('HELD: a departed member takes their vote out of the tally with them', async () => {
+test('a departed member takes their vote out of the tally with them', async () => {
   as(1, 'Ava'); as(2, 'Bo');
   world.members.push({ user_id: 1, status: 'accepted' }, { user_id: 2, status: 'accepted' });
   as(2, 'Bo'); await vote('Bo\'s Bar');
@@ -539,7 +539,7 @@ test('HELD: a departed member takes their vote out of the tally with them', asyn
   assertQueriesUnderstood();
 });
 
-test('HELD: a non-member can neither read nor write the tally', async () => {
+test('a non-member can neither read nor write the tally', async () => {
   as(1, 'Ava');
   world.members.push({ user_id: 1, status: 'accepted' });
   as(99, 'Outsider');
@@ -550,7 +550,7 @@ test('HELD: a non-member can neither read nor write the tally', async () => {
   assertQueriesUnderstood();
 });
 
-test('HELD: an INVITED member who has not accepted cannot vote', async () => {
+test('an INVITED member who has not accepted cannot vote', async () => {
   as(1, 'Ava'); as(2, 'Bo');
   world.members.push({ user_id: 1, status: 'accepted' }, { user_id: 2, status: 'invited' });
   as(2, 'Bo');

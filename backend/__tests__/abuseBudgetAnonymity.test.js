@@ -301,7 +301,7 @@ test('ABUSE E2: the LOCK commits the group to the members\' MIN, not a departed 
   assertQueriesUnderstood();
 });
 
-test('HELD: a LOCKED ceiling does not move when someone leaves afterwards', async () => {
+test('a LOCKED ceiling does not move when someone leaves afterwards', async () => {
   // The deliberate exception to recomputing on read.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
   as(1); await submit(70);
@@ -394,7 +394,7 @@ test('ABUSE F: a puppet who submits and leaves cannot lend a flock a third perso
   assertQueriesUnderstood();
 });
 
-test('ABUSE F2: a third account present at the settle is the honest residual, and leaving afterwards changes nothing', async () => {
+test('a third account present at the settle is the honest residual, and leaving afterwards changes nothing', async () => {
   // The puppet has to be in the roster everyone can see when the number is published.
   seedFlock({ creator: 1, members: [1, 2] });
   as(1); await submit(10000);
@@ -464,7 +464,7 @@ test('CLOSED: resubmit-and-difference gets ONE sample, because the first answer 
   assertQueriesUnderstood();
 });
 
-test('NOTED, NOT FIXABLE: one member alone, with no collusion, always learns the band of everyone else\'s minimum', async () => {
+test('one member alone, with no collusion, always learns the band of everyone else\'s minimum', async () => {
   // The documented tradeoff says COLLUDERS learn a band.
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(2); await submit(52.75);
@@ -543,7 +543,7 @@ test('ABUSE H3: the split does not move while the flock is answering, whatever i
   assertQueriesUnderstood();
 });
 
-test('HELD: the split is still published once, by the answer that settles the budget', async () => {
+test('the split is still published once, by the answer that settles the budget', async () => {
   // A flock big enough for the count to be a count still gets it, exactly once, at the
   // moment there is no earlier number to compare it against.
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
@@ -575,7 +575,7 @@ test('ABUSE H4: the settling payload withholds the split in a THREE-member flock
   assertQueriesUnderstood();
 });
 
-test('HELD: the socket fan-out withholds the skip count exactly as the response does', async () => {
+test('the socket fan-out withholds the skip count exactly as the response does', async () => {
   const emitted = [];
   app.set('io', { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) });
   try {
@@ -597,7 +597,7 @@ test('HELD: the socket fan-out withholds the skip count exactly as the response 
 });
 
 
-test('HELD: the raw MIN never reaches the wire on any of the three read paths', async () => {
+test('the raw MIN never reaches the wire on any of the three read paths', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(1); await submit(37.42);
   as(2); await submit(41);
@@ -617,7 +617,7 @@ test('HELD: the raw MIN never reaches the wire on any of the three read paths', 
   assertQueriesUnderstood();
 });
 
-test('HELD: a non-member gets 403 on every route here and learns nothing about the flock', async () => {
+test('a non-member gets 403 on every route here and learns nothing about the flock', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(77);
   for (const [method, path] of [
@@ -636,7 +636,7 @@ test('HELD: a non-member gets 403 on every route here and learns nothing about t
   assertQueriesUnderstood();
 });
 
-test('HELD: an amount can never be read back for another member on any response field', async () => {
+test('an amount can never be read back for another member on any response field', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3] });
   as(2); await submit(12.34);
   as(3); await submit(99);

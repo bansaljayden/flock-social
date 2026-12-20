@@ -368,7 +368,6 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('a different sign-in does not inherit the last one\'s conversation', async () => {
-    // Parallel agents have already put two accounts through one browser on this machine.
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     const first = mount();
     const input = await waitFor(field);
@@ -472,8 +471,6 @@ describe('Roost chat: it accumulates into a conversation', () => {
     window.localStorage.removeItem('flockToken');
   });
 
-  // Two reviews ran the component above in jsdom and found the same two holes
-  // from opposite ends.
   const deferred = () => {
     let settle;
     const promise = new Promise((resolve) => { settle = resolve; });

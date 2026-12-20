@@ -275,7 +275,7 @@ async function requestReset(email) {
   return { res, body };
 }
 
-// FINDING 1 (the reason this endpoint is dangerous): account enumeration.
+// Otherwise anybody could ask this endpoint which addresses have an account.
 test('the answer is byte-for-byte identical whether or not the account exists', async () => {
   reset();
   addPasswordUser({ email: 'real@example.com' });
