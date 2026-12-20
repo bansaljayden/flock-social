@@ -148,7 +148,6 @@ test('a capture cut down to its sheet names nothing above the cut, and its files
 });
 
 test('the page draws all five, one marker per note, and on a phone the numbers match the list', () => {
-  // eslint-disable-next-line global-require
   const Page = require('../website/LandingPage').default;
   const { container, unmount } = render(React.createElement(Page));
   const figs = Array.from(container.querySelectorAll('figure.lp-anno'));

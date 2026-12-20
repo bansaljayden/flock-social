@@ -91,7 +91,6 @@ describe('a vote that did not save', () => {
       voteWritesRef: { current: new Map() },
     };
     const names = Object.keys(scope);
-    // eslint-disable-next-line no-new-func
     const run = new Function(...names, 'flockId', 'newVotes', BODY);
     run(...names.map((n) => scope[n]), 7, tapped);
     await new Promise((r) => setTimeout(r, 0));

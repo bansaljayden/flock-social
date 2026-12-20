@@ -14,7 +14,6 @@ const BAND_OF_ARC = { [GREEN]: 'green', [AMBER]: 'amber', [RED]: 'red' };
 // weekAheadChartLayout.test.js reads the same definition the same way.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 const bandSource = APP.match(/const crowdBandFor = \(score\) => \{[\s\S]*?\n\};/);
-// eslint-disable-next-line no-new-func
 const appCrowdBandFor = bandSource ? new Function(`${bandSource[0]}\nreturn crowdBandFor;`)() : null;
 
 test('Busy is amber on the arc and only Packed is red', () => {

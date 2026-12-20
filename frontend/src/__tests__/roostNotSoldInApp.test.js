@@ -29,13 +29,9 @@ jest.mock('../components/ui/BirdieBird', () => {
   return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
 });
 
-// eslint-disable-next-line import/first
 import VenueDashboard from '../screens/VenueDashboard';
-// eslint-disable-next-line import/first
 import VenueInsightCards from '../components/VenueInsightCards';
-// eslint-disable-next-line import/first
 import VenueAdvisorChat, { clearAdvisorThread } from '../components/VenueAdvisorChat';
-// eslint-disable-next-line import/first
 import { getVenueBillingStatus, openVenuePortal } from '../services/api';
 
 const SRC = path.join(__dirname, '..');
@@ -363,7 +359,6 @@ describe('what the app keeps saying about Roost', () => {
         if (native) inTheApp();
         else delete window.Capacitor;
         const { container, unmount } = dashboard({ venueTab: 'analytics' });
-        // eslint-disable-next-line no-await-in-loop
         await settle();
         expect(screen.getByText('This is not turned on for your venue.')).toBeTruthy();
         expect(container.textContent).not.toMatch(/\$\s?\d|Requires Roost|Upgrade/);
@@ -392,7 +387,6 @@ describe('the App Store build (REACT_APP_PURCHASES=iap), even with no bridge', (
       { venueTier: 'pro', venueProfile: { business_name: 'Hoppers', verification_status: 'verified', tier_notice_window: true, tier_notice_until: '2026-12-01T15:00:00.000Z' } },
     ]) {
       const { container, unmount } = dashboard({ venueTab: 'settings', ...overrides });
-      // eslint-disable-next-line no-await-in-loop
       await settle();
       expect(screen.queryByText('Subscription')).toBeNull();
       expect(screen.queryByRole('button', { name: /Upgrade|See plans|Change or cancel this plan|Manage billing/ })).toBeNull();
@@ -451,7 +445,6 @@ describe('the App Store build (REACT_APP_PURCHASES=iap), even with no bridge', (
     // The function itself, run in an iap build, with no bridge.
     const start = APP.indexOf('const venuePlanPriceLabel = ');
     const src = APP.slice(start, APP.indexOf(';\n', start) + 1);
-    // eslint-disable-next-line no-new-func
     const make = new Function('process', 'isNativeShell', 'VENUE_PLAN_PRICE', `${src}\nreturn venuePlanPriceLabel;`);
     const label = (flag) => make({ env: flag === undefined ? {} : { REACT_APP_PURCHASES: flag } }, () => false, { pro: 99 });
     expect(label(undefined)('pro')).toBe('$99/mo');

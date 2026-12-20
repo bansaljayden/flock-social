@@ -62,7 +62,6 @@ afterEach(() => {
 });
 
 async function tap(data) {
-  // eslint-disable-next-line global-require
   const nav = require('../services/pushNavigation');
   nav.startPushNavigation();
   await flush(); // let the dynamic import attach the notificationActionPerformed listener

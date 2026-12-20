@@ -308,7 +308,6 @@ describe("App.js puts down the composer it holds when the open conversation chan
     const calls = {};
     const scope = {};
     NAMES.forEach((n) => { scope[n] = (v) => { calls[n] = (calls[n] || []).concat([v]); }; });
-    // eslint-disable-next-line no-new-func
     const run = new Function(...NAMES, 'dmSharingLocation', 'threadEpochRef', `return () => ${callbackBody('leaveOpenThread')};`)(
       ...NAMES.map((n) => scope[n]), dmSharingLocation, threadEpochRef,
     );
@@ -376,7 +375,6 @@ describe("App.js puts down the composer it holds when the open conversation chan
     const body = blockFrom(APP, at);
     const ref = { current: null };
     let left = 0;
-    // eslint-disable-next-line no-new-func
     const step = new Function('openThreadRef', 'openThread', 'leaveOpenThread', body);
     return {
       show: (openThread) => step(ref, openThread, () => { left += 1; }),
@@ -418,9 +416,7 @@ describe("App.js puts down the composer it holds when the open conversation chan
     const setShowVotePanel = (v) => { panel = v; };
     const openThreadRef = { current: null };
     const pushVotesForRef = { current: null };
-    // eslint-disable-next-line no-new-func
     const runReset = new Function('openThreadRef', 'openThread', 'leaveOpenThread', reset);
-    // eslint-disable-next-line no-new-func
     const runReapply = new Function('pushVotesForRef', 'openThread', 'setShowVotePanel', reapply);
     const commit = (openThread) => {
       runReset(openThreadRef, openThread, () => setShowVotePanel(false));
@@ -489,7 +485,6 @@ function callbackStatement(name) {
 /** The callback, lifted and built over `scope`, as React would hand it out. */
 function lifted(name, scope) {
   const all = { useCallback: (fn) => fn, ...scope };
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(all), `${callbackStatement(name)}\nreturn ${name};`)(...Object.values(all));
 }
 
@@ -542,7 +537,6 @@ const PICKED_PHOTO = (() => {
     if (!m) throw new Error(`${n} is not declared at module scope in App.js`);
     return m[0];
   });
-  // eslint-disable-next-line no-new-func
   return new Function(`${decls.join('\n')}\nreturn { ${names.join(', ')} };`)();
 })();
 

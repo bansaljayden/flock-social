@@ -17,7 +17,6 @@ const hear = (flocks, data) => {
   let state = flocks;
   let handler = null;
   const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
-  // eslint-disable-next-line no-new-func
   new Function('onFlockInviteResponded', 'setFlocks', `${src}\nreturn unsubResponse;`)(
     (fn) => { handler = fn; return () => {}; }, setFlocks,
   );

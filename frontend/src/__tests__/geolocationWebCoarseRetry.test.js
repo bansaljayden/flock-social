@@ -21,7 +21,6 @@ describe('web geolocation: one coarse retry after a precise failure', () => {
         },
       },
     });
-    // eslint-disable-next-line global-require
     ({ getCurrentPosition, COARSE_RETRY } = require('../services/geolocation'));
   });
 

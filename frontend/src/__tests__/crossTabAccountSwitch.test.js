@@ -211,7 +211,6 @@ test('every page reloads on the switch, not only the app, and nothing signs the 
   const reload = jest.fn();
   const heard = {};
   const fakeWindow = { location: { reload }, addEventListener: (name, fn) => { heard[name] = fn; } };
-  // eslint-disable-next-line no-new-func
   new Function('window', LISTENER_LINE)(fakeWindow);
   expect(Object.keys(heard)).toEqual(['flock-account-switched']);
   heard['flock-account-switched']();

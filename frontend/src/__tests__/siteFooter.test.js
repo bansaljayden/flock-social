@@ -57,7 +57,6 @@ const PAGES = [
 // NOTE: nothing here resets the module registry, for the reason the other
 // suites give: a second copy of React breaks every hook in the first.
 const load = (name) => {
-  // eslint-disable-next-line global-require, import/no-dynamic-require
   return require(`../website/${name}`).default;
 };
 

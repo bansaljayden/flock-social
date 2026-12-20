@@ -14,7 +14,6 @@ jest.mock('@capacitor/geolocation', () => ({
 
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await Promise.resolve();
   }
 };
@@ -27,7 +26,6 @@ describe('a precise request that fails is retried once, coarsely', () => {
     jest.resetModules();
     jest.useFakeTimers();
     window.Capacitor = NATIVE;
-    // eslint-disable-next-line global-require
     ({ getCurrentPosition, COARSE_RETRY } = require('../services/geolocation'));
   });
 

@@ -68,7 +68,6 @@ function loadShutdown({ io, server }) {
   const pool = { end: () => Promise.resolve() };
   const usageStore = { flushNow: () => Promise.resolve() };
   const timerHandles = [...serverSrc.matchAll(/^let (\w+(?:Interval|Kickoff)) = null;/gm)].map((m) => m[1]);
-  // eslint-disable-next-line no-new-func
   new Function(
     'io', 'server', 'pool', 'usageStore', 'console', 'process', ...timerHandles,
     `${body}\nreturn shutdown;`

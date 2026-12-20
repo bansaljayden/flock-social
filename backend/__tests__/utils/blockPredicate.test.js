@@ -84,7 +84,6 @@ function compile(clause) {
   // A shorter one cannot be naming both directions, so it is refused before it is run
   // rather than quietly evaluated.
   assert.ok(pieces.length >= 11, `the block predicate is too short to name two directions: "${clause}"`);
-  // eslint-disable-next-line no-new-func
   return new Function('row', 'a', 'b', `return !!(${pieces.join(' ')});`);
 }
 
@@ -143,7 +142,7 @@ test('blocks: the evaluator above says no to the predicates that got past symmet
     } catch (err) {
       // A clause too short to be two directions is refused before it runs,
       // which is a rejection and counts as one.
-      continue; // eslint-disable-line no-continue
+      continue;
     }
     const wrong = CASES.filter(([row, expected]) => predicate(row, A, B) !== expected);
     assert.ok(wrong.length > 0, `the evaluator accepted "${name}", so it is not measuring anything`);

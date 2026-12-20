@@ -32,7 +32,6 @@ function realAuthLimiterOptions() {
   }
   assert.notStrictEqual(close, -1, 'unbalanced authLimiter options in server.js');
   const literal = SERVER.slice(open, close + 1);
-  // eslint-disable-next-line no-new-func
   return Function('authRoutes', `"use strict"; return (${literal});`)(authRoutes);
 }
 

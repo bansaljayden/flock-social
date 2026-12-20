@@ -15,7 +15,6 @@ function lift(name) {
   return APP.slice(start, end + '\n};'.length);
 }
 
-// eslint-disable-next-line no-new-func
 const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
 
 // Saturday 14 and Sunday 15 November 2026, on this machine's clock.

@@ -12,7 +12,6 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'website', 'LiveDemo.js')
 describe('photoHrefFor', () => {
   let photoHrefFor;
   beforeAll(() => {
-    // eslint-disable-next-line global-require
     ({ photoHrefFor } = require('../website/LiveDemo'));
   });
 

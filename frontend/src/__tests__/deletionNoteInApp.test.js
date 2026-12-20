@@ -171,7 +171,6 @@ describe('a build that sells nothing, unchanged', () => {
   test.each([['on the web', false], ['in the app', true]])('%s, a subscriber or an unknown answer gets the neutral warning', async (_where, native) => {
     if (native) inTheApp();
     for (const state of ['unknown', 'subscriber']) {
-      // eslint-disable-next-line no-await-in-loop
       const { unmount } = await opened(state);
       expect(sheetText()).toContain(NEUTRAL_NOTE);
       expect(sheetText()).not.toMatch(/Flock Pro|flockcorp/);

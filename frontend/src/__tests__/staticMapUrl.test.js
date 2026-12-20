@@ -328,9 +328,7 @@ describe("a plan's venue card", () => {
     const photo = container.querySelector('img[src="https://api.test/photo?ref=1"]');
     expect(photo.getAttribute('height')).toBe('72');
     const address = screen.getByText('125 E 3rd St');
-    // eslint-disable-next-line no-bitwise
     expect(maps[0].compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // eslint-disable-next-line no-bitwise
     expect(maps[0].compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

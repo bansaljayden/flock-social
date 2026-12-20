@@ -20,7 +20,6 @@ function run({ supported = ['paint', 'largest-contentful-paint'] } = {}) {
     disconnect() { this.disconnected = true; }
   };
   window.PerformanceObserver.supportedEntryTypes = supported;
-  // eslint-disable-next-line no-new-func
   new Function(SOURCE)();
 }
 
@@ -89,17 +88,15 @@ test('the loader is plain ES5 that any browser parses', () => {
 jest.mock('../website/LiveDemo', () => ({ __esModule: true, default: () => null }));
 
 describe('before the app has loaded, every way into it is a plain link', () => {
-  // eslint-disable-next-line global-require
   const React = require('react');
-  // eslint-disable-next-line global-require
   const { renderToStaticMarkup } = require('react-dom/server');
   const PAGES = {
-    '/': () => require('../website/LandingPage').default, // eslint-disable-line global-require
-    '/how-it-works': () => require('../website/HowItWorksPage').default, // eslint-disable-line global-require
-    '/about': () => require('../website/AboutPage').default, // eslint-disable-line global-require
-    '/research': () => require('../website/ResearchPage').default, // eslint-disable-line global-require
-    '/flux': () => require('../website/FluxPage').default, // eslint-disable-line global-require
-    '/ai': () => require('../website/AiPage').default, // eslint-disable-line global-require
+    '/': () => require('../website/LandingPage').default,
+    '/how-it-works': () => require('../website/HowItWorksPage').default,
+    '/about': () => require('../website/AboutPage').default,
+    '/research': () => require('../website/ResearchPage').default,
+    '/flux': () => require('../website/FluxPage').default,
+    '/ai': () => require('../website/AiPage').default,
   };
   const ENTRY = /^(open flock|start a plan|create your account|sign in)$/i;
 

@@ -11,7 +11,6 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replac
 const withoutFailedTry = (() => {
   const m = app.match(/const withoutFailedTry = \(messages, text\) => \{[\s\S]*?\n\};/);
   if (!m) throw new Error('withoutFailedTry not found');
-  // eslint-disable-next-line no-new-func
   return new Function(`${m[0]}\nreturn withoutFailedTry;`)();
 })();
 

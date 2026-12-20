@@ -459,7 +459,6 @@ function runInviteHandler(scope) {
     // reaches the toast.
     'userMessage',
   ];
-  // eslint-disable-next-line no-new-func
   const factory = new Function(...names, `return (async () => {${inviteHandlerBody}})();`);
   return factory(...names.map((n) => scope[n]));
 }

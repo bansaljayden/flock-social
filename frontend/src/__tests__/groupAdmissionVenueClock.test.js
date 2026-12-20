@@ -44,7 +44,6 @@ function extractFunction(source, name) {
 }
 
 const SRC = extractFunction(CARD, 'getGroupAdmission');
-// eslint-disable-next-line no-new-func
 const getGroupAdmission = new Function(`${SRC}\nreturn getGroupAdmission;`)();
 
 const stripComments = (src) => src

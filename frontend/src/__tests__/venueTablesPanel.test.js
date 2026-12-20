@@ -63,11 +63,8 @@ jest.mock('../components/ui/BirdieBird', () => {
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
-// eslint-disable-next-line import/first
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
-// eslint-disable-next-line import/first
 import VenueDashboard from '../screens/VenueDashboard';
-// eslint-disable-next-line import/first
 import {
   TABLE_STATE_WORDS,
   clockText,
@@ -80,7 +77,6 @@ import {
   tableHoursChart,
   tablesByLocalHour,
 } from '../lib/venueTables';
-// eslint-disable-next-line import/first
 import {
   TABLES_READ_EVERY_MS,
   TABLE_HOURS_RETRY_EVERY_TURNS,
@@ -704,7 +700,6 @@ describe('tables in use by hour', () => {
     renderTab({ hours: HOURS });
     const board = screen.getByRole('heading', { name: 'Right now' });
     const hoursHeading = screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' });
-    // eslint-disable-next-line no-bitwise
     expect(board.compareDocumentPosition(hoursHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const chart = screen.getByTestId('tables-hours-chart');
     const bars = [...chart.querySelectorAll('[data-hour]')];
@@ -851,7 +846,6 @@ describe('no em dash in anything the tab renders', () => {
 describe('the read loop', () => {
   const flush = async () => {
     for (let i = 0; i < 20; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
       await Promise.resolve();
     }
   };
@@ -985,7 +979,6 @@ describe('the read loop', () => {
     for (const answer of [{}, { tables: 'x' }, null]) {
       const onData = jest.fn();
       const stop = startTablesReading(() => Promise.resolve(answer), onData);
-      // eslint-disable-next-line no-await-in-loop
       await flush();
       expect(onData).toHaveBeenCalledWith(null, OPEN);
       stop();
@@ -1063,7 +1056,6 @@ describe('the read loop', () => {
       for (const bad of [{ ...WEEK, timeZone: '' }, { ...WEEK, timeZone: 7 }, { ...WEEK, timeZone: { id: 'America/New_York' } }, { ...WEEK, timeZone: 'UTC' }, { ...WEEK, timeZone: 'Etc/UTC' }]) {
         const on = jest.fn();
         const r = startTableHoursReading(() => Promise.resolve(bad), on);
-        // eslint-disable-next-line no-await-in-loop
         await flush();
         expect(on).toHaveBeenCalledWith(HOURS, null);
         r.stop();
@@ -1519,7 +1511,6 @@ describe('the Table alerts switch', () => {
       { venueTierKnown: false, ownerTablesSeen: true, ownerTables: LIVE },
     ]) {
       const r = dashboard({ venueTab: 'settings', ...overrides });
-      // eslint-disable-next-line no-await-in-loop
       await settle();
       expect(screen.queryByRole('checkbox', { name: 'Table alerts' })).toBeNull();
       r.unmount();
@@ -1529,7 +1520,6 @@ describe('the Table alerts switch', () => {
   test('reads the stored key the way the server does: only an explicit false is off', async () => {
     for (const [prefs, on] of [[undefined, true], [{}, true], [{ weekly: true }, true], [{ tables: true }, true], [{ tables: false }, false], [{ tables: 'false' }, true]]) {
       const r = dashboard({ venueTab: 'settings', ownerTablesSeen: true, ownerTables: LIVE, venueProfile: { ...ROOST.venueProfile, notification_prefs: prefs } });
-      // eslint-disable-next-line no-await-in-loop
       await settle();
       expect(theSwitch().checked).toBe(on);
       r.unmount();

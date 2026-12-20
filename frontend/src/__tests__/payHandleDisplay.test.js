@@ -92,7 +92,6 @@ function extractDeclaration(source, name) {
   throw new Error(`unterminated declaration for ${name}`);
 }
 
-// eslint-disable-next-line no-new-func
 const { paymentRoutes } = new Function(
   `${extractDeclaration(APP, 'paymentRoutes')}\nreturn { paymentRoutes };`
 )();

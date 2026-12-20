@@ -87,7 +87,6 @@ function extractFunction(source, name) {
 }
 
 function evaluate(chunks, names) {
-  // eslint-disable-next-line no-new-func
   return new Function(`${chunks.join('\n')}\nreturn { ${names.join(', ')} };`)();
 }
 

@@ -63,7 +63,6 @@ describe('a tapped invite lands on the invite', () => {
     const run = (state) => {
       const calls = { setHighlightedInviteId: jest.fn(), setSelectedFlockId: jest.fn(), setCurrentTab: jest.fn(), setCurrentScreen: jest.fn(), showToast: jest.fn(), setPushInviteFlockId: jest.fn() };
       const scope = { ...state, ...calls };
-      // eslint-disable-next-line no-new-func
       new Function(...NAMES, `return ${body};`)(...NAMES.map((n) => scope[n]))();
       return calls;
     };

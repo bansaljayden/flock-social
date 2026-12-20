@@ -44,7 +44,6 @@ jest.mock('@capacitor-firebase/messaging', () => ({
 
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };
@@ -85,9 +84,7 @@ describe('a sign-out with no network keeps owing the token deletion', () => {
     localStorage.setItem('flock_push_token', 'fcm-token-for-this-phone');
     mockFcm.deleteFails = true;
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await flush();
     firebase.unregisterPushToken();
@@ -137,9 +134,7 @@ describe('a sign-out names this device to the server', () => {
   test('the push token rides on POST /api/auth/logout, and the unregister still goes as a second line', async () => {
     localStorage.setItem('flockToken', 'tok-abc');
     localStorage.setItem('flock_push_token', 'fcm-token-for-this-phone');
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await flush();
 
@@ -156,9 +151,7 @@ describe('a sign-out names this device to the server', () => {
   test('the token is handed over once: a later sign-out does not carry it again', async () => {
     localStorage.setItem('flockToken', 'tok-abc');
     localStorage.setItem('flock_push_token', 'fcm-token-for-this-phone');
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await flush();
     firebase.unregisterPushToken();
@@ -174,9 +167,7 @@ describe('a sign-out names this device to the server', () => {
 
   test('a device that never registered sends no push token', async () => {
     localStorage.setItem('flockToken', 'tok-abc');
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await flush();
     firebase.unregisterPushToken();
@@ -201,7 +192,6 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   });
 
   test('an alarm older than the stand-down is refused, and a new alarm from the same person still opens', () => {
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
     const alarm = nav.intentFromData(alarmAt(minutesAgo(10)));
     expect(nav.safetyAlarmWasStoodDown(alarm)).toBe(false);
@@ -219,9 +209,7 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   });
 
   test('the memory is the account\'s: a sign-out sweeps it', () => {
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     nav.noteSafetyStandDown(7, minutesAgo(5));
     expect(localStorage.getItem('flock_sos_stand_downs')).not.toBeNull();
@@ -244,7 +232,6 @@ describe('an SOS alarm tapped after its sender stood down', () => {
 
   // A stand-down calls off the alarms raised before it and never a newer one.
   test('a stand-down calls off an alarm no later than itself, and only one whose time it can read', () => {
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
     const at = '2026-09-25T22:01:02.345Z';
     expect(nav.standDownCovers(at, at)).toBe(true);
@@ -258,7 +245,6 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   test('a stand-down whose time cannot be read is not remembered, so it cannot refuse a newer alarm', () => {
     // It used to be remembered at this device's own "now", which is later than
     // an alarm the server raised a minute ago and every tap on it was refused.
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
     nav.noteSafetyStandDown(7, undefined);
     nav.noteSafetyStandDown(7, 'not a time');
@@ -267,7 +253,6 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   });
 
   test('an alarm whose time cannot be read is not refused: it may be the newer one', () => {
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
     nav.noteSafetyStandDown(7, minutesAgo(5));
     const unstamped = nav.intentFromData({ type: 'safety_alert', fromUserId: '7', fromUserName: 'Ava', toUserId: '42' });

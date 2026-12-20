@@ -77,7 +77,6 @@ describe('a member who accepts live, on the plan screen', () => {
     let state = flocks;
     let handler = null;
     const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
-    // eslint-disable-next-line no-new-func
     new Function('onFlockInviteResponded', 'setFlocks', `${src}\nreturn unsubResponse;`)(
       (fn) => { handler = fn; return () => {}; }, setFlocks,
     );
@@ -112,7 +111,6 @@ describe('somebody else invites more people while the plan is open', () => {
     let state = flocks;
     let handler = null;
     const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
-    // eslint-disable-next-line no-new-func
     new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', src)(
       (fn) => { handler = fn; return () => {}; }, setFlocks, withMoreAsked, { current: blocked },
     );

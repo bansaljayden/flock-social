@@ -208,7 +208,6 @@ async function revokeRefreshFamily(raw, userId) {
 async function pruneExpiredRefreshTokens(batch = REFRESH_PRUNE_BATCH) {
   let total = 0;
   for (;;) {
-    // eslint-disable-next-line no-await-in-loop
     const result = await pool.query(
       `DELETE FROM refresh_tokens
         WHERE id IN (

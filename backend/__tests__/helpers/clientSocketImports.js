@@ -30,7 +30,6 @@ function loadPureModule(rel, wanted) {
   assert.deepStrictEqual(importedNames(src, rel), [],
     `${rel} gained an import, so it can no longer be loaded on its own here`);
   const body = src.replace(/^export /gm, '');
-  // eslint-disable-next-line no-new-func
   return new Function(`${body}\nreturn { ${wanted.join(', ')} };`)();
 }
 

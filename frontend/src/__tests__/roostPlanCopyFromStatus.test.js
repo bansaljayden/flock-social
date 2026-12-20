@@ -9,11 +9,8 @@ jest.mock('../services/api', () => ({
   openVenuePortal: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import { getVenueBillingStatus } from '../services/api';
-// eslint-disable-next-line import/first
 import VenueBillingControl, { VenueBillingStatus, roostPlanPriceLabel } from '../components/venue/VenueBillingControl';
-// eslint-disable-next-line import/first
 import { settleVenueCheckout } from '../lib/venueBillingReturn';
 
 const SRC = path.join(__dirname, '..');

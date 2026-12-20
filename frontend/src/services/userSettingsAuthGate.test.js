@@ -15,9 +15,7 @@ function load({ loggedIn }) {
     getUserSettings: jest.fn(async () => ({ settings: { theme: 'dark' } })),
     updateUserSettings: jest.fn(async () => ({})),
   }));
-  // eslint-disable-next-line global-require
   api = require('./api');
-  // eslint-disable-next-line global-require
   settings = require('./userSettings');
 }
 

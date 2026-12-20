@@ -444,7 +444,6 @@ test('a location email refused by the list is the list working: no lockout alarm
     const r = stubResend();
     const cap = silence();
     try {
-      // eslint-disable-next-line no-loop-func
       await withEnv({ RESEND_API_KEY: 'k' }, async () => {
         const out = await emailService.sendEmail({
           to: address, subject: 'x shared their location with you', html: '<p>x</p>', category: 'location_share',

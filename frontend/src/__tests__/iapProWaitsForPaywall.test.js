@@ -141,7 +141,6 @@ describe('the You tab in the App Store build, with PAYWALL_ENABLED off', () => {
   test('before the entitlements arrive, or after a failed read, the same: nothing about Pro', async () => {
     for (const entitlements of [null, undefined, { error: 'Server error' }]) {
       const { container, unmount } = youTab({ entitlements });
-      // eslint-disable-next-line no-await-in-loop
       await act(async () => {});
       expect(proRow()).toBeNull();
       expect(alertsProButton()).toBeNull();

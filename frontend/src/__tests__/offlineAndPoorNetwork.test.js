@@ -163,7 +163,7 @@ describe('a body that stalls after the headers arrive', () => {
     const pending = rejection(uploadProfileImage(file)).then((e) => { settled = true; return e; });
     // Let the fetch resolve and the reader register its abort listener before the clock
     // moves.
-    const flush = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); }; // eslint-disable-line no-await-in-loop
+    const flush = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); };
     await flush();
     // Past the 15s a plain request() would have given up at, and well past it.
     jest.advanceTimersByTime(30000);
@@ -220,12 +220,12 @@ describe('a slow download is not a failed one', () => {
       signal: opts.signal,
     })));
     const pending = rejection(request('/api/flocks', { retry: false }));
-    const settle = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); }; // eslint-disable-line no-await-in-loop
+    const settle = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); };
     await settle();
     // Ten minutes of wire time, all of it "moving".
     for (let i = 0; i < 60; i += 1) {
       jest.advanceTimersByTime(10000);
-      await settle(); // eslint-disable-line no-await-in-loop
+      await settle();
     }
     const err = await pending;
     jest.useRealTimers();
@@ -246,11 +246,11 @@ describe('a slow download is not a failed one', () => {
     })));
     const file = new File(['x'], 'me.png', { type: 'image/png' });
     const pending = rejection(uploadProfileImage(file));
-    const settle = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); }; // eslint-disable-line no-await-in-loop
+    const settle = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); };
     await settle();
     for (let i = 0; i < 20; i += 1) {
       jest.advanceTimersByTime(60000);
-      await settle(); // eslint-disable-line no-await-in-loop
+      await settle();
     }
     const err = await pending;
     jest.useRealTimers();
@@ -353,9 +353,7 @@ describe('what the app can tell the user', () => {
   });
 
   test('the gate tells api.js before it hides, and starts from the same answer', () => {
-    // eslint-disable-next-line global-require
     const fs = require('fs');
-    // eslint-disable-next-line global-require
     const path = require('path');
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
     const gate = app.slice(app.indexOf('const OfflineGate = () => {'), app.indexOf('<FlockBirdGame />'));

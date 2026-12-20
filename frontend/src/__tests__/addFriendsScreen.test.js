@@ -532,7 +532,6 @@ describe('QR code', () => {
     for (const qr of ['', 'https://www.flockcorp.com/add/FLOCK-KP5ETGZF', 'https://example.com/add/FLOCK-NJQXUGUM', '{"type":"flock_friend","code":"FLOCK-KP5ETGZF"}']) {
       mockQrDrawn.length = 0;
       const { unmount } = draw({ addFriendsTab: 'qr', myFriendCode: 'FLOCK-NJQXUGUM', myFriendCodeQr: qr });
-      // eslint-disable-next-line no-await-in-loop
       await screen.findByTestId('qr');
       expect([qr, mockQrDrawn[mockQrDrawn.length - 1].value]).toEqual([qr, json]);
       unmount();

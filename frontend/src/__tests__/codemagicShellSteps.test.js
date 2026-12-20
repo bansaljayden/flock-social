@@ -83,7 +83,6 @@ const shellTest = RUNNABLE ? test : test.skip;
 const s = (name) => (RUNNABLE ? name : `${name} [${NEEDS_SHELL}]`);
 
 if (!RUNNABLE) {
-  // eslint-disable-next-line no-console
   console.warn(
     `[codemagicShellSteps] ${NEEDS_SHELL}. NOTHING in codemagic.yaml's four shell`
     + ' steps was executed on this run.'

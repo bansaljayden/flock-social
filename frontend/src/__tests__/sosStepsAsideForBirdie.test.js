@@ -15,7 +15,6 @@ test('the SOS button steps aside for Birdie\'s sheets only: closed, or a thread 
   );
   const guard = APP.match(/const SafetyButton = \(\) => (safetyOn && [^\n]*?) && \(\n/);
   expect(guard).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   const shown = (aiChatMode) => !!new Function('safetyOn', 'currentScreen', 'currentTab', 'showSOS', 'aiChatMode', `return (${guard[1]});`)(true, 'main', 'home', false, aiChatMode);
   expect(shown('bubble')).toBe(true);
   expect(shown('inline')).toBe(true);

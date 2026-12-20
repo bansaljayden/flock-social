@@ -1312,7 +1312,6 @@ function emailInstead(userId, data) {
     // Required here, not at the top. emailService pages its own alarms
     // through opsAlert, which sends pushes through this file, and it requires
     // that lazily too: neither file ever needs the other at load time.
-    // eslint-disable-next-line global-require
     const noDeviceEmail = require('./noDeviceEmail');
     if (!noDeviceEmail.KINDS.has(typeOf(data))) return;
     noDeviceEmail.emailInsteadOfPush(userId, data)

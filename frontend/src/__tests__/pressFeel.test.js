@@ -40,7 +40,6 @@ const press = require('../lib/press');
 
 const flush = async () => {
   for (let i = 0; i < 6; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };

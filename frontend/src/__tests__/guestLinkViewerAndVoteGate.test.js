@@ -25,7 +25,6 @@ const PLAN = {
 const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
 describe('GuestInvite: the preview says who is reading, and only the preview', () => {
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
 
   // Every request, with the headers it carried.
@@ -93,7 +92,6 @@ describe('GuestInvite: the preview says who is reading, and only the preview', (
 });
 
 describe('GuestInvite: a vote is for somebody who is going', () => {
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
   const IDENTITY = { guestToken: '11111111-2222-4333-8444-555555555555', name: 'Sam', status: 'out', vote: 'Ramen' };
 

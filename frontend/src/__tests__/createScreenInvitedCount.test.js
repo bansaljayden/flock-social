@@ -126,7 +126,6 @@ test('an answer without the list claims nobody was left out, and the plan is sti
   // that is not the server's echo, and it is not read.
   for (const answer of [{ flock: FLOCK }, { flock: FLOCK, invited_user_ids: null }, { flock: { ...FLOCK, invited_user_ids: [ANA.id] } }]) {
     jest.clearAllMocks();
-    // eslint-disable-next-line no-await-in-loop
     const p = await createWith(answer);
     expect(partlyToasts(p)).toEqual([]);
     expect(p.setSelectedFlockId).toHaveBeenCalledWith(FLOCK.id);

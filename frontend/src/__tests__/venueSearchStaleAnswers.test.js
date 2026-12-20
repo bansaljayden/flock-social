@@ -21,7 +21,6 @@ const SCOPE = [
 function compileSearch(deps) {
   const m = APP.match(/const doVenueSearch = useCallback\((async \(q\) => \{[\s\S]*?\n {2}\}), \[[^\]]*\]\);/);
   expect(m).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   return new Function(...SCOPE, `return (${m[1]});`)(...SCOPE.map((k) => deps[k]));
 }
 

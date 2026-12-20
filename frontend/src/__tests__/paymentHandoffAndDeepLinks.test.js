@@ -138,7 +138,6 @@ function extractFunction(source, name) {
 }
 
 function evaluate(chunks, names) {
-  // eslint-disable-next-line no-new-func
   return new Function(`${chunks.join('\n')}\nreturn { ${names.join(', ')} };`)();
 }
 
@@ -628,7 +627,6 @@ describe('a cold start from a link is routed instead of dropped', () => {
     jest.resetModules();
     mockCap.reset();
     window.Capacitor = { isNativePlatform: () => true };
-    // eslint-disable-next-line global-require
     nav = require('../services/pushNavigation');
   });
 
@@ -734,7 +732,6 @@ describe('the web build asks the native plugin nothing', () => {
     jest.resetModules();
     mockCap.reset();
     delete window.Capacitor;
-    // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');
     nav.startPushNavigation();
     await flush();

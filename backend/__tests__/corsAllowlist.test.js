@@ -276,7 +276,6 @@ test('an error that declares a 4xx is answered as one, with one line and no stac
     log: () => {},
   };
   let handler = null;
-  // eslint-disable-next-line no-new-func
   new Function('app', 'console', 'CORS_REFUSED', serverSrc.slice(start, end))(
     { use: (fn) => { handler = fn; } }, con, marker[1]
   );

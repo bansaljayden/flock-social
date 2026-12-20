@@ -23,7 +23,6 @@ beforeEach(() => {
   window.localStorage.setItem('flockToken', 'tok-abc');
   fetchMock = jest.fn();
   global.fetch = fetchMock;
-  // eslint-disable-next-line global-require
   api = require('./api');
 });
 

@@ -486,7 +486,6 @@ describe('venue and Roost events say whether the surface is used, never which ve
     // greeting rather than padding the refusal rate or landing in unknown.
     for (const mode of ['refusal', 'template', 'phrased', 'advice', 'small_talk']) {
       respondWith(200, { mode, text: 'x' });
-      // eslint-disable-next-line no-await-in-loop
       await api.askAdvisorQuestion('anything');
     }
     await flush();
@@ -499,7 +498,6 @@ describe('the pulse is measured, and its categories cannot be invented', () => {
   test('the three offered statuses and the clear all record', async () => {
     for (const status of ['down', 'maybe', 'not']) {
       respondWith(200, { pulse: { status } });
-      // eslint-disable-next-line no-await-in-loop
       await api.setAvailability({ status, expiresAt: '2026-08-28T08:00:00.000Z' });
     }
     respondWith(200, {});

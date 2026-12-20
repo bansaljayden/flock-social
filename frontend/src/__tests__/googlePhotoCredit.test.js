@@ -670,7 +670,6 @@ describe('the plan screen\'s venue photo is a small thumbnail whose tap opens th
     expect([...column.children].indexOf(ratingRow)).toBe(1);
     // The address follows the rating.
     const address = screen.getByText('125 E 3rd St');
-    // eslint-disable-next-line no-bitwise
     expect(ratingRow.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

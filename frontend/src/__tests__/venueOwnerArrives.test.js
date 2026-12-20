@@ -8,7 +8,6 @@ const PORTAL = read('components', 'auth', 'VenueLoginScreen.js');
 const ONBOARDING = read('screens', 'VenueOnboarding.js');
 
 describe('the mark a venue sign-up leaves', () => {
-  // eslint-disable-next-line global-require
   const { rememberVenueIntent, hasVenueIntent, forgetVenueIntent } = require('../services/venueIntent');
 
   beforeEach(() => window.localStorage.clear());
@@ -81,7 +80,6 @@ describe('a place another owner holds', () => {
 
 describe('a venue profile read that failed', () => {
   const src = APP.slice(APP.indexOf('const venueReadSaysNone ='), APP.indexOf('\n', APP.indexOf('const venueReadSaysNone =')));
-  // eslint-disable-next-line no-new-func
   const venueReadSaysNone = new Function(`${src}; return venueReadSaysNone;`)();
 
   test('only a 404 says an owner has no venue', () => {

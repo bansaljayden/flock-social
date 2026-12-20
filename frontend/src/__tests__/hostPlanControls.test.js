@@ -764,7 +764,6 @@ const CANCEL_BODY = lift('const cancelFlockPlan = useCallback((flockId) => (', '
 const { userMessage } = jest.requireActual('../services/api');
 
 function runCancel(scope, flockId) {
-  // eslint-disable-next-line no-new-func
   const factory = new Function('setFlockStatus', 'setFlocks', 'showToast', 'userMessage', 'flockId', `return (${CANCEL_BODY});`);
   return factory(scope.setFlockStatus, scope.setFlocks, scope.showToast, userMessage, flockId);
 }
@@ -840,7 +839,6 @@ describe('cancelFlockPlan, lifted out of App.js and executed', () => {
 const SAVE_TIME_BODY = lift('const saveFlockEventTime = useCallback(async (flockId, isoString) => {', '\n  }, []);');
 
 function runSaveTime(scope, flockId, iso) {
-  // eslint-disable-next-line no-new-func
   const factory = new Function('setFlockEventTime', 'setFlocks', 'formatEventTime', 'flockId', 'isoString',
     `return (async () => {${SAVE_TIME_BODY}})();`);
   return factory(scope.setFlockEventTime, scope.setFlocks, scope.formatEventTime, flockId, iso);
@@ -906,7 +904,6 @@ function runListener(data, flocks, over = {}) {
     ...over,
   };
   const names = ['flocksRef', 'meRef', 'showToast', 'formatEventTime', 'setFlocks', 'resolveVenuePhoto', 'setPendingFlockInvites', 'refreshFlockRoster', 'data'];
-  // eslint-disable-next-line no-new-func
   const listener = new Function(...names, LISTENER_BODY);
   listener(...names.map((n) => (n === 'data' ? data : scope[n])));
   return scope;
@@ -1020,7 +1017,6 @@ describe('the venue_selected listener, lifted out of App.js and executed', () =>
   function runSelected(data, flocks) {
     const setFlocks = jest.fn();
     const showToast = jest.fn();
-    // eslint-disable-next-line no-new-func
     new Function('setFlocks', 'showToast', 'resolveVenuePhoto', 'data', SELECTED_BODY)(
       setFlocks, showToast, (u) => (u ? `https://api.test${u}` : null), data
     );

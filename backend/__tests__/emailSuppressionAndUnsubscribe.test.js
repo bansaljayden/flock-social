@@ -178,7 +178,6 @@ test('an EMERGENCY walks past every suppression reason, because a bounce is not 
     const r = stubResend();
     const cap = silence();
     try {
-      // eslint-disable-next-line no-loop-func
       await withEnv({ RESEND_API_KEY: 'k' }, async () => {
         emailService.resetClient();
         const blocked = await emailService.sendEmail({
@@ -699,7 +698,6 @@ test('a JSON body with no raw bytes beside it is still the mount bug: a counted 
     __resetServerFaults();
     const cap = silence();
     try {
-      // eslint-disable-next-line no-loop-func
       await withEnv({ RESEND_WEBHOOK_SECRET: `whsec_${WEBHOOK_SECRET_RAW}` }, async () => {
         const res = await signedPost(app, bounced('dead@example.com'));
         assert.strictEqual(res.status, 500, `${what}: answered ${res.status} ${res.text}`);
@@ -722,7 +720,6 @@ function appBehindServerParsers() {
   const app = express();
   app.use(faultMiddleware);
   // Only the image routes read CHAT_IMAGE_MAX_BYTES, and nothing here posts one.
-  // eslint-disable-next-line no-new-func
   new Function('express', 'CHAT_IMAGE_MAX_BYTES', 'app', src.slice(start, src.indexOf('\n', endAt)))(
     express, 1024 * 1024, app
   );
@@ -813,7 +810,6 @@ test('a secret that is set but malformed is refused with 503 and named as malfor
   try {
     for (const [what, value, why] of cases) {
       resetWorld();
-      // eslint-disable-next-line no-loop-func
       await withEnv({ RESEND_WEBHOOK_SECRET: value }, async () => {
         const state = fresh.__testing.webhookSecret();
         assert.strictEqual(state.key, null, `${what} was accepted as a key`);
@@ -853,7 +849,6 @@ test('the real secret still verifies with whitespace around or inside it, with n
   try {
     for (const [what, value, signingSecret] of cases) {
       resetWorld();
-      // eslint-disable-next-line no-loop-func
       await withEnv({ RESEND_WEBHOOK_SECRET: value }, async () => {
         const res = await signedPost(webhookApp(), bounced('dead@example.com'), { secret: signingSecret });
         assert.strictEqual(res.status, 200, `${what} answered ${res.status} ${res.text}`);
@@ -933,7 +928,6 @@ function appBehindServerCors() {
   assert.ok(start > 0 && mountAt > start && tail, 'the cors block in server.js has moved; retarget this lift');
   const mountEnd = mountAt + tail.index + 3;
   const app = express();
-  // eslint-disable-next-line no-new-func
   new Function('app', 'cors', 'process', 'console', src.slice(start, mountEnd))(
     app, require('cors'), { env: {} }, { log() {}, warn() {}, error() {} }
   );

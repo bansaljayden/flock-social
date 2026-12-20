@@ -32,13 +32,9 @@ test('given the same response, the two loaders put the same number on the card',
 
   const members = data.members;
   const acceptedCount = members.filter((m) => m.status === 'accepted').length;
-  // eslint-disable-next-line no-new-func
   const hiddenAccepted = new Function('data', 'members', 'acceptedCount', `return ${detailHidden};`)(data, members, acceptedCount);
-  // eslint-disable-next-line no-new-func
   const planHeading = new Function('data', 'acceptedCount', 'hiddenAccepted', `return ${detailCount};`)(data, acceptedCount, hiddenAccepted);
-  // eslint-disable-next-line no-new-func
   const hidden = new Function('data', 'members', 'accepted', `return ${chatHidden};`)(data, members, members);
-  // eslint-disable-next-line no-new-func
   const listCard = new Function('data', 'accepted', 'hidden', `return ${chatCount};`)(data, members, hidden);
 
   expect(hiddenAccepted).toBe(1);

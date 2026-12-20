@@ -5,7 +5,6 @@ const path = require('path');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 const start = APP.indexOf('const withVenueCrowd = (list, placeId, score, label) => {');
 const end = APP.indexOf('\n};', start);
-// eslint-disable-next-line no-new-func
 const withVenueCrowd = new Function(`${APP.slice(start, end + 3)}\nreturn withVenueCrowd;`)();
 
 const LIST = [

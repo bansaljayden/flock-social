@@ -33,7 +33,6 @@ describe('map member popup: user-derived HTML is escaped at the setHTML sink', (
     // Extract the shipped helper's source and run it — a real behavioral check,
     // not just a grep, so the escaping is proven to neutralize a payload.
     const src = region('const escapeHtml =', '\n\n');
-    // eslint-disable-next-line no-new-func
     const escapeHtml = new Function(`${src}; return escapeHtml;`)();
 
     const payload = '<img src=x onerror=alert(1)>';
@@ -65,7 +64,6 @@ describe('map member popup: user-derived HTML is escaped at the setHTML sink', (
     // End-to-end at the sink: reconstruct exactly the interpolation the builder
     // performs for a hostile name and prove the payload is inert.
     const src = region('const escapeHtml =', '\n\n');
-    // eslint-disable-next-line no-new-func
     const escapeHtml = new Function(`${src}; return escapeHtml;`)();
     const loc = { name: '<img src=x onerror=alert(1)>' };
     const nameCell = `<div style="...">${escapeHtml(loc.name)}</div>`;

@@ -70,7 +70,6 @@ const PURGE_CLOSED_REPORT_EVIDENCE_SQL = `DELETE FROM content_report_evidence
 async function purgeClosedReportEvidence(batch = EVIDENCE_PURGE_BATCH, db = pool) {
   let total = 0;
   for (;;) {
-    // eslint-disable-next-line no-await-in-loop
     const result = await db.query(PURGE_CLOSED_REPORT_EVIDENCE_SQL, [EVIDENCE_RETENTION_DAYS, batch]);
     const n = result.rowCount || 0;
     total += n;

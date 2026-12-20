@@ -268,7 +268,6 @@ function checkScope(over = {}) {
 
 function makeCheck(s) {
   const names = Object.keys(s);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `return (${CHECK_BODY});`)(...names.map((n) => s[n]));
 }
 
@@ -415,7 +414,6 @@ describe('checkEmailConfirmed, lifted out of App.js and executed', () => {
 
 describe('the session copy is patched only when it would change', () => {
   const makePatch = (authUser, onUserPatch) =>
-    // eslint-disable-next-line no-new-func
     new Function('authUser', 'onUserPatch', `return (${PATCH_BODY});`)(authUser, onUserPatch);
 
   test('a new fact is passed up', () => {
@@ -432,7 +430,6 @@ describe('the session copy is patched only when it would change', () => {
 
   test('a 403 asking for a confirmed address marks the session unconfirmed and raises the sheet', () => {
     const s = { setVerifyNote: jest.fn(), setVerifyPrompt: jest.fn(), patchSessionUser: jest.fn() };
-    // eslint-disable-next-line no-new-func
     const needs = new Function('setVerifyNote', 'setVerifyPrompt', 'patchSessionUser', `return (${NEEDS_BODY});`)(
       s.setVerifyNote, s.setVerifyPrompt, s.patchSessionUser
     );
@@ -441,7 +438,6 @@ describe('the session copy is patched only when it would change', () => {
     expect(s.patchSessionUser).toHaveBeenCalledWith({ email_verified: false });
 
     const other = { setVerifyNote: jest.fn(), setVerifyPrompt: jest.fn(), patchSessionUser: jest.fn() };
-    // eslint-disable-next-line no-new-func
     const needs2 = new Function('setVerifyNote', 'setVerifyPrompt', 'patchSessionUser', `return (${NEEDS_BODY});`)(
       other.setVerifyNote, other.setVerifyPrompt, other.patchSessionUser
     );
@@ -462,7 +458,6 @@ describe('coming back to the app re-reads an unconfirmed account', () => {
     };
   }
   const runEffect = (emailUnconfirmed, checkEmailConfirmed, doc, win) =>
-    // eslint-disable-next-line no-new-func
     new Function('emailUnconfirmed', 'checkEmailConfirmed', 'document', 'window', FOREGROUND_BODY)(
       emailUnconfirmed, checkEmailConfirmed, doc, win
     );

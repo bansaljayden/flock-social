@@ -25,7 +25,6 @@ const lift = (name) => {
 };
 const run = (source, scope) => {
   const names = Object.keys(scope);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `${source}\nreturn runCatchUp;`)(...names.map((n) => scope[n]));
 };
 

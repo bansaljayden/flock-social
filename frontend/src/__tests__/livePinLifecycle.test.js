@@ -62,7 +62,6 @@ function liftCallbackFn(name) {
 
 /** Run lifted source against named stand-ins for what it closes over. */
 function runLifted(src, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), src)(...Object.values(scope));
 }
 
@@ -336,7 +335,6 @@ describe('the share stops for a plan that is over or no longer this person\'s', 
 
   function harness() {
     const state = { stops: 0, ref: { current: null } };
-    // eslint-disable-next-line no-new-func
     const run = new Function('flocks', 'sharingLocationForFlock', 'stopLocationSharing', 'sharingFlockStatusRef', body);
     const step = (flocks, sharing) => run(flocks, sharing, () => { state.stops += 1; }, state.ref);
     return { state, step };

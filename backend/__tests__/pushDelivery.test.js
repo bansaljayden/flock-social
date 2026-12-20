@@ -836,7 +836,7 @@ test('the type map still routes a notification sent before data.link existed', a
     [{ type: 'moderation_report' }, 'https://flockcorp.com/admin/moderation'],
   ]) {
     const sw = loadServiceWorker({ clients: [] });
-    await sw.click(data); // eslint-disable-line no-await-in-loop
+    await sw.click(data);
     assert.deepStrictEqual(sw.state.opened, [expected], JSON.stringify(data));
   }
 });

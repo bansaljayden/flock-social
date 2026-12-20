@@ -78,7 +78,6 @@ describe('what a one-person plan says in the thread', () => {
     const inline = CREATE_SRC.slice(CREATE_SRC.indexOf('const venueCardData = {'), CREATE_SRC.indexOf('const venueCardTempId'));
     expect(fields).toMatch(/const venueLng = /);
     expect(inline).toMatch(/crowd:/);
-    // eslint-disable-next-line no-new-func
     const flockCard = new Function('selectedVenueForCreate', 'flockFriends', `${fields}\n${inline}\nreturn venueCardData;`);
     const venues = [
       KOME,
@@ -343,7 +342,6 @@ function moduleConst(name) {
   return statement(start, APP.indexOf('=', start) + 1);
 }
 function run(src, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), src)(...Object.values(scope));
 }
 

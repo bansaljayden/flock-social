@@ -51,7 +51,6 @@ const HELPERS = [
 ];
 const H = (() => {
   const chunk = HELPERS.map(moduleConst).join('\n');
-  // eslint-disable-next-line no-new-func
   return new Function('localeTime', 'localeDate', 'localeDateTime', `${chunk}\nreturn { ${HELPERS.join(', ')} };`)(localeTime, localeDate, localeDateTime);
 })();
 
@@ -63,7 +62,6 @@ const stored = (id, text, extra = {}) => ({
 describe('a retry carries the id of the bubble it retries', () => {
   test('in a plan', () => {
     const sent = [];
-    // eslint-disable-next-line no-new-func
     const retry = new Function('useCallback', 'removeFailedFlockMessage', 'setFlocks', 'transmitFlockMessage',
       `${callback('retryFailedMessage')}\nreturn retryFailedMessage;`)(
       (fn) => fn, () => {}, () => {}, (flockId, text, opts) => { sent.push({ flockId, text, opts }); },
@@ -79,7 +77,6 @@ describe('a retry carries the id of the bubble it retries', () => {
 
   test('in a DM', () => {
     const sent = [];
-    // eslint-disable-next-line no-new-func
     const retry = new Function('useCallback', 'setDirectMessages', 'transmitDm',
       `${callback('retryFailedDm')}\nreturn retryFailedDm;`)(
       (fn) => fn, () => {}, (userId, payload) => { sent.push({ userId, payload }); },

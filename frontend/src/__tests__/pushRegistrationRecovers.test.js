@@ -51,13 +51,11 @@ const registrations = () => global.fetch.mock.calls
 
 const flush = async (n = 30) => {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };
 const until = async (done) => {
   const deadline = Date.now() + 10000;
-  // eslint-disable-next-line no-await-in-loop
   while (!done() && Date.now() < deadline) await flush(1);
   await flush();
 };
@@ -124,7 +122,6 @@ describe('a phone that never answers', () => {
     holdClocks({ PERMISSION_WINDOW_MS: 5000, TOKEN_WINDOW_MS: 30000 }[windowName]);
     const session = tokenFor(7);
     localStorage.setItem('flockToken', session);
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
     expect(firebase[windowName]).toBe({ PERMISSION_WINDOW_MS: 5000, TOKEN_WINDOW_MS: 30000 }[windowName]);
     await until(() => asked > 0);
@@ -151,9 +148,7 @@ describe('a deletion that lands after somebody else signed in', () => {
     });
     const first = tokenFor(7, nowS() - 3600);
     localStorage.setItem('flockToken', first);
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await until(() => registrations().length > 0);
     firebase.unregisterPushToken();
@@ -223,9 +218,7 @@ describe('a deletion that lands after somebody else signed in', () => {
 
 describe('a sign-in is registered by its own request', () => {
   const load = () => ({
-    // eslint-disable-next-line global-require
     firebase: require('../services/firebase'),
-    // eslint-disable-next-line global-require
     api: require('../services/api'),
   });
 

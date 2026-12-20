@@ -58,7 +58,6 @@ let shortDateFn;
 function shortDate(value) {
   if (shortDateFn === undefined) {
     try {
-      // eslint-disable-next-line global-require
       shortDateFn = require('../services/advisorFacts').shortDate || null;
     } catch (err) {
       shortDateFn = null;

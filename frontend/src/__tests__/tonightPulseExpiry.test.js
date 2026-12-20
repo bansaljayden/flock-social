@@ -42,7 +42,6 @@ describe('the tap, as App.js ships it', () => {
   function compileTap(deps) {
     const m = APP.match(/const handleSetPulse = useCallback\((async \(status\) => \{[\s\S]*?\n {2}\}), \[myPulse, showToast\]\);/);
     expect(m).not.toBeNull();
-    // eslint-disable-next-line no-new-func
     return new Function(...SCOPE, `return (${m[1]});`)(...SCOPE.map((k) => deps[k]));
   }
 

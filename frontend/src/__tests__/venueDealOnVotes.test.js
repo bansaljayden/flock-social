@@ -93,7 +93,6 @@ const liftModuleConst = (name) => {
   return liftFrom(APP, at + 1);
 };
 const { normalizeVotes, voteTotal } = (() => (
-  // eslint-disable-next-line no-new-func
   new Function(`${liftModuleConst('normalizeVotes')}\n${liftModuleConst('voteTotal')}\nreturn { normalizeVotes, voteTotal };`)()
 ))();
 

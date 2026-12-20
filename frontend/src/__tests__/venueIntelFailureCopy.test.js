@@ -14,7 +14,6 @@ const source = (() => {
 })();
 
 /* Run the real source rather than a copy of it. */
-// eslint-disable-next-line no-new-func
 const { intelFailure, servedReason } = new Function(
   `${source} return { intelFailure, servedReason };`
 )();

@@ -30,7 +30,6 @@ describe('App.js keeps only a string as the sign-out sentence', () => {
   const APP = read('App.js');
   // The same lift signOutClearsDevice.test.js makes of this prop.
   const expr = APP.match(/onLogout=\{((?:[^{}]|\{[^{}]*\})*)\}/);
-  // eslint-disable-next-line no-new-func
   const adapter = (endSession) => new Function('endSession', `return ${expr[1]};`)(endSession);
 
   const call = (note) => {

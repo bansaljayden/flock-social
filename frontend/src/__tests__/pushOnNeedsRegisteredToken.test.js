@@ -23,20 +23,17 @@ beforeEach(() => {
 
 describe('pushSetupStatus', () => {
   test('a granted permission on a device holding no registered token is not set up', () => {
-    // eslint-disable-next-line global-require
     const { pushSetupStatus } = require('../services/firebase');
     expect(pushSetupStatus('granted')).toBe('default');
   });
 
   test('a granted permission with this device registered is on', () => {
     localStorage.setItem('flock_push_token', 'fcm-token-for-this-browser');
-    // eslint-disable-next-line global-require
     const { pushSetupStatus } = require('../services/firebase');
     expect(pushSetupStatus('granted')).toBe('granted');
   });
 
   test('every other answer passes through unchanged', () => {
-    // eslint-disable-next-line global-require
     const { pushSetupStatus } = require('../services/firebase');
     for (const status of ['default', 'denied', 'unsupported']) {
       expect(pushSetupStatus(status)).toBe(status);
@@ -45,7 +42,6 @@ describe('pushSetupStatus', () => {
 
   test('a token going away is announced, and the device is no longer set up', () => {
     localStorage.setItem('flock_push_token', 'fcm-token-for-this-browser');
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
     expect(firebase.pushSetupStatus('granted')).toBe('granted');
     const heard = jest.fn();

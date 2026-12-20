@@ -116,7 +116,6 @@ describe('one profile picture change at a time', () => {
   const fnStart = app.indexOf('(run) => {', start);
   const fnEnd = app.indexOf('\n  }, []);', fnStart);
   const fnText = app.slice(fnStart, fnEnd + '\n  }'.length);
-  // eslint-disable-next-line no-new-func
   const make = () => new Function('pictureChainRef', 'pictureChangeRef', `return ${fnText};`)({ current: Promise.resolve() }, { current: 0 });
 
   test('a removal made while an upload is pending runs after it, and the upload may not draw', async () => {

@@ -615,8 +615,8 @@ test('the first RSVP is immediate and every one behind it is folded into a diges
   pushCalls = [];
   for (const uid of [8, 9, 10, 11, 12, 13, 14, 15]) {
     scriptJoin(uid);
-    await call('POST', '/api/flocks/42/join'); // eslint-disable-line no-await-in-loop
-    await settle(); // eslint-disable-line no-await-in-loop
+    await call('POST', '/api/flocks/42/join');
+    await settle();
   }
   assert.strictEqual(pushCalls.length, 0, 'nothing buzzes while the window is open');
 
@@ -685,8 +685,8 @@ test('a counted digest names nobody, so it carries no actor to gate on', async (
   pushCalls = [];
   for (const uid of [8, 9, 10]) {
     scriptJoin(uid);
-    await call('POST', '/api/flocks/42/join'); // eslint-disable-line no-await-in-loop
-    await settle(); // eslint-disable-line no-await-in-loop
+    await call('POST', '/api/flocks/42/join');
+    await settle();
   }
 
   await flushRsvpWindow('42');

@@ -75,7 +75,6 @@ async function sendPushLeg(ids, key, title, body) {
   try {
     // Lazy: pushHelper loads firebaseService, and firebaseService raises its
     // own alarm through this file, so a top-level require would be a cycle.
-    // eslint-disable-next-line global-require
     pushHelper = require('./pushHelper');
   } catch (err) {
     return { ok: false, error: `pushHelper failed to load: ${err.message}` };

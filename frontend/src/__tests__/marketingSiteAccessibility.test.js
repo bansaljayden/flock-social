@@ -220,7 +220,6 @@ describe('LandingPage structure and keyboard operation', () => {
   // foreign dispatcher. Nothing here needs a fresh module either: LandingPage's
   // only module-scope effect is idempotent (it guards on link[data-lp-font])
   // and GuestInvite reads the URL inside its render, not at import time.
-  // eslint-disable-next-line global-require
   const LandingPage = require('../website/LandingPage').default;
 
   beforeEach(() => {
@@ -542,7 +541,6 @@ describe('LandingPage motion', () => {
       // And no entrance reaches it: the hero's arrival moves .lp-hero-copy's
       // children, and every badge on the page sits outside .lp-hero-copy.
       expect(css).toMatch(/\.lp-hero-copy > :not\(h1\) \{\s*animation: lp-rise/);
-      // eslint-disable-next-line global-require
       const Landing = require('../website/LandingPage').default;
       const before = global.fetch;
       global.fetch = jest.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) }));
@@ -582,7 +580,6 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
     venues: [{ venue_name: 'The Bookstore Speakeasy', votes: 2 }],
   };
 
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
 
   const mount = (respond) => {
@@ -748,7 +745,6 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
 describe('About and Support', () => {
   test('both render one main landmark and one h1', () => {
     for (const name of ['AboutPage', 'SupportPage']) {
-      // eslint-disable-next-line global-require, import/no-dynamic-require
       const Page = require(`../website/${name}`).default;
       const { container, unmount } = render(React.createElement(Page));
       expect(container.querySelectorAll('main')).toHaveLength(1);
@@ -759,7 +755,6 @@ describe('About and Support', () => {
 
   test('the heading outline never skips a level', () => {
     for (const name of ['AboutPage', 'SupportPage']) {
-      // eslint-disable-next-line global-require, import/no-dynamic-require
       const Page = require(`../website/${name}`).default;
       const { container, unmount } = render(React.createElement(Page));
       const levels = Array.from(container.querySelectorAll('h1,h2,h3,h4,h5,h6'))
@@ -791,7 +786,6 @@ describe('About and Support', () => {
       expect(footerLinks.length).toBeGreaterThan(0);
       for (const a of footerLinks) expect(a).toContain('style={READABLE}');
 
-      // eslint-disable-next-line global-require, import/no-dynamic-require
       const Page = require(`../website/${name}`).default;
       const { container, unmount } = render(React.createElement(Page));
       // The arrow glyph is decoration and must not end up in the link's name.
@@ -890,7 +884,6 @@ describe('copy rules', () => {
 
   test('/about quotes only the September study, each figure held to its source', () => {
     // What renders, not the source, so a style value like '50%' is not copy.
-    // eslint-disable-next-line global-require
     const AboutPage = require('../website/AboutPage').default;
     const { container, unmount } = render(React.createElement(AboutPage));
     const copy = container.textContent.replace(/\s+/g, ' ');
@@ -915,9 +908,7 @@ describe('copy rules', () => {
   // and within 10 points where a reading from the hour before existed.
   test('/research distinguishes September results and the November provider benchmark', () => {
     const page = readJs('ResearchPage.js').replace(/\s+/g, ' ');
-    // eslint-disable-next-line global-require
     const { renderToStaticMarkup } = require('react-dom/server');
-    // eslint-disable-next-line global-require
     const ResearchPage = require('../website/ResearchPage').default;
     const text = renderToStaticMarkup(React.createElement(ResearchPage))
       .replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -998,17 +989,14 @@ describe('copy rules', () => {
   });
 
   test('public November figures identify the provider benchmark and no surface claims live readings today', () => {
-    // eslint-disable-next-line global-require
     const { renderToStaticMarkup } = require('react-dom/server');
     const pageText = (name) => {
-      // eslint-disable-next-line global-require, import/no-dynamic-require
       const Page = require(`../website/${name}`).default;
       const html = renderToStaticMarkup(React.createElement(Page));
       const alts = [...html.matchAll(/alt="([^"]*)"/g)].map((m) => m[1]);
       return `${html.replace(/<[^>]+>/g, ' ')} ${alts.join('. ')}`
         .replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
     };
-    // eslint-disable-next-line global-require
     const api = require('../../api/marketing-page.js');
     const surfaces = [
       ...['LandingPage', 'AboutPage', 'ResearchPage', 'AiPage', 'HowItWorksPage', 'FluxPage', 'ProPage',

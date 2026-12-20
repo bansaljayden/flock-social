@@ -41,7 +41,6 @@ function blockFrom(source, from) {
 function effectAfter(marker, names) {
   const at = APP.indexOf(marker);
   if (at === -1) throw new Error(`no ${marker} in App.js`);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, blockFrom(APP, APP.indexOf('useEffect(() => {', at)));
 }
 
@@ -77,7 +76,6 @@ function setBusyNowHandler(env) {
   const at = APP.indexOf(marker);
   if (at === -1) throw new Error(`no ${marker} in App.js`);
   const names = Object.keys(env);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `return async () => ${blockFrom(APP, at)};`)(...names.map((n) => env[n]));
 }
 

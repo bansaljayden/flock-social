@@ -189,7 +189,6 @@ function raisePushAlarm(reason) {
     console.error(`🛡️ PUSH: ${words.lines[0]}`);
     // Lazy: opsAlert loads pushHelper for its push leg, and pushHelper loads
     // this file. This alarm never asks for that leg.
-    // eslint-disable-next-line global-require
     const opsAlertModule = require('./opsAlert');
     Promise.resolve(opsAlertModule.opsAlert({
       key: 'push_failing',
