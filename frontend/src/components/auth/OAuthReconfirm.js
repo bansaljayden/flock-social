@@ -83,7 +83,7 @@ export default function OAuthReconfirm({ provider, expectedUserId, onConfirmed, 
         <GoogleButton onUser={onUser} onFailure={onFailure} />
       ))}
       {error && (
-        <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#EF4444', margin: '8px 0 0', lineHeight: 1.4 }}>{error}</p>
+        <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-red-text)', margin: '8px 0 0', lineHeight: 1.4 }}>{error}</p>
       )}
     </div>
   );

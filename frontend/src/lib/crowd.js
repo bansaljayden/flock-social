@@ -23,6 +23,12 @@ export const crowdArcFor = (score) => {
   return '#4ADE80';
 };
 
+/** A crowd percentage's chip: its ground and its ink, readable in both themes. */
+export const crowdChipFor = (score) => {
+  const hue = score > 84 ? 'red' : score > 39 ? 'amber' : 'green';
+  return { backgroundColor: `var(--accent-${hue}-bg)`, color: `var(--accent-${hue}-text)` };
+};
+
 /**
  * An hour as the forecast's bar labels print it: "10 PM" is "10p", "12 AM" is "12a",
  * "9:30 PM" is "9:30p".

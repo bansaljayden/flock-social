@@ -5732,7 +5732,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0 }}>{friend.name}</p>
           {live && (
-            <p style={{ fontSize: 'var(--t-meta)', color: live === 'down' ? '#10b981' : '#f59e0b', margin: '2px 0 0', fontWeight: '500' }}>
+            <p style={{ fontSize: 'var(--t-meta)', color: live === 'down' ? 'var(--accent-green-text)' : 'var(--accent-amber-text)', margin: '2px 0 0', fontWeight: '500' }}>
               {live === 'down' ? 'Down to hang tonight' : 'Convince me'}
             </p>
           )}
@@ -15830,7 +15830,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         DialogBehavior,
         ListSkeleton,
         SearchInputLocal,
-        crowdColorFor,
         messagePreview,
         oldestServerId,
         onVenuePhotoError,

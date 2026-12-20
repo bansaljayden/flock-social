@@ -931,7 +931,7 @@ export default function ProfileSettings({
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.bell(colors.navy, 18)}</div>
                 <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Push notifications</span>
                 {notifStatus === 'granted' ? (
-                  <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#22c55e' }}>On</span>
+                  <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-green-text)' }}>On</span>
                 ) : notifStatus === 'denied' || notifStatus === 'unsupported' ? (
                   // The note under it says where to go, because "Blocked" on its own is a
                   // dead end wearing a status label.
@@ -1074,7 +1074,7 @@ export default function ProfileSettings({
                   </div>
                 )}
                 {exportError && (
-                  <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#EF4444', margin: '0 0 10px' }}>{exportError}</p>
+                  <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-red-text)', margin: '0 0 10px' }}>{exportError}</p>
                 )}
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button className="hit44 glass-btn glass-secondary" disabled={exportingData} onClick={() => setShowExportData(false)} style={{ flex: 1, minHeight: '44px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
@@ -1153,7 +1153,7 @@ export default function ProfileSettings({
                 )}
 
                 {deleteError && !deleteNeedsReauth && (
-                  <p role="alert" tabIndex={-1} ref={deleteAlertRef} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#EF4444', margin: '0 0 14px' }}>{deleteError}</p>
+                  <p role="alert" tabIndex={-1} ref={deleteAlertRef} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-red-text)', margin: '0 0 14px' }}>{deleteError}</p>
                 )}
 
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Type <strong>DELETE</strong> to confirm</p>
@@ -1228,7 +1228,7 @@ export default function ProfileSettings({
                 borderRadius: 'var(--r-sm)',
                 border: '1px solid #EF4444',
                 backgroundColor: 'rgba(239,68,68,0.1)',
-                color: '#EF4444',
+                color: 'var(--accent-red-text)',
                 fontSize: 'var(--t-meta)',
                 cursor: 'pointer',
                 display: 'flex',
@@ -1237,7 +1237,7 @@ export default function ProfileSettings({
                 justifyContent: 'center'
               }}
             >
-              {Icons.repeat('#EF4444', 12)} Switch Mode (Current: {userMode === 'user' ? 'User' : userMode === 'venue' ? 'Venue' : 'Admin'})
+              {Icons.repeat('var(--accent-red-text)', 12)} Switch Mode (Current: {userMode === 'user' ? 'User' : userMode === 'venue' ? 'Venue' : 'Admin'})
             </button>
           )}
 
@@ -1386,7 +1386,7 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
   const rowStyle = { width: '100%', marginTop: '16px', padding: '12px', textAlign: 'left', borderRadius: 'var(--r-md)', boxShadow: 'var(--card-shadow-sm)', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'var(--bg-card-solid)', border: 'none', textDecoration: 'none', boxSizing: 'border-box' };
   const icon = <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.pro(colors.navy, 18)}</div>;
   const title = (text) => <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>{text}</span>;
-  const on = <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#22c55e' }}>Active</span>;
+  const on = <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-green-text)' }}>Active</span>;
   const chevron = <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>;
   // Also when the read answered but could not say whether there is a web
   // subscription (hasWebSubscription null): Cancel is behind that answer.

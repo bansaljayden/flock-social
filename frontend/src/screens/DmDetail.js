@@ -7,6 +7,7 @@ import { groupReactions } from '../components/chat/MessageRow';
 import { useStableFn } from '../components/chat/useStableFn';
 import { MessageList, StatusLine, TypingRow, VenueCardRow, ChatInputBar, ComposerPlusSheet, PinStrip, canQuote, DM_FRIEND_COLOUR } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
+import { crowdChipFor } from '../lib/crowd';
 import { createDraftStore } from '../lib/draftStore';
 import { hasWaiting } from '../lib/firstMessage';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
@@ -923,7 +924,7 @@ export default function DmDetail({
                         <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0 }}>{venue.name}</p>
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{venue.type}{venue.price ? ` · ${venue.price}` : ''}</p>
                       </div>
-                      {typeof venue.crowd === 'number' && <div style={{ padding: '4px 10px', borderRadius: 'var(--r-md)', backgroundColor: venue.crowd > 84 ? '#FEE2E2' : venue.crowd > 39 ? '#FEF3C7' : '#D1FAE5', color: venue.crowd > 84 ? colors.red : venue.crowd > 39 ? colors.amber : colors.steel, fontSize: 'var(--t-meta)', fontWeight: '500' }}>
+                      {typeof venue.crowd === 'number' && <div style={{ padding: '4px 10px', borderRadius: 'var(--r-md)', ...crowdChipFor(venue.crowd), fontSize: 'var(--t-meta)', fontWeight: '500' }}>
                         {venue.crowd}%
                       </div>}
                     </button>

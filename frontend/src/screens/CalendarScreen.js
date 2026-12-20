@@ -283,7 +283,7 @@ export default function CalendarScreen({
                 {(isRainy || isSnowy || w.windSpeed > 20) && (
                   <div style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: isDark ? 'rgba(251,191,36,0.1)' : 'rgba(251,191,36,0.12)' }}>
                     {Icons.zap('#f59e0b', 12)}
-                    <span style={{ fontSize: 'var(--t-meta)', color: '#b45309', fontWeight: '500' }}>
+                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--accent-amber-text)', fontWeight: '500' }}>
                       {isRainy ? 'Rain expected. Indoor spots are the move' : isSnowy ? 'Snow expected. Plan around it' : 'High winds. Outdoor plans may suffer'}
                     </span>
                   </div>

@@ -28,6 +28,7 @@ import {
   VenueCardRow,
 } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
+import { crowdChipFor } from '../lib/crowd';
 // Google's attribution for the venue lists and the plan's venue, and the
 // button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
@@ -258,7 +259,6 @@ export default function ChatDetail({
   DialogBehavior,
   ListSkeleton,
   SearchInputLocal,
-  crowdColorFor,
   messagePreview,
   oldestServerId,
   onVenuePhotoError,
@@ -2474,7 +2474,7 @@ export default function ChatDetail({
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{shareFigure(s, billSplitIsEstimate ? HIDDEN_FIGURE : HIDDEN_TOTAL)}</span>
                               {s.settled ? (
-                                <span style={{ color: '#22C55E', fontSize: 'var(--t-body)' }}>{Icons.check('#22C55E', 16)}<span className="sr-only">Paid</span></span>
+                                <span style={{ color: 'var(--accent-green-text)', fontSize: 'var(--t-body)' }}>{Icons.check('var(--accent-green-text)', 16)}<span className="sr-only">Paid</span></span>
                               ) : (
                                 /* A posted bill whose payer has gone keeps its figures
                                    but has nobody here to owe either. */
@@ -2549,7 +2549,7 @@ export default function ChatDetail({
                     )}
                     {billBar.all && (
                       <div style={{ textAlign: 'center', padding: '12px' }}>
-                        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: '#22C55E', margin: 0 }}>All settled up</p>
+                        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--accent-green-text)', margin: 0 }}>All settled up</p>
                       </div>
                     )}
                   </div>
@@ -2890,8 +2890,7 @@ export default function ChatDetail({
                         return <div style={{
                           padding: '4px 10px',
                           borderRadius: 'var(--r-md)',
-                          backgroundColor: score > 84 ? '#FEE2E2' : score > 39 ? '#FEF3C7' : '#D1FAE5',
-                          color: crowdColorFor(score, colors),
+                          ...crowdChipFor(score),
                           fontSize: 'var(--t-meta)',
                           fontWeight: '500',
                           whiteSpace: 'nowrap'
