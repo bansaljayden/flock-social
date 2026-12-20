@@ -103,3 +103,7 @@ describe('the venue sheet fits its own buttons', () => {
     expect(scrollers).toHaveLength(1);
   });
 });
+
+test("a long name on Birdie's card wraps, so the open or closed pill beside it stays in view", () => {
+  expect(app).toMatch(/<h4 style=\{\{[^}]*minWidth: 0, overflowWrap: 'anywhere' \}\}>\{v\.name\}<\/h4>/);
+});
