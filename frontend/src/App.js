@@ -6560,6 +6560,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // Create Flock form
   const [flockName, setFlockName] = useState('');
+  // The name the create form took from an event, so it can go when the event does.
+  const nameFromEventRef = useRef('');
   const [flockNameError, setFlockNameError] = useState('');
   // Editing the time of an EXISTING flock (Details panel). Before this there
   // was no path to a time at all once a flock had been created.
@@ -15592,6 +15594,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         inviteSearchError,
         inviteSearching,
         isLoading,
+        nameFromEventRef,
         needsEmailVerification,
         newlyCreatedFlockRef,
         openVenueDetail,
