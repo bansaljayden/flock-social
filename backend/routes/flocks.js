@@ -54,15 +54,8 @@ const { ownAvatar } = require('../utils/ownAvatar');
 
 const router = express.Router();
 
-// Where a place is, its address, rating and photo, for a plan given only its name and id: a vote
-// holds no more than that. Null when Google is slow or the caller's lookups are spent.
-const PLACE_WAIT_MS = 2000;
-async function placeFacts(userId, placeId) {
-  if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) return null;
-  let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(resolve, PLACE_WAIT_MS); });
-  const out = await Promise.race([fetchPlaceDetails(placeId), late]);
-  clearTimeout(timer);
+async function askAboutPlace(placeId) {
+  const out = await fetchPlaceDetails(placeId).catch(() => null);
   const place = out && out.ok ? out.place : null;
   if (!place || !place.location) return null;
   const photo = place.photos && place.photos[0] && place.photos[0].name;
@@ -75,23 +68,42 @@ async function placeFacts(userId, placeId) {
   };
 }
 
+// Where a place is, its address, rating and photo, for a plan given only its name and id: a vote
+// holds no more than that. Null when Google is slow or the caller's lookups are spent; `onLate`
+// is handed the answer still on its way, so the plan gets it all the same.
+const PLACE_WAIT_MS = 2000;
+async function placeFacts(userId, placeId, onLate) {
+  if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) return null;
+  const answer = askAboutPlace(placeId);
+  let timer;
+  const waited = new Promise((resolve) => { timer = setTimeout(resolve, PLACE_WAIT_MS); });
+  const facts = await Promise.race([answer, waited]);
+  clearTimeout(timer);
+  if (facts === undefined) onLate(answer);
+  return facts || null;
+}
+
+// Only onto a plan still at that place.
+function savePlaceFacts(flockId, placeId, facts) {
+  if (!facts) return Promise.resolve();
+  return pool.query(
+    `UPDATE flocks
+        SET venue_latitude = $3, venue_longitude = $4,
+            venue_address = COALESCE(NULLIF(venue_address, ''), $5),
+            venue_rating = COALESCE(venue_rating, $6),
+            venue_photo_url = COALESCE(venue_photo_url, $7)
+      WHERE id = $1 AND venue_id = $2`,
+    [flockId, placeId, facts.latitude, facts.longitude, facts.address, facts.rating, facts.photo]
+  ).catch((err) => console.error('Place details not saved:', err.message));
+}
+
 // The plan's row once its place is filled in. Read again whatever came of the lookup: a later pick
 // may have been saved during the wait, and that one is what everybody is told. The pick itself is
 // already saved, so nothing that goes wrong here is the request's failure.
 async function withPlaceFacts(userId, flock) {
   if (!flock.venue_id || (flock.venue_latitude != null && flock.venue_longitude != null)) return flock;
-  const facts = await placeFacts(userId, flock.venue_id);
-  if (facts) {
-    await pool.query(
-      `UPDATE flocks
-          SET venue_latitude = $3, venue_longitude = $4,
-              venue_address = COALESCE(NULLIF(venue_address, ''), $5),
-              venue_rating = COALESCE(venue_rating, $6),
-              venue_photo_url = COALESCE(venue_photo_url, $7)
-        WHERE id = $1 AND venue_id = $2`,
-      [flock.id, flock.venue_id, facts.latitude, facts.longitude, facts.address, facts.rating, facts.photo]
-    ).catch((err) => console.error('Place details not saved:', err.message));
-  }
+  const save = (facts) => savePlaceFacts(flock.id, flock.venue_id, facts);
+  await save(await placeFacts(userId, flock.venue_id, (answer) => { answer.then(save); }));
   const now = await pool.query('SELECT * FROM flocks WHERE id = $1', [flock.id]).catch(() => null);
   return (now && now.rows[0]) || flock;
 }
@@ -548,8 +560,9 @@ router.post('/',
       // Photo URLs render as <img> for every member — proxy path only.
       const safePhotoUrl = safeVenuePhotoUrl(venue_photo_url);
 
+      let lateFacts = null;
       const facts = venue_name && venue_id && (venue_latitude === undefined || venue_longitude === undefined)
-        ? await placeFacts(req.user.id, venue_id) : null;
+        ? await placeFacts(req.user.id, venue_id, (answer) => { lateFacts = answer; }) : null;
 
       console.log('[Flock Create] User:', req.user.id, '| Name:', name, '| Venue:', venue_name || '(none)');
 
@@ -633,6 +646,7 @@ router.post('/',
 
         await client.query('COMMIT');
         console.log('[Flock Create] Success - flock id:', flock.id);
+        if (lateFacts) lateFacts.then((late) => savePlaceFacts(flock.id, venue_id, late));
 
         // Notify invited users via socket (only the ones actually inserted —
         // blocked pairs were skipped above)

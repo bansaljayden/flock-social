@@ -79,7 +79,10 @@ describe('what a one-person plan says in the thread', () => {
     const inline = CREATE_SRC.slice(CREATE_SRC.indexOf('const venueCardData = {'), CREATE_SRC.indexOf('const venueCardTempId'));
     expect(fields).toMatch(/const venueLng = /);
     expect(inline).toMatch(/crowd:/);
-    const flockCard = new Function('selectedVenueForCreate', 'flockFriends', `${fields}\n${inline}\nreturn venueCardData;`);
+    const facts = CREATE_SRC.slice(CREATE_SRC.indexOf('const place = {'), CREATE_SRC.indexOf('const initialMessages'));
+    const lifted = new Function('selectedVenueForCreate', 'flockFriends', 'f', 'resolveVenuePhoto', `${fields}\n${facts}\n${inline}\nreturn venueCardData;`);
+    // `f` is the server's row, here with nothing to add.
+    const flockCard = (venue, friends) => lifted(venue, friends, {}, () => null);
     const venues = [
       KOME,
       { name: 'Corvid', formatted_address: '9 Elm', stars: 4, type: 'Cafe', category: 'coffee', crowd: 'busy', location: { latitude: 1.5, longitude: 2.5 } },
@@ -147,6 +150,7 @@ function props(overrides = {}) {
     formatEventTime: () => 'Fri 8:00 PM',
     isServerId: () => true,
     resolveEventTime: () => AT,
+    resolveVenuePhoto: (url) => url || null,
     authUser: { id: 1, name: 'Ren' },
     colors: {},
     styles: {},

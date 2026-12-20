@@ -51,6 +51,7 @@ function props(overrides = {}) {
     formatEventTime: () => 'Fri 8:00 PM',
     isServerId: () => true,
     resolveEventTime: () => new Date('2026-11-06T20:00:00Z'),
+    resolveVenuePhoto: (url) => (url ? `https://api.test${url}` : null),
     authUser: { id: 1, name: 'Ren' },
     colors: {},
     styles: {},
@@ -120,6 +121,25 @@ test('a flock that seats everyone asked says nothing about the rest', async () =
   const p = await createWith({ flock: FLOCK, invited_user_ids: [ANA.id, BEN.id] });
   expect(partlyToasts(p)).toEqual([]);
   expect(p.setSelectedFlockId).toHaveBeenCalledWith(FLOCK.id);
+});
+
+test('a place picked by name alone is shown with what the server found out about it', async () => {
+  api.createFlock.mockResolvedValue({
+    flock: {
+      ...FLOCK, venue_name: 'Oakwood', venue_id: 'ChIJ1', venue_address: '4 Elm St', venue_rating: 4.4,
+      venue_photo_url: '/api/venues/photo?ref=abc', venue_latitude: 40.6, venue_longitude: -75.3,
+    },
+    invited_user_ids: [ANA.id, BEN.id],
+  });
+  api.createFlockInviteLink.mockResolvedValue({ url: 'https://flock.test/i/abc' });
+  api.sendMessage.mockResolvedValue({ message: { id: 5 } });
+  const p = props({ selectedVenueForCreate: { name: 'Oakwood', place_id: 'ChIJ1' } });
+  render(React.createElement(CreateScreen, p));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create flock/ })); });
+  const [made] = p.setFlocks.mock.calls[0][0]([]);
+  const photo = 'https://api.test/api/venues/photo?ref=abc';
+  expect(made).toMatchObject({ venueAddress: '4 Elm St', venuePhoto: photo, venueRating: 4.4, venueLat: 40.6, venueLng: -75.3 });
+  expect(made.messages[0].venue_data).toMatchObject({ addr: '4 Elm St', photo_url: photo, rating: 4.4, lat: 40.6, lng: -75.3 });
 });
 
 test('a plan made after they have left the form is listed, and does not replace the plan now open', async () => {
