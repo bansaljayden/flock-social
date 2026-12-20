@@ -3,7 +3,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PrivacyPolicy from '../website/PrivacyPolicy';
 import ConsentBanner from '../components/ConsentBanner';
-import { askAgain, readConsent, setConsent } from '../services/analyticsConsent';
+import { askAgain, followOtherTabs, readConsent, setConsent } from '../services/analyticsConsent';
 
 const onAnswer = jest.fn();
 const bar = () => screen.queryByRole('dialog', { name: 'Analytics choice' });
@@ -56,6 +56,21 @@ test('a first answer takes the focus nowhere', () => {
   act(() => { screen.getByRole('button', { name: 'No thanks' }).click(); });
   expect(onAnswer).toHaveBeenCalledWith('no', null);
   expect(document.body).toHaveFocus();
+});
+
+test('an answer given in another tab closes the bar here, and one taken away there opens it', () => {
+  followOtherTabs();
+  open();
+  expect(bar()).not.toBeNull();
+  const elsewhere = (change) => act(() => {
+    change();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'flock_analytics_consent' }));
+  });
+  elsewhere(() => setConsent('no'));
+  expect(bar()).toBeNull();
+  elsewhere(() => window.localStorage.clear());
+  expect(bar()).not.toBeNull();
+  expect(onAnswer).not.toHaveBeenCalled();
 });
 
 test('the iPhone app has no bar, so its copy of the page has no button', () => {

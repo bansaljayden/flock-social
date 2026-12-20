@@ -483,7 +483,7 @@ describe('isLocalAnalyticsOrigin', () => {
     expect(index).toMatch(/REACT_APP_POSTHOG_ALLOW_LOCAL === 'true'/);
     expect(index).toMatch(/export function startAnalytics\(\) \{/);
     expect(index).toMatch(/if \(!analyticsEnabled \|\| !hasAnalyticsConsent\(\)\) return;/);
-    expect(index).toMatch(/import\('posthog-js'\)\.then\(\(\{ default: posthog \}\) => \{\s*\n\s*posthog\.init\(/);
+    expect(index).toMatch(/import\('posthog-js'\)\.then\(\(\{ default: posthog \}\) => \{\s*\n\s*if \(!stillWanted\(\)\) return null;\s*\n\s*posthog\.init\(/);
     // And nothing may start it back up at module scope without the check.
     expect(index).not.toMatch(/if \(analyticsEnabled\) \{\s*\n\s*import\('posthog-js'\)/);
   });

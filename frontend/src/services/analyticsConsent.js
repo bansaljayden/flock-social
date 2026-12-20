@@ -48,10 +48,17 @@ export function onConsentChange(listener) {
   return () => { listeners.delete(listener); };
 }
 
-export function announceConsentChange() {
+export function announceConsentChange(elsewhere = false) {
   const answer = readConsent();
   listeners.forEach((listener) => {
-    try { listener(answer); } catch { /* one listener cannot stop the others */ }
+    try { listener(answer, elsewhere); } catch { /* one listener cannot stop the others */ }
+  });
+}
+
+/** Tells the listeners about an answer given, or taken away, in another tab. */
+export function followOtherTabs() {
+  window.addEventListener('storage', ({ key }) => {
+    if (key === null || key === KEY) announceConsentChange(true);
   });
 }
 
