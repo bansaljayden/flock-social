@@ -15,12 +15,13 @@ const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const nothing = () => null;
 
-// App.js's side of the form, with the saves answered by hand.
-const Plans = ({ events, saves }) => {
+// App.js's side of the form, with the saves answered by hand. `away` is another tab being open.
+const Plans = ({ events, saves, away = false }) => {
   const [calendarMonth, setCalendarMonth] = React.useState(new Date(2026, 11, 16));
   const [selectedDate, setSelectedDate] = React.useState(new Date(2026, 11, 16));
   const [showAddEvent, setShowAddEvent] = React.useState(false);
   const [calendarEdit, setCalendarEdit] = React.useState(null);
+  const [calendarSavingId, setCalendarSavingId] = React.useState(null);
   const [title, setTitle] = React.useState('');
   const [venue, setVenue] = React.useState('');
   const [date, setDate] = React.useState('');
@@ -28,6 +29,12 @@ const Plans = ({ events, saves }) => {
   const [category, setCategory] = React.useState('social');
   const [feedScroll] = React.useState({ calendar: { ref: nothing, onScroll: nothing } });
   const closeEventForm = () => { setShowAddEvent(false); setCalendarEdit(null); setTitle(''); setVenue(''); setTime(''); };
+  const saveCalendarEvent = (event, fields) => {
+    setCalendarSavingId(event.id);
+    return new Promise((done) => saves.push({ event, fields, done }))
+      .finally(() => setCalendarSavingId((now) => (now === event.id ? null : now)));
+  };
+  if (away) return null;
   return (
     <CalendarScreen
       EmptyMark={nothing}
@@ -43,6 +50,7 @@ const Plans = ({ events, saves }) => {
       colors={LIGHT}
       confirmClick={nothing}
       calendarEdit={calendarEdit}
+      calendarSavingId={calendarSavingId}
       feedScroll={feedScroll}
       flocksError=""
       flocksLoading={false}
@@ -60,7 +68,7 @@ const Plans = ({ events, saves }) => {
       newEventTitle={title}
       newEventVenue={venue}
       removeCalendarEvent={nothing}
-      saveCalendarEvent={(event, fields) => new Promise((done) => saves.push({ event, fields, done }))}
+      saveCalendarEvent={saveCalendarEvent}
       selectedDate={selectedDate}
       setCalendarMonth={setCalendarMonth}
       setCurrentScreen={nothing}
@@ -141,16 +149,35 @@ test('the form holds still while its change is being saved, and a refusal gives 
   expect(screen.getByLabelText('Event title').value).toBe('Cocktails');
 });
 
+test('it still holds still after a look at another tab', async () => {
+  const saves = [];
+  const { rerender } = render(<Plans events={[DINNER]} saves={saves} />);
+  fireEvent.click(button('Edit Dinner'));
+  type('Event title', 'Late dinner');
+  fireEvent.click(button('Save'));
+  rerender(<Plans events={[DINNER]} saves={saves} away />);
+  rerender(<Plans events={[DINNER]} saves={saves} />);
+  expect(screen.getByLabelText('Event title').readOnly).toBe(true);
+  expect(screen.getByLabelText('Event title').value).toBe('Late dinner');
+  fireEvent.click(button('Saving…'));
+  expect(saves).toHaveLength(1);
+  await act(async () => { saves[0].done(); });
+  expect(screen.getByLabelText('Event title').readOnly).toBe(false);
+});
+
 // App.js's own save, with the list and the form as plain values.
 const save = async ({ answer, editing = DINNER }) => {
   const at = APP.indexOf('const saveCalendarEvent = useCallback(');
   const body = APP.slice(APP.indexOf('(event, fields) =>', at), APP.indexOf('}, [showToast, closeEventForm]);', at) + 1);
   const seen = { events: [DINNER], edit: editing, closed: 0, said: [] };
+  const held = [];
+  let holding = null;
   const deps = {
     calendarEditRef: { current: editing },
     calendarWritesRef: { current: 0 },
     closeEventForm: () => { seen.closed += 1; },
     setCalendarEdit: (next) => { seen.edit = next; },
+    setCalendarSavingId: (next) => { holding = typeof next === 'function' ? next(holding) : next; held.push(holding); },
     setCalendarEvents: (change) => { seen.events = change(seen.events); },
     updateCalendarEvent: () => answer,
     showToast: (text) => seen.said.push(text),
@@ -158,6 +185,8 @@ const save = async ({ answer, editing = DINNER }) => {
   };
   // eslint-disable-next-line no-new-func
   await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(DINNER, {});
+  // The form is held from the tap to the answer, whichever answer it is.
+  expect(held).toEqual([DINNER.id, null]);
   return seen;
 };
 

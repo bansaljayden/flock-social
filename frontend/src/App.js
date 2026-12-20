@@ -5971,6 +5971,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The saved event the form is changing and the day it is on; null while the form adds one.
   const [calendarEdit, setCalendarEdit] = useState(null);
   const [newEventDate, setNewEventDate] = useState('');
+  // The event whose change is on its way: its form holds still until the answer closes it.
+  const [calendarSavingId, setCalendarSavingId] = useState(null);
   const calendarEditRef = useRef(null);
   calendarEditRef.current = calendarEdit;
   const closeEventForm = useCallback(() => {
@@ -8244,6 +8246,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const saveCalendarEvent = useCallback((event, fields) => {
     const stillOpen = () => calendarEditRef.current?.id === event.id;
     calendarWritesRef.current += 1;
+    setCalendarSavingId(event.id);
     return updateCalendarEvent(event.id, fields).then((saved) => {
       calendarWritesRef.current += 1;
       setCalendarEvents(prev => prev.map(e => (e.id === event.id ? saved : e)));
@@ -8261,7 +8264,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       const lead = "That change didn't save.";
       showToast(`${lead} ${userMessage(err, 'Try again.')}`, 'error');
-    });
+    }).finally(() => setCalendarSavingId((now) => (now === event.id ? null : now)));
   }, [showToast, closeEventForm]);
 
   // Every reader in this file already guards.
@@ -16249,6 +16252,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           colors,
           confirmClick,
           calendarEdit,
+          calendarSavingId,
           feedScroll,
           flocksError,
           flocksLoading,
