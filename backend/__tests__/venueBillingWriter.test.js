@@ -1280,8 +1280,7 @@ test('re-onboarding that names a first listing binds an unbound plan the same wa
 });
 
 test('a comp given to a claim with no listing is left as it was by the claim\'s first listing', async () => {
-  // Comps keep the rule they have always had (VENUE-BILLING.md): only a
-  // Stripe plan is bound by the first listing.
+  // Only a Stripe plan is bound by the first listing.
   const [PLACE_A] = placePair();
   const id = await venue({ verified: true });
   const adminId = await admin();

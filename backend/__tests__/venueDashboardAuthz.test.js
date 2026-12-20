@@ -549,8 +549,7 @@ test('a plain user gets available:false from intelligence and spends nothing', a
 });
 
 
-// Roost, and only Roost. Deals, events and the flocks feed are free on every
-// plan (VENUE-PRICING.md section 4), so they are below, answering.
+// Roost only. Deals, events and the flocks feed are free on every plan and tested below.
 const ROOST_SURFACES = [
   ['GET', '/api/venue-dashboard/intelligence', undefined],
   ['GET', '/api/venue-dashboard/strip', undefined],

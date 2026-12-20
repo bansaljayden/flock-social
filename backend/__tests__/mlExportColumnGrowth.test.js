@@ -386,9 +386,7 @@ test('a stored vendor forecast reaches the CSV, and a NULL one arrives empty', a
   assert.equal(live.label_provenance, 'live');
   assert.equal(live.busyness_pct, '90');
   assert.equal(live.vendor_forecast_pct, '55',
-    "the counterfactual: what BestTime would have said with no live data. This is the " +
-    'number WITHIN-CITY-EVAL.md section 9 wanted and could not produce, and it is now ' +
-    'measurable on every future row at no extra API call.');
+    'what BestTime would have said with no live data');
 
   const forecast = byDate['2026-08-17'];
   assert.equal(forecast.label_source, 'forecast');

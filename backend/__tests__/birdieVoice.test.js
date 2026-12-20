@@ -464,8 +464,7 @@ test('with curve_offset and the nowcast on, Birdie can quote the measured accura
   assert.ok(!/had not seen/.test(prompt), 'Birdie still calls readings the weights were chosen on unseen');
   assert.ok(!/numbers overall/.test(prompt), 'Birdie is still told the figure describes every number Flock makes');
   assert.match(prompt, /not every venue or city Flock covers/);
-  // Within one level never travels alone (scripts/ml/MODEL-METRICS.md: a constant "Not
-  // Busy" beats every served configuration on it).
+  // Within one level never travels alone: a constant "Not Busy" scores higher on it.
   assert.ok(prompt.includes(`${Math.round(served.band_exact)}% of Flock's crowd numbers named the exact crowd level of the reading and ${Math.round(served.within_one_band)}% landed within one level, and the average miss was ${Math.round(served.mae)} points.`),
     'the within-one-level figure is quoted without the exact-level rate and the average miss beside it, or not as servedAccuracy.json records them');
   assert.match(prompt, /Never give the within-one-level figure without the exact-level figure and the average miss beside it\./);

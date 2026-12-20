@@ -10,12 +10,10 @@ const gameNights = require('./gameNights');
 const { moderateText } = require('../utils/moderation');
 const { INTAKE_COLUMNS } = require('../validators/venueIntake');
 
-// confidenceBasis values (crowdEngine.describePredictionSupport) plus the advisor
-// extensions named in ADVISOR-GROUNDING §Layer B and the why-layer's §5 vocabulary.
+// Where a fact may come from: the confidenceBasis values of
+// crowdEngine.describePredictionSupport, plus the advisor's own.
 const FACT_SOURCES = new Set([
-  // confidenceBasis vocabulary
   'model_holdout', 'user_reports', 'category_pattern', 'model_unverified_axis',
-  // advisor extensions
   'intake', 'owner_report', 'votes', 'events', 'weather',
   'served_prediction', 'google_baseline', 'arithmetic',
   // The opening hours on the venue's Google listing, as the dashboard's card
@@ -35,7 +33,7 @@ const OWNER_ID_PREFIXES = ['intake_', 'owner_'];
 
 const CORPUS_AS_OF = '2026-05-18 (corpus frozen, collected spring 2026)';
 
-// "Within ~1km" for the events card (ADVISOR-PRODUCT-SHAPE §5 card 2).
+// How near an event has to be for the events card.
 const EVENT_RADIUS_KM = 1.0;
 
 // How many days may clear the 85% band before the band has told us nothing.
@@ -220,7 +218,7 @@ function makeRefusal({ id, reason, whatWouldUnlock }) {
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
-// Hard refusal classes (ADVISOR-GROUNDING §1)
+// Questions Roost never answers, each with the reason it gives.
 const HARD_REFUSALS = {
   // Nothing an owner reads explains why a prediction moved.
   causalWhy: () => makeRefusal({
@@ -228,7 +226,6 @@ const HARD_REFUSALS = {
     reason: 'We do not explain why a number moved. Any cause we named would be a guess dressed as analysis, and our own measurements say the model cannot support one.',
     whatWouldUnlock: 'A season of your own slider readings and user reports at your venue. Those observe your room directly, which the model does not.',
   }),
-  // Parked by decision on the board: "not until the data can support them, if ever."
   competitorComparison: () => makeRefusal({
     id: 'refuse_competitor_comparison',
     reason: 'We do not compare you to named venues or explain their nights.',

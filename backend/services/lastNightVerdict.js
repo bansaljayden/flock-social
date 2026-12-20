@@ -1,4 +1,4 @@
-// ROOST-OWNER-INPUT.md carries the full citation and the ranking it produced.
+// Compares the owner's readings for the last day with the venue's own usual.
 
 const pool = require('../config/database');
 const advisorFacts = require('./advisorFacts');
@@ -30,8 +30,7 @@ function hour12(h) {
   return spokenClock(h);
 }
 
-// ADVISOR-WHY-LAYER section 0 names the banned verbs; this is the half a machine can
-// enforce.
+// The verdict says what happened and never why, so these phrases are refused.
 const CAUSAL_PHRASES = [
   'because', 'due to', 'caused', 'causes', 'causing', 'explains', 'explained by',
   'thanks to', 'that is why', 'which is why', 'the reason', 'led to', 'leads to',

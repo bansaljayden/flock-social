@@ -1026,11 +1026,8 @@ function isOpenHour(h, types, openHour, closeHour, closeMinute) {
 // difference rather than model noise.
 const TIE_MARGIN = 5;
 
-// Measured, not argued: scripts/ml/HOUR-RANKING-EVAL.md, 35,052 hour pairs
-// inside a venue-night on the v2.6.0-STARLING holdout gate slice. Ordering two
-// hours whose TRUE separation is under 10 points is 53.2% right for the model
-// and 53.8% for the popular-times baseline. That is a coin flip, and 21% of
-// all pairs sit there. Above 20 points both predictors reach ~67%.
+// On 35,052 held-out hour pairs, two hours less than 10 points apart were put in the right
+// order about 53% of the time, by the model and by the popular-times curve alike.
 const HOUR_ORDERING_MIN_GAP = 10;
 
 const NO_WINDOW_LEFT = 'No good window left today';
@@ -1555,12 +1552,7 @@ module.exports = {
   buildCalibrationAdjustment,
   TIE_MARGIN,
   HOUR_ORDERING_MIN_GAP,
-  // Exported so anything that has to rank hours OUTSIDE this file uses the same
-  // all-or-nothing axis choice instead of a second copy of the rule that could
-  // drift from it. One such caller is still outstanding: the owner dashboard's
-  // weekly evening peak (routes/venueDashboard.js, the `evening.reduce` in
-  // GET /intelligence) still picks its peak hour off model scores. See section
-  // 9.6 of scripts/ml/HOUR-RANKING-EVAL.md.
+  // For ranking hours outside this file by the same rule.
   orderingAxis,
   servedCurveShift,
   // The two sentences the best-time line prints when it refuses to name an

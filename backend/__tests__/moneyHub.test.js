@@ -2085,8 +2085,8 @@ test('under the minimum the share is withheld, count and all, so no noisy percen
   }
 });
 
-// MODEL-METRICS.md measured a constant "Not Busy" at 75.8% within one band and 14.4%
-// exact on live readings, so the check reports both, from the same pairs.
+// A constant "Not Busy" is within one band 75.8% of the time and exact 14.4%, so the check
+// reports both, from the same pairs.
 test('the exact band comes from the same pairs as within one, so a forecast that hedges shows as one', async () => {
   const hedge = { served: 1000, matched: 1000, days: 8, within_one_band: 758, exact_band: 144, from_curve: 0, versions: [] };
   const a = await moneyHub.readServedBandAccuracy({ query: async () => ({ rows: [hedge] }) }, { cuts: [20, 39, 69, 84] });
@@ -2185,7 +2185,6 @@ test('the model block says which arithmetic makes the numbers, from the predicto
 test('the band ladder is crowdEngine\'s own, and a score\'s band is how many cuts it exceeds', () => {
   const { getLabel } = require('../services/crowdEngine');
   const ladder = moneyHub.crowdBandLadder();
-  // The ladder scripts/ml/MODEL-METRICS.md scores its band table on (re-cut 2026-08-28).
   assert.deepStrictEqual(ladder.cuts, [20, 39, 69, 84]);
   const names = ladder.bands.map((b) => b.label);
   for (let s = 0; s <= 100; s += 1) {

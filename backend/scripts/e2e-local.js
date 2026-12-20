@@ -312,8 +312,7 @@ const signup = (name, email, dob, headers) =>
       [idD]
     );
     const promo = { title: 'Half price wings' };
-    // Two plans (VENUE-PRICING.md section 4): /this-week is Roost, and deals
-    // are free on every plan, so one free venue shows both sides of the line.
+    // /this-week needs Roost and deals are free, so one free venue shows both sides.
     const roostRoute = '/api/venue-dashboard/this-week';
 
     let vr = await req('GET', roostRoute, { token: tD });

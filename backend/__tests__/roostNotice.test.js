@@ -265,8 +265,7 @@ test('public deals keep serving before, inside and after the window, because dea
       [v.id]
     );
     res = await get();
-    // Deals are free on every plan (VENUE-PRICING.md section 4), so the end of
-    // the window takes Roost away and leaves the deal where it was.
+    // Deals are free on every plan, so the end of the window takes Roost away and leaves the deal.
     assert.strictEqual(res.body.promotions.length, 1, 'after the window a free venue\'s deal was taken off its card');
   } finally {
     await new Promise((r) => server.close(r));

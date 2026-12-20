@@ -39,9 +39,8 @@ test('within_city_eval refits with train_model.py\'s shipped hyperparameters', (
   assert.deepStrictEqual(
     evalParams, trainParams,
     'within_city_eval.py FIXED_PARAMS has drifted from train_model.py. The '
-    + 'within-city numbers in scripts/ml/WITHIN-CITY-EVAL.md describe a model '
-    + 'that is no longer the one being trained. Re-copy the params and re-run '
-    + 'the eval before trusting anything in that file.');
+    + 'within-city numbers describe a model that is no longer the one being '
+    + 'trained. Re-copy the params and re-run the eval.');
 });
 
 test('within_city_eval reconstructs with the clamp the metadata ships', () => {
@@ -110,7 +109,7 @@ test('within_city_eval proves its splits are disjoint before scoring them', () =
   for (const splitter of ['date_split', 'scattered_date_split', 'venue_split',
     'venue_with_anchor_split']) {
     assert.match(src, new RegExp(`def ${splitter}\\(`),
-      `${splitter} is missing — WITHIN-CITY-EVAL.md reports its number.`);
+      `${splitter} is missing`);
   }
   assert.match(src, /def paired_familiarity_test/,
     'the paired familiarity test is the only unconfounded evidence in the file '

@@ -560,8 +560,7 @@ test('the digest is sent as marketing and carries a plain-text alternative part'
 });
 
 test('plan gating: a Roost venue gets the whole digest, a free venue gets nothing, when billing is enforced', async () => {
-  // The digest is Roost (VENUE-PRICING.md section 4). The first venue holds
-  // the retired middle plan's stored word, 'premium', which is Roost.
+  // The first venue holds the retired plan's stored word, 'premium', which counts as Roost.
   resetWorld();
   process.env.DIGEST_ENABLED = 'true';
   process.env.VENUE_BILLING_ENABLED = 'true';

@@ -510,8 +510,7 @@ describe('token and motion discipline', () => {
   });
 
   test('no plate is pure white', () => {
-    // Banned twice over: as a synthetic base colour, and by frontend/DESIGN.md in its own
-    // words ("No pure #000000 / pure #ffffff backgrounds").
+    // The design rules ban pure black and pure white backgrounds.
     expect(CSS).toMatch(/--plate: #fdfcf9;/);
     expect(rules).not.toMatch(/background(-color)?:\s*(#fff\b|#ffffff\b|white\b)/i);
   });

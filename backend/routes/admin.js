@@ -1603,8 +1603,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
   }
 });
 
-// Change it here and in VENUE-PRICING.md together, or the offer and the code stop being
-// the same promise.
+// Months of free Roost a founding venue gets.
 const FOUNDING_COMP_MONTHS = 6;
 
 // The machine-readable WHY of a grant.
@@ -1775,8 +1774,7 @@ router.post('/venues/:userId/tier', async (req, res) => {
         error: 'This venue has no live paid grant to keep. Send expiresAt or durationDays to start one, or expiresAt: null for a permanent grant.',
       });
     }
-    // VENUE-BILLING.md states the rule three times because it is the one that costs money
-    // if missed.
+    // A paid tier only goes to a verified claim.
     if (row.id === null || row.id === undefined) {
       return res.status(409).json({
         error: 'This venue is not verified yet. Verify the claim before granting a paid tier.',
@@ -2162,8 +2160,7 @@ router.get('/costs', async (req, res) => {
       perVenue: venueSpend,
     },
     plans: {
-      // The venue side: a free venue account and Roost at VENUE_PRICE_USD, stored as tier
-      // 'pro' (VENUE-PRICING.md section 4).
+      // The venue side: a free account, and Roost at VENUE_PRICE_USD, stored as 'pro'.
       venueTiers: venueTierCounts,
       venuePriceUsd: VENUE_PRICE_USD,
       venueBillingEnforced: boolFlag('VENUE_BILLING_ENABLED'),

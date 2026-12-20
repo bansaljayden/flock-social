@@ -348,7 +348,7 @@ async function main() {
   if (Number(summary[0].unrecorded_rows) > 0) {
     console.log('  The unrecorded rows predate migration 045. Their has_nearby_event = false is not '
       + 'separable into observed and fabricated, it never will be, and nothing here backfills a '
-      + 'guess. See scripts/ml/MODEL-METRICS.md before training on them.');
+      + 'guess.');
   }
 
   await pool.end();

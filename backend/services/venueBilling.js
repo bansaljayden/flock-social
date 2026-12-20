@@ -9,11 +9,9 @@ const roostNotice = require('./roostNotice');
 const { longDate } = require('../templates/roostNoticeEmail');
 
 const KIND = 'venue';
-// 'pro' is Roost's stored name. There are two plans, a free venue account and
-// Roost (VENUE-PRICING.md section 4), and every Roost surface is gated at
-// 'pro', so this grant opens all of them.
+// 'pro' is Roost's stored name, and every Roost surface is gated on it.
 const ROOST_TIER = 'pro';
-// VENUE-PRICING.md: 14-day self-serve trial, card required.
+// The free trial, which asks for a card.
 const TRIAL_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Stripe refuses a Checkout trial_end less than 48 hours out.
@@ -524,7 +522,7 @@ async function buildVenueCheckout(user, plan) {
         trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
       } : {}),
     },
-    // Card required even for the trial (VENUE-PRICING.md).
+    // A card is required even for the trial.
     payment_method_collection: 'always',
     automatic_tax: { enabled: tax },
     ...(tax ? { customer_update: { address: 'auto', name: 'auto' }, billing_address_collection: 'required' } : {}),

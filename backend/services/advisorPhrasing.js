@@ -1,4 +1,4 @@
-// Advisor phrasing — Layer C of the venue advisor (ADVISOR-GROUNDING.md).
+// Turns the advisor's checked facts into sentences, with every number filled in by code.
 
 const crypto = require('crypto');
 const { GoogleGenAI } = require('@google/genai');

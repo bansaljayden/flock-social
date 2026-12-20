@@ -862,8 +862,7 @@ test('missing profile and unverified claims answer available:false, cards empty'
 // ── 5. Plan gates ────────────────────────────────────────────────────────────
 
 test('billing on: a free venue is refused at the door with the standard contract', async () => {
-  // Every card is Roost now, around_you included (VENUE-PRICING.md section 4),
-  // so a free venue gets the 403 and no card, not a stack of locked rows.
+  // Every card needs Roost, around_you included: a free venue gets the 403 and no card.
   process.env.VENUE_BILLING_ENABLED = 'true';
   scriptHappyPath({ tier: 'free' });
   const { status, body } = await getCards();

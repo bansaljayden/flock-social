@@ -1946,13 +1946,8 @@ const lockedCrowdPrediction = (placeId, at) => ({ placeId, score: null, label: n
 const ownerReportShown = (prediction) => prediction?.confidenceBasis === 'owner_report'
   && !!prediction?.ownerReport
   && (!prediction.ownerReport.expiresAt || Date.parse(prediction.ownerReport.expiresAt) > Date.now());
-// Two hours closer together than this cannot be ordered by anything Flock
-// has: on within-night hour pairs the model orders 62.7% right and the
-// popular-times curve alone orders the same pairs 63.1% right, and inside ten
-// points it is a coin flip (backend/scripts/ml/HOUR-RANKING-EVAL.md). Every
-// server-side "which hour is better" decision refuses below this number, so
-// any client that draws its own comparison has to refuse at the same one, or
-// the card publishes a direction the sentence beside it declines to publish.
+// Two hours closer together than this cannot be put in order: inside ten points it is a
+// coin flip. The server refuses below the same number (crowdEngine.js).
 const HOUR_ORDERING_MIN_GAP = 10;
 
 const crowdBandFor = (score) => {
@@ -2374,10 +2369,7 @@ const NavIcon = ({ id, selected }) => {
   return draw ? draw(color, 24) : null;
 };
 
-// Venues have two plans (VENUE-PRICING.md section 4): a free account, and
-// Roost at $99 a month per location, stored as tier 'pro'. That is the only
-// key here. The $35 middle plan was retired with its gates, so there is no
-// second price to print.
+// Roost, stored as 'pro', is the one paid venue plan: $99 a month per location.
 const VENUE_PLAN_PRICE = { pro: 99 };
 // No price at all in a build that does not sell on the web (REACT_APP_PURCHASES
 // off, or iap, the App Store one; lib/purchasesBuild.js), and none inside the

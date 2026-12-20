@@ -795,8 +795,7 @@ export function CrowdForecastPanel({
                       if (!cd) return null; // no trend claims without a read
                       // No trend out of a closed hour or into one.
                       if (isClosed || hourlyData[1]?.open === false) return null;
-                      // Inside HOUR_ORDERING_MIN_GAP points, which hour is busier is a coin flip
-                      // (HOUR-RANKING-EVAL.md). The server uses the same number for the best time.
+                      // Inside HOUR_ORDERING_MIN_GAP points, which hour is busier is a coin flip.
                       const cur = dialScore != null ? dialScore : (Number.isFinite(hourlyData[0]?.score) ? hourlyData[0].score : null);
                       const next = Number.isFinite(hourlyData[1]?.score) ? hourlyData[1].score : null;
                       if (cur == null || next == null || next <= 0) return null;

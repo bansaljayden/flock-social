@@ -98,8 +98,7 @@ const router = express.Router();
 // The feature's user-facing name. Backend
 // identifiers and the route path stay 'advisor'; owner-visible copy says Roost.
 const FEATURE_NAME = 'Roost';
-// Every route here, /cards included, is Roost, and 'pro' is its stored name
-// (VENUE-PRICING.md section 4: a free venue account and Roost, nothing between).
+// Every route here, /cards included, needs Roost; 'pro' is its stored name.
 const requirePro = requireVenueTier('pro');
 
 // The contract consumed here: a fact block { intent, facts: [{ id, value, source, asOf

@@ -352,9 +352,6 @@ test('the venue cache still evicts, to a low-water mark, once the budget could n
   vs.clearVenueCache();
 });
 
-// utils/placesBudget.js — a caller dimension on the doors with no caller THE FINDING,
-// restated.
-
 test('every unauthenticated Places door has a daily sub-ceiling under the shared day', () => {
   assert.ok(badge.BADGE_DAILY < badge.GLOBAL_DAILY,
     `BADGE_DAILY (${badge.BADGE_DAILY}) must sit under GLOBAL_DAILY (${badge.GLOBAL_DAILY})`);

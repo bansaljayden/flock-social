@@ -379,8 +379,7 @@ test('a live-available response is stored as an observation, with the forecast b
   assert.strictEqual(row.label_source, 'live');
   assert.strictEqual(row.busyness_pct, 75, 'the live reading is the label');
   assert.strictEqual(row.vendor_forecast_pct, 40,
-    "the vendor's prediction for the same moment is the counterfactual, and it arrived in the same "
-    + 'response — WITHIN-CITY-EVAL.md cannot ask how far labels sit from it because it was thrown away');
+    "the vendor's prediction for the same moment, which arrived in the same response");
   assert.ok(row.observed_date, 'observed_date is what makes migration 024\'s realtime key enforceable');
   assert.strictEqual(row.hour_axis, 'venue_local');
 });

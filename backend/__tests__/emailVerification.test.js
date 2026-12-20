@@ -1056,7 +1056,6 @@ test('migration 137 adds mail_failed_at as a nullable column, and nothing else',
     ['ALTER TABLE email_verifications ADD COLUMN IF NOT EXISTS mail_failed_at TIMESTAMPTZ']);
 });
 
-// FINDING 1b: the account claim itself.
 test('claimDecision separates the upgrade, the squat and the address switch', () => {
   const grandfathered = { email_verified: true, verified_email: null };
   const proved = { email_verified: true, verified_email: 'me@gmail.com' };

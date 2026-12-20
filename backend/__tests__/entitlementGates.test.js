@@ -588,7 +588,7 @@ test('with billing off the gate is inert and reads no tier at all', async () => 
 
 test('with billing on the tier is enforced in both directions', async () => {
   process.env.VENUE_BILLING_ENABLED = 'true';
-  // Two plans (VENUE-PRICING.md section 4): free and Roost, stored as 'pro'.
+  // Two plans: free, and Roost, stored as 'pro'.
   const cases = [
     ['/venue/premium', 'free', 403],
     ['/venue/premium', 'premium', 200],

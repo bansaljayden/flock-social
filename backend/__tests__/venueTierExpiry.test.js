@@ -186,8 +186,7 @@ test('premium and pro are one plan: either word, in either column, resolves to R
 test('the status vocabulary is Stripe\'s, and anything it has never heard of revokes', () => {
   const now = Date.now();
   const row = (status) => ({ tier: 'pro', grant_tier: 'pro', grant_status: status, expires_at: null });
-  // VENUE-BILLING.md's status map: trialing and active serve, past_due keeps and
-  // warns (a card that failed on Tuesday is a card, not a cancellation).
+  // Trialing and active serve; past_due keeps and warns, because a failed card is not a cancellation.
   for (const live of ['active', 'trialing', 'past_due']) {
     assert.strictEqual(resolveGrantedTier(row(live), now), 'pro', `${live} was revoked`);
   }
@@ -544,8 +543,6 @@ test('the grant path still refuses everyone but an admin', async () => {
 });
 
 test('a paid tier cannot be granted to an unverified claim', async () => {
-  // VENUE-BILLING.md states this three times because it is the one that costs money if
-  // missed.
   handlers = [tierWrite({ id: null, business_name: null, tier: null })];
   const res = await call('POST', '/api/admin/venues/2/tier',
     { tier: 'premium', grantReason: 'founding_comp' }, MOD);

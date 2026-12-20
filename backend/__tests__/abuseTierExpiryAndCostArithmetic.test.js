@@ -193,7 +193,6 @@ test('P3: every revoking grant STATUS ends Roost, and none of them ends the deal
 });
 
 test('P4: past_due keeps Roost, because a card that failed on Tuesday is a card', async () => {
-  // VENUE-BILLING.md's status map says past_due is keep-and-warn.
   world.profile.grant_status = 'past_due';
   assert.strictEqual(await getVenueTier(OWNER), 'pro');
 

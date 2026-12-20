@@ -474,9 +474,6 @@ test('a non-admin cannot verify anything', async () => {
   assert.strictEqual(log.length, 0);
 });
 
-// HOUR-RANKING-EVAL.md moved every "which hour is better" decision off the model's score
-// and onto the popular-times curve.
-
 // An evening where the two axes DISAGREE: the model likes 8 PM, the baseline
 // curve likes 9 PM. Ranking on the wrong one is visible in the answer.
 const AXES_DISAGREE = [

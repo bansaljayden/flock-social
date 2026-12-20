@@ -257,8 +257,6 @@ test('a trivially short secret is refused as unconfigured, loudly', async () => 
 });
 
 test('a secret of a realistic length is accepted', async () => {
-  // The floor is a floor, not a narrowing: what PAYWALL.md tells the operator to
-  // generate clears it by a wide margin.
   process.env.REVENUECAT_WEBHOOK_SECRET = 'a'.repeat(16);
   const res = await post(
     { event: { type: 'INITIAL_PURCHASE', app_user_id: '4242', entitlement_ids: ['pro'] } },
@@ -437,8 +435,7 @@ test('a type that is not a string cannot be coerced into a match', async () => {
 });
 
 test("RevenueCat's own dashboard test event is answered, not 400'd", async () => {
-  // Step 3 of PAYWALL.md ends with the operator clicking "Send test webhook" in the
-  // RevenueCat dashboard.
+  // The "Send test webhook" button in the RevenueCat dashboard.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   for (const id of ['test_app_user_id', undefined, '$RCAnonymousID:abcdef0123456789']) {
     log = [];

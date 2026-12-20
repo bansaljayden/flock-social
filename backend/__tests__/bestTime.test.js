@@ -333,8 +333,6 @@ test('no recommendation copy uses an em dash', () => {
   }
 });
 
-// scripts/ml/HOUR-RANKING-EVAL.md measured the two claims separately.
-
 const { HOUR_ORDERING_MIN_GAP, TIE_MARGIN, NO_QUIET_HOUR } = require('../services/crowdEngine');
 
 // Same shape mlPredictor.predictHourlyForecast returns: a model score AND the

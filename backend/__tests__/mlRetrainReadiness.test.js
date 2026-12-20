@@ -43,7 +43,7 @@ test('--incumbent-serve=curve_offset+nowcast scores the incumbent as rule (b) un
     const { I } = art;
     assert.deepEqual({ ...I.NOWCAST_WEIGHTS.curve_offset }, { 1: 1, 2: 0, 3: 0, 4: 0 },
       'production\'s curve_offset nowcast weights changed: the gate now compares against something other '
-      + 'than rule (b), and RETRAIN.md, MODEL-METRICS.md and the November runbook must say so');
+      + 'than rule (b), and RETRAIN.md must say so');
     const prepared = B.prepareRows(corpus.live, corpus, { I, crowdEngine });
     // Exactly as main() scores the incumbent under the flag.
     const serve = B.parseIncumbentServe('curve_offset+nowcast', I);
