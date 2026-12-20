@@ -101,8 +101,7 @@ describe('every subpage writes its own title and description', () => {
     // Google truncates around 155-160 characters; under 50 wastes the slot.
     expect(description.length).toBeLessThanOrEqual(155);
     expect(description.length).toBeGreaterThanOrEqual(50);
-    // house rules A2. A description is user-visible copy; it is just visible in
-    // a search result instead of on the page.
+    // A description is user-visible copy, in a search result instead of on the page.
     expect(description).not.toMatch(/—/);
     // Sentence case, ends like a sentence, and not a keyword list.
     expect(description).toMatch(/[.]$/);

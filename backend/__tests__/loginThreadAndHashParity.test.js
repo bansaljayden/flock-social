@@ -216,7 +216,7 @@ test('the equal-cost dummy compare is still the shape of the route', () => {
   assert.ok(/DUMMY_PASSWORD_HASH = bcrypt\.hashSync\([^,]+, SALT_ROUNDS\)/.test(src),
     'the equaliser must be hashed at SALT_ROUNDS, not at a cheaper cost');
   assert.ok(Number(/const SALT_ROUNDS = (\d+)/.exec(src)[1]) >= 10,
-    'lowering the cost factor is the wrong lever for R4-A2 and is explicitly ruled out');
+    'the bcrypt cost factor must not be lowered to save time on the thread');
 });
 
 

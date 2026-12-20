@@ -654,8 +654,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     return el;
   }, [buildPinSvg, buildDiscSvg, buildPhotoPin, mapIsDark, resolveVenuePhoto]);
 
-  // table lines on the pins place_id -> the compact table line, for the venues whose
-  // sensor answered.
+  // place_id -> the compact table line on its pin, for the venues whose sensor answered.
   const tableLinesRef = useRef(new Map());
   const paintTableLine = useCallback((el, venue) => {
     const label = el.querySelector('.mlb-marker-label');
@@ -1381,8 +1380,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
           // Drop a temp pin
           const venueName = target?.name || 'Venue';
           const venueAddr = target?.address || '';
-          // A rating only exists if Google gave us one. It used to default to
-          // 4.0, which renders next to a star as if it were measured.
+          // A rating only exists if Google gave us one. A default next to a star would read as
+          // measured.
           const venueRating = target?.rating ? parseFloat(target.rating) : null;
           const venuePhoto = target?.photo_url || null;
           // Nothing here is measured, so nothing here gets a number.
@@ -1439,12 +1438,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     return () => { delete window.__flockOpenVenue; delete window.__flockPanToVenue; delete window.__flockGoToMyLocation; };
   }, [venues, openVenueDetail, setActiveVenue, buildMarkerEl]);
 
-  /*
-     After the marker effect too, so its frame of the new set is the motion this replaces.
-
-     __flockPanToVenue finds the pin, eases to it and opens its card, and a
-     place with no pin gets the temporary one at the row's coordinates.
-  */
+  /* Runs after the marker effect, so the new pins exist. __flockPanToVenue finds the pin, eases to
+     it and opens its card; a place with no pin gets a temporary one. */
   const lastFocusSeqRef = useRef(null);
   useEffect(() => {
     if (!fitRequest || !fitRequest.focus || !mapReady || fitRequest.seq === lastFocusSeqRef.current) return;
@@ -1551,15 +1546,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         </div>
       )}
       <style>{`
-        /* opacity 0.4 on top of grey-on-white put the legally-required credit
-           well under 4.5:1. Full opacity; MapLibre's own colours are readable. */
+        /* Full opacity, so the required map credit stays readable. */
         .maplibregl-ctrl-attrib { font-size: 12px !important; opacity: 1; }
         .maplibregl-ctrl-attrib a { color: #33475e; }
         .maplibregl-ctrl-logo { display: none !important; }
-        /* The member popup on the theme's card, not MapLibre's fixed white,
-           which in dark mode was a white slab with the app's light-mode
-           text colours inside it. The tip is the same card colour on
-           whichever side the popup opened. */
+        /* The member popup on the theme's card, not MapLibre's fixed white. */
         .maplibregl-popup-content { background: var(--bg-card-solid); color: var(--text-primary); }
         .maplibregl-popup-anchor-top .maplibregl-popup-tip,
         .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,

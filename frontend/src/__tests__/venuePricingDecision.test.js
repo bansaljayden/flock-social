@@ -66,7 +66,7 @@ describe('the app renders the decided venue price', () => {
 
   test('no plan card sells a feature nothing builds', () => {
     // Nothing reads a venue's plan when the map is drawn, a vote list is ranked
-    // or a push goes out, and there are no bookings (house rules C1).
+    // or a push goes out, and there are no bookings.
     expect(features.length).toBeGreaterThan(0);
     expect(features).not.toMatch(/visibilit|sponsor|placement|push|booking|book a /i);
   });
@@ -79,7 +79,7 @@ describe('the app renders the decided venue price', () => {
   });
 
   // The venue settings screen printed "Pro Plan / $75/month / No end date" and offered no
-  // way to change or cancel it (TestFlight build 26).
+  // way to change or cancel it.
   test('the settings screen offers a way out of the plan', () => {
     expect(app).toContain('Change or cancel this plan');
     expect(app).toContain('See plans and pricing');

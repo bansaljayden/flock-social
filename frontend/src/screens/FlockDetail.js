@@ -34,11 +34,8 @@ const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-// an event listing's 7:30 PM, a drafted 6:30 PM dinner. The editor used to
-// open such a plan on '9 PM' (or on the hour with the minutes gone), so
-// changing only its DAY, or saving with nothing changed, moved the hour for
-// every member, and no chip could put it back. The plan's own time is a
-// choice too, written the way the chips are: '6:30 PM', '6 PM'.
+// The plan's own time is a choice too, written the way the chips are ('6:30 PM', '6 PM'), so
+// changing only its day never moves the hour.
 const timeOfChoice = (label) => {
   const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(String(label || ''));
   if (!m) return { h: 21, min: 0 };
@@ -705,8 +702,7 @@ export default function FlockDetail({
                 <button className="hit44" onClick={retryRoster} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
               </div>
             ) : (
-              /* The row that is coming, in its shape: faces over first names,
-                 where "Loading members..." used to sit. */
+              /* The row that is coming, in its shape: faces over first names. */
               <RosterSkeleton label="Loading who is going" />
             )}
           </div>

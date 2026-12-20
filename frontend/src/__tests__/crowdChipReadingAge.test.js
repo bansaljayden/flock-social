@@ -1,7 +1,5 @@
-/**
- * This pins the tester's case and the adjusted, older one against the chip coming back in
- * either form, and against the word live anywhere on the panel.
- */
+// A reading that is an hour old, or older and adjusted by reports, draws no chip and is never
+// called live.
 import React from 'react';
 import { render } from '@testing-library/react';
 import { CrowdForecastPanel } from '../components/venue/ConsumerVenueCard';
@@ -42,7 +40,7 @@ const noChip = (container) => {
 // The label beside the dial: the read's own word, then whose number it is.
 const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Not Busy( · |$)/.test(p.textContent));
 
-test('the tester\'s case: a reading carried from an hour ago draws no chip, is Flock\'s estimate, and is never called live', () => {
+test('a reading carried from an hour ago draws no chip, is Flock\'s estimate, and is never called live', () => {
   const { container } = render(panel(read({ numberSource: 'live_reading_1h' })));
   expect(dialLabel(container).textContent).toBe('Not Busy · Flock estimate');
   expect(container.textContent).not.toMatch(/\blive\b/i);

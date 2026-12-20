@@ -322,7 +322,7 @@ describe('the entrance animation cannot ship the page blank', () => {
     expect((PP_CSS.match(/scroll-behavior:\s*smooth/g) || []).length).toBe(1);
   });
 
-  test('nothing on these pages is a scroll-triggered reveal (house rules A10)', () => {
+  test('nothing on these pages is a scroll-triggered reveal', () => {
     // Comments are allowed to name the pattern they rejected; only code counts.
     const stripComments = (src) => src
       .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')

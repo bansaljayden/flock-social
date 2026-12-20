@@ -57,7 +57,7 @@ router.get('/forecast',
       const lon = parseFloat(req.query.lon);
       const forecast = await getForecast(lat, lon, { userId: req.user.id });
 
-      // An empty forecast is not a forecast (§o round: "does nothing").
+      // An empty forecast is not a forecast.
       if (!forecast || (Array.isArray(forecast) && forecast.length === 0)) {
         return res.status(502).json({ error: 'Forecast data unavailable' });
       }

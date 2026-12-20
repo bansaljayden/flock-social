@@ -111,13 +111,9 @@ async function flushRsvpWindow(key) {
   }
 }
 
-// Two routes call this, not one. Accepting an invite (POST /api/flocks/:id/join)
-// and joining through a shared link (POST /api/guest/:token/join) are the same
-// event to the host: somebody is now going. The link path used to push
-// directly, so a group arriving through one shared link was one notification
-// per person, each collapsing the last on the lock screen, which is the exact
-// failure the window above was built to stop. They key on the same flock id, so
-// they share one window rather than each keeping their own.
+// Accepting an invite (POST /api/flocks/:id/join) and joining through a shared link (POST
+// /api/guest/:token/join) both call this and share one window per plan, so a group arriving
+// together is one notification.
 function claimRsvpPush({ io, flockId, hostId, flockName, joinerName, joinerId }) {
   const key = String(flockId);
   const open = rsvpWindows.get(key);
@@ -151,8 +147,7 @@ const RELIABILITY_SLOT_SECONDS = 4 * 60 * 60;
 // A flock is a plan, not a mailing list.
 const MAX_FLOCK_MEMBERSHIPS = 50;
 
-// The ROW count of a flock is bounded SEPARATELY, and by a different number
-// (query-reliability round).
+// A flock's ROWS are bounded separately, and by a different number.
 const MAX_FLOCK_ROWS = 200;
 
 // GET /api/flocks returns every flock the caller has ANY membership row in,
@@ -186,12 +181,9 @@ const scalarOnly = (chain, label) => chain.custom(isScalar).withMessage(`Invalid
 // `shape → trim → strip markup → trim again`, as a reusable chain fragment.
 const freeText = (chain, label) => scalarOnly(chain, label).trim().customSanitizer(stripHtml).trim();
 
-// checks the shape of a string, not the instant it names, and event_time is a
-// naive TIMESTAMP holding UTC wall time. So `2027-02-30T20:00:00Z` and the
-// week, ordinal and truncated forms (`2027-W05-3`, `2027-036`, `2027`) passed
-// POST /, PUT /:id and POST /:id/rerun and came back a 500 from Postgres, and
-// `2027-03-05T21:00:00-05:00` was stored with its offset dropped, five hours
-// early. routes/calendar.js settles the same class for event_date.
+// event_time is a naive TIMESTAMP holding UTC wall time, so the value is parsed here and not only
+// checked for its shape: an impossible date or a week or ordinal form would be a 500 from Postgres,
+// and an offset would be dropped without a word. routes/calendar.js does the same for event_date.
 const EVENT_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i;
 function toEventInstant(value) {
   if (typeof value !== 'string') return null;
@@ -269,15 +261,11 @@ async function outstandingBillFor(flockId, db = pool) {
 const OUTSTANDING_BILL_MESSAGE =
   'Someone still owes money on this plan. Settle the bill first, then you can delete it.';
 
-/* The creator's delete is refused above while anyone owes, because the cascade would take
-   the bill and every share with it. */
 // Answers null when the member is free to go, or the refusal to send. Runs on the leave
-// transaction's client, under the flock row lock POST /api/billing/:flockId/create also takes,
-// so no bill can be written against this member before the DELETE below.
-//
-// A quarantined bill binds nobody, because it can no longer be settled. Nor does a banned
-// account's unsettled share hold the payer it is owed to: that account can never sign in to
-// settle it, and the record stays on the plan when the payer leaves.
+// transaction's client, under the flock row lock POST /api/billing/:flockId/create also takes, so
+// no bill can be written against this member before the DELETE below.
+// A quarantined bill binds nobody, because it can no longer be settled. Nor does a banned account's
+// unsettled share hold the payer: that account can never sign in to settle it.
 const SHARE_HOLDER_CAN_SETTLE =
   'NOT EXISTS (SELECT 1 FROM users bu WHERE bu.id = bss.user_id AND bu.is_banned IS TRUE)';
 
@@ -351,44 +339,25 @@ router.get('/', async (req, res) => {
   try {
     const result = await queryFlockList(
       `SELECT f.*,
-              -- PRIVACY: budget_ceiling is MIN(submissions); below the 3-non-skip
-              -- threshold it IS someone's exact budget, and before the budget
-              -- is locked it is a running minimum whose every move names the
-              -- member with the least money. Both gates in SQL, and both again
-              -- in JS below (settledCeiling), because this column has twice
-              -- been leaked by a reader that remembered one gate and not the
-              -- other. This aliased CASE overrides the f.* column in the result
-              -- row (node-postgres keeps the last duplicate field). The count
-              -- is the crowd the budget settled over, so a departure after the
-              -- settle does not take the number back (routes/budget.js).
+              -- PRIVACY: below three answers budget_ceiling IS somebody's exact budget, and before
+              -- the lock it is a running minimum. Both gates are here and again in JS
+              -- (settledCeiling). The alias overrides f.*'s column, since node-postgres keeps the
+              -- last duplicate. The count is the crowd the budget settled over, so a later
+              -- departure does not take the number back (routes/budget.js).
               CASE WHEN f.budget_locked = true
                     AND ${settledSharersOf('f.id')} >= 3
                    THEN f.budget_ceiling ELSE NULL END AS budget_ceiling,
-              -- Blocks: the host's name is a name like any other. Withheld in
-              -- SQL (free, versus a second round trip) rather than post-filtered;
-              -- the client already falls back to "Unknown" for a host it cannot
-              -- name. The flock itself stays visible — you are still in it.
+              -- A blocked host's name is withheld here; the client shows "Unknown". The flock
+              -- itself stays visible, since the reader is still in it.
               CASE WHEN EXISTS (
                 SELECT 1 FROM user_blocks b
                 WHERE (b.blocker_id = $1 AND b.blocked_id = f.creator_id)
                    OR (b.blocker_id = f.creator_id AND b.blocked_id = $1)
               ) THEN NULL ELSE u.name END AS creator_name,
-              -- Unread for the row badge: messages after this member's read
-              -- cursor (migration 056), counted under EXACTLY the history
-              -- read's visibility filters in routes/messages.js (hidden,
-              -- unsent, blocked either way, banned sender, deleted sender,
-              -- and never your own), because a count that includes a row the
-              -- chat will not show is a badge that can never be cleared. The
-              -- banned half was missing: a ban hides nothing in storage, the
-              -- history read drops the account through getInvisibleUserIds,
-              -- so opening the chat could only move the cursor to the newest
-              -- row it showed and the badge came back on every list read.
-              -- pushHelper's unreadBadge already carried it. Capped INSIDE the
-              -- subquery: LEAST(COUNT(*), 100) computed the full count first
-              -- and only then clamped it, so a far-behind cursor still paid
-              -- for a scan of the whole history (code review, 2026-09-01).
-              -- The LIMIT stops the scan at 100 rows; the client prints 99+
-              -- past that anyway.
+              -- Unread for the row badge: messages after this member's cursor (migration 056),
+              -- under exactly the history read's filters in routes/messages.js, because a badge
+              -- that counts a row the chat will not show can never be cleared. The LIMIT sits
+              -- inside the subquery so the scan stops at 100; the client prints 99+.
               (SELECT COUNT(*) FROM (
                  SELECT 1 FROM messages m
                   WHERE m.flock_id = f.id
@@ -408,53 +377,27 @@ router.get('/', async (req, res) => {
                   LIMIT 100
                ) capped)::int AS unread_count,
               fm.status AS member_status,
-              -- These were FIVE scalar subqueries doing the work of two, and are
-              -- now two (query-reliability round, applied). going_count is
-              -- member_count + guest_count, a SELECT list cannot reference its
-              -- own output aliases, and Postgres does not deduplicate identical
-              -- scalar subqueries — it executes each one. So the roster count
-              -- ran twice and the guest count ran twice, per flock row, on the
-              -- read the app issues every time it opens.
-              --
-              -- The "c" lateral below computes each ONCE; these three columns
-              -- read it. going_count is now arithmetic on two values already in
-              -- hand rather than two more index scans.
-              --
-              -- THE TWO COUNTS KEEP THEIR EXACT OLD SPELLING inside that
-              -- lateral, and that is load-bearing, not laziness:
-              -- __tests__/rosterBlocks.test.js and __tests__/queryReliability.test.js
-              -- both assert that text in order to pin a DIFFERENT decision —
-              -- these are plain, unfiltered COUNTs, and only member_previews,
-              -- which carries names and faces, is block-filtered. Computing them
-              -- in a different place must not read as counting different rows.
-              --
-              -- TYPES ARE UNCHANGED, deliberately: member_count stays an uncast
-              -- bigint (node-postgres hands it to the client as a STRING, which
-              -- is what it has always done), guest_count and going_count stay
-              -- ::int. A performance fix is not a licence to change what the
-              -- client receives.
+              -- Read from the "c" lateral below, so each count runs once per flock. Both are plain,
+              -- unfiltered COUNTs: only member_previews, which carries names and faces, is filtered
+              -- for blocks (__tests__/rosterBlocks.test.js and __tests__/queryReliability.test.js
+              -- match their text). member_count stays an uncast bigint, which reaches the client as
+              -- a string.
               c.member_count,
-              -- Guests RSVP from the share link and have no membership row, so
-              -- they were invisible in every count the host saw. member_count
-              -- keeps its old meaning (accounts); going_count is the number to
-              -- put next to "going".
+              -- Guests answer from the share link and have no membership row. member_count is
+              -- accounts; going_count is the number to put next to "going".
               c.guest_count,
               (c.member_count + c.guest_count)::int AS going_count,
               -- What a new bill divides by, which is not the headcount: see
               -- billableCountOf above.
               c.billable_count,
-              -- Blocks: member_previews carries a NAME and an AVATAR for up to
-              -- four people, and had no block predicate at all — so a blocked
-              -- user's face sat on the flock card of the person who blocked
-              -- them, on the app's home list. Filtered IN SQL rather than after
-              -- the fact because of the LIMIT 4: post-filtering would return
-              -- three faces where four visible members exist.
+              -- Blocked people are filtered here and not afterwards, because of the LIMIT 4:
+              -- filtering later would return three faces where four visible members exist.
               (SELECT json_agg(row_to_json(m) ORDER BY m.is_creator DESC, m.id)
                  FROM (
                    SELECT mu.id, mu.name,
-                          -- Up to 4 per flock across up to FLOCK_LIST_LIMIT flocks, on
-                          -- the one request the first screen waits for. Same >12000
-                          -- guard routes/messages.js has carried all along.
+                          -- Up to 4 per flock across the whole list, on the request the first
+                          -- screen waits for, so oversized avatars are dropped as in
+                          -- routes/messages.js.
                           CASE WHEN LENGTH(mu.profile_image_url) > 12000 THEN NULL ELSE mu.profile_image_url END AS profile_image_url,
                           (mu.id = f.creator_id) AS is_creator
                    FROM flock_members mfm
@@ -469,42 +412,24 @@ router.get('/', async (req, res) => {
                    LIMIT 4
                  ) m
               ) AS member_previews,
-              -- HAVE YOU VOTED IN THIS ONE. The Nest's "needs your vote" card
-              -- is addressed to the reader and names one flock, so it may only
-              -- appear when the app KNOWS the reader has not voted. It had no
-              -- way to know at launch: the only source was the per-flock tally
-              -- read, which runs when a chat is opened, so the card could not
-              -- fire on the screen it lives on. One EXISTS against the
-              -- (flock_id, user_id) pair answers it for every flock in the
-              -- list, on a read the first screen is already waiting for,
-              -- instead of one extra request per open flock.
+              -- Whether the reader has voted in this one, for the Nest's "needs your vote" card.
+              -- The per-flock tally is only read when a chat opens.
               EXISTS (
                 SELECT 1 FROM venue_votes vv
                  WHERE vv.flock_id = f.id AND vv.user_id = $1
               ) AS i_voted,
-              -- AND THE OTHER TWO THINGS A PLAN CAN BE WAITING ON YOU FOR. The
-              -- Nest flagged a missing vote and nothing else, so an unanswered
-              -- budget reached a person only through the host's manual
-              -- reminder, and a share of a bill only through the one push sent
-              -- when the bill was posted. Both are about the CALLER alone and
-              -- carry no amount: whether you have answered, and whether you
-              -- still owe. Nobody else's budget, share or settle state is in
-              -- either, so the budget privacy rule is untouched.
-              --
-              -- i_budget_open: the budget is on, not settled, the plan is not
-              -- over, and you have no row (an amount or a skip). The same four
-              -- conditions POST /api/budget/:id/submit refuses on, so the Nest
-              -- never asks for an answer the server would not take.
+              -- The other two things a plan can be waiting on the reader for. Both are about the
+              -- caller alone and carry no amount, so the budget privacy rule is untouched.
+              -- i_budget_open uses the same four conditions POST /api/budget/:id/submit refuses on,
+              -- so the Nest never asks for an answer the server would not take.
               (f.budget_enabled IS TRUE AND f.budget_locked IS NOT TRUE
                 AND f.status IN ('planning', 'confirmed')
                 AND NOT EXISTS (
                   SELECT 1 FROM budget_submissions bsub
                    WHERE bsub.flock_id = f.id AND bsub.user_id = $1
                 )) AS i_budget_open,
-              -- i_owe: your share of this plan's bill is unsettled, somebody
-              -- other than you paid, and the bill is not quarantined. The same
-              -- rows POST /api/billing/:id/settle would mark paid, so the Nest
-              -- says "you owe" exactly when Settle Up can do something.
+              -- i_owe: the same rows POST /api/billing/:id/settle would mark paid, so the Nest says
+              -- "you owe" exactly when Settle Up can do something.
               EXISTS (
                 SELECT 1 FROM bill_split_shares oss
                   JOIN bill_splits obs ON obs.id = oss.bill_id
@@ -516,12 +441,9 @@ router.get('/', async (req, res) => {
        FROM flocks f
        JOIN flock_members fm ON fm.flock_id = f.id AND fm.user_id = $1
        JOIN users u ON u.id = f.creator_id
-       -- The two counts, computed once per flock row and read three times above,
-       -- and the divisor of a new bill beside them, a different count (it leaves
-       -- out a banned account) and so a scan of its own.
-       -- LATERAL because all three correlate on f.id; LEFT ... ON TRUE because an
-       -- aggregate with no GROUP BY always produces exactly one row, so this can
-       -- never drop a flock from the list or introduce a NULL count.
+       -- The two counts, computed once per flock row, and the divisor of a new bill, which leaves
+       -- out a banned account. An aggregate with no GROUP BY always gives one row, so the LEFT JOIN
+       -- never drops a flock.
        LEFT JOIN LATERAL (
          SELECT (SELECT COUNT(*) FROM flock_members WHERE flock_id = f.id AND status = 'accepted') AS member_count,
                 (SELECT COUNT(*) FROM guest_rsvps gr
@@ -699,8 +621,7 @@ router.post('/',
                 invitedBy: { userId: req.user.id, name: req.user.name },
                 // Just made, inside this transaction: open by construction.
                 finished: false,
-                // The card asks for a decision; it used to render TBD for
-                // both of these and 0 going on a live invite.
+                // What the invite card needs to ask for a decision.
                 eventTime: flock.event_time || null,
                 venueName: flock.venue_name || null,
                 goingCount: 1,
@@ -804,22 +725,9 @@ router.get('/history', async (req, res) => {
               (SELECT COALESCE(json_agg(json_build_object(
                         'id', hu.id,
                         'name', hu.name,
-                        -- The >12000 guard every other avatar read carries
-                        -- (GET / member_previews, GET /:id's roster, GET
-                        -- /:id/members, and the same column in messages.js,
-                        -- friends.js, availability.js and moderation.js). This
-                        -- read shipped without it, and it is the read where the
-                        -- omission costs the most, because the roster is nested
-                        -- PER FLOCK: one member with an uploaded photo who
-                        -- appears in N of the caller's finished flocks ships N
-                        -- FULL COPIES of it, and users.profile_image_url is a
-                        -- base64 data URL accepted up to 600 KB
-                        -- (MAX_AVATAR_DATA_URL_BYTES in routes/users.js). 50
-                        -- flocks times a roster each has no ceiling worth
-                        -- naming, and gzip buys nothing on base64 JPEG. The
-                        -- guard bounds every copy at 12 KB; an over-cap member
-                        -- arrives with a null avatar, which is the same thing
-                        -- the client already renders initials for.
+                        -- The >12000 guard every other avatar read carries. It matters most here:
+                        -- the roster is nested per flock, so one uploaded photo would ship once for
+                        -- every finished plan its owner is in.
                         'profile_image_url', CASE WHEN LENGTH(hu.profile_image_url) > 12000
                                                   THEN NULL ELSE hu.profile_image_url END)
                         ORDER BY hm.joined_at, hu.id), '[]'::json)
@@ -874,9 +782,8 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
               CASE WHEN f.budget_locked = true
                     AND ${settledSharersOf('f.id')} >= 3
                    THEN f.budget_ceiling ELSE NULL END AS budget_ceiling,
-              -- Same host rule as the list route, and applied here so the
-              -- invite-preview branch below (which returns before any roster
-              -- filtering) is covered by it too.
+              -- Same host rule as the list route, here so the invite preview below, which returns
+              -- before any roster filtering, has it too.
               CASE WHEN EXISTS (
                 SELECT 1 FROM user_blocks b
                 WHERE (b.blocker_id = $2 AND b.blocked_id = f.creator_id)
@@ -945,13 +852,9 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
         [flockId]
       ),
       pool.query(prepared('flock-guest-rsvps', GUEST_RSVP_SELECT), [flockId]),
-      // The two venue-vote tallies. Both are scored at `uniqueVoters` below,
-      // where the note on the guest-inclusive denominator lives. Counted by
-      // the rule the venue tally itself counts by (routes/venues.js
-      // collectVoteRows): an accepted member who is not banned, and a guest
-      // who is a visible 'in'. Every venue_votes row used to count here, a
-      // departed or banned member's included, and a guest who had said out,
-      // so momentum credited votes the tally beside it did not show.
+      // The two venue-vote tallies, scored at `uniqueVoters` below. Counted by the rule
+      // routes/venues.js collectVoteRows uses: an accepted member who is not banned, and a guest
+      // who is a visible 'in'.
       pool.query(prepared('flock-member-voters',
         `SELECT COUNT(DISTINCT vv.user_id) AS voters
          FROM venue_votes vv
@@ -1360,12 +1263,8 @@ router.put('/:id',
       }
       res.json({ flock: flockResponse });
 
-      // AFTER the response, like routes/billing.js and routes/messages.js. The
-      // update is already committed and nothing in the response depends on a
-      // notification, so holding the request open on Firebase only ever made
-      // the confirm button spin. services/firebaseService.js now caps each
-      // attempt, so this could no longer hang forever, but a bounded wait for
-      // something the caller is not waiting for is still the wrong shape.
+      // After the response: the update is already committed and nothing in the answer waits on a
+      // notification.
       const newlyConfirmed = status === 'confirmed' && wasStatus !== 'confirmed';
       if (newlyConfirmed) {
         try {
@@ -1910,9 +1809,8 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
     return { invited: [], throttled: false, full: true };
   }
 
-  //   SELECT user_id, status FROM flock_members WHERE flock_id = $1 AND user_id = ANY($2::int[])
-  //   SELECT id, name FROM users WHERE id = ANY($1::int[])
-  //   SELECT blocker_id, blocked_id FROM user_blocks ...   (verbatim from POST /)
+  // Three reads for the whole list, not three per person: who is already in the plan, their names,
+  // and who has blocked whom.
   const invited = [];
   let throttled = false; // ran out of personal allowance
   let full = false;      // ran out of seats, or of rows, in this flock
@@ -2739,10 +2637,10 @@ router.post('/:id/attendance',
       try {
         await client.query('BEGIN');
 
-        // Why this is four statements and not 4N (query-reliability round)
+        // Four statements for the whole list, not four per person.
 
-        // an id past INT4 (still a positive integer) reaches the UPDATE below
-        // and aborts the transaction with an out-of-range 500.
+        // An id past INT4 is still a positive integer, and would reach the UPDATE below and abort
+        // the transaction.
         const attendanceByUid = new Map();
         for (const entry of attendance) {
           const userId = parseInt(entry?.userId, 10);

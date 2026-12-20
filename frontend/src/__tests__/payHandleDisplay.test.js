@@ -295,7 +295,6 @@ describe('the sheet still says who, how much, and what for', () => {
   });
 
   test('nothing in the pay sheet uses an em dash', () => {
-    // house rules A2/H18, the standing #1 regression risk on new copy.
     const copyOnly = PAY_SHEET
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
@@ -304,7 +303,7 @@ describe('the sheet still says who, how much, and what for', () => {
   });
 
   test('the row is laid out so a long handle cannot push the sheet sideways', () => {
-    // 320px is the floor the whole app is checked at (house rules H19), and a
+    // 320px is the floor the whole app is checked at, and a
     // Cash App cashtag can be 50 characters.
     expect(PAY_SHEET).toMatch(/overflowWrap: 'anywhere'/);
     expect(PAY_SHEET).toMatch(/minWidth: 0/);

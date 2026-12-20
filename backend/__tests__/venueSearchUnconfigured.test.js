@@ -69,8 +69,7 @@ function assertHuman(res, where) {
     assert.ok(!msg.toLowerCase().includes(leak.toLowerCase()),
       `${where}: "${msg}" carries the internal string "${leak}"`);
   }
-  // Em dashes are banned in every user-visible string in this product
-  // (house rules A2), and this copy is user-visible by contract.
+  // No user-visible string has an em dash, and this copy is user-visible.
   assert.ok(!msg.includes('\u2014'), `${where}: "${msg}" contains an em dash`);
 }
 

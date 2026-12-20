@@ -289,8 +289,7 @@ describe('presentation pins (jsdom computes no layout, so the CSS is the record)
   });
 
   it('no em dash in any user-visible string', () => {
-    // house rules A2/H18. Comments are exempt (the file explains itself);
-    // JSX text and string literals are not.
+    // Comments are exempt; JSX text and string literals are not.
     const codeOnly = SHEET_SRC
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))

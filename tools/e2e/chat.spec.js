@@ -437,7 +437,7 @@ test.describe('flock chat, with two people watching it', () => {
     await expect(ada.page.getByRole('button', { name: 'More to send' })).toBeVisible();
 
     // Spaces are nothing. A button that lights up, takes the tap and does
-    // absolutely nothing with it is the dead control house rule 5 bans.
+    // absolutely nothing with it is a dead control.
     await input.fill('     ');
     await expect(send).toHaveCount(0);
     expect(errors.slice(before)).toEqual([]);

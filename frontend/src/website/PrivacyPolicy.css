@@ -11,28 +11,8 @@
      value here moves. */
   --pp-ink: #16283d;          /* headings — 12.76 / 11.67 */
   --pp-ink-2: #33475e;        /* body — 8.14 / 7.44 */
-  /* Was #6b7a8c: 3.75 / 3.42, i.e. under 4.5:1 on both grounds, for text no
-     bigger than 16px. #586473 is the same hue and saturation dropped in
-     lightness, and is already what LandingPage.css uses for the identical role.
-
-     WHERE THIS TOKEN ACTUALLY LANDS, measured in Chromium rather than read off
-     the selector list. It is DECLARED on .pp-back, .pp-meta, .pp-toc a,
-     .pp-toc-label, .pp-summary p, .pp-footer a and .pp li::marker, but the
-     cascade takes most of those away from it:
-       .pp-back, .pp-toc a  -> --pp-accent, because `.pp a` (0,1,1) outranks a
-                               bare class (0,1,0)
-       .pp-meta, .pp-toc-label, .pp-summary p
-                            -> --pp-ink-2, because `.pp p` (0,1,1) ties or
-                               outranks them and is declared later in the file
-       .pp-footer a         -> --pp-ink-3, the one text surface it wins (it is
-                               declared after `.pp a` at equal specificity)
-       .pp li::marker       -> --pp-ink-3
-     So the shipped failure was the footer links (13px) and the list markers,
-     on Privacy, About and Support. Real, and worth fixing. Smaller than the
-     selector list suggests, and the difference matters: a token whose declared
-     reach is not its real reach is how a wrong ratio survives a reading.
-     If anyone ever raises those selectors' specificity to match the intent,
-     more surfaces move onto this token and it has to already be safe. */
+  /* At least 4.5:1 on both grounds. Of the rules that name this token only .pp-footer a and .pp
+     li::marker take it, because `.pp a` and `.pp p` outrank the rest. */
   --pp-ink-3: #586473;        /* meta — 5.14 / 4.70 */
   --pp-accent: #2d5a87;       /* steel navy — 6.13 / 5.61 */
   --pp-rule: rgba(22, 40, 61, 0.14);
@@ -371,14 +351,9 @@
    inside .pp-doc and are already held to the measure by it. */
 .pp > section { max-width: var(--pp-measure); }
 
-/* ...and centre that column. The flat pages held every block to the measure
-   but never centred it, so on a wide display the whole page sat against the
-   left edge with most of the window empty (seen on /pro at 1920px).
-   Symmetric padding rather than auto margins: the back link is inline-block
-   and would not move with margins, and padding keeps the link, the header,
-   the sections and the footer on one shared left edge. On a phone the max()
-   falls back to the old gutter. The Privacy Policy centres through
-   .pp-shell and is left alone. */
+/* And centre that column. Padding rather than auto margins, so the back link, the header, the
+   sections and the footer share one left edge; on a phone the max() falls back to the gutter. The
+   Privacy Policy centres through .pp-shell. */
 .pp:not(:has(.pp-shell)) {
   padding-left: max(clamp(20px, 5vw, 40px), calc((100% - var(--pp-measure)) / 2));
   padding-right: max(clamp(20px, 5vw, 40px), calc((100% - var(--pp-measure)) / 2));

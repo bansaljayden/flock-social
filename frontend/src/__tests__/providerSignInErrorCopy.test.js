@@ -1,6 +1,6 @@
 /**
- * or the Google equivalent, the detail goes to the console, and a dismissed sheet still
- * says nothing.
+ * A failed Apple or Google sign-in is said in plain words, the provider's own text goes to
+ * the console, and a dismissed sheet says nothing.
  */
 
 const React = require('react');

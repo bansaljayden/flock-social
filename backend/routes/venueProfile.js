@@ -120,14 +120,8 @@ const photoRule = scalarOnly(body('photoUrl').optional({ nullable: true }), 'pho
     throw new Error(PHOTO_URL_MESSAGE);
   });
 
-//   * routes/venueDashboard.js fetchVenueBasics interpolates this exact column
-//     into `https://places.googleapis.com/v1/places/${id}` with our
-//     server-restricted API key attached. It has to encodeURIComponent() it —
-//     and its own comment says why: "nothing on that write path constrains it
-//     to utils/places.isPlaceIdShaped". This is that write path. The encoding
-//     stays (defence in depth, and it also covers the rows written before
-//     today), but the value is now sound before it is stored rather than only
-//     at the one call site that remembered.
+// Checked before it is stored, because routes/venueDashboard.js puts this column into a Places URL
+// that carries our API key. The encodeURIComponent there stays, for rows written before this check.
 const placeIdRule = scalarOnly(body('googlePlaceId').optional({ nullable: true }), 'Google place id').trim()
   .isLength({ max: MAX_PLACE_ID }).withMessage('Google place id is too long').bail()
   .custom((v) => v === '' || isPlaceIdShaped(v)).withMessage('That is not a valid Google place id');
@@ -206,8 +200,7 @@ function verificationAlertRecipient() {
   return configured || VERIFICATION_ALERT_FALLBACK;
 }
 
-//   2. EMAIL, which needs RESEND_API_KEY. Without it emailService logs a skip
-//      and answers { skipped: true } rather than throwing.
+// A log line always, and an email when RESEND_API_KEY is set.
 async function notifyVerificationRequested(profile) {
   const name = String(profile.business_name || 'A venue').slice(0, 200);
   console.log(
@@ -300,17 +293,13 @@ router.post('/', requireVerified, [
          verified = CASE WHEN EXCLUDED.google_place_id IS NOT NULL
                           AND EXCLUDED.google_place_id IS DISTINCT FROM venue_profiles.google_place_id
                          THEN false ELSE venue_profiles.verified END,
-         -- A pending verification request binds to the place for the same
-         -- reason: the owner asked us to confirm ownership of the OLD listing,
-         -- and carrying the request onto a new claim would put an unexamined
-         -- place at the front of the admin queue wearing an old timestamp.
+         -- A pending request was about the old listing, so it does not carry over to a new one.
          verification_requested_at = CASE WHEN EXCLUDED.google_place_id IS NOT NULL
                           AND EXCLUDED.google_place_id IS DISTINCT FROM venue_profiles.google_place_id
                          THEN NULL ELSE venue_profiles.verification_requested_at END,
          updated_at = NOW()
-       -- A claim paying for Roost keeps its listing (ROOST_LISTING_MSG above):
-       -- a refused re-claim updates nothing and returns no row. $8 is
-       -- whether venue billing is on.
+       -- A claim paying for Roost keeps its listing (ROOST_LISTING_MSG above): a refused re-claim
+       -- updates nothing and returns no row. $8 is whether venue billing is on.
        WHERE NOT ($8::boolean
                   AND EXCLUDED.google_place_id IS NOT NULL
                   AND EXCLUDED.google_place_id IS DISTINCT FROM venue_profiles.google_place_id
@@ -324,9 +313,9 @@ router.post('/', requireVerified, [
                                  AND COALESCE(vs.google_place_id, venue_profiles.google_place_id) IS DISTINCT FROM EXCLUDED.google_place_id))
        RETURNING *
        ),
-       -- The claim's first listing, written onto its unbound Stripe plans
-       -- (FIRST LISTING above). The same block as the update route's, and
-       -- the two must not drift. A new profile has no row in before.
+       -- The claim's first listing, written onto its unbound Stripe plans (FIRST LISTING above).
+       -- The update route has the same block and the two must not drift. A new profile has no row
+       -- in before.
        first_listing AS (
          SELECT s.user_id, s.google_place_id FROM saved s
           WHERE s.google_place_id IS NOT NULL
@@ -582,30 +571,18 @@ router.put('/', [
         location = COALESCE($3, location),
         description = COALESCE($4, description),
         goals = COALESCE($5, goals),
-        -- An EMPTY phone ($12) clears it. Venue Information is the only
-        -- screen that sends a phone it lets the owner edit, and an emptied
-        -- field went through COALESCE, saved, and kept the old number (venue
-        -- audit 2026-10-03). An absent or null phone still leaves it alone.
+        -- An EMPTY phone ($12) clears it. An absent or null phone leaves it alone.
         phone = CASE WHEN $12::boolean THEN NULL ELSE COALESCE($6, phone) END,
         operating_hours = COALESCE($7, operating_hours),
-        -- Merge, do not replace. jsonb_typeof rather than a bare COALESCE on
-        -- the left: concatenating an object with a jsonb scalar raises
-        -- "invalid concatenation of jsonb objects", so a row that somehow
-        -- holds anything but an object would turn every save into a 500
-        -- instead of being overwritten by the first one. NULL and a drifted
-        -- value both read as "start from empty".
-        -- (NO BACKTICKS IN HERE. This is inside a template literal, so one
-        -- ends the string, and the rest of the statement silently becomes a
-        -- second literal joined with ||. The query still parses as JavaScript
-        -- and reaches Postgres truncated at that point.)
+        -- Merged, not replaced. jsonb_typeof, because joining an object to a jsonb scalar raises an
+        -- error, so a drifted value reads as "start from empty". No backticks in this comment: it
+        -- is inside a template literal.
         notification_prefs = CASE WHEN $8::jsonb IS NULL THEN notification_prefs
                                   ELSE (CASE WHEN jsonb_typeof(notification_prefs) = 'object'
                                              THEN notification_prefs ELSE '{}'::jsonb END) || $8::jsonb END,
         google_place_id = COALESCE($9, google_place_id),
-        -- Verification binds to the PLACE, not the profile row: changing the
-        -- place id resets verified so a verified owner can't pivot their badge
-        -- onto a business they don't own (audit 2026-08-12). CASE evaluates
-        -- against the OLD row, so this compares new id vs current id.
+        -- Verification belongs to the PLACE: changing the place id resets it, so a verified owner
+        -- cannot move the badge to a business they do not own. CASE reads the old row.
         verified = CASE WHEN $9 IS NOT NULL AND $9 IS DISTINCT FROM google_place_id
                         THEN false ELSE verified END,
         -- The pending request resets with it: it was a request about the old
@@ -615,11 +592,9 @@ router.put('/', [
         photo_url = COALESCE($10, photo_url),
         updated_at = NOW()
       WHERE user_id = $11
-        -- A claim paying for Roost keeps its listing (ROOST_LISTING_MSG
-        -- above). Decided here, against the row being written, so a plan
-        -- that starts while this waits is still seen. Cast here because
-        -- Postgres reads the WHERE before the SET, and a bare IS NOT NULL
-        -- gives a parameter no type. $13 is whether venue billing is on.
+        -- A claim paying for Roost keeps its listing (ROOST_LISTING_MSG above), decided against the
+        -- row being written, so a plan that starts while this waits is still seen. The cast gives
+        -- the parameter a type. $13 is whether venue billing is on.
         AND NOT ($13::boolean
                  AND $9::varchar IS NOT NULL AND $9::varchar IS DISTINCT FROM google_place_id
                  AND EXISTS (SELECT 1 FROM venue_subscriptions vs
@@ -632,9 +607,8 @@ router.put('/', [
                                 AND COALESCE(vs.google_place_id, venue_profiles.google_place_id) IS DISTINCT FROM $9::varchar))
       RETURNING *
       ),
-      -- The claim's first listing, written onto its unbound Stripe plans
-      -- (FIRST LISTING above). The same block as the create route's, and the
-      -- two must not drift.
+      -- The claim's first listing, written onto its unbound Stripe plans (FIRST LISTING above). The
+      -- create route has the same block and the two must not drift.
       first_listing AS (
         SELECT s.user_id, s.google_place_id FROM saved s
          WHERE s.google_place_id IS NOT NULL

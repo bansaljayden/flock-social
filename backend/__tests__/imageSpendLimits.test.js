@@ -224,7 +224,6 @@ test('two accounts behind one address do not share an allowance', () => {
 });
 
 test('a header the router authenticates is a header this meter recognises', () => {
-  // Found re-auditing the key function.
   const token = signUserToken({ id: 777, token_version: 0 });
   const asRouterReadsIt = (h) => (h.startsWith('Bearer ') ? h.split(' ')[1] : null);
 

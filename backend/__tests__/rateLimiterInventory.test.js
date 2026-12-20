@@ -131,7 +131,7 @@ test('no LIMITERS row names a limiter that has been deleted or renamed', () => {
   const stale = LIMITERS.filter((l) => !live.has(l.name)).map((l) => l.name);
   assert.deepStrictEqual(stale, [],
     'LIMITERS describes limiters that no longer exist in server.js. A stale row is worse '
-    + 'than no row: the next audit round reasons from a ceiling that is gone. Delete the row '
+    + 'than no row: the next reader reasons from a ceiling that is gone. Delete the row '
     + 'in the same change that deletes the limiter.');
 });
 

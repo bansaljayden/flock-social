@@ -4,8 +4,7 @@ const { authenticate } = require('../middleware/auth');
 const { upstreamSignal } = require('../utils/upstream');
 // Shape before content — see validators/shape.js.
 const { scalarOnly } = require('../validators/shape');
-// The per-user budget, from the one module that implements it. See below for
-// what the hand-rolled version in this file used to do.
+// The per-user budget, from the one module that implements it.
 const { createUserBudget } = require('../utils/probeBudget');
 const { waitPhrase, refusalBody, msUntilUtcMidnight } = require('../utils/retryAfter');
 const pool = require('../config/database');
@@ -27,7 +26,7 @@ function ttlOf(entry) {
   return entry.negative ? NEGATIVE_TTL : CACHE_TTL;
 }
 
-// A dead upstream is remembered for a moment (§o round: "connection lost").
+// A dead upstream is remembered for a moment.
 const TM_FAILURES_TO_OPEN = 2;
 let tmDownUntil = 0;
 let tmConsecutiveFailures = 0;
@@ -77,13 +76,8 @@ function setCache(key, data, negative = false) {
 // exists precisely to not open on a single slow moment.
 const inflight = new Map(); // cacheKey -> Promise<{ status, body }>
 
-// A wholesale clear hands EVERY tracked caller a fresh allowance, including
-// whoever pushed the map over the threshold — so anyone who had spent their
-// twenty searches could recover them by making the map big, which on a
-// user-id-keyed map costs a few cheap accounts. routes/friends.js carried the
-// same line and was already fixed by moving to the shared module; this file was
-// the last copy. probeBudget evicts LEAST CONSUMED first for precisely this
-// reason, and never clears.
+// probeBudget evicts the entry that has used least. A wholesale clear would give everybody a fresh
+// allowance, including whoever filled the map.
 const TM_GLOBAL_DAILY = 2000;
 const tmUserBudget = createUserBudget({ name: 'ticketmaster', hourly: 20, daily: 200 });
 let tmDayKey = new Date().toISOString().slice(0, 10);
@@ -145,17 +139,9 @@ function chargeUpstreamExtra(userId, cost = 1) {
   return chargeGlobal(cost);
 }
 
-//   location=abc          -> latlong=NaN,NaN sent to Ticketmaster, and paid for
-//   location=91,0         -> a latitude that does not exist, paid for
-//   location=1,           -> latlong=1,NaN, paid for
-//   ?location=a&location=b -> req.query.location is an ARRAY (express-validator
-//                            expands an array field into one instance per
-//                            element and validates each on its own, so both
-//                            elements passed), `location.split` threw, and the
-//                            blanket catch in /search turned the caller's own
-//                            malformed request into `200 {events: [], total: 0}`
-//                            — "there is nothing happening near you". On
-//                            /featured the same request was a 500.
+// Reads "lat,lng", or null for anything else: not a number, out of range, a missing half, or the
+// array a repeated parameter arrives as. Ticketmaster charges for a call even when the place in it
+// does not exist.
 function parseLocation(value) {
   if (typeof value !== 'string') return null;
   const parts = value.split(',');
@@ -174,12 +160,8 @@ const locationParam = () =>
     .custom((v) => parseLocation(v) !== null)
     .withMessage('A location is required, as "latitude,longitude"');
 
-//   ?category=constructor  ->  segMap.constructor is the Object FUNCTION,
-//                              which is truthy, so the branch was taken and
-//                              `classificationName=function Object() { [native
-//                              code] }` went into the Ticketmaster URL
-//   ?category=toString     ->  the same, with Object.prototype.toString
-//   ?category=__proto__    ->  "[object Object]"
+// An own-property lookup, because `category` comes from the caller: `constructor` or `toString`
+// would otherwise find a function on Object.prototype and put it in the Ticketmaster URL.
 const ownLookup = (table, key) =>
   (typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key)) ? table[key] : undefined;
 
@@ -470,10 +452,9 @@ router.get('/featured',
       const { lat, lng } = parseLocation(req.query.location);
       const interests = req.query.interests || '';
 
-      // The cache key is part of the spending control (§O round: "two at
-      // once"). /search rounds the coordinate to 0.1 degrees precisely so that
-      // two phones a block apart share one paid Ticketmaster call. /featured
-      // keyed on the RAW location string and the RAW interests string, so:
+      // The cache key is part of the spending control. The coordinate is rounded to 0.1 degrees, as
+      // in /search, and the interests are put in one order, so people near each other with the same
+      // tastes share one paid Ticketmaster call.
       const coarseLoc = `${lat.toFixed(1)},${lng.toFixed(1)}`;
       const normalizedInterests = [...new Set(
         interests.toLowerCase().split(',').map((i) => i.trim()).filter(Boolean)
@@ -559,7 +540,7 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
     }
 
     // An unreachable upstream is a 503, not a 500.
-    const response = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { signal: upstreamSignal('ticketmaster') }) // an earlier change
+    const response = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { signal: upstreamSignal('ticketmaster') })
       .catch((e) => { noteUpstreamDown('featured', e); return null; });
     if (!response) return { status: 503, body: UPSTREAM_DOWN };
     noteUpstreamAnswered();
@@ -668,7 +649,7 @@ async function runDetails(eventId, cacheKey) {
     const response = await fetch(
       `https://app.ticketmaster.com/discovery/v2/events/${encodeURIComponent(eventId)}?apikey=${TM_API_KEY}`,
       { signal: upstreamSignal('ticketmaster') }
-    ).catch((e) => { noteUpstreamDown('details', e); return null; }); // an earlier change
+    ).catch((e) => { noteUpstreamDown('details', e); return null; });
     // Unreachable is a 503, the same as /search. See the note on /featured.
     if (!response) return { status: 503, body: UPSTREAM_DOWN };
     noteUpstreamAnswered();

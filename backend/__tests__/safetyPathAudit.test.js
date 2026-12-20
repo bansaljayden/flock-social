@@ -294,7 +294,7 @@ test('sos: the alert email carries a deadline, a safety sender and a header-safe
       // The display name is what a parent reads in the inbox list.
       assert.strictEqual(payload.from, 'Flock <alerts@flockcorp.com>');
       assert.ok(!/[\r\n]/.test(payload.subject), `subject carried a newline: ${JSON.stringify(payload.subject)}`);
-      assert.ok(options && options.signal, 'an earlier change: an undeadlined send parks the SOS for minutes');
+      assert.ok(options && options.signal, 'a send with no deadline parks the SOS for minutes');
     });
   } finally {
     cap.restore(); r.restore(); restore(); emailService.resetClient();

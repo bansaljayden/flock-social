@@ -293,7 +293,7 @@ test('an entry outlives the token\'s FULL acceptance window', () => {
 
   const OLD_CAP = 15 * 60 * 1000;
   assert.ok(oauthIdentityWasUsed(key, now + OLD_CAP + 1000),
-    'the entry lapsed at the old 15-minute cap, which is R3-A1 exactly');
+    'the entry lapsed at 15 minutes, well inside the life of the token');
 
   const lastAccepted = exp * 1000 + OAUTH_VERIFIER_SKEW_MS;
   assert.ok(oauthIdentityWasUsed(key, lastAccepted),

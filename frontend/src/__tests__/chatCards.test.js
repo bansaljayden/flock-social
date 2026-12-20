@@ -1330,7 +1330,7 @@ describe('the folder as a whole', () => {
     ]);
   });
 
-  test('house rules A2: not one em dash or en dash anywhere in the module', () => {
+  test('not one em dash or en dash anywhere in the module', () => {
     ['cards.css', ...CARD_JS].forEach((file) => {
       const src = readCard(file);
       // Written as escapes so this file is itself clean, and so a reader does

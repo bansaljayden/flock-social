@@ -22,8 +22,6 @@ const {
   UNVERIFIED_MESSAGE,
 } = require('../middleware/auth');
 const { issueSession } = require('../services/refreshTokens');
-// stripHtml is no longer imported here: the one chain that called it is now
-// freeText(), which applies it (and the trailing trim it was missing).
 const { sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../services/appleAuth');
@@ -208,13 +206,8 @@ router.get('/profile', async (req, res) => {
   }
 });
 
-// GET /:id/card answers "is there a user behind this id, and what are they
-// called?" — the same question routes/friends.js already meters with
-// friendProbeBudget, and it answers it with MORE than the friend probe leaked
-// (name, avatar and the free-text bio). It shipped with no probe budget, so the
-// only ceiling in front of it was the router-wide apiLimiter: 3,000 requests
-// per 15 minutes PER IP, i.e. ~288,000 sequential ids a day, and rotating IPs
-// multiplies that while the account stays the same.
+// GET /:id/card says whether there is a user behind an id and what they are called, so it has a
+// per-user probe budget, like the friend probe in routes/friends.js.
 const cardProbeBudget = createUserBudget({ name: 'card-probe', hourly: 120, daily: 400 });
 
 // The budget above closed `GET /:id/card`. It did not close the CLASS, because
@@ -443,12 +436,9 @@ function identityDigest(kind, value) {
   return crypto.createHmac('sha256', key).update(`${kind}:${value}`).digest('hex');
 }
 
-//   tombstone  the last 10 digits, 7 or more. Looser is CORRECT here. This
-//              answers "is the person creating this account the banned person
-//              who left", and the banned person is actively trying to look
-//              different: a country code added, a leading 1 dropped, a number
-//              stored in a shape `toE164` would decline. A tombstone that only
-//              matched perfectly formed numbers would be evaded by retyping.
+// The last 10 digits, 7 or more. Loose on purpose: this asks whether a new account belongs to
+// somebody who was banned, and they may add a country code, drop a leading 1 or write the number in
+// a shape toE164 would decline.
 function canonicalPhone(phone) {
   if (typeof phone !== 'string' && typeof phone !== 'number') return '';
   const digits = String(phone).replace(/\D/g, '').slice(-10);
@@ -655,17 +645,9 @@ function maybePurgeExpiredGrace(now = Date.now()) {
   return true;
 }
 
-//                     https://api.flockcorp.com/api/avatars/<style>/svg?seed=<seed>.
-//
-//                     Deliberately generous for exactly that reason: routes/
-//                     auth.js has never had a maximum, so a longer password may
-//                     already exist and must still be typeable.
-//   MAX_INTERESTS     interests is TEXT[], which has no width at all, so both of
-//                     these come from the picker. The interests screen in
-//                     frontend/src/App.js offers 12 suggestions on top of 3
-//                     defaults, so 15 chips are reachable without typing a
-//                     single character. 30 is double that, which covers somebody
-//                     who types their own and never removes any.
+// Each cap is its column's width, with two exceptions. MAX_PASSWORD is generous because
+// routes/auth.js never had a maximum, so a longer one may exist. Interests are TEXT[] with no
+// width, so theirs come from the picker: 15 can be reached without typing, and 30 is double that.
 const MAX_NAME = 255;
 const MAX_EMAIL = 255;
 const MAX_PHONE = 20;
@@ -678,12 +660,8 @@ const MAX_INTEREST_LEN = 40;
 // ceiling is the whole bound.
 const MAX_BIO = 200;
 
-// interests is TEXT[] and node-pg will serialize whatever it is handed into it,
-// so the contents have to be checked and not merely the fact that an array
-// arrived. Before this, the chain was `isArray()` and nothing else, and
-// sanitizeArray (utils/sanitize.js) bounds nothing either — it strips markup per
-// element and drops non-scalars, which is a content rule, not a size one. So the
-// array length AND each element's length were both decided by server.js.
+// interests is TEXT[] and node-pg stores whatever array it is given, so the list's length and each
+// item's are checked here. sanitizeArray (utils/sanitize.js) strips markup and bounds nothing.
 const interestsRule = body('interests').optional({ nullable: true }).custom((v) => {
   if (!Array.isArray(v)) throw new Error('Interests must be a list');
   if (v.length > MAX_INTERESTS) throw new Error(`Too many interests (max ${MAX_INTERESTS})`);
@@ -764,11 +742,9 @@ router.put('/profile',
       // ran), for the same Apple 1.2 reason as the name above.
       if (bio && rejectIfProfane(res, bio)) return;
 
-      // interests is UGC that somebody other than its author reads: routes/
-      // admin.js renders it into the moderation queue's profile evidence
-      // (ARRAY_TO_STRING(u.interests, ', ')), which is the surface a moderator
-      // decides a ban on. sanitizeArray already stripped its markup; nothing
-      // screened it.
+      // Interests are read by somebody other than their author: a moderator sees them in the
+      // queue's profile evidence (routes/admin.js). So they go through the profanity screen;
+      // sanitizeArray only strips markup.
       let safeInterests = null;
       if (interests) {
         safeInterests = sanitizeArray(interests).map((v) => String(v).trim());
@@ -856,17 +832,8 @@ router.put('/profile',
         }
         emailChangeAttempts.record(req.user.id);
 
-        // SHADOW ACCOUNT. This was a plain LOWER() match
-        // while every lookup in routes/auth.js compares in the CANONICAL
-        // alphabet, and the two sides of that comparison are written in
-        // different ones: the submitted address has been through
-        // normalizeEmail() (Gmail dots and +subaddresses stripped) while an
-        // OAuth row stores the provider's address verbatim, dots and all. So a
-        // victim signed in with Google as `john.doe@gmail.com`, an attacker
-        // moved their own row onto `johndoe@gmail.com`, LOWER() saw no clash,
-        // the users.email UNIQUE index saw a different string, and two rows
-        // owned one mailbox. That is precisely the hole canonicalEmail() was
-        // written for; this route was the one door still open to it.
+        // Compared in the canonical alphabet, like every lookup in routes/auth.js. A Google row
+        // keeps its dots, so a plain LOWER() match would let two accounts own one Gmail mailbox.
         const { canonicalEmail, EMAIL_CANONICAL_SQL } = require('./auth');
         const emailCheck = await pool.query(
           `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2
@@ -1360,13 +1327,8 @@ router.get('/search',
       // Banned accounts are left out. Exact names come first, or twenty rows in table order can miss the
       // person being looked for.
       const result = await pool.query(
-        //   grep -rn "profile_image_url) > 12000" backend
-        // It answers in friends.js, flocks.js, messages.js, availability.js
-        // and moderation.js, and sockets/handlers.js enforces the same ceiling
-        // in JS. An oversized
-        // avatar comes back NULL, which the consumers already handle --
-        // AddFriends.js and NewDmModal.js both draw the first letter of the name
-        // when the url is absent.
+        // An oversized avatar comes back NULL, as in the other lists that carry one, and the app
+        // draws the first letter of the name.
         `SELECT id, name, CASE WHEN LENGTH(profile_image_url) > 12000 THEN NULL ELSE profile_image_url END AS profile_image_url
          FROM users
          WHERE name ILIKE $1 AND id != $2
@@ -2039,8 +2001,6 @@ router.get('/export', async (req, res) => {
         ...(typeof account.profile_image_url === 'string' && account.profile_image_url.startsWith('data:')
           ? { profile_image_url: null, profile_photo_omitted: true }
           : { profile_image_url: account.profile_image_url || null }),
-        // bio is data the user typed about themselves — squarely inside the
-        // "data you provided to Flock" promise this export keeps.
         bio: account.bio ?? null,
         venmo_username: account.venmo_username,
         cashapp_cashtag: account.cashapp_cashtag,
@@ -2160,17 +2120,13 @@ const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
    ORDER BY id
    FOR UPDATE`;
 
-// both of its delete doors refuse while money is owed (routes/flocks.js
-// outstandingBillFor). She deleted her account instead, and the cascade did
-// what that refusal exists to stop. Alice's sheet 404s, Eve's debt to her is
-// gone, and so is the record that Bob and Dave paid. The deletion cannot be
-// refused (Apple 5.1.1(v)), so the plan is given to somebody else first and
-// survives the DELETE below. Everything that is the account's own still goes:
-// its messages above, and its membership, votes, budget answer and bill share
-// through their own cascades.
-//
-// Returns the heir and their name as well, for the host change the members'
-// open apps are told about once the deletion has committed.
+// Plans this person hosts that still have money owed on them. Deleting a plan is refused while
+// money is owed (routes/flocks.js outstandingBillFor), but deleting an account cannot be (Apple
+// 5.1.1(v)), and the cascade would take everybody's bill with it. So the plan goes to somebody else
+// first and survives the DELETE below. What is the account's own still goes: its messages,
+// membership, votes, budget answer and bill share.
+// Returns the heir and their name, for the host change the members' open apps are told about once
+// the deletion has committed.
 const HAND_ON_OWED_PLANS_SQL = `UPDATE flocks f
    SET creator_id = heir.user_id, updated_at = NOW()
   FROM (SELECT DISTINCT ON (bs.flock_id) bs.flock_id, fm.user_id, hu.name AS heir_name
@@ -2349,10 +2305,8 @@ async function deleteAccount(req, res) {
         console.error(`[users] account ${req.user.id} holds Stripe customer ${stripeCustomer} and Stripe did not confirm it was cancelled, so the deletion was refused.`);
         return res.status(503).json({ error: "We couldn't cancel your Flock Pro web subscription just now. Try again in a minute.", code: 'SUBSCRIPTION_NOT_CANCELLED' });
       }
-      // Forget the customer at once. If the deletion below then fails, the
-      // account must not keep pointing at a Stripe customer that no longer
-      // exists, which would turn every later checkout or portal visit into
-      // an error.
+      // Forget the customer at once, so a deletion that fails below does not leave the account
+      // pointing at a Stripe customer that is gone.
       try {
         await pool.query('UPDATE users SET stripe_customer_id = NULL WHERE id = $1 AND stripe_customer_id = $2::text', [req.user.id, stripeCustomer]);
       } catch (err) {

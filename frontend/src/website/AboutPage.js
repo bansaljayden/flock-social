@@ -12,21 +12,16 @@ import { FLOCK_DESCRIPTION } from './flockDescription';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 
-//   on the App Store since November 4, 2026                               Apple released 1.0; apps.apple.com/app/id6781442127
-//   Roost sold in the venue dashboard since November 10, 2026 (VENUE_BILLING_ENABLED=true);
-//     Flock Pro on sale on the web since November 13, 2026 (PAYWALL_ENABLED=true)
-//   Starling makes the number on a venue's card wherever Flock knows      CROWD_SERVE_MODE=model since 2026-11-01; a venue with no usual week
-//     the venue's usual week                                              gets its kind's pattern or the rule engine (crowdEngine.js)
-//   with live readings, the forecast was within 10 points of the real     backend/services/servedAccuracy.json previous_weights (55.2, 119,939
-//     reading 55% of the time on 119,939 readings, against 31% for the    rows); the chart's 30.9 is ResearchPage.js FORECAST, the paper's
-//     popular-times chart                                                 September study (Section 6)
-//   without them Starling runs about level with the chart, with a         Miami's 9,912 real readings, never trained on, none with a reading
-//     smaller average miss                                                from the hour before: 27.0 / 38.3 within 10 / 15 and a 25.2-point
-//                                                                         miss against the chart's 28.4 / 38.5 and 28.4 (the paper's 7.2)
-// The November retrain's test (2.8.0-starling on the readings of November 12
-// to 25) is not quoted here: those readings were generated from the
-// provider's own weekly forecast, and the result was withdrawn on 2026-11-27
-// (the paper's 7.2; /research says so).
+// Where this page's claims come from.
+// - On sale: the App Store release of November 4, 2026, Roost since November 10, Flock Pro on the
+//   web since November 13.
+// - With live readings: backend/services/servedAccuracy.json previous_weights, 55.2% within 10
+//   points on 119,939 readings, against 30.9% for the popular-times chart (ResearchPage.js
+//   FORECAST).
+// - Without them: the paper's section 7.2, 9,912 real readings from Miami that the model never
+//   trained on.
+// The November retrain's test is not quoted: those readings were generated from the provider's own
+// weekly forecast, and the result was withdrawn on 2026-11-27 (/research says so).
 const DESCRIPTION = 'Flock brings friends together and venues to life. It is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).';
 
 // A person with no photo shows their initials in the same circle.
@@ -190,12 +185,8 @@ export default function AboutPage() {
               alt=""
             />
             <h2 id="ab-h-timeline">Timeline</h2>
-            {/*
-                Spans, not paragraphs, inside each item, with a space between
-                them, so the item reads as one line ("Went live August 2026
-                flockcorp.com went live ...") to a screen reader and in the
-                copy AI crawlers are served. The logo's alt is empty: the words
-                name the competition. */}
+            {/* Spans with a space between them, so each item reads as one line to a screen reader
+                and to a crawler. The logo's alt is empty: the words name the competition. */}
             <ol className="ab-timeline">
               {TIMELINE.map((t) => (
                 <li key={t.what} className={t.milestone ? 'is-milestone' : undefined}>

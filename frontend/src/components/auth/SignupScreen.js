@@ -28,9 +28,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Google's round trip, kept apart from the form's. Sharing `loading` drew
-  // "Creating account…" on Create account during a Google sign-in, while the
-  // Google button went on saying Continue with Google.
+  // Google's round trip, kept apart from the form's, so each button shows only its own progress.
   const [googleBusy, setGoogleBusy] = useState(false);
 
   // In the iOS app the fastest way in is Continue with Apple: one sheet, a

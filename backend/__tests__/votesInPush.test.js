@@ -249,23 +249,21 @@ test('a nudge that names no plan cannot be asked, so it is not sent and nothing 
   }
 });
 
-// The reasons in these comments ship to a public copy of the code, so they
-// state the reason itself rather than pointing at a document that is not there.
-test('the votes-in and bill-reminder notes give their reasons, not an internal document', () => {
-  // [file, source, block start, block end, why a Map would not do (null: no Map)]
+// These notes ship to a public copy of the code, so they give the reason
+// rather than pointing at a document that is not there.
+test('the votes-in and bill-reminder notes cite no internal document', () => {
+  // [file, block start, block end]
   const blocks = [
-    ['routes/venues.js', read('routes', 'venues.js'), '// Tell the host when the vote is done.', 'const VOTES_IN_CLAIM_SQL', true],
-    ['routes/billing.js', read('routes', 'billing.js'), '// POST /api/billing/:flockId/remind', "router.post('/:flockId/remind'", true],
-    ['services/pushHelper.js', read('services', 'pushHelper.js'), '// Some pushes ask for something that may be done', 'function stillTrueClause', false],
+    ['venues.js', 'routes', '// Tell the host when the vote is done', 'const VOTES_IN_CLAIM_SQL'],
+    ['billing.js', 'routes', '// POST /api/billing/:flockId/remind', "router.post('/:flockId/remind'"],
+    ['pushHelper.js', 'services', '// Some pushes ask for something that may be done', 'function stillTrueClause'],
   ];
-  for (const [name, src, from, to, mapReason] of blocks) {
+  for (const [name, dir, from, to] of blocks) {
+    const src = read(dir, name);
     const at = src.indexOf(from);
     const end = src.indexOf(to, at);
     assert.ok(at >= 0 && end > at, `${name}: the block moved`);
-    const text = src.slice(at, end).replace(/\n\s*\/\/\s*/g, ' ');
-    assert.doesNotMatch(text, /\b[A-Za-z][A-Za-z0-9_-]*\.md\b/, `${name} cites a document by name`);
-    // Where a Map was turned down, the note still says why in its own words.
-    if (mapReason) assert.match(text, /a Map is per process[^.]*a second server instance would keep a copy of its own/, name);
+    assert.doesNotMatch(src.slice(at, end), /\b[A-Za-z][A-Za-z0-9_-]*\.md\b/, `${name} cites a document by name`);
   }
 });
 

@@ -1,6 +1,6 @@
-// The links in the "Approve a Flock admin access key" email
-// (services/adminKeyMail.js). Two verbs, and which one writes is the whole
-// point, exactly as in routes/unsubscribe.js:
+// The links in the "Approve a Flock admin access key" email (services/adminKeyMail.js). GET only
+// draws a page with a button and POST writes, as in routes/unsubscribe.js, so a mail scanner that
+// opens the link approves nothing.
 const express = require('express');
 const router = express.Router();
 const adminKeys = require('../middleware/adminKeys');

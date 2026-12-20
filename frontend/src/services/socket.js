@@ -26,12 +26,8 @@ export function setDevicePushToken(token) {
 }
 
 /**
- * SUBSCRIPTION REGISTRY — read before changing anything in this file.
- *
- * Every onX(callback) helper below used to do `socket.on(event, callback)`
- * against whatever instance the module variable happened to hold at call
- * time. App.js subscribes once, in effects with empty dependency arrays that
- * never re-run, so those listeners were welded to one specific socket object.
+ * SUBSCRIPTION REGISTRY. Every onX(callback) below is kept here and attached to each new socket,
+ * because App.js subscribes once and the socket instance is replaced under it.
  */
 const listeners = new Map(); // event -> Set<callback>
 
@@ -343,12 +339,9 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * services/api.js renews the session before its access token runs out. The
- * server authenticated this connection once, at the handshake, with the old
- * token, and its recheck (backend/sockets/handlers.js revalidateSession) cuts
- * the connection with session_expired the minute that token runs out, however
- * healthy the session is. So the connection re-dials with the new token now,
- * while the old one still has hours left.
+ * services/api.js renews the session before its access token runs out. The server cuts a connection
+ * the minute the token it was opened with runs out (backend/sockets/handlers.js revalidateSession),
+ * so the connection re-dials with the new token now.
  */
 function adoptRefreshedToken() {
   const token = getToken();
@@ -497,11 +490,8 @@ export function onUserStoppedTyping(callback) {
 }
 
 /**
- * The server's generic refusal channel: moderation rejections, rate limits,
- * "that photo is too large", "you can no longer message this user". Every one
- * of those is a sentence written for a person, and the REST twin of the same
- * refusal already becomes a toast — over the socket they only ever reached
- * console.warn, so a send the server threw out failed in silence.
+ * The server's refusals: moderation, rate limits, a photo that is too large. Each is a sentence
+ * written for a person, so it becomes a toast, as the same refusal over REST does.
  */
 export function onSocketError(callback) {
   return register('error', callback);
@@ -916,8 +906,7 @@ export function onShareSettled(callback) {
   return register('share_settled', callback);
 }
 
-// The report taken back. Emitted by the unsettle route since it shipped;
-// this registration is what was missing on the client.
+// The report taken back, from the unsettle route.
 export function onShareUnsettled(callback) {
   return register('share_unsettled', callback);
 }

@@ -324,7 +324,7 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
     expect(text).toContain('Cancelling tells everyone in "Friday" that it\'s off.');
     expect(text).toContain('The chat stays open, but the plan can\'t be reopened.');
     // And nothing it does not do. The flock row is kept, so no word of
-    // deleting; house rule 1, so no em dash.
+    // deleting, and no em dash.
     expect(text).not.toMatch(/delete/i);
     expect(text).not.toContain(String.fromCharCode(0x2014));
   });

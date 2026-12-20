@@ -1,6 +1,6 @@
 /**
- * the badge is Apple's own artwork, byte for byte, and links to the listing everywhere it
- * appears (home twice, /how-it-works, /about, /tap); 2.
+ * The App Store badge is Apple's own artwork, byte for byte, and links to the listing
+ * everywhere it appears.
  */
 
 const fs = require('fs');

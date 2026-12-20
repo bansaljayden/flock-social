@@ -292,7 +292,7 @@ async function getForecast(lat, lon, opts = {}) {
       const url = `https://api.openweathermap.org/data/2.5/forecast?lat=${bucketCoord(lat)}&lon=${bucketCoord(lon)}&appid=${apiKey}&units=imperial`;
       let response;
       try {
-        response = await fetch(url, { signal: upstreamSignal('weather') }); // an earlier change
+        response = await fetch(url, { signal: upstreamSignal('weather') });
       } catch (netErr) {
         console.error('[Weather] Forecast upstream unreachable:', netErr.message);
         setCache(cacheKey, null, true);
@@ -366,13 +366,10 @@ async function getForecast(lat, lon, opts = {}) {
 }
 
 /**
- * Hour-resolution forecast for the 24-hour crowd strip — the raw 3-hour OWM
- * list mapped to the SAME shape getWeather returns per reading, NOT the daily
- * summaries getForecast collapses it into. Built for services/mlPredictor.js
- * predictHourlyForecast, which used to score all 24 slots with ONE current
- * reading: 3 AM was scored with 3 PM's temperature, and "raining now" rained
- * on tonight's dinner slot. Each entry carries `at` (epoch ms of the slot OWM
- * forecast is FOR) so the caller can pick the nearest entry per hour.
+ * An hour-by-hour forecast for the 24-hour crowd strip: the provider's 3-hour list in the shape
+ * getWeather returns, each entry with `at` (epoch ms of the slot it is for), so
+ * mlPredictor.predictHourlyForecast can score each hour with its own weather and not the current
+ * reading.
  */
 async function getHourlyForecast(lat, lon, opts = {}) {
   const o = opts || {}; // see getWeather: an explicit null is not the default
@@ -403,7 +400,7 @@ async function getHourlyForecast(lat, lon, opts = {}) {
       const url = `https://api.openweathermap.org/data/2.5/forecast?lat=${bucketCoord(lat)}&lon=${bucketCoord(lon)}&appid=${apiKey}&units=imperial`;
       let response;
       try {
-        response = await fetch(url, { signal: upstreamSignal('weather') }); // an earlier change
+        response = await fetch(url, { signal: upstreamSignal('weather') });
       } catch (netErr) {
         console.error('[Weather] Hourly forecast upstream unreachable:', netErr.message);
         setCache(cacheKey, null, true);

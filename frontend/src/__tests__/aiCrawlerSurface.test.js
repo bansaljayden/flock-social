@@ -105,7 +105,7 @@ describe('the bot document is the rendered page, block for block', () => {
     expect(all).not.toMatch(/Seen by 6/);
   });
 
-  test('no em dash anywhere in the served copy (house rule 1)', () => {
+  test('no em dash anywhere in the served copy', () => {
     const all = Object.values(api.PAGE_BLOCKS).flat().map(([, text]) => text).join('\n')
       + Object.values(api.PAGE_META).map((m) => m.title + m.description).join('\n');
     expect(all).not.toMatch(/—/);

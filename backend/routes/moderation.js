@@ -9,9 +9,7 @@ const { authenticate } = require('../middleware/auth');
 const { invalidateBlockCache } = require('../utils/blocks');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
-// The story feed's visibility rule, defined once. The report gate below used to
-// carry its own copy, which had already drifted from routes/stories.js — see
-// the long note on storyVisibilitySql for which differences are deliberate.
+// The story feed's visibility rule, defined once.
 const { storyVisibilitySql } = require('../utils/relationships');
 // Per-user probe budget, the same primitive routes/users.js and routes/friends.js
 // ration their directory answers with. See blockProbeBudget below.
@@ -61,7 +59,7 @@ router.post('/reports',
   [
     scalarOnly(body('content_type'), 'content type').isIn(VALID_CONTENT_TYPES).withMessage('Invalid content type'),
     scalarOnly(body('reason'), 'reason').isIn(VALID_REASONS).withMessage('Invalid reason'),
-    // .toInt() makes the comparison mean what it reads as.
+    // toInt(), so the check below against req.user.id compares two numbers.
     scalarOnly(body('content_id').optional({ values: 'null' }), 'content id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid content id').toInt(),
     scalarOnly(body('reported_user_id').optional({ values: 'null' }), 'user id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid user id').toInt(),
     // `details` is free text a reporter types and a moderator reads in the

@@ -353,12 +353,8 @@ export default function DmDetail({
     return <StatusLine status={m.status} />;
   };
 
-  /*
-     A shared venue, as a message.
-
-     no pin handler is among its props. Naming the button Pin while it writes a
-     vote would be the lie, so the default stands and the button says Vote. The
-     whole card opens the place, which is what View Details did. */
+  /* A shared venue, as a message. The button says Vote because a vote is what it writes. Tapping
+     the card opens the place. */
   const renderDmCard = (m) => {
     if (!(m.message_type === 'venue_card' && m.venue_data)) return null;
     const vd = m.venue_data;
@@ -1191,7 +1187,6 @@ export default function DmDetail({
             setDmPlusOpen(false);
             startDmLocationSharing(selectedDmId);
           }}
-          /* The two the header rail used to hold. */
           onVenueVotes={() => { setDmPlusOpen(false); setShowDmVotePanel(true); loadPopularVenues(); }}
           onSearchMessages={() => { setDmPlusOpen(false); setShowDmChatSearch(!showDmChatSearch); }}
         />

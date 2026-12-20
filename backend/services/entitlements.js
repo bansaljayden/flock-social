@@ -107,9 +107,7 @@ async function getPremiumState(userId) {
     const ends = graceEndsAt(rows[0].grace_ends_at);
     return { premium: rows[0].is_premium === true, known: true, reason: null, inGrace: ends !== null, graceEndsAt: ends };
   } catch (err) {
-    // Never silent. The previous version of this function was a bare `catch {}`,
-    // so a paid boundary could deny every subscriber in the fleet for as long as
-    // one query was broken and nothing anywhere would say so.
+    // Never silent: otherwise one broken query would deny every subscriber with nothing saying so.
     console.error(`Entitlement lookup failed for user ${id}:`, err?.message || err);
     return { premium: false, known: false, reason: 'lookup_failed', ...NO_GRACE };
   }
@@ -148,15 +146,9 @@ function previewUserIds() {
   return new Set(raw.split(',').map((s) => s.trim()).filter((s) => /^[1-9][0-9]{0,9}$/.test(s)));
 }
 
-// A wall with no door in it. users.is_premium has exactly one writer in this
-// repo, the RevenueCat webhook, and that route answers 503 to everything when
-// REVENUECAT_WEBHOOK_SECRET is unset. So turning the paywall on without the
-// secret meters every account down to the free tier and makes it impossible for
-// any of them to ever leave it: the purchase succeeds in the App Store, the
-// entitlement event is refused, and the customer has paid for nothing. The
-// webhook secret is set in production and PAYWALL_ENABLED is off, which is the
-// correct dormant state; they have to be turned on in the right ORDER, and this
-// is the only place in the process that can notice they were not.
+// users.is_premium has one writer, the RevenueCat webhook, which refuses every event without
+// its secret. With the paywall on and no secret, a purchase succeeds in the App Store and the
+// buyer stays on the free tier, so that state is said in the log.
 function paywallEnabled(userId) {
   const on = boolFlag('PAYWALL_ENABLED') || (userId != null && previewUserIds().has(String(userId)));
   // Ask the webhook route what it considers configured rather than reading the variable

@@ -151,8 +151,8 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
       // var(--safe-bottom): without it Submit would end that strip's depth
       // under the keys.
       className="kb-lift"
-      // Above the venue sheet (9998): a report raised from a review, a deal or
-      // an event inside it used to open underneath, where nobody could see it.
+      // Above the venue sheet (9998): a report can be raised from a review, a deal or an event
+      // inside it.
       style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
     >
       <div
@@ -217,15 +217,8 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
         {mode === 'block' && (
           <div style={{ padding: '4px 16px 20px' }}>
             <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '6px 0 6px' }}>Block {who}?</h3>
-            <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>{/* This used to warn that blocking was one-way inside the app,
-                because getBlockedUsers/unblockUser existed in services/api.js
-                with no caller. That stopped being true: App.js ships a Blocked
-                accounts screen in Settings which lists them and unblocks with a
-                confirm step. So saying it can be undone would now be honest.
-                It is still left unsaid on purpose, because this is the moment
-                someone is getting away from a person who is harassing them and
-                "you can undo this later" is an argument against doing it. Say
-                it on the screen that performs the undo, not on this one. */}
+            <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>{/* That it can be undone is said on the Blocked accounts screen, not here:
+                somebody is getting away from a person who is harassing them. */}
               They won't be able to message you or see your activity, and you won't see theirs. Blocking is mutual.</p>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button onClick={() => setMode('menu')} disabled={busy} style={ghostBtn}>Cancel</button>

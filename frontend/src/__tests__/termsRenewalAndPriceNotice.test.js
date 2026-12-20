@@ -87,7 +87,7 @@ describe('the homepage speaks to the public', () => {
     expect(at).toBeGreaterThan(-1);
     const note = landing.slice(landing.lastIndexOf('{/*', at), at);
     expect(note).toMatch(/PAYWALL_PREVIEW_USER_IDS/);
-    expect(note).toMatch(/\/api\/pro-offer is asked without an account and answers for\s+the public/);
+    expect(note).toMatch(/\/api\/pro-offer is asked without an account/);
   });
 });
 

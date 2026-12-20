@@ -1,6 +1,6 @@
 /**
- * an hour after it, Live Events dropping an event as it starts, "set 3 min ago", the
- * calendar's today.
+ * The app renders on the minute while it is visible, for what it reads off the clock: "Today",
+ * a plan an hour after it, Live Events, "set 3 min ago".
  */
 const fs = require('fs');
 const path = require('path');

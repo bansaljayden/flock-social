@@ -458,8 +458,8 @@ describe('Roost: envelope and failure states', () => {
 
 describe('Roost: copy pins on the source itself', () => {
   test('no em dash anywhere in the file, and no literal en dash either', () => {
-    // house rules A2/H18. The dash-normalizing regex uses escape sequences so
-    // even the character class carries no literal dash.
+    // The dash-normalizing regex uses escape sequences, so even the character
+    // class carries no literal dash.
     expect(SRC).not.toContain(String.fromCharCode(0x2014));
     expect(SRC).not.toContain(String.fromCharCode(0x2013));
   });

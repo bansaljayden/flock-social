@@ -124,9 +124,10 @@ describe.each([
 });
 
 test('no presence cues: no green online dot, no typing dots', () => {
-  // The header, from its comment to the consent block under it. (The venue
+  // The header, down to the consent block under it. (The venue
   // cards' crowd bar further down is green for a quiet room, a different job.)
-  const header = PANEL.slice(PANEL.indexOf('{/* Header.'), PANEL.indexOf('Asked once, before the first message'));
+  const from = PANEL.indexOf('{!isInline && (');
+  const header = PANEL.slice(from, PANEL.indexOf('Asked once, before the first message', from));
   expect(header.length).toBeGreaterThan(500);
   expect(header).not.toMatch(/#22C55E/i);
   expect(PANEL).not.toMatch(/<animate /);
@@ -168,8 +169,7 @@ describe('on the Nest\'s page (inline, 2026-11-06)', () => {
   });
 
   test('once the consent question or a thread shows, the section keeps the Gemini sentence and leaves "can be wrong" to them', () => {
-    // and the line under every answer says it too: with the full standfirst over them the
-    // page said it two and three times in one view.
+    // The line under every answer already says "can be wrong".
     const { BIRDIE_STANDFIRST: FULL, BIRDIE_GEMINI_LINE } = require('../components/nest/NestBirdieSection');
     expect(BIRDIE_GEMINI_LINE).toBe("Birdie is an assistant built on Google's Gemini.");
     expect(FULL.startsWith(BIRDIE_GEMINI_LINE)).toBe(true);

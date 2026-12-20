@@ -378,8 +378,7 @@ export default function LandingPage() {
         <HeroReel shots={REEL} />
       </section>
 
-      {/* crowd levels and the demo The one thing on the page a generator cannot fake, so
-          it comes second, straight after the hero. */}
+      {/* Crowd levels and the live demo, straight after the hero. */}
       <section className="lp-sec lp-sec-paper lp-live" id="crowds" aria-labelledby="lp-h-crowds">
         <div className="lp-wrap">
           <div className="lp-live-top">
@@ -572,8 +571,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* safety What SOS does, in the order a person needs it, beside the two real
-          things: the sheet the app shows and the email it sends. */}
+      {/* What SOS does, beside the sheet the app shows and the email it sends. */}
       <section className="lp-sec lp-sec-sand" id="safety" aria-labelledby="lp-h-safety">
         <div className="lp-wrap lp-safety">
           <div className="lp-safety-head">
@@ -694,9 +692,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* pricing A rate sheet, not a SaaS table: free for the people planning, Pro only
-          while it is really on sale (useProOffer), and the venue plan named for what it
-          is. */}
+      {/* A rate sheet: free for the people planning, Pro only while it is on sale (useProOffer),
+          and the venue plan named for what it is. */}
       <section className="lp-sec lp-sec-sand" id="pricing" aria-labelledby="lp-h-pricing">
         <div className="lp-wrap">
           <div className="lp-pricing-head">
@@ -726,14 +723,10 @@ export default function LandingPage() {
               <ul className="lp-list">
                 <li>Unlimited flocks and friends</li>
                 <li>Venue voting and group chat</li>
-                {/*
-                   With Pro on sale the free tier is 30 venues a month
-                   (services/forecastUsage.js); before that it is every venue.
-
-                    The review list (PAYWALL_PREVIEW_USER_IDS) meters a few named
-                    accounts, App Review's demo account among them, while the
-                    switch is off; /api/pro-offer is asked without an account and answers for
-                    the public, so this line changes only when the switch flips. */}
+                {/* With Pro on sale the free tier is 30 venues a month (services/forecastUsage.js);
+                    before that it is every venue. /api/pro-offer is asked without an account, so
+                    this line follows the public switch and not the few accounts metered early
+                    (PAYWALL_PREVIEW_USER_IDS). */}
                 <li>{proOffer ? 'Crowd levels for 30 venues a month' : 'Crowd levels'}</li>
                 <li>Budget matching and bill splitting</li>
                 <li>SOS and trusted contacts</li>

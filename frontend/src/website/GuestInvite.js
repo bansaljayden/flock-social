@@ -1176,7 +1176,6 @@ export default function GuestInvite() {
               </>
             ) : (
               <>
-                {/* The step this page used to leave out, said in the band's one sentence. */}
                 <p className="gi-join-lead">
                   Making an account puts you in this group chat once your email
                   is confirmed.

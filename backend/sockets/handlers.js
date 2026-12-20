@@ -43,15 +43,9 @@ const { TOKEN_ALGORITHMS, tokenVersionOf } = require('../middleware/auth');
 // Track which users are in which rooms for presence.
 const roomUsers = new Map(); // String(flockId) -> Map(socketId -> { socketId, userId, name, flockId })
 
-//   * the socket's only ceiling was Socket.IO's 8MB maxHttpBufferSize, which is
-//     a frame-size safety valve, not a product decision. It let a ~5.9MB data
-//     URL into a TEXT column that is then re-sent to every member on every
-//     history page load, and again to every recipient on the live fan-out;
-//   * REST's only ceiling was `express.json({ limit: '1mb' })`, an unrelated
-//     global that happens to sit in front of the route. Neither number was
-//     chosen with the other in mind, so the fallback transport was ~8x narrower
-//     than the primary one — and the fallback is the one that comes out when
-//     the network is already bad, which is exactly when a big photo hurts.
+// The limit on a chat photo, the same whichever way it is sent (routes/messages.js imports it). A
+// data URL is stored and then sent to every member with each page of history, and Socket.IO's own 8
+// MB limit is only a frame size.
 const CHAT_IMAGE_MAX_BYTES = 1024 * 1024;
 // The chat-photo thumbnail's own ceiling. See the block comment in
 // routes/messages.js (readImageThumb there is this rule's REST twin): the
@@ -255,12 +249,9 @@ function trackUserSocket(io, socket) {
   return evicted;
 }
 
-// Every handler speaks from `socket.user`, a snapshot taken at the handshake
-// and refreshed by the session re-check (revalidateSession), which runs once
-// a minute. So for up to a minute after somebody saved a new name, each
-// message they sent still went out, and was drawn on everybody else's screen,
-// under the old one, and their new photo likewise. The routes that write
-// those two columns (routes/users.js) call this with what they wrote.
+// Every handler speaks from `socket.user`, which the session re-check refreshes once a minute. The
+// routes that change a name or a photo (routes/users.js) call this, so the next message goes out
+// under the new one.
 function refreshLiveIdentity(io, userId, fields) {
   const patch = {};
   if (fields && typeof fields.name === 'string' && fields.name) patch.name = fields.name;
@@ -649,9 +640,6 @@ async function verifyMembership(flockId, userId) {
   );
   return result.rows.length > 0;
 }
-
-// The definition moved to utils/relationships.js so the REST twins in
-// routes/messages.js can hold the same rule.
 
 // `emitter` is either `socket.to(room)` (everyone but me) or `io.to(room)` (everyone).
 function broadcastExcluding(emitter, invisibleIds, event, payload) {
@@ -1745,8 +1733,8 @@ function registerHandlers(io, socket) {
       const { lat, lng } = data || {};
       const flockId = asId(data?.flockId); // see vote_venue
 
-      // See isLatLng — `typeof NaN === 'number'`, so NaN/Infinity
-      // used to reach every member's map as a JSON `null`.
+      // See isLatLng: `typeof NaN === 'number'`, and NaN or Infinity would reach every member's map
+      // as a JSON `null`.
       if (flockId === null || !isLatLng(lat, lng)) return;
       // Where this share stood when the tick arrived: a stop announced while the reads
       // below are awaited moves it, and the tick is then dropped (markShareEnded has
@@ -2098,8 +2086,7 @@ function registerHandlers(io, socket) {
         );
         replyRow = replyResult.rows[0] || null;
         if (!replyRow) {
-          // Foreign, hidden, or nonexistent reply target. REST answers 400
-          // here; the socket used to drop the message with nothing said.
+          // Foreign, hidden, or nonexistent reply target. Said out loud, as REST's 400 is.
           socket.emit('error', { message: 'That message is no longer there to reply to.' });
           return;
         }
@@ -2196,15 +2183,8 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // TAKEDOWN PARITY. POST /api/dm/messages/:id/react looks the
-  // message up with `AND COALESCE(is_hidden, false) = false` and answers 404
-  // for a moderator-hidden DM; this lookup had no predicate at all, so the same
-  // action simply succeeded over the other transport. A client holding the id
-  // (every client that saw the message before it was taken down holds it) could
-  // keep writing dm_emoji_reactions rows against hidden content and keep
-  // pushing `dm_reaction_added` — naming the reactor — at the person the
-  // takedown was meant to protect. A guard that only one of two transports has
-  // is not a guard.
+  // The same is_hidden rule as POST /api/dm/messages/:id/react: nobody can react to a message a
+  // moderator took down, over either transport.
   socket.on('dm_react', async (data) => {
     try {
       if (!allowEvent(socket, 'dm_react', 30, 10_000)) return;
@@ -2375,7 +2355,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'dm_pin_venue', 20, 10_000)) return;
       const { venue_name, venue_address, venue_id, venue_rating, venue_photo_url } = data;
-      const receiverId = asId(data?.receiverId); // an earlier change: was parseInt, so "7abc" resolved to 7
+      const receiverId = asId(data?.receiverId); // not parseInt, which reads "7abc" as 7
       if (receiverId === null || receiverId === user.id || !venue_name) return;
       if (await isBlockedBetween(user.id, receiverId)) return;
       // dm_pinned_venues upserts on the (user1, user2) pair, so

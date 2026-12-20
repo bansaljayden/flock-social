@@ -90,14 +90,8 @@ function MessageList({
   now,
 }) {
   const list = Array.isArray(rows) ? rows : NO_ROWS;
-  /*
-     Which of those rows are messages, and why the scroll rules ask.
-
-     the array grew by one and its last id became the nudge, so a reader
-     scrolled up was offered "1 new message" for a row nobody sent, and
-     tapping it took them to a prompt. A first location share did the same
-     with the who-is-here row.
-  */
+  /* Which rows are messages. The scroll rules count only those: a nudge or a location row at the
+     end used to offer "1 new message" for something nobody sent. */
   const syntheticSet = useMemo(() => (
     Array.isArray(syntheticIds) && syntheticIds.length > 0 ? new Set(syntheticIds) : null
   ), [syntheticIds]);
@@ -326,14 +320,7 @@ function MessageList({
       ))}
 
       {(offBottom || newCount > 0) && (
-        /*
-           The way back to now, and it is offered on either of two grounds.
-
-           Or you simply scrolled up, which is the plain "Jump to latest" the
-           two old screens carried: a reader deep in last Tuesday had no
-           control at all once this became a new-message counter, and the way
-           home was a long manual drag.
-        */
+        /* The way back to now, offered when a message arrived below or when you simply scrolled up. */
         <div
           className="chat-pill-in"
           style={{

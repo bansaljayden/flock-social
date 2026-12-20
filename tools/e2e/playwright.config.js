@@ -31,7 +31,7 @@ module.exports = defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     // A phone, because that is what Flock is. Several defects only exist at
-    // 390 wide, and house rule 6 is specifically about 320 to 390.
+    // 390 wide, and every screen has to fit from 320 to 390.
     ...devices['iPhone 13'],
     // Deny by default. The app must work for somebody who says no, and a
     // granted permission would hide exactly the paths worth testing.

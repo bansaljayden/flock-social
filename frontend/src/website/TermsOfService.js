@@ -2,9 +2,7 @@ import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
 
-// The date moves whenever the words do. September 27: 9.6 says "the Monday email". October 6:
-// 6, 7, 9.4 and 9.5. November 26: 7 says the crowd model makes the number, and 14 drops "free
-// today". November 28: 7 no longer says a collected reading can adjust an estimate.
+// The date moves whenever the words do.
 const EFFECTIVE_DATE = 'November 28, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 

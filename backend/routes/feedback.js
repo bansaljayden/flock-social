@@ -59,18 +59,12 @@ function venueLocalDayHour(timeZone, at) {
   }
 }
 
-//   1. An HMAC-SIGNED NFC tap. routes/checkin.js only stores checkin_source
-//      'nfc' when the tap URL carries a valid signature under NFC_TAG_SECRET;
-//      an unsigned URL visit is stored as 'nfc_unverified'. This is an
-//      ALLOWLIST (= 'nfc'), not a blocklist: the older `<> 'manual'` shape
-//      would have trusted 'nfc_unverified' and 'gps', both of which are
-//      self-asserted.
-//
-// __tests__/presenceParity.test.js compares the two statements clause by clause
-// and pins BOTH halves — the parity and the three differences — so neither file
-// can drift, and neither can be "unified" into a false equivalence. Change a
-// condition here and read that test before assuming the other file should
-// follow.
+// What counts as being there. An NFC tap counts only when its URL carried a valid signature
+// (NFC_TAG_SECRET); routes/checkin.js stores any other as 'nfc_unverified'. The query names what it
+// trusts ('nfc') and not what it does not, because 'gps' and 'nfc_unverified' are the reporter's
+// own word.
+// __tests__/presenceParity.test.js holds this and the reviews query in routes/venueDashboard.js
+// together, including the three places they differ on purpose.
 const VERIFIED_PRESENCE_SQL = `
   SELECT
     EXISTS (
@@ -86,12 +80,8 @@ const VERIFIED_PRESENCE_SQL = `
       JOIN flocks f ON f.id = fm.flock_id
       WHERE fm.user_id = $1
         AND fm.status = 'accepted'
-        -- The host's own record of who was there. A cancelled flock is
-        -- excluded a line below because it is an explicit "we did not go", and
-        -- attendance = 'no_show' is that same statement about one person: the
-        -- host slid "done" and un-ticked them. Without this the app marked a
-        -- report VERIFIED, and fed it to the live crowd calibration and the ML
-        -- export, from somebody its own roster says was not in the room.
+        -- The host's own record of who was there: attendance = 'no_show' says this person was not,
+        -- so their report is not verified.
         AND fm.attendance IS DISTINCT FROM 'no_show'
         AND f.venue_id = $2
         AND f.status IS DISTINCT FROM 'cancelled'
@@ -103,8 +93,8 @@ const VERIFIED_PRESENCE_SQL = `
         ) >= 2
     ) AS verified`;
 
-// is answered after a plan, the next morning included, and the 12 hours above shut at 9
-// AM for a 9 PM plan.
+// What the plan itself says, for an answer given after it: the next morning is too late for the 12
+// hours above.
 const PLAN_FACTS_SQL = `
   SELECT f.venue_id,
          f.venue_longitude,

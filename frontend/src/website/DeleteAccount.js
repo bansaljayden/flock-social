@@ -2,12 +2,8 @@ import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
 
-// This page had no date for as long as it existed, while Privacy, Terms and
-// the Guidelines all printed one. house rules Q4 asks for a last-updated date on
-// every legal and policy page, and this is the page Google Play sends people to
-// when they have already uninstalled the app: it makes retention commitments of
-// its own (the 90-day backup rule, the 12-month ban tombstone, Apple token
-// revocation) and an undated commitment is one nobody can tell has changed.
+// The last-updated date. This page makes retention promises of its own, so it is dated like
+// Privacy, Terms and the Guidelines.
 const EFFECTIVE_DATE = 'September 29, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 

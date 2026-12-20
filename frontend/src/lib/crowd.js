@@ -12,15 +12,8 @@ export const crowdLabelFor = (score) => {
 export default crowdLabelFor;
 
 /**
- * The colour the crowd dial's arc takes, read off the word above rather than cut again.
- *
- * It used to carry its own numbers and turned red at 70, so a Busy 75 drew a
- * red arc in a chat card while every other surface (App.js crowdBandFor, the
- * site, the colour bands in backend/services/crowdEngine.js) draws Busy in
- * amber and keeps red for Packed at 85 and up. Deriving the colour from
- * crowdLabelFor means the arc can only change colour where the word changes,
- * and a re-cut of the ladder moves both at once: Quiet and Not Busy are green,
- * Steady and Busy amber, Packed red.
+ * The colour of the crowd dial's arc, read off the word above so the two always change together:
+ * Quiet and Not Busy are green, Steady and Busy amber, Packed red.
  */
 export const crowdArcFor = (score) => {
   const word = crowdLabelFor(score);

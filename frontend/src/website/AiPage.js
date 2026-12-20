@@ -7,22 +7,15 @@ import StarlingGraphic from './StarlingGraphic';
 import OwlGraphic from './OwlGraphic';
 import { shareThisPage } from './shareCard';
 
-//     3.0.0-starling, XGBoost, 2,000 trees up to 10 deep (model_metadata.json
-//     best_params). It learns how far each hour moves from the venue's usual
-//     week (label_type delta) from the hour, the weather, events and the kind
-//     of venue; 31 training cities (training_cities); Miami, Barcelona and
-//     Tokyo held out                                  C-040, C-042, C-159
-//   the scores are the provider's 0 to 100 estimates, not head counts  C-058
-//   where Flock knows the venue's usual week, the card's number starts there
-//     (CROWD_SERVE_MODE=model since 2026-11-01)                       C-157
-//   a venue can set its live number; groups see it credited to the place
-//     (utils/venueLabel.js picks the noun); it lasts 90 minutes        C-131
-//   Owl: a neural network of 718,550 weights on the Raspberry Pi inside
-//     Flux; generated frames and 28 public datasets (models/NOTICE.md); it
-//     has not run in a venue                                          C-112
-//   Roost's advisor: numbers about the venue are filled in from its measured
-//     facts, and a number it states that the facts do not back loses its
-//     sentence (backend/services/advisorAnswer.js)            C-080, C-105
+// Where this page's claims come from.
+// - Starling: model_metadata.json for 3.0.0-starling (2,000 trees up to 10 deep, 31 training
+//   cities, with Miami, Barcelona and Tokyo held out). Its scores are the provider's 0 to 100
+//   estimates, not head counts.
+// - Owl: 718,550 weights, trained on generated frames and 28 public datasets (models/NOTICE.md). It
+//   has not run in a venue.
+// - Roost: a number it states that the venue's facts do not back loses its sentence
+//   (backend/services/advisorAnswer.js).
+// - An owner's live number lasts 90 minutes; utils/venueLabel.js picks the noun.
 // No accuracy figure is quoted here: /research has them with their limits.
 
 const DESCRIPTION = 'The four AI models in Flock: the crowd forecast, the Owl people counter, Roost’s advisor and Birdie, what each one reads and how it was checked.';

@@ -443,31 +443,19 @@ router.get('/flocks/:id/messages',
       const invisible = new Set(await getInvisibleUserIds(req.user.id));
       const invisibleArr = [...invisible];
 
-      // Order by the CURSOR column (messages-reliability round).
+      // Ordered by the cursor column.
       const messagesQuery = `
-          -- Giant legacy base64 avatars would be repeated on every one of up to 100 rows; drop oversized ones instead of amplifying them (REVIEW-ROUND5)
-          -- EVERY COLUMN NAMED, because m.* was one of them.
-          -- The star already contained image_url, so Postgres detoasted and
-          -- transmitted the whole base64 image for every row and node-postgres
-          -- then dropped it in favour of the CASE below (last duplicate name
-          -- wins). That saved the CLIENT's bandwidth and none of the database's:
-          -- fifteen photos at ~800 KB is ~12 MB read, pulled over the pool and
-          -- allocated on the heap, to deliver ~1.4 MB of thumbnails.
-          -- __tests__/historyColumnCoverage.test.js derives this list from the
-          -- schema and fails if a migration adds a column and this falls behind.
+          -- Every column named, and not m.*, which read and sent the full base64 image of every row
+          -- (__tests__/historyColumnCoverage.test.js checks the list against the schema). Oversized
+          -- avatars are dropped, since each would repeat on up to 100 rows.
           SELECT m.id, m.flock_id, m.sender_id, m.message_text, m.message_type,
                  m.venue_data, m.created_at, m.is_hidden, m.thumb_url,
                  m.sender_deleted_at, m.reply_to_id, m.system_kind,
-                 -- The reader's own rows carry the id their app gave the send
-                 -- (migration 141), which is how a bubble still waiting for its
-                 -- echo is tied to the row it became. Nobody else's row does.
+                 -- The reader's own rows carry the id their app gave the send (migration 141),
+                 -- which ties a waiting bubble to the row it became.
                  CASE WHEN m.sender_id = $5 THEN m.client_id END AS client_id,
                  u.name AS sender_name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS sender_image,
-                 -- The bandwidth half of the thumbnail feature: when a row has
-                 -- one, history ships ONLY the thumbnail (the app draws 260px
-                 -- max and has no zoom viewer, so the full image was pure
-                 -- re-download waste). It is the ONLY source of image_url now,
-                 -- rather than an override of a column that was fetched anyway.
+                 -- A row with a thumbnail ships only the thumbnail: the app draws 260px at most.
                  CASE WHEN m.thumb_url IS NOT NULL THEN NULL ELSE m.image_url END AS image_url
           FROM messages m
           LEFT JOIN users u ON u.id = m.sender_id
@@ -1306,22 +1294,9 @@ router.get('/dm', async (req, res) => {
        FROM (
          SELECT DISTINCT ON (other_id) *
          FROM (
-           -- A PREVIEW, NOT THE BODY. This row exists to draw one ellipsized
-           -- line. A DM is capped at 5,000 characters on both transports (the
-           -- isLength on the send route below, and the socket twin), the
-           -- collapse above keeps one row per partner, DM_CONVERSATION_LIMIT is
-           -- 200, and the outer SELECT l.* forwards whatever is selected
-           -- here — so one response could carry 200 full bodies, about a
-           -- megabyte, read, detoasted, sorted and serialised to fill rows
-           -- the inbox renders
-           -- with overflow hidden, text-overflow ellipsis and white-space
-           -- nowrap. Everything past the first line was thrown away by CSS.
-           -- Nothing else reads the field: the FULL body comes from the thread
-           -- read (GET /api/dm/:userId), and a thread already loaded in the
-           -- client derives its preview from those messages instead. 160
-           -- characters is past what any phone width fits on that one line, so
-           -- unlike the report queue in routes/admin.js this needs no "was it
-           -- clipped" flag beside it; there is nothing the row could do with one.
+           -- A preview, not the body: this draws one ellipsized line, and up to 200 rows of full
+           -- bodies would be about a megabyte. 160 characters is past what any phone fits on that
+           -- line. The full text comes from GET /api/dm/:userId.
            SELECT dm.id, LEFT(dm.message_text, 160) AS message_text, dm.created_at, dm.read_status, dm.sender_id,
                   CASE WHEN dm.sender_id = $1 THEN dm.receiver_id ELSE dm.sender_id END AS other_id
            FROM direct_messages dm
@@ -1354,8 +1329,7 @@ router.get('/dm', async (req, res) => {
       unreadResult.rows.forEach(r => { unreadMap[r.sender_id] = parseInt(r.unread_count); });
     }
 
-    // Already ordered newest-first by the query; the JS sort it used to need is
-    // gone with the DISTINCT ON ordering that forced it.
+    // Already ordered newest-first by the query.
     const conversations = result.rows.map(r => ({
       userId: r.other_id,
       name: r.other_name,
@@ -1409,10 +1383,8 @@ router.get('/dm/:userId',
       if (gateFailure) throw gateFailure.reason;
 
       const dmQuery = `
-          -- Giant legacy base64 avatars would be repeated on every one of up to 100 rows; drop oversized ones instead of amplifying them (REVIEW-ROUND5)
-          -- Named for the same reason as the flock history above: dm.*
-          -- carried image_url, so the full base64 was read and transmitted for
-          -- every row before being discarded in JS.
+          -- Columns named as in the flock history above, and oversized avatars dropped for the same
+          -- reason.
           SELECT dm.id, dm.sender_id, dm.receiver_id, dm.message_text, dm.message_type,
                  dm.venue_data, dm.reply_to_id, dm.read_status, dm.created_at,
                  dm.delivered_at, dm.opened_at, dm.is_hidden, dm.thumb_url,
@@ -1424,22 +1396,10 @@ router.get('/dm/:userId',
                  -- only the thumbnail, and this is now its only source.
                  CASE WHEN dm.thumb_url IS NOT NULL THEN NULL ELSE dm.image_url END AS image_url
           FROM (
-            -- ONE DIRECTION AT A TIME (2026-09-30). The two directions of a
-            -- conversation joined by OR cannot be read newest-first off one
-            -- index, so Postgres read the whole thread and sorted it to hand
-            -- back one page: 1.1 to 3.6 ms and up to 7,465 buffers for a
-            -- 2,000-message thread whose rows sit among other conversations'
-            -- (local benchmark, scratch dm-bench.cjs; the plan it picked
-            -- varied). Each half below walks its own (sender_id, receiver_id,
-            -- id DESC) index and stops at the page size, and the newest page of
-            -- the thread is the newest page of the two halves' pages: 0.95 ms
-            -- and 503 buffers for the same thread, 0.13 ms against 0.22 for a
-            -- 200-message one, the same for a short one. The halves carry the
-            -- columns themselves; reading ids first and joining back to the
-            -- table cost more than it saved. The $1 <> $2 test keeps a thread
-            -- with yourself, where both halves are the same rows, to one copy
-            -- of each. The users join comes after the page and drops nothing
-            -- on the way: sender_id is ON DELETE CASCADE.
+            -- One direction at a time. The two directions joined by OR cannot be read newest first
+            -- off one index, so Postgres would sort the whole thread for one page. Each half walks
+            -- its own (sender_id, receiver_id, id DESC) index and stops at the page size. $1 <> $2
+            -- keeps a thread with yourself to one copy of each row.
             (SELECT id, sender_id, receiver_id, message_text, message_type, venue_data,
                     reply_to_id, read_status, created_at, delivered_at, opened_at,
                     is_hidden, thumb_url, sender_deleted_at, image_url, client_id
@@ -2000,8 +1960,8 @@ router.get('/dm/:userId/pinned-venue', [param('userId').isInt({ min: 1, max: INT
     if (await isBlockedBetween(req.user.id, otherUserId)) {
       return res.status(403).json({ error: 'You can no longer interact with this user.' });
     }
-    // the pin and unpin writes refuse one through hasDmRelationship, and this
-    // read could still serve a pin the banned account set, under their name.
+    // A pin set by an account that has since been banned is not served under its name. The pin and
+    // unpin writes refuse one through hasDmRelationship.
     if (await counterpartyIsBanned(req.user.id, otherUserId)) {
       return res.status(403).json({ error: 'You can no longer interact with this user.' });
     }
@@ -2085,17 +2045,8 @@ router.put('/dm/:userId/pinned-venue',
   }
 );
 
-/* DELETE /api/dm/:userId/pinned-venue - take the pin down.
- *
- * Why this did not exist. dm_pinned_venues UPSERTS on the ordered pair, so a
- * pin could be REPLACED forever and never cleared: once a DM had a pinned
- * venue, that 36pt strip was in the conversation for good. DmDetail's own note
- * recorded the consequence honestly rather than papering over it: PinStrip
- * draws an Unpin item only when handed a callback, "there is no unpin anywhere
- * in this product", and "a menu item that cannot unpin is the dead control
- * house rule 5 bans, so it is not drawn". The screen was right; the door
- * was one-way.
- */
+/* DELETE /api/dm/:userId/pinned-venue: take the pin down. dm_pinned_venues holds one row per pair
+   and is upserted, so without this a pin could be replaced and never cleared. */
 router.delete('/dm/:userId/pinned-venue',
   [param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID')],
   async (req, res) => {
@@ -2115,13 +2066,8 @@ router.delete('/dm/:userId/pinned-venue',
         [user1, user2]
       );
 
-      /*
-         The same event the PIN uses, with venue_name null.
-
-         A null name is the honest value for "there is no pinned venue" and is
-         exactly what the history read returns for a pair that never pinned
-         one, so the listener needs one branch rather than a new code path.
-      */
+      /* The event a pin sends, with a null venue_name, which is also what the history read returns
+         for a pair with no pin. */
       const io = req.app.get('io');
       if (io) {
         io.to(`user:${otherUserId}`).emit('dm_venue_pinned', { venue_name: null, withUserId: req.user.id });

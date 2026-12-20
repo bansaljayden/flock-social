@@ -78,13 +78,9 @@ class ErrorBoundary extends React.Component {
       .catch(() => { /* reporting must never crash the fallback */ });
   }
 
-  // A chunk the site no longer has: a tab that was open across a deploy, past
-  // what the deploy keeps of earlier builds. lib/staleBuild.js asks the site,
-  // and reloads the page once when a newer build is live, so the person lands
-  // in the new version without reading a card first. Every other answer leaves
-  // the card that is already on screen: a download that died on a weak
-  // connection is not reloaded, because "Try again" gets it and a reload would
-  // cost the person the screen they are on.
+  // A chunk the site no longer has, in a tab open across a deploy. lib/staleBuild.js asks the site
+  // and reloads once when a newer build is live. A download that only failed keeps the card,
+  // because "Try again" gets it.
   healIfStale(error) {
     if (!isChunkLoadError(error)) return;
     const stillOnScreen = () => this._mounted && this.state.error === error;

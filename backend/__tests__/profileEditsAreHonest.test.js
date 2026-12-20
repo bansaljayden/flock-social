@@ -13,8 +13,7 @@ test('a wrong current password is a wrong password, not a dead session', () => {
 test('an explicit null clears the phone, its digest and the discovery switch together', () => {
   assert.match(src, /const clearPhone = req\.body\.phone === null && Boolean\(user\.phone\);/);
   assert.match(src, /'UPDATE users SET phone = NULL, phone_hash = NULL, phone_discoverable = FALSE, updated_at = NOW\(\) WHERE id = \$1'/);
-  // and the profile UPDATE's own text is untouched, because two fixtures
-  // interpret it clause by clause
+  // Two fixtures interpret the profile UPDATE clause by clause, so its text stays.
   assert.match(src, /phone = COALESCE\(\$3, phone\),/);
 });
 

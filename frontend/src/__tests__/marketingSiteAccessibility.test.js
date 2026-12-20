@@ -481,8 +481,7 @@ describe('LandingPage motion', () => {
   });
 
   test('no scroll-triggered reveal system has come back', () => {
-    // house rules A10, and an accessibility bug in its own right: content that
-    // only appears once a scroll handler fires ships blank when it does not.
+    // Content that only appears once a scroll handler fires ships blank when it does not.
     expect(css).not.toMatch(/\.lp-reveal/);
     expect(readJs('LandingPage.js')).not.toMatch(/lp-reveal|is-revealed/);
   });
@@ -805,7 +804,7 @@ describe('About and Support', () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────
-describe('copy rules (house rules)', () => {
+describe('copy rules', () => {
   const FILES = ['LandingPage.js', 'GuestInvite.js', 'AboutPage.js', 'SupportPage.js'];
 
   // Comments carry the reasoning for these files and are allowed to use any
@@ -824,8 +823,7 @@ describe('copy rules (house rules)', () => {
   });
 
   test('the site does not claim the "groups considered you" metric, which does not exist', () => {
-    // backend has no route, no query and no UI for it; the only occurrence in
-    // the repo is a comment quoting the VENUE-BILLING.md pricing table.
+    // Nothing in the backend or the app computes it.
     for (const f of FILES) {
       const visible = stripComments(readJs(f));
       expect(visible).not.toMatch(/groups considered/i);

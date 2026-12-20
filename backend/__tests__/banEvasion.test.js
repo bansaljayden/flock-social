@@ -642,8 +642,8 @@ test('a non-string phone cannot bypass the validator', async () => {
 });
 
 test('the same array bypass is closed on the other string fields in this handler', async () => {
-  // name and the password fields take the identical path. An array name is
-  // stored as {"..."} and an array password makes bcrypt throw, which is a 500.
+  // An array name is stored as {"..."} and an array password makes bcrypt throw,
+  // which is a 500.
   for (const patch of [{ name: ['Alice'] }, { new_password: ['Passw0rdd'] }, { current_password: [PASSWORD] }, { email: ['a@b.com'] }]) {
     reset();
     const res = await call('PUT', '/api/users/profile', tokenFor(1), { current_password: PASSWORD, ...patch });

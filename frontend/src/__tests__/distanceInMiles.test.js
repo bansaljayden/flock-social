@@ -1,7 +1,4 @@
-/**
- * A tester in Pennsylvania read "15.7km", "39.6km" and "125.4km" in the Discover search
- * list.
- */
+// Distances are in miles in the US, the UK, Liberia and Myanmar, and in kilometres elsewhere.
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';

@@ -1037,14 +1037,8 @@ export default function VenueDashboard({
             renderLockedTab({ featureName: 'Analytics', description: "Crowd forecasts for your venue, today by the hour and a week out, next to the venues around you, with Roost's cards, its answers and the This Week card." })
           )}
           {venueTab === 'analytics' && can.analytics && tierKnown && (<>
-          {/* No linked listing / loading states.
-              Same failure class as the Map tab's, so it gets the Map tab's
-              treatment: a headline that names the state, the server's own
-              sentence underneath saying why, and a retry ONLY where retrying
-              can change the answer. An unverified venue and a missing listing
-              are settled facts, and a Try again under either is a button that
-              lies. This card used to be the server's sentence set in bold and
-              nothing else, one screen away from the better version. */}
+          {/* No linked listing, or loading: a headline that names the state, the server's own
+              sentence under it, and a retry only where retrying can change the answer. */}
           {venueIntel && !venueIntel.available && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               {/* Cobalt Birdie: the forecast is Flock's read on the room,
@@ -1279,8 +1273,7 @@ export default function VenueDashboard({
             const todaysIr = ownerSensorHistory
               .filter(r => new Date(r.recorded_at) >= todayStart)
               .reduce((sum, r) => sum + (r.ir_beam_count || 0), 0);
-            // See the venue sheet's copy of this: a non-numeric reading used to
-            // fall through every comparison and get labelled "Loud".
+            // A non-numeric reading gets no label, as on the venue sheet.
             const noiseDb = Number(sd?.noise_db);
             const noiseLabel = !Number.isFinite(noiseDb) ? null
               // Same split as the sensor card above: fill vs type.
@@ -1563,13 +1556,6 @@ export default function VenueDashboard({
                 })}
               </div>
 
-              {/* The "Pro Tips" box was deleted 2026-08-14. It advised that
-                  "Happy Hour promos get 3x more engagement" and that weekend
-                  promos should be posted by Thursday. Nothing in Flock measures
-                  either claim, and the venue owner reading it is the person
-                  being asked to pay. Same rule as the fake venue analytics tab
-                  (house rules §H13): invented numbers get cut, not softened.
-              */}
             </div>
           )}
 
@@ -2097,19 +2083,8 @@ export default function VenueDashboard({
               </div>
               )}
 
-              {/*
-                 The weekly one is back above because its send now exists, and table
-                 alerts beside it for the same reason; the other two do not, and stay
-                 gone.
-
-                  backend/routes/venueProfile.js carries the audit that
-                  established it: notification_prefs is WRITTEN by this
-                  dashboard and read nowhere in the backend, and the reason it
-                  is read nowhere is that there is nothing to read it. Every
-                  pushAlways / pushIfOffline / pushIfOfflineDebounced call in
-                  routes/, services/ and sockets/ addresses a flock member, a DM
-                  recipient, a flock creator or an admin, never a venue owner.
-              */}
+              {/* Only the alerts something sends are offered here: the weekly summary and table
+                  alerts. */}
 
               {/* Subscription. */}
               {/* Not in a build that does not sell on the web at all
@@ -2128,21 +2103,11 @@ export default function VenueDashboard({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '8px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)' }}>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{tierBadge[venueData.tier].label} Plan</p>
-                    {/*
-                       WHERE the plan came from, when the server told us.
-
-                        A paid plan says how it is billed, not how often. This
-                        read "Billed monthly." for every paid plan, and Roost is
-                        sold by the year too. Neither the profile nor
-                        /api/venue-billing/status says which plan a venue chose,
-                        so the line names Stripe (and a trial that has not
-                        charged yet) and leaves the plan itself to Manage
-                        billing, where Stripe shows it. A paid plan with no
-                        Stripe behind it was sold by hand, on terms agreed in
-                        writing (Terms 9.6). A Stripe plan's line comes from
-                        its real state (stripePlanLines), and inside the
-                        notice window a plan set to bill says a charge is
-                        coming (roostNoticeLine with the plan). */}
+                    {/* How the plan is billed, not how often: neither the profile nor
+                        /api/venue-billing/status says which plan was chosen, so the line names
+                        Stripe and leaves the rest to Manage billing. A paid plan with no Stripe
+                        behind it was agreed in writing (Terms 9.6). Inside the notice window the
+                        line says a charge is coming (roostNoticeLine). */}
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>
                       {venueTier === 'free'
                         ? 'No charge. Your listing, your hours, your replies.'
@@ -2187,32 +2152,10 @@ export default function VenueDashboard({
                   )}
                 </div>
 
-                {/*
-                    California's Automatic Renewal Law, and the several state
-                    laws written from it, require that cancelling be no harder
-                    than signing up. That test is passed here rather than
-                    dodged: there is no self-serve signup either. Nobody can buy
-                    a venue plan in this app. Every tier is granted by one
-                    admin-only route, POST /api/admin/venues/:userId/tier, so
-                    "write to us" is literally the same effort as the signup
-                    path it mirrors.
-
-                    What this is NOT: a Cancel button that toasts success and
-                    changes nothing. No cancellation endpoint exists (checked
-                    across routes/venueProfile.js, routes/venueDashboard.js,
-                    services/venueEntitlements.js, routes/billing.js and
-                    routes/revenuecat.js. None of them writes a tier, and the
-                    PUT explicitly refuses a client-supplied one). Inventing the
-                    button would be the deactivate button's old bug again, and
-                    a worse one, because this one is about money.
-
-                    Once Roost is on sale on the web, the line under the buttons
-                    follows /api/venue-billing/status. A plan bought through
-                    Stripe is cancelled from Manage billing in the plans sheet,
-                    as Terms 9.6 says, so the line sends the owner there. A plan
-                    we set up by hand still changes by email, and with checkout
-                    on the line stops saying there is nothing to sign up with.
-                */}
+                {/* Cancelling has to be as easy as signing up (California's Automatic Renewal Law).
+                    A plan bought through Stripe is cancelled from Manage billing, so the line under
+                    the buttons sends the owner there (Terms 9.6, /api/venue-billing/status). A plan
+                    set up by hand changes by email, the way it was set up. */}
                 {venueTier !== 'free' && venueProfile?.tier_notice_window !== true && (
                   <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--divider)' }}>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -2420,14 +2363,8 @@ export default function VenueDashboard({
             </div>
           )}
 
-          {/* Promotion Modal — isolated component, typing doesn't re-render parent
-              A refused save used to be console.error AND close the modal anyway,
-              which is worse than a dead button: a promotion the server refused
-              (profanity screen, a moderation-hidden row, a free-tier account once
-              venue billing is on) disappeared along with everything the owner had
-              typed, looking exactly like a save. Both save handlers below say what
-              the server said and leave the form open with the text still in it.
-          */}
+          {/* Promotion modal, its own component so typing does not re-render the parent. A refused
+              save keeps the form open with the text still in it and shows what the server said. */}
           {showPromoModal && (
             <PromoModal
               editing={editingPromo}

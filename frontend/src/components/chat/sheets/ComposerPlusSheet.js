@@ -35,8 +35,7 @@ export default function ComposerPlusSheet({
   onSplitBill,      // flock
   onAskBirdie,
   onCheckIn,
-  /* The three the header rail used to hold. Flock and DM both search; only a
-     flock has friends to invite or a pool to put money in. */
+  /* Flock and DM both search; only a flock has friends to invite or a pool to put money in. */
   onSearchMessages,
   onInviteFriends,
   onCashPool,

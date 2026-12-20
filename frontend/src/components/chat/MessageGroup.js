@@ -54,19 +54,10 @@ function MessageGroup({
 
   const last = run.messages.length - 1;
 
-  /*
-     A failed send is not a receipt, and it is why the other rows are asked as well.
-
-     A failed send is not a receipt, and it is why the other rows are asked as
-     well. The receipt does sit under the newest own message, which is always
-     last. "Didn't send", with its Retry and Remove, sits under the message
-     that did not send, and that one need not be last: send while offline so it
-     fails, reconnect, send again, and both rows are yours on the same day, so
-     they are one run with the failed one in the middle. Asking about the last
-     row only would leave it dimmed with no way to retry it and no way to drop
-     it. Those rows carry their status inside the block, pulled back to the
-     name's x 22 by the negative inset below, so it lines up with the run's own
-     status word underneath. */
+  /* The receipt sits under the newest own message, which is always last. "Didn't send", with Retry
+     and Remove, belongs to the message that failed, which need not be last: fail one offline,
+     reconnect, send another, and both are in one run. So every row is asked, and a failed row
+     carries its status inside the block. */
   const statusNode = renderStatus ? renderStatus(run.messages[last]) : null;
 
   const rowStatus = (m) => {

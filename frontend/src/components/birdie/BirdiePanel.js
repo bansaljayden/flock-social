@@ -249,12 +249,9 @@ export default function BirdiePanel({
           overflow: 'hidden',
         }}>
           {!isInline && <DialogBehavior modal={isAiFullscreen} onClose={closeAiChat} label="Birdie" />}
-          {/* Header. On the card's own surface with a hairline under it, where
-              it was a navy bar: the panel is one sheet, and a coloured band
-              across its top made it read as a chat widget bolted onto the
-              page. The controls are painted at 32px, 8px apart, so their 44px
-              hit boxes (.hit44) no longer overlap one another. Not drawn
-              inline: the Nest's section carries its own heading. */}
+          {/* Header, on the card's own surface with a hairline under it. The controls are painted
+              at 32px, 8px apart, so their 44px hit boxes (.hit44) do not overlap. Not drawn inline,
+              where the Nest's section carries its own heading. */}
           {!isInline && (
           <div style={{ padding: isAiPanel ? '10px 12px' : '12px', borderBottom: '1px solid var(--divider)', background: 'var(--bg-card-solid)', borderRadius: isAiFullscreen ? 'var(--r-xl) var(--r-xl) 0 0' : 'var(--r-xl) var(--r-xl) 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }}>
             {/* minWidth 0 and a one-line subtitle. The header gained a third
@@ -640,14 +637,8 @@ export default function BirdiePanel({
           )}
           </>)}
 
-          {/*
-              It sizes itself. It was held to 60% of the
-              panel, and at the panel's smallest (380px) that left about 180px
-              for an empty state that needs about 230: "Start a flock here",
-              its one way forward, was cut in half by the panel's edge. It may
-              now take the panel's height less a strip of the dimmed answer
-              above it, and its body scrolls when a long list needs more.
-          */}
+          {/* It sizes itself, up to the panel's height less a strip of the dimmed answer above,
+              with its own scroll. Held to 60% it cut off "Start a flock here" on a 380px panel. */}
           {aiShareVenue && (() => {
             // The people this account already messages, newest first as the Messages tab
             // lists them, at most five.

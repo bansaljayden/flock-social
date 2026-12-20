@@ -20,8 +20,7 @@ export default function ChatInputBar({
   variant = 'dm',
   threadName = '',
 
-  /* the viewer's own colour, from the palette the app hands every member.
-     Used for the caret only, which is where the capture shows it. */
+  /* The viewer's own colour, from the palette the app gives every member. Only the caret uses it. */
   ownColor,
 
   /* `value` stays for callers with no store. */

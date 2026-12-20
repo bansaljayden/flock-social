@@ -1,7 +1,4 @@
-/**
- * A tester's new account read "0 Flocks, 0 Friends, 0 Streak" with a lit flame beside the
- * zero, and a dash for Reliable.
- */
+// A brand-new account shows one line instead of a row of zeros, and no flame on a zero streak.
 const React = require('react');
 const fs = require('fs');
 const path = require('path');

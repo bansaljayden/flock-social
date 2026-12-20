@@ -379,7 +379,6 @@ export default function ProfileSettings({
           </div>
           <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
             {profileScreen === 'edit' && (() => {
-              // Edit Profile lives in ./components/EditProfileForm.js now.
               const editProfileFormProps = {
                 authUser,
                 colors,
@@ -966,15 +965,8 @@ export default function ProfileSettings({
           </div>
 
             {(process.env.REACT_APP_PURCHASES !== 'off') && <ProRow isPro={isPro} entitlements={entitlements} colors={colors} setPaywallTrigger={setPaywallTrigger} showToast={showToast} />}
-            {/* .glass-danger paints this solid red with white text (both !important),
-                so the icon must be white too — colors.red on red was invisible. */}
-            {/* The last group has a name. Sign out everywhere, Sign out, Get a
-                copy of my data and Delete account sat under Device with no
-                label of their own, as if they were device settings. Labelled
-                like Account, Safety and privacy, and Device above it. */}
             <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '20px 0 6px' }}>Sign out and your data</h4>
-            {/* Every device at once. The server route has existed since the
-                token-version claim shipped; nothing in the app reached it. */}
+            {/* Every device at once. */}
             <button className="hit44 glass-btn glass-secondary" disabled={signingOutEverywhere} aria-busy={signingOutEverywhere || undefined} onClick={async () => {
               // The server call is the only thing that signs the other devices out.
               if (signOutAllRef.current) return;
@@ -1120,12 +1112,10 @@ export default function ProfileSettings({
                 ))) : ((isPro || entitlementsUnknown) && (
                   <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>Deleting your account does not cancel a subscription paid through the App Store. Cancel it first in the Settings app: tap your name, then Subscriptions.</p>
                 ))}
-                {/* Both inputs below close the keyboard on Return
-                    (enterKeyHint done + blur). In WKWebView a tap on a button
-                    does not blur a focused field, so without this the
-                    keyboard kept covering Cancel and the confirm button;
-                    CreateScreen.js does the same for the plan name. */}
-                {/* Deletion always stays possible; it just needs proof it is really you. */}
+                {/* Both inputs below close the keyboard on Return (enterKeyHint done + blur). In
+                    WKWebView a tap on a button does not blur a focused field, so the keyboard would
+                    cover Cancel and the confirm button.
+                    Deletion always stays possible; it just needs proof it is really you. */}
                 {!deleteNeedsReauth && !(authUser?.sign_in_method && authUser.sign_in_method !== 'password') && (
                   <>
                     <label htmlFor="delete-password" style={{ display: 'block', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Your password</label>

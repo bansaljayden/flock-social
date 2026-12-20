@@ -2,10 +2,8 @@
 const pool = require('../config/database');
 const { prepared } = require('../db/prepared');
 
-//   ABSENT   — null, undefined, '', 0, false. "There is nobody on the other
-//              side of this." Legitimate and common: services/pushHelper.js
-//              gates on `actorId &&`, several socket handlers pass a value that
-//              may not have arrived. Still false, exactly as before.
+// ABSENT means there is nobody on the other side (null, undefined, '', 0, false), which is common
+// and answers "not blocked". An id that is present but malformed throws instead.
 const ABSENT = Symbol('absent');
 
 function participantId(value, which) {

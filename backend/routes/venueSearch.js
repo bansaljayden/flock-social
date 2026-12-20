@@ -29,12 +29,9 @@ const {
   waitPhrase, refusalBody, retryAfterSeconds, resetsAtISO,
   msUntilUtcMidnight, msUntilUtcMonthStart,
 } = require('../utils/retryAfter');
-// ONE raw Place Details response per venue, shared with routes/crowd.js. This
-// file and that one used to each buy their own copy of the same payload for the
-// same place id in the same tick — see the header of services/placeDetailsCache.js
-// and the Places section of services/costModel.js. The cache, the in-flight
-// coalescing and the field mask for /details all live there now; what stays
-// here is the charge and the response shape.
+// One raw Place Details response per venue, shared with routes/crowd.js. The cache, the in-flight
+// sharing and the /details field mask live in services/placeDetailsCache.js; the charge and the
+// response shape are here.
 const {
   willCostUpstreamCall, fetchPlaceDetails,
   // The photo proxy's heal reads a place's current photo names from the same
@@ -183,9 +180,7 @@ function prunePhotoMemory(now = Date.now()) {
   return dropped;
 }
 
-// This map used to carry `detail:` keys too. The details flight now
-// lives in services/placeDetailsCache.js, because the request that duplicated
-// it arrives at routes/crowd.js and a flight only deduplicates what can see it.
+// The details flight lives in services/placeDetailsCache.js, where routes/crowd.js can share it.
 const inflight = new Map();      // search: cacheKey -> Promise<descriptor>
 const photoInflight = new Map(); // photo cacheKey -> Promise<descriptor>
 
@@ -395,12 +390,7 @@ const VENUE_GONE = 'This venue is no longer listed on Google, so its details can
 const PHOTOS_OFF = 'Venue photos are turned off right now. Retrying will not bring them back.';
 const UPSTREAM_SICK = 'Venue search is not answering right now. Try again in a moment.';
 
-// The rule the comment above the /search charge already stated and only that
-// one call site obeyed: The window is an hour, so the sentence may not say
-// seconds. /details was still answering "Loading venues too fast. Give it a few
-// seconds." about the same ledger, so the same user got two different and
-// mutually exclusive accounts of the same refusal depending on which request
-// happened to be refused first.
+// The window is an hour, so the sentence may not say seconds.
 function placesRefusal(res, userId, copy, cost = 1) {
   const { leg, ms } = placesRetryAfter(userId, cost);
   if (leg === 'global-day') return res.status(429).json(refusalBody(res, ms, copy.day(waitPhrase(ms))));
@@ -583,15 +573,9 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
     // dollar figure and surviving deploys and instances.
     const charge = await chargePhotoFetch();
     if (!charge.allowed) {
-      // Three different answers behind one sentence, and one of them was not a
-      // rate limit at all. chargePhotoFetch already names which ceiling refused
-      // it and this route was discarding that:
-      //   day-burst          resets at 00:00 UTC, hours away
-      //   month-budget       resets on the 1st, up to a month away
-      //   ledger-unavailable is a Postgres fault, not a limit. It fails closed
-      //                      on purpose, but answering 429 tells the caller
-      //                      they asked too often, which is untrue, and tells
-      //                      them to wait out a window that does not exist.
+      // Each ceiling has its own answer. day-burst resets at 00:00 UTC and month-budget on the 1st.
+      // ledger-unavailable is a database fault, not a limit, so it is a 503 and never says "too
+      // often".
       if (charge.reason === 'ledger-unavailable') {
         return {
           status: 503,
@@ -810,17 +794,9 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 // All other routes require authentication
 router.use(authenticate);
 
-// Every write to this map is behind allowPlacesSearch, one unit per entry
-// (runTextSearch charges before it calls and writes exactly one key), so an
-// account's writes are its Places allowance and nothing else. It holds only
-// `search:` entries now — the `detail:` half moved to
-// services/placeDetailsCache.js — which only widens the margin. 30/hour spent around the clock is
-// 720 entries in a day, which is less than the cache holds: One account cannot evict the shared
-// working set even by spending every unit it has, all day. Same shape as
-// EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) in services/mlPredictor.js and
-// VISION_USER_DAILY < VISION_GLOBAL_DAILY in utils/visionBudget.js, and pinned
-// the same way by a test that reads PER_USER_HOURLY from placesBudget rather
-// than retyping 30.
+// Every write to this map is behind allowPlacesSearch, one unit per entry, so one account spending
+// its 30 an hour all day writes 720 entries, fewer than the cache holds, and cannot evict the
+// shared set. A test reads PER_USER_HOURLY from placesBudget to keep it so.
 const venueCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000;
 const VENUE_CACHE_MAX = 750;
@@ -1049,7 +1025,7 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
         'X-Goog-FieldMask': SEARCH_FIELD_MASK,
       },
       body: JSON.stringify(body),
-      signal: upstreamSignal('places'), // an earlier change
+      signal: upstreamSignal('places'),
     });
 
     // Carried out of the try so the guards below can see it.
@@ -1131,16 +1107,8 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
 
 // GET /api/venues/details?place_id=xxx - Get full details for a venue
 router.get('/details',
-  //   * a PAID Place Details call was spent on any string at all, including ids
-  //     that cannot be real;
-  //   * `place_id` was interpolated raw into the Google URL below, so a `/`,
-  //     `?` or `#` in it rewrote the path or the query string of a request
-  //     carrying our server-restricted API key — the same escape routes/crowd.js
-  //     closed with encodeURIComponent and routes/publicCrowd.js never had;
-  //   * there was no max length, so the `detail:` cache key was unbounded.
-  // isPlaceIdShaped answers all three (bounded 6-128, [A-Za-z0-9_-] only), and
-  // it is the same predicate checkin.js, flocks.js, feedback.js, venueProfile.js,
-  // venueDashboard.js, sockets/handlers.js and crowd.js gate on.
+  // isPlaceIdShaped (6 to 128 characters, [A-Za-z0-9_-]) before anything else: the id goes into a
+  // paid Place Details URL that carries our API key, and into the `detail:` cache key.
   query('place_id').trim()
     .isLength({ min: 1, max: 200 }).withMessage('place_id is required')
     .bail()
@@ -1159,13 +1127,9 @@ router.get('/details',
 
       const placeId = req.query.place_id;
 
-      // The cache and the flight are not this file's any more. They moved to
-      // services/placeDetailsCache.js so routes/crowd.js could share them: the
-      // client fires GET /api/venues/details and GET /api/crowd/:placeId
-      // together (App.js openVenueDetail, one Promise.allSettled), so the two
-      // used to buy the SAME Enterprise Place Details response twice, from two
-      // caches that could not see each other. Now whichever of the two arrives
-      // first leads the flight and the other rides it.
+      // The cache and the in-flight sharing live in services/placeDetailsCache.js. The app asks for
+      // GET /api/venues/details and GET /api/crowd/:placeId together, so whichever arrives first
+      // pays and the other shares its answer.
       if (willCostUpstreamCall(placeId) && !allowPlacesSearch(req.user.id)) {
         return placesRefusal(res, req.user.id, {
           hour: (w) => `Flock opens up to ${PER_USER_HOURLY} venue pages an hour, and this hour is used up. You can open another ${w}.`,

@@ -22,7 +22,7 @@
 #   DEMO_RUN                          any string; names the flock so a leftover
 #                                     from a failed take cannot collide.
 #
-# Selector rules are inherited from AUDIT-2026-09-01.md and are not restated:
+# Selector rules are the ones in apple-2-1.yaml and are not restated:
 # text only, no `id:`, no `back`, no `hideKeyboard`, and an aria-label REPLACES
 # the visible text for matching on iOS. Every selector below is quoted against
 # the source line it comes from, same as the Apple flow.

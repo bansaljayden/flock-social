@@ -104,24 +104,11 @@ async function collectVoteRows(flockId) {
      GROUP BY gv.venue_name`,
     [flockId]
   ).catch((err) => {
-    // NARROWED (query-reliability follow-up). This was `.catch(() => ({ rows: [] }))`,
-    // which swallowed a connection reset, a statement timeout and a permissions
-    // error exactly as readily as the case it was written for — and every one of
-    // those answered the member-facing tally with ZERO guest votes. The venue a
-    // flock is about to go to is decided by this tally, so a silent drop does not
-    // degrade a number on a screen, it changes where people end up, and it leaves
-    // nothing behind to say it happened.
-    //
-    // The fail-open is still right for the one case it was written for: a
-    // database that has not run the migrations these two tables came from
-    // (`guest_votes`/`guest_rsvps` in 001, `guest_rsvps.is_hidden` in 005). That
-    // is undefined_table (42P01) and undefined_column (42703), and on such a
-    // deploy there are no guest votes to miss. Anything else is a real failure
-    // and now reaches the caller's 500 — every call site of collectVoteRows is
-    // inside a try/catch that answers one. Where the vote has already committed
-    // that answer is not a 500: broadcastGuestVote's own catch, and
-    // tallyAfterCommit's for a member's vote, keep a failed tally from turning a
-    // saved vote into an error.
+    // A database without these two tables or the is_hidden column (migrations 001 and 005) has no
+    // guest votes to miss, so 42P01 and 42703 read as none. Any other failure reaches the caller:
+    // this tally decides where people go, and a silent zero would change that. Once a vote has been
+    // saved, broadcastGuestVote and tallyAfterCommit catch a failed tally themselves, so a saved
+    // vote is never answered as an error.
     if (err?.code === '42P01' || err?.code === '42703') {
       console.warn('[venues] guest vote tally skipped: schema not migrated (' + err.code + ')');
       return { rows: [] };
@@ -221,25 +208,12 @@ function tailorVotes(rows, invisible, { voterObjects = false, viewerId = null, d
     });
 }
 
-// Tell the host when the vote is done.
-//
-// So the first time every accepted member other than the host has a vote in,
-// the host is pushed once. Other than the host because the host's own vote is
-// in the host's hands, and a host who picks rather than votes would otherwise
-// never hear. "The votes are in" rather than "everyone voted" for the same
-// reason: it stays true when the host has not voted.
-//
-// Once, and claimed in the same statement that checks. The UPDATE sets
-// flocks.votes_in_pushed_at (migration 099) only while it is NULL and only
-// while every such member has a vote, so two votes landing together cannot
-// both send it, and a member switching their pick afterwards cannot send it
-// again. A column, not push_debounce and not a Map: the maintenance sweep
-// clears push_debounce after an hour, a Map is per process (empty after every
-// deploy, and a second server instance would keep a copy of its own), and
-// "once per plan" has no hour in it. If the host's own vote is the event that
-// finds it true (the others all voted before this column existed, or the one
-// member who had not voted left), the claim is still taken and nothing is
-// sent: they are looking at it.
+// Tell the host when the vote is done: once, the first time every accepted member other than the
+// host has a vote in. "The votes are in" stays true when the host has not voted.
+// Claimed in the statement that checks (flocks.votes_in_pushed_at, migration 099), so two votes
+// landing together send one push and a changed pick sends none. A column, because push_debounce is
+// cleared after an hour and a Map is empty after every deploy. When the host's own vote is the one
+// that completes it, the claim is taken and nothing is sent.
 const VOTES_IN_CLAIM_SQL = `
   UPDATE flocks f
      SET votes_in_pushed_at = NOW()
@@ -542,9 +516,8 @@ router.get('/:id/votes', flockIdParam(), async (req, res) => {
   }
 });
 
-// routes/guest.js used to emit this event itself, straight into
-// `io.to('flock:'+id)`, with a third payload shape. Two problems, and
-// sockets/handlers.js's own export comment had already flagged the first:
+// Sends a guest's vote to the plan. routes/guest.js calls this rather than emitting a payload of
+// its own, so there is one tally and one block rule.
 async function broadcastGuestVote(io, flockId, venue_name) {
   if (!io) return;
   try {
