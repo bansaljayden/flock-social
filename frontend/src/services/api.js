@@ -606,7 +606,6 @@ async function readBodyText(res, onProgress) {
   const decoder = new TextDecoder();
   let text = '';
   for (;;) {
-    // eslint-disable-next-line no-await-in-loop
     const { done, value } = await reader.read();
     if (done) break;
     if (!value || !value.length) continue;
