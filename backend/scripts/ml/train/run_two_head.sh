@@ -1,40 +1,12 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-# One command from the production export to the two-head go/no-go.
+# From the production export to the two-head model's verdict.
 #
-#   bash run_two_head.sh                       export, prepare, train, eval
+#   bash run_two_head.sh                       export, prepare, train, evaluate
 #   SKIP_EXPORT=1 bash run_two_head.sh         reuse the CSVs already in train/
-#   SKIP_PREPARE=1 bash run_two_head.sh        reuse the pickles already there
+#   SKIP_PREPARE=1 bash run_two_head.sh        reuse the prepared features
 #
-# What each step touches, because two of them would otherwise step on the
-# shipped artifact:
-#
-#   1. node export_training_data.js   READ-ONLY against production (it opens
-#      a read-only transaction and refuses to write). Writes training_data.csv
-#      and holdout_data.csv here.
-#   2. python prepare_features.py     writes features_train.pkl and
-#      features_holdout.pkl, and MERGES into models/model_metadata.json,
-#      evicting the shipped ship_gate on the way (that is its documented
-#      behaviour, RETRAIN.md "Re-running prepare_features.py now merges").
-#      That file is the shipped artifact's, so it is backed up first, the
-#      freshly written maps are staged as models/candidate/prepared_metadata.json
-#      for the trainer, and the shipped file is put back, on exit, whatever
-#      happened in between.
-#   3. python train_two_head.py       writes models/candidate/ only.
-#   4. python eval_two_head.py        reads models/crowd_model.onnx and the
-#      candidate, writes the verdict into the candidate's metadata only.
-#
-# Nothing here runs a collector, a repair, or anything that writes to the
-# database.
-#
-# prepare_features.py refuses a corpus whose realtime rows all carry
-# label_provenance "unknown" (the pre-2026-05 corpus) unless
-# ML_ALLOW_UNKNOWN_PROVENANCE=true is set. A corpus with live rows from the
-# nightly cron needs no flag. The refusal names the variable if it fires.
-#
-# CPU with pinned threads by default, so two runs produce the same artifact
-# (MODEL-METRICS.md, "CPU with pinned threads is deliberate").
-# ---------------------------------------------------------------------------
+# The export only reads the database. Preparing features rewrites the shipped model's metadata,
+# so that file is backed up first and put back. The rest writes to models/candidate/ only.
 set -euo pipefail
 cd "$(dirname "$0")"
 

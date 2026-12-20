@@ -11,37 +11,20 @@ const sslConfig = SSLMODE
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  // flocks.event_time, flocks.updated_at and the rest of database/schema.sql
-  // are naive TIMESTAMP columns holding UTC wall-clock, and every sweep
-  // (services/flockSweep.js, services/reconfirmSweep.js) and window test
-  // (utils/reconfirm.js) compares them against NOW() AT TIME ZONE 'UTC',
-  // while NOW() written INTO one of them is converted through the session's
-  // TimeZone. That was only ever right because the server's default zone
-  // was UTC, which is a fact about a hosting image and not about this code.
+  // Our TIMESTAMP columns hold UTC, and NOW() is written into them in the session's zone.
   options: '-c TimeZone=UTC',
-  // For non-Railway production (AWS RDS, etc.), set rejectUnauthorized: true + provide CA cert.
   ssl: sslConfig,
   max: 20,
   idleTimeoutMillis: 30000,
   min: 2,
-  // A held connection can sit silent for hours overnight; TCP keepalive stops
-  // a proxy or NAT between here and Postgres from forgetting it.
+  // Keeps a proxy from dropping a connection that sits silent overnight.
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
   // The server stays up on its own listener either way.
   allowExitOnIdle: true,
-  // Waiting for a free pooled connection. 2s was too aggressive: under a burst
-  // that briefly saturates all 20 slots, a request that would have been served
-  // in 2.5s instead threw "timeout exceeded when trying to connect" out of
-  // pool.connect(), which every route funnels into a generic 500. Saturation
-  // then read as a broken server rather than a slow one, and the retries it
-  // provoked made it worse. 10s rides out a burst; anything still waiting past
-  // that is genuinely wedged and should fail.
+  // How long to wait for a free connection: enough to ride out a burst.
   connectionTimeoutMillis: 10000,
-  // Migrations are exempt by construction — db/migrate.js runs on one dedicated
-  // connection and does `SET statement_timeout = 300000` on it before any DDL,
-  // and a session-level SET overrides this connection default. A CONCURRENTLY
-  // index build is not going to be killed at 15 seconds.
+  // Migrations set their own, longer timeout (db/migrate.js).
   statement_timeout: (() => {
     const n = parseInt(process.env.PG_STATEMENT_TIMEOUT_MS, 10);
     return Number.isInteger(n) && n >= 0 ? n : 15000;
@@ -187,8 +170,7 @@ function dangerousStatement(queryText) {
 
 const originalQuery = pool.query.bind(pool);
 
-// A registered hot statement goes out named (db/prepared.js has the numbers and the
-// rules).
+// A registered hot statement goes out named (db/prepared.js).
 function namedOrPlain(text, values) {
   const name = preparedName(text);
   if (!name) return originalQuery(text, values);
@@ -212,13 +194,12 @@ pool.query = function safeQuery(...args) {
   return originalQuery(...args);
 };
 
-// Exposed so __tests__/poolQueryGuard.test.js can test the predicate without
-// opening a connection.
+// For __tests__/poolQueryGuard.test.js.
 pool.__dangerousStatement = dangerousStatement;
 pool.__stripSqlComments = stripSqlComments;
 pool.__blankStringLiterals = blankStringLiterals;
 
-// Startup connectivity check — only in the process that is actually a server.
+// Startup connectivity check, only in the process that is the server.
 pool.verifyConnection = function verifyConnection() {
   return pool.query('SELECT NOW()')
     .then(() => { console.log('PostgreSQL connected'); return true; })
