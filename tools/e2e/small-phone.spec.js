@@ -1,5 +1,5 @@
 /* SMALL PHONE: 320 by 568 with very long names. Words may end in "…", but none may be cut off
-   without one or run off the side of the screen. */
+   without one or run off the side of the screen, and no screen may be able to slide sideways. */
 'use strict';
 
 const path = require('path');
@@ -79,6 +79,14 @@ const misfits = () => {
     const over = Math.max(Math.max(...rects.map((r) => r.right)) - right, left - Math.min(...rects.map((r) => r.left)));
     if (over > 1.5) out.push(`"${tidy(n.nodeValue).slice(0, 60)}" is cut off by ${Math.round(over)}px`);
   }
+  // A hidden box still scrolls when focus moves to something past its edge.
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.clientWidth < innerWidth * 0.9 || el.scrollWidth <= el.clientWidth + 1) continue;
+    const cs = getComputedStyle(el);
+    if (cs.overflowX === 'hidden' && cs.visibility !== 'hidden' && cs.textOverflow !== 'ellipsis') {
+      out.push(`a box ${el.clientWidth}px wide can slide to ${el.scrollWidth}px: "${tidy(el.textContent).slice(0, 40)}"`);
+    }
+  }
   const pen = document.createElement('canvas').getContext('2d');
   for (const el of document.querySelectorAll('input[placeholder]')) {
     if (el.value || el.clientWidth < 6) continue;
@@ -147,7 +155,7 @@ for (const [title, tail] of Object.entries(TAILS)) {
     await fits('You', page.getByText(/edit profile/i));
     await tab('Messages');
     await fits('Messages', page.getByText(/invited by/i));
-    await page.getByRole('button', { name: /^Bea/ }).first().click();
+    await page.getByRole('button', { name: /Look: https/ }).first().click();
     await fits('a direct message', page.getByText(/table/));
     await back();
     await page.getByRole('button', { name: /Tacos/ }).first().click();
