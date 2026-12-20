@@ -506,3 +506,21 @@ test('when the page fills up, one more wide call starts where it ended', async (
   await strip();
   assert.strictEqual(calls, 25);
 });
+
+test('wide questions that fail on their own never stop the single hours', async () => {
+  const wide = (q) => Date.parse(q.get('endDateTime')) - Date.parse(q.get('startDateTime')) > 4 * HOUR;
+  const onlyHours = async () => (wide(asked[asked.length - 1]) ? status(503)() : { ok: true, status: 200, json: async () => ({}) });
+  const ahead = (venue) => mlPredictor.prefetchStripEvents(venue, new Date(now).getHours(), 24, new Date(now));
+
+  // The demo asks ahead for its pins, and its card asks again for what is missing.
+  provider = onlyHours;
+  await ahead(VENUE);
+  const out = await strip();
+  assert.ok(out.every((h) => h.eventsObserved === true), 'the card still reads every hour');
+
+  // Two streets whose wide calls fail in the same moment.
+  __resetEventBudget();
+  asked = [];
+  await Promise.all([[31, -80], [32, -81]].map(([latitude, longitude]) => ahead({ ...VENUE, location: { latitude, longitude } })));
+  assert.strictEqual((await getNearbyEvents(33, -82, new Date(now))).observed, true, 'a third street is still asked');
+});

@@ -1609,27 +1609,32 @@ let eventFailures = 0;
 let eventFailedAt = 0;
 let eventFailureReason = null;
 
-function noteEventFailure(reason) {
+// Wide calls can fail while single hours still work, so wide failures alone stop nothing.
+let eventHourFailed = false;
+
+function noteEventFailure(reason, wide = false) {
   eventFailures += 1;
+  if (!wide) eventHourFailed = true;
   eventFailedAt = Date.now();
   eventFailureReason = reason;
 }
 
 function noteEventAnswer() {
   eventFailures = 0;
+  eventHourFailed = false;
   eventFailureReason = null;
 }
 
 // The reason to give without asking, or null when asking is worth it.
 function eventProviderDown() {
-  if (eventFailures < EVENT_DOWN_AFTER) return null;
+  if (eventFailures < EVENT_DOWN_AFTER || !eventHourFailed) return null;
   return Date.now() - eventFailedAt < EVENT_NEGATIVE_TTL ? eventFailureReason : null;
 }
 
 // A 400 or a 404 is the second kind, and it is also Ticketmaster answering.
-function noteEventRefusal(status) {
+function noteEventRefusal(status, wide = false) {
   const broken = status >= 500 || status === 401 || status === 403 || status === 429;
-  if (broken) noteEventFailure('provider_error');
+  if (broken) noteEventFailure('provider_error', wide);
   else noteEventAnswer();
   return broken;
 }
@@ -1771,7 +1776,7 @@ async function askEventRange(lat, lng, wanted) {
       `https://app.ticketmaster.com/discovery/v2/events.json?${params}`,
       { signal: upstreamSignal('ticketmaster') }
     );
-    if (!response.ok) return noteEventRefusal(response.status) ? EVENT_RANGE_FAILED : null;
+    if (!response.ok) return noteEventRefusal(response.status, true) ? EVENT_RANGE_FAILED : null;
     const listed = listedEvents(await response.json());
     const coveredUntil = rangeCoveredUntil(listed);
     const events = withListedStart(listed);
@@ -1790,7 +1795,7 @@ async function askEventRange(lat, lng, wanted) {
   } catch (err) {
     // Same posture as the per-hour catch: an unseen street is not an empty one,
     // and here we simply decline to seed.
-    noteEventFailure(eventErrorReason(err));
+    noteEventFailure(eventErrorReason(err), true);
     return EVENT_RANGE_FAILED;
   }
 }
@@ -3676,7 +3681,14 @@ async function prefetchStripEvents(venue, startHour, count, baseTimestamp, optio
   try {
     const lat = venueCoordinate(venue.location?.latitude, venue.latitude, venue.lat);
     const lng = venueCoordinate(venue.location?.longitude, venue.longitude, venue.lng);
-    await seedSlotEvents(lat, lng, forecastSlots(venue, stripBase(startHour, baseTimestamp), count), options);
+    await init();
+    if (!useML || !hasCoordinates(lat, lng)) return;
+    const slots = forecastSlots(venue, stripBase(startHour, baseTimestamp), count);
+    if (!slots.length) return;
+    // With the first hour in hand the score needs no call, and the strip buys the rest itself.
+    const first = eventCacheKeyFor(lat, lng, slots[0].instantMs);
+    if (eventAnswerInHand(first) || eventInflight.has(first)) return;
+    await seedSlotEvents(lat, lng, slots, options);
   } catch { /* the score asks for its own hour */ }
 }
 
