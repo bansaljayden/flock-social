@@ -1638,9 +1638,10 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // guarantee about its output.
       const pick = (value, allowed) => (allowed.includes(value) ? value : undefined);
       // 'chat', not 'chats': the app's real tab id.
-      const tab = pick(toolInput.tab, ['home', 'explore', 'chat', 'calendar', 'profile']);
-      const screen = pick(toolInput.screen, ['create', 'addFriends', 'profile']);
       const profileSection = pick(toolInput.profile_section, ['safety', 'payment', 'edit']);
+      // Every section is on the You tab. Named without it, the button opened nothing.
+      const tab = profileSection ? 'profile' : pick(toolInput.tab, ['home', 'explore', 'chat', 'calendar', 'profile']);
+      const screen = profileSection ? 'profile' : pick(toolInput.screen, ['create', 'addFriends', 'profile']);
       if (!tab && !screen && !profileSection) {
         return { error: 'That is not a screen in this app. Name one of the tabs or screens listed for you.' };
       }

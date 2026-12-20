@@ -664,6 +664,18 @@ test('the navigation the app actually has still works', async () => {
   assert.deepStrictEqual(r.body.navigate, { tab: 'profile', screen: 'profile', profile_section: 'safety' });
 });
 
+for (const args of [
+  { profile_section: 'safety' },
+  { tab: 'home', profile_section: 'payment' },
+  { screen: 'create', profile_section: 'edit' },
+]) {
+  test(`a settings section always brings the tab it is on: ${JSON.stringify(args)}`, async () => {
+    sendImpl = oneToolCall('navigate_app', args, 'tap below');
+    const r = await chat({ messages: [{ role: 'user', text: 'where is that' }] });
+    assert.deepStrictEqual(r.body.navigate, { tab: 'profile', screen: 'profile', profile_section: args.profile_section });
+  });
+}
+
 test('the model is told navigation is a button they tap, not a screen already open', async () => {
   // The app draws a "Take me there" button and moves on a tap.
   sendImpl = oneToolCall('navigate_app', { tab: 'profile', screen: 'profile', profile_section: 'safety' }, 'tap below for safety');
