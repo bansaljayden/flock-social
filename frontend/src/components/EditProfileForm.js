@@ -280,7 +280,7 @@ const EditProfileForm = ({
                       <div style={{ marginBottom: '12px' }}>
                         <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }}>New password <span style={{ fontWeight: 'normal', color: 'var(--text-secondary)' }}>(optional)</span></label>
                         <div style={pwFieldStyle}>
-                          <input aria-label="New password" type={showNewPw ? 'text' : 'password'} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="8+ characters, 1 uppercase, 1 number" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
+                          <input aria-label="New password" type={showNewPw ? 'text' : 'password'} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="8+ characters, capital, number" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
                           <button className="hit44" type="button" aria-label={showNewPw ? 'Hide new password' : 'Show new password'} onClick={() => setShowNewPw(!showNewPw)} style={eyeBtnStyle}><EyeSvg show={showNewPw} /></button>
                         </div>
                       </div>

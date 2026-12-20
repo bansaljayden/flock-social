@@ -114,7 +114,7 @@ describe('the Post a deal card', () => {
   });
 
   test('its example is a food deal, not a drink deal most people would not be shown', () => {
-    expect(card).toMatch(/placeholder="e\.g\., Half-price appetizers until 8pm"/);
+    expect(card).toMatch(/placeholder="e\.g\., Half-price wings until 8pm"/);
     expect(card).not.toMatch(/drinks until/);
   });
 });

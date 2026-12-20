@@ -27,7 +27,7 @@ describe('the new password in Settings', () => {
   });
 
   test('and the field says them', () => {
-    expect(PROFILE).toContain('placeholder="8+ characters, 1 uppercase, 1 number"');
+    expect(PROFILE).toContain('placeholder="8+ characters, capital, number"');
     expect(PROFILE).not.toContain('Min 8 characters');
   });
 });

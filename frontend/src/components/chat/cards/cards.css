@@ -136,6 +136,27 @@
   justify-content: center;
 }
 
+/* One line. The category takes what the rest leaves, shortened; with less than a word's room it
+   wraps out of sight whole. */
+.chat-venue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  height: 16px;
+  overflow: hidden;
+}
+
+.chat-venue-fact {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.chat-venue-fact--rest {
+  flex: 1 1 56px;
+  min-width: 0;
+  max-width: max-content;
+}
+
 /* The crowd reading, as a ring that fills with the capacity in the middle. */
 .chat-venue-dial {
   position: absolute;

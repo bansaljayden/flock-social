@@ -92,6 +92,15 @@ const misfits = () => {
   return out;
 };
 
+/** How many months ahead the calendar next needs six rows, the week starting on Sunday. */
+const monthsToSixWeeks = (now) => {
+  for (let ahead = 0; ; ahead += 1) {
+    const first = new Date(now.getFullYear(), now.getMonth() + ahead, 1);
+    const days = new Date(now.getFullYear(), now.getMonth() + ahead + 1, 0).getDate();
+    if (first.getDay() + days > 35) return ahead;
+  }
+};
+
 for (const [title, tail] of Object.entries(TAILS)) {
   test(`every main screen fits a 320 wide phone with ${title}`, async ({ browser, contextOptions }) => {
     test.setTimeout(150_000);
@@ -123,8 +132,17 @@ for (const [title, tail] of Object.entries(TAILS)) {
     await page.getByRole('button', { name: 'Events', exact: true }).click();
     await fits('Events', page.getByLabel('Search events'));
     await back();
+    await page.getByRole('button', { name: 'Events and friends' }).click();
+    await page.getByRole('button', { name: 'Friends', exact: true }).click();
+    await page.getByLabel('Search people by name').fill('Bea');
+    await fits('Find your people', page.getByRole('button', { name: /^About Bea/ }));
     await tab('Plans');
-    await fits('Plans', page.getByRole('button', { name: /add/i }));
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await fits('Plans', add);
+    // Under a month of six weeks, SOS lay over Add and took its tap.
+    for (let ahead = 1; ahead <= monthsToSixWeeks(new Date()); ahead += 1) await page.getByRole('button', { name: 'Next month' }).click();
+    await add.click({ timeout: 5000 });
+    await fits('a new event', page.getByLabel('Event title'));
     await tab('You');
     await fits('You', page.getByText(/edit profile/i));
     await tab('Messages');
