@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Icons from './ui/Icons';
 import { SkeletonBar, SkeletonStatus } from './ui/Skeleton';
 import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib/eventWhereWhen';
@@ -27,6 +27,21 @@ export default function EventDetailOverlay({
   // Measured from the viewer, the way the event card measures it.
   const distanceKm = eventDistanceKm(eventDetail, userLocation);
   const timeZoneLabel = eventDetail.time ? eventTimeZoneLabel(eventDetail) : null;
+  // An answer that lands after this event was closed belongs to no event on screen.
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
+  const readAgain = () => {
+    if (!eventDetail.id) return;
+    setEventDetailLoading(true);
+    setEventDetailError('');
+    getEventDetails(eventDetail.id)
+      .then((data) => { if (onScreen.current) setEventDetail((prev) => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null)); })
+      .catch((err) => { if (onScreen.current) setEventDetailError(userMessage(err, 'The rest of this event did not load.')); })
+      .finally(() => { if (onScreen.current) setEventDetailLoading(false); });
+  };
   return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 200, backgroundColor: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* An opaque full-bleed overlay with the whole app still tabbable behind it. */}
@@ -132,7 +147,7 @@ export default function EventDetailOverlay({
             {eventDetailError && (
               <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>
                 {eventDetailError}{' '}
-                <button className="hit44" onClick={() => { if (!eventDetail?.id) return; setEventDetailLoading(true); setEventDetailError(''); getEventDetails(eventDetail.id).then(data => setEventDetail(prev => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null))).catch((err) => setEventDetailError(userMessage(err, 'The rest of this event did not load.'))).finally(() => setEventDetailLoading(false)); }} style={{ background: 'none', border: 'none', padding: 0, color: colors.navy, fontWeight: '600', fontSize: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>Try again</button>
+                <button className="hit44" onClick={readAgain} style={{ background: 'none', border: 'none', padding: 0, color: colors.navy, fontWeight: '600', fontSize: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>Try again</button>
               </p>
             )}
             {/* Distance, from the viewer to the venue, the same number the card shows */}
