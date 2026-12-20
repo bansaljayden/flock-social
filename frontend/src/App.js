@@ -8319,6 +8319,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         venue_name: draft.venue?.name || undefined,
         venue_id: draft.venue?.place_id || undefined,
         venue_address: draft.venue?.address || undefined,
+        venue_latitude: draft.venue?.lat || undefined,
+        venue_longitude: draft.venue?.lng || undefined,
+        venue_rating: draft.venue?.rating || undefined,
+        venue_photo_url: draft.venue?.photo_url || undefined,
         event_time: draft.event_time || undefined,
         invited_user_ids: [],
       });

@@ -22,6 +22,26 @@ describe('the draft card creates only on tap, through the normal create call', (
     expect(fn).toContain('invited_user_ids: [],');
   });
 
+  test('the plan it starts keeps where the place is, its rating and its photo', async () => {
+    const noop = () => {};
+    const apiCreateFlock = jest.fn(async () => ({ flock: { id: 5, name: 'Tacos' } }));
+    const scope = {
+      useCallback: (f) => f, apiCreateFlock, birdieBusyRef: { current: false }, newlyCreatedFlockRef: {}, authUser: { name: 'Ava' },
+      formatEventTime: String, resolveVenuePhoto: (u) => u || null, hapticSuccess: noop, needsEmailVerification: () => false,
+      userMessage: String, showToast: noop, setBirdieActionBusy: noop, setFlocks: noop, setAiMessages: noop,
+      setSelectedFlockId: noop, setCurrentScreen: noop, setAiChatMode: noop,
+    };
+    const confirm = new Function(...Object.keys(scope), `${fn}\nreturn confirmBirdieDraft;`)(...Object.values(scope));
+    const photo = '/api/venues/photo?ref=places%2Fp1&maxwidth=400';
+    await confirm({ name: 'Tacos', venue: { name: 'Oakwood', place_id: 'p1', address: '1 Main St', lat: 39.74, lng: -104.98, rating: 4.4, photo_url: photo } });
+    expect(apiCreateFlock.mock.calls[0][0]).toMatchObject({
+      venue_name: 'Oakwood', venue_id: 'p1', venue_address: '1 Main St', venue_latitude: 39.74, venue_longitude: -104.98, venue_rating: 4.4, venue_photo_url: photo,
+    });
+    // A draft with no place sends none of it.
+    await confirm({ name: 'Open plan', venue: null });
+    expect(Object.entries(apiCreateFlock.mock.calls[1][0]).filter(([k, v]) => k.startsWith('venue_') && v !== undefined)).toEqual([]);
+  });
+
   test('success lands in the new chat and closes Birdie', () => {
     expect(fn).toContain("setCurrentScreen('chatDetail');");
     expect(fn).toContain("setAiChatMode('bubble');");
