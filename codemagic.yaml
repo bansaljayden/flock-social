@@ -1,89 +1,15 @@
-# Codemagic CI/CD — builds the Capacitor-wrapped Flock web app into a signed iOS .ipa
-# and ships it to TestFlight. Runs entirely in the cloud (no Mac needed).
+# Codemagic builds the iPhone app from the web app (Capacitor, Swift Package Manager) and sends
+# it to TestFlight.
 #
-# Capacitor 8 uses Swift Package Manager — there is NO CocoaPods / .xcworkspace.
-# We archive frontend/ios/App/App.xcodeproj using the shared "App" scheme.
-#
-# ─────────────────────────────────────────────────────────────────────────────
-# One-time setup in the Codemagic UI before the first build:
-#
-# 1. App Store Connect API key integration
-#    Codemagic UI → Teams → Integrations → App Store Connect → add a key
-#    (created in App Store Connect → Users and Access → Integrations).
-#    Name the integration exactly:  FlockASC   (matches `app_store_connect` below).
-#
-# 2. Web build secrets. Create a variable group named  flock_web  and add the
-#    REACT_APP_* lines listed in frontend/.env.example as Secure variables.
-#    CRA inlines these at `npm run build`, so they must exist in the build env.
-#
-#    Every one of these fails green. A missing value never stops the archive and
-#    never stops the TestFlight upload; it ships a build in which one feature
-#    quietly does not exist. That is the only reason this list is written out:
-#      REACT_APP_MAPTILER_KEY          no basemap: the map says it could not
-#                                      load and the landing demo shows its
-#                                      list. A release never falls back to
-#                                      CARTO's keyless tiles, which need a CARTO
-#                                      key under CARTO's terms
-#                                      (frontend/src/components/map/keylessBasemap.js)
-#      REACT_APP_GOOGLE_CLIENT_ID      Google sign-in cannot verify against the
-#                                      backend, which enforces the same id. The
-#                                      Google check step below stops the App
-#                                      Store build when it is unset
-#      REACT_APP_GOOGLE_IOS_CLIENT_ID  the native Google button HIDES ITSELF
-#                                      rather than shipping a button that cannot
-#                                      work (useGoogleAuth.js
-#                                      isGoogleSignInAvailable). Nothing on the
-#                                      login screen says a provider went missing.
-#                                      Not failing green any more: the Google
-#                                      check step below stops the App Store
-#                                      build when it is unset or does not match
-#                                      the URL scheme in Info.plist
-#      REACT_APP_FIREBASE_*            web push registration only. NATIVE push
-#                                      comes from GoogleService-Info.plist below,
-#                                      not from these six. One of them is read by
-#                                      the plist step anyway:
-#                                      REACT_APP_FIREBASE_PROJECT_ID is compared
-#                                      against the plist's own PROJECT_ID, so the
-#                                      web half and the native half cannot end up
-#                                      naming two different Firebase projects.
-#      REACT_APP_REVENUECAT_IOS_KEY    the paywall can never show, even with
-#                                      PAYWALL_ENABLED set on the backend. The
-#                                      one exception to failing green: the App
-#                                      Store build sells Pro, built with
-#                                      REACT_APP_PURCHASES=iap, so the
-#                                      RevenueCat key step below stops it
-#                                      instead
-#      REACT_APP_SENTRY_DSN            crashes inside the shell go unreported
-#      REACT_APP_POSTHOG_KEY           posthog-js is never imported, no analytics
-#      REACT_APP_API_URL               optional. Defaults to https://api.flockcorp.com
-#                                      (services/api.js). If the flock_web group
-#                                      sets this to the old Railway host, the
-#                                      group wins over the code default: check it.
-#
-#    Add ONLY vars the app reads. Each one it reads is published verbatim in
-#    build/static/js/*.js. `npm run build` (frontend/scripts/build.js) keeps the
-#    others out, but plain CRA writes its whole process.env object, every
-#    REACT_APP_* in the build env included, wherever code reads a var the env
-#    does not set: an unused billable key in this group is one build-command
-#    change away from every visitor's machine. Maps are MapTiler + MapLibre
-#    (App.js), so there is NO Google Maps key here:
-#    REACT_APP_GOOGLE_MAPS_API_KEY has no consumer and must not be set.
-#    Enforced by frontend/src/__tests__/noUnusedGoogleApiKey.test.js.
-#    Non-REACT_APP vars the scripts below also read from this group:
-#      CM_CERTIFICATE_PRIVATE_KEY   PEM private key. Pins ONE distribution cert
-#                                   across builds, and the signing step fails
-#                                   without it.
-#      GOOGLE_SERVICE_INFO_PLIST    base64 of GoogleService-Info.plist. REQUIRED.
-#                                   When it is absent the build now STOPS. It
-#                                   used to write a placeholder and carry on,
-#                                   which shipped TestFlight builds whose push
-#                                   was dead on every device.
-#      ALLOW_PUSHLESS_BUILD         set to the string true only to override that
-#                                   stop and deliberately build without push.
-#
-# 3. Create the app record in App Store Connect (My Apps → +) with bundle id
-#    com.flockcorp.flock so TestFlight submission has somewhere to land.
-# ─────────────────────────────────────────────────────────────────────────────
+# Set up once in Codemagic:
+# 1. Teams, Integrations, App Store Connect: add an API key named FlockASC.
+# 2. A variable group named flock_web with the REACT_APP_ values from frontend/.env.example. A
+# missing one does not stop the build, except where a step below checks it; the app just ships
+# without that feature. The scripts also read, from the same group:
+#      CM_CERTIFICATE_PRIVATE_KEY   PEM key, so every build signs with the same certificate
+#      GOOGLE_SERVICE_INFO_PLIST    base64 of GoogleService-Info.plist, for push notifications
+#      ALLOW_PUSHLESS_BUILD         "true" builds without push on purpose
+# 3. The app record in App Store Connect, with bundle id com.flockcorp.flock.
 
 workflows:
   ios-capacitor:
@@ -101,53 +27,22 @@ workflows:
         APP_STORE_APP_ID: "6781442127"   # numeric ASC app id (Flock Social) — for build-number lookup
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-        # Root-absolute asset paths, not relative ones. This was "." and CRA
-        # then wrote ./static/js/main.<hash>.js into index.html. Capacitor
-        # serves the bundle from the root of capacitor://localhost and answers
-        # any path without an extension with index.html, so the moment the
-        # WebView went to a nested path (/admin/moderation, from the moderation
-        # push and the admin dashboard's console button) the script resolved
-        # to /admin/static/js/..., which is not in the bundle, and the admin
-        # sat on a blank screen with no URL bar and no way back. "/" is what a
-        # local build without this variable already produces, and every path
-        # resolves from it. frontend/src/__tests__/iosBundleAssetPaths.test.js
-        # holds every workflow that syncs iOS to it.
+        # Root paths for the scripts. The app opens nested addresses such as /admin/moderation,
+        # where a relative path finds nothing.
         PUBLIC_URL: "/"
         CI: "false"        # don't treat CRA build warnings as errors
       node: 22             # Capacitor 8.4 CLI requires Node >= 22
-      # 27.2, a pinned version, never `latest` or `edge`. App Store Connect's
-      # ITMS-90725 notice on build 57 (15 December 2026) says uploads must be
-      # built with the iOS 27 SDK (Xcode 27 or later) starting April 2027.
-      # An app built with that SDK does not launch on iOS 27 without the
-      # UIScene lifecycle, so this pin moved off 26.6 in the same change that
-      # gave the shell one: SceneDelegate.swift, the scene manifest in
-      # Info.plist and the configurationForConnecting hook in AppDelegate.swift,
-      # on Capacitor 8.5 or later (capacitorjs.com/docs/updating/8-5).
-      # frontend/src/__tests__/iosSceneLifecycle.test.js holds those together
-      # with this pin. With the manifest in place iOS no longer calls the
-      # AppDelegate's open-url, universal-link and foreground/background
-      # methods; links arrive at SceneDelegate.
-      # Pinned because Codemagic moves `latest` on its own schedule, and a new
-      # Xcode has changed what a build needs before (the provisioning profile
-      # folder under Xcode 16, further down). Both pins in this file move
-      # together.
+      # Pinned, because a new Xcode can change what a build needs. The iOS 27 SDK needs the
+      # scene setup in SceneDelegate.swift and Info.plist (iosSceneLifecycle.test.js).
       xcode: 27.2
     scripts:
       - name: Install web dependencies
         script: npm install --no-audit --no-fund
       - name: Check the Google iOS client id against the app's URL scheme
         script: |
-          # Continue with Google fails green two ways, and both builds install
-          # and run. With REACT_APP_GOOGLE_IOS_CLIENT_ID or
-          # REACT_APP_GOOGLE_CLIENT_ID unset, the button hides itself
-          # (useGoogleAuth.js isGoogleSignInAvailable needs both) and the
-          # sign-in screen shows Apple and email with nothing missing. With the
-          # iOS id set to one whose reversed form is not the URL scheme in
-          # Info.plist, GoogleSignIn looks for that scheme on the tap and raises
-          # "Your app is missing support for the following URL schemes", which
-          # closes the app. The web client id pasted in its place is the
-          # likeliest slip. Every answer is in values already here, so this asks
-          # before the build, not on somebody's phone.
+          # Google sign-in needs both client ids, and the iOS one reversed has to be a URL
+          # scheme in Info.plist. Otherwise the button hides itself, or a tap on it closes the
+          # app.
           set -eu
           SUFFIX=".apps.googleusercontent.com"
           for NAME in REACT_APP_GOOGLE_IOS_CLIENT_ID REACT_APP_GOOGLE_CLIENT_ID; do
@@ -171,9 +66,7 @@ workflows:
                 exit 1
                 ;;
             esac
-            # The whole id, not only its ending: a stray character pasted in
-            # front still ends in the suffix, and the app hands the value to
-            # GoogleSignIn exactly as it is.
+            # The whole id, so a stray character in front is caught too.
             if ! printf '%s\n' "$VALUE" | grep -Eq '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$'; then
               echo "GOOGLE CHECK FAILED: $NAME is not a Google OAuth client id,"
               echo "which reads <project number>-<letters and digits>$SUFFIX."
@@ -189,10 +82,7 @@ workflows:
             exit 1
           fi
           WANT="com.googleusercontent.apps.${ID%"$SUFFIX"}"
-          # Compared inside Python, entry against entry. Handing the list back to
-          # the shell split it on whitespace, so a scheme with a space in it
-          # matched here and not on the phone. The list comes back in repr form
-          # for the same reason: a stray space has to be visible in the log.
+          # Compared in Python, because the shell would split a scheme that has a space in it.
           if ! VERDICT=$(python3 -c '
           import plistlib, sys
           with open(sys.argv[1], "rb") as f:
@@ -217,49 +107,17 @@ workflows:
           fi
           echo "Google sign-in: REACT_APP_GOOGLE_IOS_CLIENT_ID matches the URL scheme in Info.plist ($WANT)."
       - name: Build web app (root asset paths)
-        # REACT_APP_PURCHASES=off: the App Store build sells nothing (no purchase
-        # screen, no price, no store SDK; a server limit is stated without an
-        # offer), and every line that points to buying on the web is compiled
-        # out (App Store Review Guideline 3.1.1; frontend/src/lib/purchasesBuild.js).
-        # Off until the developer account belongs to Flock Social LLC: Apple pays in-app sales to
-        # the account's legal owner, which is still an individual. The release that sells Pro
-        # through Apple sets iap on both iOS lines again (Pro through Apple's
-        # in-app purchase and nothing else); the iap mode, the RevenueCat key
-        # step below and frontend/scripts/check-purchase-bundle.js stay ready
-        # for it. Set on the iOS build lines only, never on Vercel or
-        # Cloudflare, so the web keeps everything.
+        # Off: the App Store build has no purchase screen, price or store SDK. "iap" on both iOS
+        # lines sells Flock Pro through Apple.
         script: REACT_APP_PURCHASES=off npm run build
       - name: Check the RevenueCat key if this build sells Flock Pro
         script: |
-          # A build that sells Pro without its store key ships green. With
-          # REACT_APP_REVENUECAT_IOS_KEY unset, or set to anything but
-          # RevenueCat's public key for the Apple app (appl_...),
-          # services/purchases.js finds no store on any device: the Pro sheet
-          # says Pro can't be bought in the app, and the archive, the upload
-          # and TestFlight all pass. So the key is checked here, against the
-          # web build that just inlined it.
-          #
-          # The App Store build sells, so it needs the key. The build line above
-          # runs with REACT_APP_PURCHASES=iap, which bundles the RevenueCat SDK,
-          # so this step stops the build unless the key is RevenueCat's Apple
-          # one. It reads that from what the build produced, not from the
-          # build line: the RevenueCat SDK is bundled exactly when Flock Pro is
-          # sold (services/purchases.js imports it behind the flag, and only
-          # off leaves it out), and the source maps list every module in the
-          # bundle. A build made with REACT_APP_PURCHASES=off has no purchase
-          # code and needs no key, so for that one this step says so and exits
-          # 0. Grepping this file for the flag would also find the review
-          # recording's build line.
-          #
-          # And a Pro sheet with no store behind it stops the build. The Pro
-          # sheet (components/PaywallSheet.js) is bundled behind the same flag
-          # as the SDK, so a build that carries the sheet and not the SDK sells
-          # Pro with no way to pay. Without this, such a build would read here
-          # as one that sells nothing, and pass.
+          # A build that sells Flock Pro without RevenueCat's Apple key has a purchase screen
+          # that cannot sell. The source maps show whether the SDK and that screen are in this
+          # build.
           set -eu
           KEY="${REACT_APP_REVENUECAT_IOS_KEY:-}"
-          # The "sources" list of each map, and nothing else: a map also holds
-          # every file's text, and a comment that names the SDK is not the SDK.
+          # Only the list of sources: a map also holds the text of every file.
           VERDICT=$(python3 -c '
           import glob, json
           maps = glob.glob("build/static/js/*.map")
@@ -323,34 +181,16 @@ workflows:
           echo "This build sells Flock Pro, and REACT_APP_REVENUECAT_IOS_KEY is RevenueCat's Apple key (${#KEY} characters)."
       - name: Capacitor sync iOS
         script: |
-          # The marketing site's app screenshots stay out of the iPhone app. The
-          # native shell boots the app at / and never shows the marketing pages,
-          # so the site's captures (about 2 MB) would only be weight in the IPA.
+          # The website's screenshots are not used in the app.
           rm -rf build/screenshots
           npx cap sync ios
       - name: Write and verify GoogleService-Info.plist (push notifications)
         script: |
-          # The plist holds a Firebase client API key, so it lives in the
-          # flock_web env group (var GOOGLE_SERVICE_INFO_PLIST, base64 of the
-          # file) instead of git, under the zero-keys-in-repo policy.
-          #
-          # This was the most dangerous step in the file. When the variable was
-          # absent it wrote a placeholder plist and let the build carry on, so
-          # the archive succeeded, the upload succeeded, TestFlight accepted it,
-          # the app installed and ran, and push was dead on every device. The
-          # only signal was one WARNING line twenty minutes up a build log that
-          # nobody reads when the build is green. A shipped feature that silently
-          # does nothing is worse than a red build, so the absence stops here and
-          # names the variable to set.
+          # The plist holds a Firebase key, so it comes from the variable group and not from
+          # git. Without it the app would install and run with push dead, so the build stops.
           set -eu
           PLIST=ios/App/App/GoogleService-Info.plist
-          # Named rather than typed out, in both this step and the signing check
-          # below, for one reason: an absolute path to a macOS-only binary is the
-          # single thing that stopped either of these scripts from being RUN
-          # anywhere but a Codemagic Mac. On the runner this is exactly what it
-          # was. Off it, frontend/src/__tests__/codemagicShellSteps.test.js
-          # points it at a stand-in and drives the real body of this step through
-          # every case below.
+          # A variable, so codemagicShellSteps.test.js can run this step off a Mac.
           PLIST_BUDDY="${PLIST_BUDDY:-/usr/libexec/PlistBuddy}"
 
           if [ -z "${GOOGLE_SERVICE_INFO_PLIST:-}" ]; then
@@ -363,10 +203,8 @@ workflows:
               echo "OVERRIDE: set ALLOW_PUSHLESS_BUILD=true in the same group to build without push."
               exit 1
             fi
-            # The Xcode project lists the plist in Resources, so a MISSING file
-            # fails the archive outright. Write a valid placeholder (dummy ids)
-            # so a deliberately push-disabled build still archives; the messaging
-            # plugin fails soft at runtime and the app runs without push.
+            # The Xcode project lists the plist, so a build without push still needs a valid
+            # file there.
             cat > "$PLIST" <<'PLIST_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -385,29 +223,14 @@ workflows:
 
           echo "$GOOGLE_SERVICE_INFO_PLIST" | base64 -d > "$PLIST" || true
 
-          # Four questions, all cheap, none of which anything downstream asks.
-          # A value pasted truncated, or with a stray character in it, decodes to
-          # a file the Xcode project copies into Resources without looking at it,
-          # and a plist for the wrong bundle id decodes perfectly. Firebase then
-          # either refuses to configure at launch or registers the device under
-          # ids belonging to another app, and APNs accepts a token registered
-          # that way and never delivers to it. Both look like a working build.
+          # A value that was cut short, or that belongs to another app, can still decode.
           if ! plutil -lint "$PLIST" >/dev/null 2>&1; then
             echo "PUSH CHECK FAILED: GOOGLE_SERVICE_INFO_PLIST did not decode to a valid plist."
             echo "FIX: regenerate the value with  base64 -i GoogleService-Info.plist  and paste all of it."
             exit 1
           fi
-          # `|| VAR=""` and not `|| echo ""`, which is not the same thing.
-          # PlistBuddy reports a missing key by exit status, and it also PRINTS
-          # its complaint: "Print: Entry, ":API_KEY", Does Not Exist". Which
-          # stream that lands on is a detail this script must not depend on,
-          # because if it is stdout then `$(... || echo "")` captures the
-          # complaint as the VALUE. Every check under here then reads a
-          # non-empty string and agrees with it: a plist carrying no API_KEY at
-          # all passes `[ -z "$PLIST_KEY" ]`, is not the literal placeholder
-          # either, and ships as verified. Assigning on failure instead throws
-          # whatever was printed away and keeps only the exit status, so the
-          # answer is the same on both streams. Both are driven in the test.
+          # For a missing key PlistBuddy fails, and it may print its complaint to stdout, so the
+          # value is emptied here.
           PLIST_BUNDLE=$("$PLIST_BUDDY" -c "Print :BUNDLE_ID" "$PLIST" 2>/dev/null) || PLIST_BUNDLE=""
           if [ "$PLIST_BUNDLE" != "$BUNDLE_ID" ]; then
             echo "PUSH CHECK FAILED: this plist is registered to bundle id '$PLIST_BUNDLE', not $BUNDLE_ID."
@@ -420,44 +243,10 @@ workflows:
             exit 1
           fi
 
-          # The bundle id says this plist belongs to an app CALLED
-          # com.flockcorp.flock. It does not say which Firebase project that app
-          # lives in, and one bundle id can be registered in several: a staging
-          # project and a production project is the ordinary reason for two.
-          #
-          # That gap is the other half of the failure the check above was
-          # written for. A plist from the wrong project decodes, lints, carries
-          # the right bundle id and passes everything here. On device it
-          # registers an FCM token in THAT project, APNs accepts it, and
-          # backend/services/firebaseService.js sends from whichever project its
-          # FIREBASE_SERVICE_ACCOUNT belongs to, so nothing is ever delivered
-          # and nothing anywhere reports a failure. That is the same shape as
-          # the wrong-app case and the bundle id cannot see it.
-          #
-          # The web half of this same variable group already names the project,
-          # so ask the two halves whether they agree. Only when the web variable
-          # is set: the REACT_APP_FIREBASE_* six are optional (web push only)
-          # and an absent one is not evidence of a mismatch.
-          #
-          # What this can and cannot prove, so the next reader does not trust it
-          # further than it goes. It compares two CLIENT halves. The project that
-          # actually decides whether a push arrives is the one the backend's
-          # FIREBASE_SERVICE_ACCOUNT belongs to, and that variable lives on
-          # Railway, not in this group, so no build can read it. Both halves
-          # agreeing on the wrong project still passes here and still delivers
-          # nothing. Agreement is consistency, not correctness.
-          #
-          # And this is a CONDITIONAL check, so it has to say when it did not
-          # run. A skipped check printing the same green line as a passed one is
-          # the invisible failure this whole step exists to end, moved into the
-          # build log: the line at the bottom names the project either way, and
-          # nothing in it used to say whether anything had agreed with it.
+          # One bundle id can be registered in several Firebase projects, and a push sent from
+          # another one never arrives. This compares the plist with the web app's project; the
+          # backend's own cannot be read from here.
           PLIST_PROJECT=$("$PLIST_BUDDY" -c "Print :PROJECT_ID" "$PLIST" 2>/dev/null) || PLIST_PROJECT=""
-          # An empty PROJECT_ID is not a project to name. Without this the skip
-          # branch below prints "Firebase project '', which nothing here
-          # checked" and exits 0: a green verdict about a plist that does not
-          # say which project it belongs to, which is the one fact the verdict
-          # is about. Firebase needs the key to configure at all.
           if [ -z "$PLIST_PROJECT" ]; then
             echo "PUSH CHECK FAILED: the decoded plist names no Firebase PROJECT_ID."
             echo "FIX: re-download GoogleService-Info.plist from the Firebase console, for the"
@@ -483,10 +272,8 @@ workflows:
       - name: Set up code signing (reuse pinned cert + App Store profile)
         script: |
           keychain initialize
-          # Use a PINNED private key (CM_CERTIFICATE_PRIVATE_KEY env var) so every build
-          # reuses ONE distribution certificate instead of minting a new one each run
-          # (Apple caps distribution certs at 3). First run creates the cert from this key;
-          # later runs find and reuse it because the key matches.
+          # The pinned key makes every build reuse one distribution certificate. Apple allows
+          # three.
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
             --type IOS_APP_STORE \
             --certificate-key=@env:CM_CERTIFICATE_PRIVATE_KEY \
@@ -495,124 +282,38 @@ workflows:
           xcode-project use-profiles
       - name: Check the fetched profile against App.entitlements
         script: |
-          # ENABLING A CAPABILITY ON THE APP ID INVALIDATES EVERY PROVISIONING
-          # PROFILE THAT ALREADY EXISTS. Apple says so on the save dialog, and
-          # Associated Domains was enabled on com.flockcorp.flock on 2026-08-26,
-          # so the first build after that is the first one that has to mint a
-          # replacement. `fetch-signing-files --create` above derives the profile
-          # from the App ID and normally does exactly that, but when it reuses a
-          # profile that predates the capability the archive fails roughly twenty
-          # minutes later, inside an xcodebuild log, with a line that names an
-          # entitlement and not the step that produced the profile:
-          #
-          #   Provisioning profile "..." doesn't include the
-          #   com.apple.developer.associated-domains entitlement.
-          #
-          # That is an hour of debugging for a question that can be answered in
-          # one second, from files that are already on disk. So ask it here. The
-          # list of entitlements is read from App.entitlements rather than typed
-          # out, so this check covers whatever the app declares next as well.
+          # Turning on a capability for the App ID invalidates the profiles made before it, and
+          # the archive then fails twenty minutes in. So the profiles are checked against
+          # App.entitlements first.
           set -eu
-          # Two directories, and both are required.
-          #
-          # Xcode 16 moved where provisioning profiles live, from
-          #   ~/Library/MobileDevice/Provisioning Profiles          (through Xcode 15)
-          # to
-          #   ~/Library/Developer/Xcode/UserData/Provisioning Profiles  (Xcode 16+)
-          #
-          # This file pinned `xcode: latest` then (it pins a version now, see
-          # the top of ios-capacitor), so the image rolled onto 16 without
-          # anything here changing. fetch-signing-files kept working and
-          # installed into the NEW directory; this check kept reading the OLD
-          # one, found it empty, and failed with "no provisioning profile was
-          # installed" while blaming the fetch step. The fetch was fine. The
-          # build that hit this had nothing wrong with its signing at all.
-          #
-          # Both are scanned rather than swapping one for the other: the old
-          # path is not wiped by the Xcode upgrade, a rolled-back image would
-          # use it again, and a stale profile sitting in EITHER directory is
-          # still reachable by the archive. That is the whole reason this check
-          # counts every profile instead of stopping at the first good one.
-          # Two plain variables rather than one newline-delimited list: this
-          # body is a YAML literal block, and a continuation line starting at
-          # column 0 ENDS the block. That mistake turns the whole step into a
-          # syntax error the parser reports far from its cause.
+          # Xcode 16 moved the profiles folder, and either one can hold a stale profile.
           PROFILE_DIR_OLD="$HOME/Library/MobileDevice/Provisioning Profiles"
           PROFILE_DIR_NEW="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-          # A file of this run's own, not one fixed path. Every
-          # profile is decoded here and read back a moment later, and with one
-          # shared name two runs on one machine overwrite each other's decode
-          # in between: a good profile reads as stale, a stale one as good.
-          # A Codemagic machine runs one build at a time, so only the test
-          # suite that runs this body ever saw it, failing a different case
-          # each time. `mktemp -d` is the same call on macOS and in Git Bash,
-          # and a private directory keeps the rest as it was: nothing exists
-          # at the decoded path until the first `security cms -D` writes it.
+          # A folder of its own, so two runs on one machine never read each other's profiles.
           DECODED_DIR=$(mktemp -d /tmp/flock-provisioning-profile.XXXXXX)
           trap 'rm -rf "$DECODED_DIR"' EXIT
           DECODED="$DECODED_DIR/profile.plist"
-          # See the note in the plist step above: named so this body can be run
-          # off a Mac by frontend/src/__tests__/codemagicShellSteps.test.js.
+          # A variable for the same reason as in the step above.
           PLIST_BUDDY="${PLIST_BUDDY:-/usr/libexec/PlistBuddy}"
           WANTED=$(plutil -convert json -o - ios/App/App/App.entitlements \
             | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin).keys()))')
-          # The guard and the loop read the same list, and they did not before.
-          # `WANTED` is one string and the loop asks one question per WORD in
-          # it, which are two different things whenever a word boundary and a
-          # character are not the same fact. A key list of nothing but
-          # whitespace is not empty, so `[ -z ]` passed it, and then it split
-          # into zero words and the loop asked nothing. That is the same
-          # disagreement as the one this whole step keeps finding: two systems
-          # that are supposed to describe one thing and can differ. Splitting
-          # once, here, and counting and iterating that ONE list is what makes
-          # them the same system.
+          # Split once, so the check and the loop below use the same list.
           set -- $WANTED
           echo "App.entitlements declares: $WANTED"
 
-          # An empty list is not a pass. The loop below asks one question per
-          # entitlement, so with nothing to ask it asks nothing, and every
-          # profile on disk gets printed as carrying every entitlement this app
-          # declares, stale ones included. Measured against this script with an
-          # empty App.entitlements and a stale profile planted next to a good
-          # one: exit 0, and "All 2 installed profiles for com.flockcorp.flock
-          # carry every entitlement this app declares."
-          #
-          # That is the same shape as the bug the loop below was just widened to
-          # fix, one level down: a loop that runs zero times and reports success.
-          # It is also reachable by the exact move the FIX text at the bottom of
-          # this step tells people not to make, and by Capacitor regenerating the
-          # iOS project over the file.
+          # With nothing to look for, every profile would pass.
           if [ -z "$WANTED" ] || [ "$#" -eq 0 ]; then
             echo "SIGNING CHECK FAILED: ios/App/App/App.entitlements declares nothing this check can ask about."
             echo "Nothing below would have been examined and every installed profile would have passed."
-            echo "CAUSE: the file was emptied, the iOS project was regenerated over it, or its keys"
-            echo "       are blank, which is the same thing to the loop below and used to read as empty"
-            echo "       to nothing but this line."
+            echo "CAUSE: the file was emptied, its keys are blank, or the iOS project was regenerated"
+            echo "       over it."
             echo "FIX: restore App.entitlements. It has to declare aps-environment for push,"
             echo "     com.apple.developer.applesignin for Guideline 4.8, and the associated-domains"
             echo "     entitlement the invite links open through."
             exit 1
           fi
 
-          # EVERY installed profile for this bundle id is read, not the first one
-          # the glob happens to return.
-          #
-          # This loop used to stop at the first match, and the case this step
-          # exists for is exactly the case that leaves TWO on disk: a capability
-          # was saved, Apple invalidated the profile that already existed, and a
-          # replacement was minted beside it. fetch-signing-files installs what
-          # App Store Connect holds for the id, so both arrive. Stopping at the
-          # first one made the answer depend on the filename sort order of two
-          # UUIDs, and `xcode-project use-profiles` picks by its own rule, so
-          # half the time the check read one profile and the archive signed with
-          # the other. Measured against this file's own script with two profiles
-          # planted on disk: the good one sorted first, the check said the
-          # profile carries every entitlement, and the stale one was still
-          # installed and still reachable by the archive.
-          #
-          # So no profile for this id may be missing anything. That is also what
-          # makes the FIX below true: deleting the stale one is the whole of it,
-          # and a check that had already skipped past it could not name it.
+          # Every profile for this bundle id is read, because the archive may pick any of them.
           FOUND=0
           STALE=0
           # Quoted, so "Provisioning Profiles" stays one path in both.
@@ -633,9 +334,6 @@ workflows:
             echo "Created: $("$PLIST_BUDDY" -c 'Print :CreationDate' "$DECODED" 2>/dev/null || true)"
 
             MISSING=""
-            # "$@", not $WANTED: the list counted above and the list asked about
-            # here have to be the one list, or the guard is guarding something
-            # else. This is the whole of that fix.
             for key in "$@"; do
               if ! "$PLIST_BUDDY" -c "Print :Entitlements:$key" "$DECODED" >/dev/null 2>&1; then
                 MISSING="$MISSING $key"
@@ -656,8 +354,7 @@ workflows:
             echo "  $PROFILE_DIR_OLD"
             echo "  $PROFILE_DIR_NEW"
             echo "If BOTH are empty, fetch-signing-files is where that went wrong, not the archive."
-            echo "If Xcode moved the directory again, add the new path to PROFILE_DIRS above;"
-            echo "that is what broke the 2026-09-08 build, and the signing itself was fine."
+            echo "If Xcode moved the directory again, add the new path above."
             exit 1
           fi
 
@@ -676,22 +373,12 @@ workflows:
           echo "All $FOUND installed profiles for $BUNDLE_ID carry every entitlement this app declares."
       - name: Set unique build number (TestFlight rejects duplicates)
         script: |
-          # App Store Connect rejects any upload whose CFBundleVersion was used before
-          # ("bundle version must be higher than the previously uploaded version").
-          # The project ships pinned at CURRENT_PROJECT_VERSION = 1, so every build after
-          # the first 409s at Publishing. Fix: ask ASC for the highest build number it
-          # has already seen and stamp the next integer above it — bulletproof regardless
-          # of Codemagic's internal counter. MARKETING_VERSION (the project's own, 1.0.1 since 2026-11-05) is left untouched.
-          # Auth comes from the FlockASC integration env vars already in scope.
+          # App Store Connect refuses a build number it has already seen, so this takes the next
+          # one.
           LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APP_ID" --platform IOS 2>/dev/null || true)
           case "$LATEST" in
             ''|*[!0-9]*)
-              # Say it out loud. The lookup used to fail into LATEST=0 in
-              # silence, and the only visible consequence was a 409 at
-              # Publishing after a twenty minute archive, with nothing anywhere
-              # in the log naming the cause. Codemagic's own counter is the
-              # fallback below and is usually higher, so this is a warning
-              # rather than a stop, but it has to be findable.
+              # A warning and not a stop, because Codemagic's own counter is usually higher.
               echo "WARNING: the App Store Connect build-number lookup returned nothing usable."
               echo "         Falling back to Codemagic's counter. If Publishing 409s on a duplicate"
               echo "         build number, this line is why."
@@ -699,7 +386,7 @@ workflows:
               ;;
           esac
           NEXT=$((LATEST + 1))
-          # If Codemagic's monotonic build counter is somehow higher, prefer it.
+          # Codemagic's own counter, if it is higher.
           if [ "${BUILD_NUMBER:-0}" -gt "$NEXT" ] 2>/dev/null; then NEXT=$BUILD_NUMBER; fi
           sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9][0-9]*;/CURRENT_PROJECT_VERSION = $NEXT;/g" ios/App/App.xcodeproj/project.pbxproj
           echo "Stamped CURRENT_PROJECT_VERSION = $NEXT (ASC latest: $LATEST, CM build: ${BUILD_NUMBER:-n/a})"
@@ -716,58 +403,19 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        # The upload alone puts a build in TestFlight for the team's internal
-        # testers. submit_to_testflight also sends it to Beta App Review for
-        # external testers, which App Store Connect refuses (422, "Beta App
-        # Description is missing") until TestFlight's Test Information is filled
-        # in, so every build ended "post-processing failed" after a good upload.
-        # Turn it back on once that description exists and external testers are
-        # wanted.
+        # The upload alone reaches the internal testers. External testers need a Beta App
+        # Description in App Store Connect first, so turn this on once there is one.
         submit_to_testflight: false
-  # ---------------------------------------------------------------------------
-  # APPLE 2.1 REVIEW RECORDING, UNATTENDED
-  # ---------------------------------------------------------------------------
-  # Apple's Guideline 2.1 "Information Needed" reply asks for a screen recording
-  # of the app's core flows on iOS, including the location, camera and contacts
-  # permission dialogs appearing in context. A web capture was tried and is not
-  # submittable, because a browser shows its own permission UI rather than the
-  # iOS system dialogs. This workflow produces a genuine iOS recording with no
-  # person involved: it builds the app for the Simulator, boots one, records its
-  # screen with the first-party recorder, and drives the shot list in
-  # APPLE-2.1-REPLY.md section B with Maestro, which taps the system dialogs.
+  # Records the app in the Simulator, for App Review and for the demo videos. It signs and
+  # uploads nothing: the video is in the build's artifacts.
   #
-  # What a Simulator can and cannot show, and how the flow handles each:
-  #   * Location and contacts dialogs: shown and accepted on camera.
-  #   * Camera dialog: shown and accepted on camera. The Simulator has no
-  #     camera hardware, so the viewfinder cannot capture; the flow sends a
-  #     photo from the Simulator's photo library instead, so a photo message
-  #     still appears in the chat.
-  #   * Mail: there is no mail account, so the "verify your email" step is not
-  #     performed. Login does not require it, and the reply already says
-  #     "if prompted".
-  #   * Accounts: three. A and B are FIXED, pre-verified, persistent accounts
-  #     created once by ordinary signup and confirmed by email;
-  #     their credentials arrive as REVIEW_EMAIL_A, REVIEW_EMAIL_B and
-  #     REVIEW_PASSWORD from the flock_web env group, and the first step below
-  #     refuses to build if any is missing. Every shot that needs a verified
-  #     account (create flock, invite, friend request, chat, vote, photo,
-  #     report, block) runs on A and B, and neither is ever deleted. C is a
-  #     per-run throwaway minted from the build number, never verified, used
-  #     only for the signup shot and the on-camera account deletion.
-  #     apple-2-1-cleanup.yaml runs before AND after the recording to put A
-  #     back (unblock B, delete this run's flock) and to delete C if the
-  #     on-camera deletion did not happen. No seed script runs and no
-  #     committed password is written anywhere.
-  #
-  # Nothing here signs, uploads or touches App Store Connect. The only output
-  # is an .mp4 in the build artifacts, which is attached to the reply by hand.
+  # Accounts A and B are permanent, confirmed review accounts from the flock_web group, and
+  # neither is ever deleted. C is made up for each run and deleted on camera. The Simulator has
+  # no camera and no mail, so a chat photo comes from its library and C stays unconfirmed.
   ios-review-recording:
     name: Flock iOS review recording (Simulator, unattended)
     instance_type: mac_mini_m2
-    # Run 13 was the first to get past the invite modal and was
-    # killed at 45 minutes with two sessions still to record: ten minutes of
-    # setup, ten of reset pass, thirty-plus of shot list, then the cleanup
-    # pass and the re-encode. 120 is Codemagic's ceiling.
+    # The shot list alone takes over half an hour. 120 is Codemagic's ceiling.
     max_build_duration: 120
     working_directory: frontend
     environment:
@@ -778,27 +426,18 @@ workflows:
         XCODE_SCHEME: "App"
         PUBLIC_URL: "/"   # root-absolute, as on ios-capacitor above; the reason is there
         CI: "false"
-        # Any iPhone the installed Xcode ships a runtime for. The exact model
-        # is not material to the reviewer; the system dialogs are.
+        # Any iPhone the installed Xcode has a runtime for.
         SIM_DEVICE: "iPhone 16 Pro"
-        # The throwaway account C is minted from the build number so every run
-        # is unique and the backend's disposable-domain filter is never in
-        # play. It is deleted on camera in the final shot, and again by the
-        # cleanup pass if that shot did not happen. Accounts A and B are NOT
-        # minted: they come from the env group (see the first step).
+        # The domain of account C's address.
         REVIEW_EMAIL_DOMAIN: "flockcorp.com"
-        # Display names the flows search for. B's must be the name account B
-        # was signed up with; override REVIEW_NAME_B in the env group if it is
-        # not "Sam Review". C's is whatever the throwaway signs up as.
+        # Names the flows search for. B's is "Sam Review" unless REVIEW_NAME_B says otherwise.
         REVIEW_NAME_C: "Casey Review"
       node: 22
       xcode: 27.2   # pinned, not latest: the reason is on ios-capacitor above
     scripts:
       - name: Check the review account variables
         script: |
-          # Before anything is installed, built or booted: the recording cannot
-          # pass without the two persistent, pre-verified accounts, so say
-          # which variable is missing and stop here rather than 30 minutes in.
+          # The recording cannot pass without these, so stop before anything is built.
           MISSING=""
           for v in REVIEW_EMAIL_A REVIEW_EMAIL_B REVIEW_PASSWORD; do
             eval "val=\${$v:-}"
@@ -819,34 +458,17 @@ workflows:
       - name: Install web dependencies
         script: npm install --no-audit --no-fund
       - name: Build web app (root asset paths)
-        # No seeded location. Two takes (builds 50 and 51) were built with a
-        # REACT_APP_REVIEW_LOCATION that answered the Discover tab's location
-        # read with Center City, and on both the tab never loaded a venue or
-        # the map at all; every take without it loaded them, behind the honest
-        # "Could not get your location just now, so this is Philadelphia"
-        # banner. The banner is the state this Simulator is really in (its fix
-        # never reaches the app under Maestro; mobile-dev-inc/maestro#1458).
-        # Two RECORDING-ONLY flags, read nowhere but App.js and the theme clock:
-        # the first keeps that banner out of the take (the fallback venues and
-        # the retry still happen underneath), the second forces the light theme,
-        # because this machine keeps UTC time and a run after 20:00 UTC would
-        # otherwise film dark. Neither is set on any other workflow or on Vercel.
-        # REACT_APP_PURCHASES as on the App Store build above (off for now), so
-        # the take films the same app the reviewer installs, with no purchase
-        # surface the App Store build does not have.
+        # Two flags for the recording only. The Simulator's location never reaches the app, so
+        # the banner about it is hidden, and it runs on UTC, so light mode is forced.
         script: REACT_APP_REVIEW_HIDE_LOCATION_BANNER=true REACT_APP_REVIEW_FORCE_LIGHT=true REACT_APP_PURCHASES=off npm run build
       - name: Capacitor sync iOS
         script: |
-          # The marketing site's app screenshots stay out of the iPhone app. The
-          # native shell boots the app at / and never shows the marketing pages,
-          # so the site's captures (about 2 MB) would only be weight in the IPA.
+          # The website's screenshots are not used in the app.
           rm -rf build/screenshots
           npx cap sync ios
       - name: Firebase config for the recording build, optional
         script: |
-          # Push is not exercised by the recording, but the Firebase plugin
-          # reads this plist at boot. Write it when the variable is present and
-          # say so when it is not, rather than failing a recording over push.
+          # The Firebase plugin reads this file at start, but the recording does not need push.
           if [ -n "${GOOGLE_SERVICE_INFO_PLIST:-}" ]; then
             echo "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > ios/App/App/GoogleService-Info.plist
             echo "GoogleService-Info.plist written."
@@ -898,45 +520,16 @@ workflows:
           open('/tmp/flock-review-photo.png','wb').write(png)
           PY
           xcrun simctl addmedia "$UDID" /tmp/flock-review-photo.png
-          # A Simulator has no location fix until one is set, and it hands out
-          # no fix at all until the app is authorized. Both halves are needed
-          # and build 40 proved it: the location was set here, the app was left
-          # to ask for itself, no prompt was ever drawn, and CoreLocation
-          # simply never answered. Discover sat on "Finding where you are" and
-          # the vote panel's nearby list -- which is fed by that location --
-          # stayed empty, which is where the person flow died.
-          #
-          # The grant is what makes the fix reach the app; `location set` is
-          # what makes there be a fix. Center City Philadelphia, the same
-          # coordinate the app falls back to when it has nothing, so the
-          # footage matches what a viewer would see.
-          #
-          # Errors are shown rather than swallowed. `|| true` on the set kept
-          # the build green through exactly the failure that mattered.
+          # The app gets a location only when the Simulator has one and the app may read it.
+          # These are the coordinates the app falls back to.
           xcrun simctl privacy "$UDID" grant location com.flockcorp.flock             || echo "location grant failed; the app will have to ask on camera"
           xcrun simctl location "$UDID" set 39.9526,-75.1652             || echo "location set FAILED; nearby lists will be empty in this take"
           xcrun simctl install "$UDID" ios/output/Build/Products/Debug-iphonesimulator/App.app
-          # Contacts is authorized up front. Run 14 left every
-          # permission unset: the location prompt appeared and was accepted on
-          # camera, but the contacts request on iOS 18 and later puts up an
-          # access sheet drawn by a separate system process, which Maestro can
-          # neither read nor answer; it stayed over the app through a relaunch
-          # and a clean reinstall and ended the take. Location and camera stay
-          # unset so their prompts are the ones on camera. The reply packet
-          # says this in as many words (APPLE-2.1-REPLY.md, shot 11b).
-          # This one grant is not the whole story: Maestro's clear-state
-          # launch reinstalls the app, which drops it, so every launchApp in
-          # the flows also passes `contacts: allow`, which Maestro applies
-          # after its own reinstall. A background loop re-granting every few
-          # seconds was tried on run 16 and killed the app each time it ran.
+          # Contacts are allowed up front: since iOS 18 another process draws that sheet, and
+          # Maestro cannot tap it. The flows pass it again, because a clean launch reinstalls
+          # the app.
           xcrun simctl privacy "$UDID" grant contacts com.flockcorp.flock || echo "contacts grant failed; the flow answers the sheet if it can"
-          # The keyboard's "Speed up your typing by sliding your finger" card.
-          # A fresh Simulator shows it over the keyboard the first time a text
-          # field takes focus, and build 48 filmed it across the whole of the
-          # create-flock typing. This is the flag the card sets for itself when
-          # its Continue is tapped; setting it first means it never appears.
-          # create-flock.yaml also taps Continue if it does, so a Simulator
-          # image that ignores this still films clean.
+          # A fresh Simulator covers the keyboard with a typing tip. This marks it as seen.
           xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || echo "keyboard tip flag not set; the flow taps Continue if the card appears"
       - name: Install Maestro
         script: |
@@ -944,35 +537,22 @@ workflows:
           echo 'export PATH="$PATH:$HOME/.maestro/bin"' >> "$CM_ENV"
       - name: Stage the demo accounts (friends, reviews, a promotion, an event)
         script: |
-          # Off camera, through the public API, as the two review accounts
-          # themselves: they become friends, each reviews the three venues the
-          # Discover list shows first (after a plan at each that both joined,
-          # which is what the review route requires), and the venue account
-          # gets a promotion and an event. Idempotent, so a second build finds
-          # everything in place and writes nothing. It never fails the build;
-          # the recording is worth more with the staging than without, and
-          # the log says what happened either way. Reviews are written only
-          # when the server hides them from everyone else (DEMO_USER_IDS on
-          # Railway) or DEMO_REVIEWS_PUBLIC=1 is set here on purpose.
+          # The two review accounts become friends and review three venues, and the venue gets a
+          # promotion and an event. A second run writes nothing, and a failure here never stops
+          # the build.
           API_URL="${DEMO_API_URL:-https://api.flockcorp.com}" node ../tools/seed-demo.js || echo "staging failed (non-fatal); the recording proceeds on the account as it is"
       - name: Record the Simulator and drive the shot list
         script: |
           set +e
           export PATH="$PATH:$HOME/.maestro/bin"
           STAMP="${BUILD_NUMBER:-$(date +%s)}"
-          # The throwaway C is minted from the build number, never committed.
-          # A and B come from the env group and were checked in the first step.
+          # C is made from the build number and never committed.
           C="review-c-${STAMP}@${REVIEW_EMAIL_DOMAIN}"
           PW_C="Rv-${STAMP}-$(head -c 6 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 8)x1"
           NAME_B="${REVIEW_NAME_B:-Sam Review}"
           echo "Throwaway account for this run: $C. Persistent accounts: $REVIEW_EMAIL_A and $REVIEW_EMAIL_B ($NAME_B)."
-          # Every Maestro pass gets the same variables; the flows read the
-          # subset they need. They travel as a quoted array, not a word-split
-          # string: run 3 failed with "Flow path does not exist:
-          # .../<the password>" because the value pasted into Codemagic's
-          # textarea carried a trailing newline, the unquoted expansion split
-          # it into its own word, and Maestro read that word as a flow file.
-          # Trimming first covers the paste; quoting covers everything else.
+          # A quoted array, with each value trimmed: a pasted value can end in a line break,
+          # which would otherwise become an argument of its own.
           trim() { printf '%s' "$1" | tr -d '[:cntrl:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
           REVIEW_EMAIL_A="$(trim "$REVIEW_EMAIL_A")"
           REVIEW_EMAIL_B="$(trim "$REVIEW_EMAIL_B")"
@@ -986,73 +566,29 @@ workflows:
             -e "NAME_C=$REVIEW_NAME_C"
             -e "NAME_B=$NAME_B"
             -e "REVIEW_RUN=$STAMP"
-            # The demo flows. Maestro fails a flow that references
-            # an undefined env var, so these are always passed even when the
-            # Apple flow is the one being filmed; it ignores them.
+            # Maestro fails a flow that names an unset variable, so these are always passed.
             -e "DEMO_RUN=$STAMP"
-            # The venue flow needs an account whose role is venue_owner or
-            # admin, because the dashboard door in the You tab is rendered only
-            # for those roles and role is set server-side. Falls back to account
-            # A, which is correct only if A holds one of those roles: if it does
-            # not, the flow stops at the missing row rather than filming a
-            # half-open dashboard, and the log says so.
-            # Account B, not A. The venue half needs an account that can reach the
-            # venue dashboard at all: ProfileSettings.js:680 gates that row on
-            # role venue_owner or admin, and A is a plain user. B was promoted to
-            # venue_owner on 2026-09-08 and the verified Hoppers profile moved onto
-            # it, so the demo venue is owned by a demo account rather than by a
-            # personal one whose password would then have to live in this group.
-            # Both persistent accounts share REVIEW_PASSWORD, which is why there is
-            # still no DEMO_VENUE_PASSWORD to set.
+            # The venue flow needs an account that owns a venue, which is B.
             -e "DEMO_VENUE_EMAIL=${DEMO_VENUE_EMAIL:-$REVIEW_EMAIL_B}"
             -e "DEMO_VENUE_PASSWORD=${DEMO_VENUE_PASSWORD:-$REVIEW_PASSWORD}"
           )
-          # Reset pass, off camera: puts A back in a state the recording can
-          # pass from (unblocks B, removes a leftover flock of this build
-          # number) and never fails the build.
-          # The reset and cleanup passes are OFF. Together they
-          # cost about fifteen minutes of a paid machine (~$1.40 a run) and
-          # they only tidy production, which the same work does for free from
-          # a laptop: POST /api/flocks/:id/leave as the creator deletes a
-          # leftover flock, and the fixture accounts are read back over the
-          # API. Turn them back on when minutes stop being the constraint.
+          # The cleanup flow (apple-2-1-cleanup.yaml) is not run here; the API can do the same
+          # for free.
           xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force /tmp/flock-review.mp4 &
           REC=$!
           sleep 3
-          # WHICH FLOW GETS FILMED.
-          #
-          # This ran `.maestro/apple-2-1.yaml` unconditionally, which is the
-          # APP REVIEW COMPLIANCE tape: most of its length is report, block,
-          # unblock and account deletion, filmed to prove those behaviours
-          # exist. That is the right video for App Review and the wrong video
-          # for a demonstration, and a build spent filming it by accident is
-          # about $4.75 gone.
-          #
-          # Default is now the demo pair. Set MAESTRO_FLOWS to switch back:
-          #   MAESTRO_FLOWS=".maestro/apple-2-1.yaml"
-          # Apple currently needs a login retry rather than a new recording
-          # (the 2.1 reply and its video were already sent), so the demo is the
-          # one worth the machine time today.
+          # The demo flows by default. MAESTRO_FLOWS=".maestro/apple-2-1.yaml" films the App
+          # Review shot list.
           MAESTRO_FLOWS="${MAESTRO_FLOWS:-.maestro/demo-person.yaml .maestro/demo-venue.yaml}"
           echo "Filming: $MAESTRO_FLOWS"
-          # Unquoted on purpose: this is a LIST of flow paths, and the paths
-          # have no spaces in them.
+          # Unquoted, because this is a list of paths.
           maestro test "${MAESTRO_ARGS[@]}" \
             --debug-output /tmp/maestro-debug/recording \
             $MAESTRO_FLOWS
           RESULT=$?
-          # Print the per-step result into this log when the shot list fails.
-          # Maestro off a TTY prints one line per flow and nothing else, so
-          # three failed runs in a row said only "Element not found: Nest"
-          # five minutes in, with no way to tell which step lost the take or
-          # what was on screen. Everything needed is already written to the
-          # debug directory and collected as an artifact, but reading it means
-          # downloading a ~190 MB zip for a few kilobytes of text. So the text
-          # goes in the log too, and only on failure, where it costs nothing.
+          # Maestro prints one line per flow, so a failure also prints its debug files here.
           if [ $RESULT -ne 0 ]; then
             echo "---- maestro debug (failure only) ----"
-            # The commands log is the step-by-step; the screenshots are still
-            # only in the artifacts, and their names say which step they are.
             find /tmp/maestro-debug -type f \( -name '*.txt' -o -name '*.log' -o -name '*commands*' \) \
               | head -20 | while read -r f; do
                 echo "===== $f ====="
@@ -1061,26 +597,14 @@ workflows:
               done
             echo "---- files written by maestro ----"
             find /tmp/maestro-debug -type f | sed 's|^|  |' | head -60
-            # The screen the step gave up on. Maestro writes the accessibility
-            # hierarchy it was searching for every element lookup, named
-            # step-NNN-<command>-<target>.json, and the highest-numbered one in
-            # a failed flow IS the failure: it holds every string that WAS on
-            # screen when the one being looked for was not. Run 64 said
-            # "Element not found: Nest" at step 85 and the answer to why was
-            # sitting in that file, inside a 190 MB zip. Only the text is kept
-            # here, because the raw dump is mostly geometry.
+            # The last screen hierarchy holds every text that was on screen when the step gave
+            # up.
             for flow in /tmp/maestro-debug/recording/.maestro/tests/*/*; do
               [ -d "$flow/screen-hierarchy" ] || continue
               last=$(ls -1 "$flow/screen-hierarchy" | sort | tail -1)
               [ -n "$last" ] || continue
               echo "===== last screen in $(basename "$flow"): $last ====="
-              # Every string value in the dump, deduplicated. Run 65 printed
-              # this header and nothing under it: the filter was keyed on
-              # "text":"value" with no space, and the file writes
-              # "text" : "value". So it matches any quoted value now, and the
-              # raw head is printed underneath either way, because a diagnostic
-              # that can come back empty is a diagnostic that costs a build to
-              # learn nothing from.
+              # Every quoted value once, then the start of the raw file.
               tr '{},' '\n\n\n' < "$flow/screen-hierarchy/$last" \
                 | grep -oE '"[^"]{1,70}"[[:space:]]*:[[:space:]]*"[^"]{1,70}"' \
                 | sed 's/^"[^"]*"[[:space:]]*:[[:space:]]*"//; s/"$//' \
@@ -1095,16 +619,7 @@ workflows:
           kill -INT "$REC"
           wait "$REC"
           ls -la /tmp/flock-review.mp4 || true
-          # Cleanup pass, off camera: unblock B, delete this run's flock as its
-          # creator, delete C if the on-camera deletion did not happen. A and
-          # B are never deleted.
-          # Re-encode for attachment, here and not in a step of its own: a
-          # later step is skipped when this one exits non-zero, and run 12 produced a 464 MB
-          # recording with no 720p copy for exactly that reason. The Simulator writes about 3 Mbps
-          # of H.264; a reviewer has to read the screen, not count pixels: 720 wide,
-          # 24 fps, crf 30, no audio track (the Simulator records none). The
-          # original stays in the artifacts. Nothing here changes the exit
-          # status the shot list earned.
+          # Encoded here, because a later step is skipped when the recording fails.
           if ! command -v ffmpeg >/dev/null 2>&1; then
             echo "ffmpeg is not on this image; installing it with Homebrew"
             HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg >/dev/null 2>&1 \
