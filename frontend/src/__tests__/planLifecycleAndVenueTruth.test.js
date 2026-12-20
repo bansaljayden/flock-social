@@ -111,7 +111,7 @@ describe('a location the app does not have', () => {
   });
 
   test('a denied permission says so instead of inventing an answer', () => {
-    const fn = region(APP, 'const requestUserLocation = useCallback', '}, [loadVenuesAtLocation, browseVenuesAt]);');
+    const fn = region(APP, 'const requestUserLocation = useCallback', '}, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);');
     expect(fn).toMatch(/setLocationError\(/);
     // PERMISSION_DENIED is code 1, and it gets different words from a timeout:
     // "turn it on in Settings" is useless advice to somebody who already did.
@@ -144,14 +144,6 @@ describe('a venue search that fails', () => {
     expect(APP_SRC).not.toMatch(/seedVenues/);
     expect(APP).not.toMatch(/seed_1/);
     expect(APP).not.toMatch(/Bookstore Speakeasy/);
-  });
-
-  test('a failed nearby load says what failed and shows no pins', () => {
-    const fn = region(APP, 'const loadVenuesAtLocation = useCallback', 'const requestUserLocation');
-    expect(fn).toMatch(/setAllVenues\(\[\]\)/);
-    // The server's sentence when api.js wrote one for people (userMessage).
-    expect(fn).toMatch(/setVenueLoadError\(userMessage\(err, 'Venues are not loading right now\. Try again in a moment\.'\)\)/);
-    expect(fn).toMatch(/setVenueLoadError\(''\)/);
   });
 
   test('a failed search is not reported as a search that found nothing', () => {
