@@ -30,6 +30,7 @@ export default function CalendarScreen({
   colors,
   confirmClick,
   calendarEdit,
+  calendarSavingId,
   feedScroll,
   flocksError,
   flocksLoading,
@@ -108,9 +109,7 @@ export default function CalendarScreen({
       { id: 'music', label: 'Music', color: colors.music, icon: Icons.music },
     ];
 
-    // The event whose change is on its way: its form holds still until the answer closes it.
-    const [savingId, setSavingId] = React.useState(null);
-    const saving = !!calendarEdit && calendarEdit.id === savingId;
+    const saving = !!calendarEdit && calendarEdit.id === calendarSavingId;
     // The form is for the day picked, so the grid and an edit's Day field move together.
     const pickDay = (day) => {
       setSelectedDate(day);
@@ -152,10 +151,7 @@ export default function CalendarScreen({
       }
       // A time nobody touched keeps its own words, which the field may not be able to show.
       const time = newEventTime === clockOf(calendarEdit) ? calendarEdit.time : label;
-      const { id } = calendarEdit;
-      setSavingId(id);
-      saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color })
-        .finally(() => setSavingId((now) => (now === id ? null : now)));
+      saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color });
     };
 
     // Upcoming events (next 7 days)
