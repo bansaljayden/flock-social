@@ -1,18 +1,4 @@
--- 000_bootstrap: the CORE tables, as real migrations.
---
--- Audit finding: a rebuilt database could not boot. 001_baseline only ALTERs
--- users / flocks / flock_members / messages / direct_messages / stories — the
--- tables themselves lived ONLY in database/schema.sql, applied by the manual
--- `npm run db:init` script. Against an empty Postgres, 001 is `-- @tolerant`
--- so every statement failed and was skipped, then 002 threw on a nonexistent
--- device_tokens and server.js exited: a crash-loop with no way out except a
--- human running psql. A fresh database now boots from migrations alone.
---
--- This file is the verbatim content of database/schema.sql (which stays for
--- `npm run db:init` and for anyone reading the base shape). Every statement is
--- IF NOT EXISTS, so replaying it against the populated production database is
--- a no-op — it must never rewrite or drop anything that already exists. New
--- schema changes go in NEW numbered files, never here.
+-- The core tables, so an empty database can boot from the migrations alone.
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -152,7 +138,6 @@ CREATE TABLE IF NOT EXISTS emergency_alerts (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Indexes for query performance
 CREATE INDEX IF NOT EXISTS idx_friendships_requester ON friendships(requester_id);
 CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships(addressee_id);
 CREATE INDEX IF NOT EXISTS idx_flock_members_flock ON flock_members(flock_id);

@@ -1,18 +1,7 @@
--- 003: feedback verification, moderation tombstones, and adoption of
--- route-owned DDL (REVIEW-ROUND5).
---
--- 1) venue_feedback.verified — feedback only counts toward live crowd
---    calibration and ML training export when the reporter provably was at the
---    venue (recent check-in, or accepted member of a flock that met there).
---    Without this, Sybil accounts could steer public predictions and poison
---    training features.
+-- Feedback counts toward live calibration and training only when the reporter was provably there.
 ALTER TABLE venue_feedback ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT false;
 
--- 2) Moderation tombstones — reporter_id / reported_user_id / target_user_id
---    must be able to outlive the referenced account as NULLs, so account
---    deletion cannot erase open reports or moderation audit history.
---    Each ALTER is wrapped so it tolerates already-nullable columns and
---    missing tables on drifted databases.
+-- Reports and the moderation log outlive the accounts they name, so these columns may be NULL.
 DO $$ BEGIN
   ALTER TABLE content_reports ALTER COLUMN reporter_id DROP NOT NULL;
 EXCEPTION WHEN others THEN NULL; END $$;
@@ -25,12 +14,7 @@ DO $$ BEGIN
   ALTER TABLE moderation_actions ALTER COLUMN target_user_id DROP NOT NULL;
 EXCEPTION WHEN others THEN NULL; END $$;
 
--- 3) Tables formerly self-created at require() time by route modules
---    (friends.js, users.js, availability.js, calendar.js, waitlist.js).
---    Route-owned DDL ran before migrate() on boot and could race the baseline
---    (e.g. REFERENCES users(id) before users exists), leaving fresh
---    deployments silently missing these tables until a restart. They now live
---    here, ordered after the baseline.
+-- Tables the route modules used to create for themselves at startup.
 CREATE TABLE IF NOT EXISTS friendships (
   id SERIAL PRIMARY KEY,
   requester_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -76,13 +60,10 @@ CREATE TABLE IF NOT EXISTS waitlist (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 4) Venue reviews are public UGC and must be takedown-able (an earlier change —
---    App Review 1.2 requires reporting AND removal on every UGC surface).
+-- Reviews are public, so a moderator can hide one.
 ALTER TABLE venue_reviews ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN DEFAULT false;
 
--- 5) Reportable-content types grew (venue_review, venue_promotion) but the
---    baseline CHECK constraint still listed four types, so every new-type
---    report 500'd at the database.
+-- Reviews and promotions can be reported too.
 DO $$ BEGIN
   ALTER TABLE content_reports DROP CONSTRAINT IF EXISTS content_reports_content_type_check;
   ALTER TABLE content_reports ADD CONSTRAINT content_reports_content_type_check

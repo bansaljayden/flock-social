@@ -1,15 +1,7 @@
 -- @noTransaction
--- 008: composite indexes for the tables that actually grow.
---
--- @noTransaction because CREATE INDEX CONCURRENTLY cannot run inside a
--- transaction block. Concurrent builds never take a write lock, so this file is
--- safe to apply while the app is serving — the whole point, since three of
--- these tables are on hot read paths.
---
--- A CONCURRENTLY build that dies partway leaves an INVALID index behind, and
--- `IF NOT EXISTS` would then skip it forever — the index would look present and
--- never be used. Drop any invalid leftovers of exactly these names first, so a
--- retry actually rebuilds them.
+-- Composite indexes for the tables that grow fastest, built without a write lock. A build that
+-- died partway leaves an invalid index that IF NOT EXISTS would skip for good, so any of those are
+-- dropped first.
 DO $$
 DECLARE r record;
 BEGIN
@@ -35,44 +27,33 @@ BEGIN
   END LOOP;
 END $$;
 
--- Flock chat history: every open of a flock runs
--- "WHERE flock_id = $1 ORDER BY created_at DESC LIMIT n". The baseline has two
--- single-column indexes, so Postgres filters by flock then sorts the whole
--- match set; the composite serves filter + order from one scan.
+-- A plan's chat, newest first.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_flock_created
   ON messages (flock_id, created_at DESC);
 
--- DM thread reads are directional and pull the newest page first. A DM
--- conversation query ORs both directions, so BOTH orderings are needed —
--- with only (sender, receiver) the reverse leg falls back to a scan + sort.
+-- A DM thread is read in both directions, newest first, so each direction has an index.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_dm_sender_receiver_created
   ON direct_messages (sender_id, receiver_id, created_at DESC);
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_dm_receiver_sender_created
   ON direct_messages (receiver_id, sender_id, created_at DESC);
 
--- reply_to_id is a self-FK with ON DELETE SET NULL. Unindexed, every DM delete
--- (and every account deletion cascade, which deletes many) sequentially scans
--- direct_messages once per row to find referencing replies.
+-- Without this, every DM delete scans the table for replies to it.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_dm_reply_to
   ON direct_messages (reply_to_id);
 
--- Live occupancy: "checkins at this venue in the last N minutes" is the hottest
--- read on the fastest-growing table (public NFC endpoint writes it).
+-- Check-ins at one venue in the last few minutes.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_venue_checkins_place_created
   ON venue_checkins (venue_place_id, created_at DESC);
 
--- venue_votes is indexed by flock only; account deletion and "my votes" reads
--- filter by user_id and scan the whole table without this.
+-- Account deletion and a person's own votes.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_venue_votes_user
   ON venue_votes (user_id);
 
--- ML inference resolves "nearest training venue to this lat/lng" by bounding
--- box. 250+ rows today, but it runs per prediction request.
+-- Every prediction looks for the nearest training venue by bounding box.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_ml_venues_lat_lng
   ON ml_venues (latitude, longitude);
 
--- Sensor ingest appends continuously per venue and every read is
--- "this venue, most recent window" — the single-column indexes force a sort.
+-- One venue's newest sensor readings.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_venue_sensor_data_place_recorded
   ON venue_sensor_data (venue_place_id, recorded_at DESC);

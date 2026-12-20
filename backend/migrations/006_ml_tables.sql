@@ -1,15 +1,4 @@
--- 006: ML tables as real migrations.
---
--- Audit finding: ml_venues / ml_training_data / ml_events / ml_venue_baselines
--- were created ONLY by `node scripts/ml/initTables.js`, a hand-run script — yet
--- they are READ at request time (services/mlPredictor.js baselines lookup,
--- services/crowdAlerts.js venue enrichment, the ML export scripts). On any
--- database where that script had not been run, those reads threw
--- "relation does not exist" at runtime. They now exist after migrate().
---
--- Content mirrors database/ml-schema.sql (kept for initTables.js). Every
--- statement is IF NOT EXISTS / ADD COLUMN IF NOT EXISTS, so replaying against
--- the populated production database is a no-op.
+-- The crowd model's tables. The server reads them at request time, so every database needs them.
 
 CREATE TABLE IF NOT EXISTS ml_venues (
   id SERIAL PRIMARY KEY,
@@ -90,8 +79,7 @@ CREATE TABLE IF NOT EXISTS ml_events (
 CREATE INDEX IF NOT EXISTS idx_ml_events_city ON ml_events(city);
 CREATE INDEX IF NOT EXISTS idx_ml_events_date ON ml_events(event_date);
 
--- Precomputed venue baselines for ML inference (no live API calls needed).
--- 168 rows per venue (7 days x 24 hours).
+-- 168 rows a venue, one per hour of the week, so inference makes no live call.
 CREATE TABLE IF NOT EXISTS ml_venue_baselines (
   google_place_id VARCHAR(255) NOT NULL,
   day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
@@ -104,7 +92,6 @@ CREATE TABLE IF NOT EXISTS ml_venue_baselines (
 
 CREATE INDEX IF NOT EXISTS idx_ml_baselines_place ON ml_venue_baselines(google_place_id);
 
--- Event enrichment columns on ml_training_data
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS has_nearby_event BOOLEAN DEFAULT false;
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS nearest_event_distance_km DECIMAL(5,2);
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS nearest_event_attendance INTEGER DEFAULT 0;
@@ -112,12 +99,11 @@ ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS total_nearby_events INTEGE
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS total_nearby_attendance INTEGER DEFAULT 0;
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS nearest_event_type VARCHAR(50);
 
--- Collector columns that lived only as hand-run ALTERs on the prod database
 ALTER TABLE ml_venues ADD COLUMN IF NOT EXISTS besttime_attempted_at TIMESTAMPTZ;
 ALTER TABLE ml_venues ADD COLUMN IF NOT EXISTS besttime_status VARCHAR(20);
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS baseline_busyness SMALLINT;
 
--- Dated holiday context (v2.5.0-STARLING) — stamped on realtime rows only.
+-- The holiday columns are filled on realtime rows only.
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS observed_date DATE;
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS is_holiday_eve BOOLEAN DEFAULT false;
 ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS special_night VARCHAR(40);
