@@ -3227,9 +3227,6 @@ export default function RevenueScreen({
           </div>
           </>)}
 
-          {/* Flock has roughly zero users, no venue partners and no revenue, which the
-              burn panel three cards down says out loud. */}
-
           {/* PROJECTIONS TAB */}
           {/* Nothing here is computed in the browser. */}
           {activeTab === 'costs' && (() => {
@@ -3897,7 +3894,7 @@ export default function RevenueScreen({
                             {attempts === null
                               ? 'The ledger could not be read, which says nothing either way.'
                               : attempts === 0
-                                ? 'Nothing has been attempted in this window at all. On a product with no users that is the expected reading, and it is not evidence that delivery works.'
+                                ? 'Nothing was attempted in this window, so this says nothing about whether delivery works.'
                                 : `${count(reached)} device${reached === 1 ? '' : 's'} reached across ${count(attempts)} attempt${attempts === 1 ? '' : 's'}.`}
                           </p></HubWhy>
                         </div>

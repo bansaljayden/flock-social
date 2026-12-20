@@ -1323,12 +1323,9 @@ router.put('/reports/:id', async (req, res) => {
 router.get('/venues/unverified', async (req, res) => {
   try {
     const result = await pool.query(
-      // Claims whose owner pressed "Request verification" come FIRST, oldest
-      // request first, so the person who has waited longest cannot fall off
-      // the window — the same fairness rule the report queue adopted in an earlier change, for the same reason. Un-requested claims (junk included) keep the
-      // old newest-first order below them. verification_requested_at is
-      // migration 047; routes/venueProfile.js POST /request-verification is
-      // the only writer of a non-null value.
+      // Claims whose owner pressed "Request verification" come first, oldest request
+      // first, so whoever has waited longest cannot fall off the window. The rest, junk
+      // included, follow newest first.
       `SELECT vp.id, vp.user_id, vp.business_name, vp.location, vp.google_place_id,
               vp.created_at, vp.verification_requested_at, u.email
        FROM venue_profiles vp JOIN users u ON u.id = vp.user_id

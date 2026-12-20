@@ -725,7 +725,7 @@ const DEPENDENCIES = [
     // This sentence carries the whole correction, because the panel only prints
     // configuredNote when configuredEnv is null (App.js depConfigured).
     usageNote: 'Event volume is counted by PostHog and by nothing in this repo. The configured line below reads POSTHOG_API_KEY, which is the Birdie trace leg only: the app events ride REACT_APP_POSTHOG_KEY, a build-time variable this process cannot see. No $ai_generation event has ever reached the project, so no token trace is in that volume.',
-    costsNothingBecause: 'Free below 1,000,000 events a month, and Flock has roughly no users.',
+    costsNothingBecause: 'Free below 1,000,000 events a month, and an app this small stays far below that.',
     unknownAction: 'The event count is on the PostHog billing page if you want to see how much of that allowance is gone. Setting POSTHOG_API_KEY on the Railway service is what starts the Birdie token traces; routes/ai.js already sends metrics only, with no conversation content.',
   },
   {

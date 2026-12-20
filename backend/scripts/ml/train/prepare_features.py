@@ -939,7 +939,7 @@ EXPECTED_SPARSE_FEATURES: Dict[str, str] = {
     # No verified feedback exists yet.
     'avg_user_crowd': (
         "export_training_data.js joins venue_feedback WHERE verified = true, and "
-        'no presence-verified feedback row exists yet (~0 users). FILLS IN with '
+        'no presence-verified feedback row exists yet. FILLS IN with '
         'real usage. No lookahead: each row reads only the verified reports of the '
         '28 days before its own hour, as serving reads the 28 days before the '
         'moment it scores, because avg_prediction_error is a label proxy minus a '
