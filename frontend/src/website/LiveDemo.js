@@ -480,10 +480,11 @@ export default function LiveDemo() {
     setPhase('loading');
     setErrorMsg('');
     setAnnounce('Scoring venues.');
-    lastSearchRef.current = { center, q, hour: new Date().getHours() };
+    const hour = new Date().getHours();
     try {
       const data = await fetchDemo(venuesPath(center, q), signal);
       if (signal.aborted) return;
+      lastSearchRef.current = { center, q, hour };
       const list = Array.isArray(data.venues) ? data.venues : [];
       setVenues(list);
       setResultQuery(q || '');
