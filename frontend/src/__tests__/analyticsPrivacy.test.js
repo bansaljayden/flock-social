@@ -102,7 +102,7 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
     const index = readSrc('index.js');
     // Exactly the explicit-yes config or the app's signed-in default, chosen
     // inline, so there is no third object for a setting to widen in.
-    expect(index).toMatch(/posthog\.init\(process\.env\.REACT_APP_POSTHOG_KEY, deviceStorage \? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG\)/);
+    expect(index).toMatch(/posthog\.init\(process\.env\.REACT_APP_POSTHOG_KEY, kept \? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG\)/);
     // One init in the codebase; api.js only reaches for the singleton.
     expect(index.match(/posthog\.init\(/g)).toHaveLength(1);
   });
@@ -483,7 +483,7 @@ describe('isLocalAnalyticsOrigin', () => {
     expect(index).toMatch(/REACT_APP_POSTHOG_ALLOW_LOCAL === 'true'/);
     expect(index).toMatch(/export function startAnalytics\(\) \{/);
     expect(index).toMatch(/if \(!analyticsEnabled \|\| !hasAnalyticsConsent\(\)\) return;/);
-    expect(index).toMatch(/import\('posthog-js'\)\.then\(\(\{ default: posthog \}\) => \{\s*\n\s*if \(!stillWanted\(\)\) return null;\s*\n\s*posthog\.init\(/);
+    expect(index).toMatch(/import\('posthog-js'\)\.then\(\(\{ default: posthog \}\) => \{\s*\n\s*if \(!stillWanted\(\)\) return null;[^}]*posthog\.init\(/);
     // And nothing may start it back up at module scope without the check.
     expect(index).not.toMatch(/if \(analyticsEnabled\) \{\s*\n\s*import\('posthog-js'\)/);
   });

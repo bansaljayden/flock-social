@@ -186,7 +186,9 @@ const analyticsEnabled = !!process.env.REACT_APP_POSTHOG_KEY && (
 function initPostHog(deviceStorage, stillWanted = () => true) {
   return import('posthog-js').then(({ default: posthog }) => {
     if (!stillWanted()) return null;
-    posthog.init(process.env.REACT_APP_POSTHOG_KEY, deviceStorage ? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG);
+    // Asked again: the yes may have been taken back in another tab while the SDK was loading.
+    const kept = deviceStorage && hasAnalyticsConsent();
+    posthog.init(process.env.REACT_APP_POSTHOG_KEY, kept ? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG);
     return posthog;
   });
 }

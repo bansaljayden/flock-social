@@ -394,6 +394,15 @@ describe('an explicit yes from the website\'s bar', () => {
     expect(mockPosthog.identify).toHaveBeenCalledWith('42');
   });
 
+  test('taken back while PostHog was loading, it starts with the config that keeps nothing here', async () => {
+    localStorage.setItem('flock_analytics_consent', 'yes');
+    const { consent, index } = await boot();
+    const started = consent.startAccountAnalytics();
+    localStorage.setItem('flock_analytics_consent', 'no');
+    await started;
+    expect(mockPosthog.init.mock.calls.map((call) => call[1])).toEqual([index.POSTHOG_SIGNED_IN_CONFIG]);
+  });
+
   test('taken back in another tab, it leaves nothing on the device, and the account\'s own setting still decides', async () => {
     localStorage.setItem('flock_analytics_consent', 'yes');
     const { api, consent } = await boot();
