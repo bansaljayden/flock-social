@@ -26,6 +26,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 from pathlib import Path
 
@@ -3619,11 +3620,11 @@ class InstallerHardwareAccess(unittest.TestCase):
 
 
 class EnclosureFiles(unittest.TestCase):
-    """The committed laser, print and STEP files, against the model they came from.
+    """The committed print and STEP files, against the model they came from.
 
-    Nobody building the box runs the model; they take svg/ to a laser and stl/
-    to a printer. So the files are what has to be right, and a number changed
-    in flux_cad.py without a re-export is a box cut to the old drawing.
+    Nobody building the box runs the model; they take 3mf/ to a printer. So
+    the files are what has to be right, and a number changed in flux_cad.py
+    without a re-export is a box printed to the old drawing.
     """
 
     ENC = Path(__file__).resolve().parent / 'enclosure'
@@ -3633,8 +3634,18 @@ class EnclosureFiles(unittest.TestCase):
         text = (self.ENC / 'flux_cad.py').read_text(encoding='utf-8')
         return float(re.search(rf'^{name}\s*=\s*([\d.]+)', text, re.M).group(1))
 
-    def svg(self, part):
-        return (self.ENC / 'svg' / f'flux-{part}.svg').read_text(encoding='utf-8')
+    def export_module(self):
+        # export.py imports build123d only when it runs.
+        sys.path.insert(0, str(self.ENC))
+        try:
+            import export
+        finally:
+            sys.path.pop(0)
+        return export
+
+    def stl_size(self, name):
+        pts = re.findall(r'vertex (\S+) (\S+) (\S+)', (self.ENC / 'stl' / f'{name}.stl').read_text(encoding='utf-8'))
+        return [max(float(p[k]) for p in pts) - min(float(p[k]) for p in pts) for k in range(3)]
 
     def box_size(self):
         # The box is the screen's width plus the room beside it and the walls,
@@ -3644,73 +3655,58 @@ class EnclosureFiles(unittest.TestCase):
         h = n('strip_h') + n('screen_outer_h') + 2.0 + n('wall')
         return w, h
 
-    def test_every_sheet_is_cut_to_the_size_the_drawing_says(self):
-        # Both sheets cover the whole face of the sleeve, edge to edge.
-        # The back covers the whole box; the front's one cut piece is the
-        # sensor pill, for anyone cutting it from acrylic rather than printing it.
+    def test_the_body_and_the_back_are_printed_to_the_size_the_drawing_says(self):
+        # Both lie flat on the bed and cover the whole face of the box.
         w, h = self.box_size()
-        pill = re.search(r'^pill = \(([\d.]+), ([\d.]+)\)', (self.ENC / 'flux_cad.py').read_text(encoding='utf-8'), re.M)
-        expected = {'front': (float(pill.group(1)), float(pill.group(2))), 'back': (w, h)}
-        for part, (ew, eh) in expected.items():
-            m = re.search(r'width="([\d.]+)mm" height="([\d.]+)mm"', self.svg(part))
-            self.assertIsNotNone(m, part)
-            self.assertAlmostEqual(float(m.group(1)), ew, delta=0.01, msg=part)
-            self.assertAlmostEqual(float(m.group(2)), eh, delta=0.01, msg=part)
-
-    def test_cuts_are_red_hairlines_and_the_wordmark_is_an_engraving(self):
-        # The convention school laser software reads: red stroke cuts, black
-        # fill engraves. A fill on a cut path would engrave the whole panel.
-        for part in ('front', 'back'):
-            self.assertIn('fill="none" stroke="#FF0000"', self.svg(part), part)
-        # The back's port labels are engraved; the pill carries none, the
-        # wordmark being pressed into the printed front and filled cream.
-        self.assertIn('fill="#000000" stroke="none"', self.svg('back'))
-        self.assertNotIn('fill="#000000"', self.svg('front'))
+        for name in ('flux-1-body', 'flux-2-back'):
+            size = self.stl_size(name)
+            self.assertAlmostEqual(size[0], w, delta=0.02, msg=name)
+            self.assertAlmostEqual(size[1], h, delta=0.02, msg=name)
 
     def test_every_part_the_export_script_makes_is_committed(self):
-        sys.path.insert(0, str(self.ENC))
-        try:
-            import export
-        finally:
-            sys.path.pop(0)
+        export = self.export_module()
         for _, name in export.PRINTED:
             self.assertTrue((self.ENC / 'stl' / f'{name}.stl').exists(), name)
-        for part, _, _ in export.PANELS:
-            self.assertTrue((self.ENC / 'dxf' / f'flux-{part}.dxf').exists(), part)
-            self.assertTrue((self.ENC / 'svg' / f'flux-{part}.svg').exists(), part)
+        self.assertEqual({p.stem for p in (self.ENC / 'stl').glob('*.stl')}, {n for _, n in export.PRINTED})
+
+    def test_the_print_plates_hold_every_printed_part(self):
+        # What gets printed is the plates, so a part left off them is a part
+        # missing at the bench. The box needs four screen clamps.
+        export = self.export_module()
+        on_plates = [p for _, _, parts in export.PLATES for p in parts]
+        self.assertEqual(set(on_plates), {p for p, _ in export.PRINTED})
+        self.assertEqual(on_plates.count('screen_clamp'), 4)
+        self.assertEqual({p.stem for p in (self.ENC / '3mf').glob('*.3mf')}, {n for n, _, _ in export.PLATES})
+        for name, _, parts in export.PLATES:
+            with zipfile.ZipFile(self.ENC / '3mf' / f'{name}.3mf') as z:
+                model = z.read('3D/3dmodel.model').decode('utf-8')
+            self.assertEqual(model.count('<item '), len(parts), name)
 
     def test_the_step_assembly_names_every_part(self):
         # The STEP file is what opens in Fusion 360 or Onshape; every part in
         # it carries its name, so the tree there reads like the parts list.
         step = (self.ENC / 'step' / 'flux-assembly.step').read_text(encoding='utf-8', errors='replace')
-        for name in ('Body (printed, navy)', 'Sensor pill (cream)', 'Flux wordmark (cream)', 'Back sheet (navy)',
-                     'USB port', 'Ethernet port',
-                     'Raspberry Pi 5', 'PureThermal 3 + Lepton 3.5', 'VL53L8CX door counter',
-                     'Decibel meter', 'Anker A1336 battery', '7 inch touchscreen',
-                     'Stand (printed, cream)', 'Stand screw (1/4-20 x 5/8)',
+        for name in ('Body (printed, navy)', 'Sensor pill (printed, cream)', 'Flux wordmark (cream)',
+                     'Back (printed, navy)', 'Screen clamps (printed, 4)', 'Raspberry Pi 5',
+                     'PureThermal 3 + Lepton 3.5', 'Decibel meter', 'Anker A1336 battery',
+                     '7 inch touchscreen', 'CHARGE port', 'Stand (printed, cream)', 'Stand screw (1/4-20 x 5/8)',
                      'CAMVATE wall arm (24007)', 'RPi5 PD Power board (52Pi)',
-                     'Arducam IMX519 table camera', 'MG90S lens cover servo', 'Lens cover flap (printed, navy)'):
+                     'SIM7600G-H 4G HAT', '4G antenna strip'):
             self.assertIn(name, step, name)
-        # Every connection is in the model as a named cable, so the ports on
-        # the back visibly run to the Pi and nothing is left to guess.
-        for cable in ('back Ethernet port to Pi Ethernet',
-                      'back CHARGE port to battery', 'battery to PD board',
-                      'PD board to Pi USB-C', 'heat camera to Pi USB', 'screen touch to Pi USB',
-                      'screen video ribbon to Pi HDMI', '4G modem to Pi USB',
-                      'table camera to Pi USB 3', 'lens cover servo to Pi pins'):
+        # Every connection is in the model as a named cable, so nothing is
+        # left to guess at the bench.
+        for cable in ('back CHARGE port to battery', 'battery to PD board', 'PD board to Pi USB-C',
+                      'heat camera to Pi USB', 'screen touch to Pi USB', 'screen video ribbon to Pi HDMI',
+                      'sound meter to Pi pins', '4G board to Pi USB', '4G antenna lead'):
             self.assertIn(f'Cable: {cable}', step, cable)
-        for part in ('sleeve', 'sensor-pill', 'back-sheet'):
+        for part in ('body', 'back', 'sensor-pill', 'stand', 'screen-clamp'):
             self.assertTrue((self.ENC / 'step' / f'flux-{part}.step').exists(), part)
 
     def test_the_stls_came_from_the_export_script(self):
         # It writes each solid's triangles in one fixed order. A file exported
         # by hand is in OpenSCAD's order of the day, which is how an unchanged
         # part turns into a four-thousand-line diff.
-        sys.path.insert(0, str(self.ENC))
-        try:
-            import export
-        finally:
-            sys.path.pop(0)
+        export = self.export_module()
         with tempfile.TemporaryDirectory() as tmp:
             for stl in sorted((self.ENC / 'stl').glob('*.stl')):
                 copy = Path(tmp) / stl.name

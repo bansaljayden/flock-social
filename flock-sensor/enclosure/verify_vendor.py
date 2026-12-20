@@ -5,14 +5,12 @@
 
 flux_cad.py checks its parts as outlines drawn from datasheets. This places
 the makers' STEP files where those outlines are (Raspberry Pi's Pi 5,
-Waveshare's 4G HAT, GroupGets' PureThermal 3, Teledyne FLIR's Lepton 3.5 with
-its field of view, Pololu's VL53L8CX carrier, and a model of the Active
-Cooler) and checks every solid in them against the printed body, both acrylic
-pieces, the screen, the battery, the table camera with its clamp and plug,
-the lens cover's flap (shut and open), servo, horn and spring, and each
-other. It also checks that the heat camera's and the counter's views come
-out of the box without touching it, and
-that the boards' own mounting holes land on the posts drawn for them.
+GroupGets' PureThermal 3, Teledyne FLIR's Lepton 3.5 with its field of view,
+a model of the Active Cooler, and Waveshare's 4G board) and checks every solid
+in them against the printed parts, the screen, the battery, the power board and each other.
+It also checks that the heat camera's view comes out of the box without
+touching it, and that the boards' own mounting holes land on the posts drawn
+for them.
 
 The vendor files are not in this repository: most come with no licence to
 redistribute. The folder holds the files at the paths listed in VENDOR below.
@@ -32,7 +30,6 @@ VENDOR = {
     'cooler': 'rpi-active-cooler/RaspberryPi_ActiveCooler_printables858776.step',
     'pt3': 'purethermal3/PT3.step',
     'lepton': 'flir-lepton35/Lepton 3.5, Socket 10502821001, 57 Deg HFOV 9 Hz Export.STEP',
-    'tof': 'pololu-3419-vl53l8cx/vl53l8cx-carrier-model.step',
 }
 
 PI_PCB_TOP = 1.31        # the Pi 5 file's board top, above its origin
@@ -88,40 +85,18 @@ def main():
     placed['Lepton 3.5 (Teledyne FLIR)'] = to_box_from_pt3(lepton_on_pt3 * Compound(lep_body))
     fov = to_box_from_pt3(lepton_on_pt3 * Compound(lep_fov)) if lep_fov else None
 
-    # Pololu: origin at its corner, sensor side +Z, holes at (10.16, 2.54) and
-    # (10.16, 20.32). Laid on its side with the holes' line above the sensor.
-    tof = load('tof')
-    # In the counter's own frame (its sensor's face at the origin, looking
-    # along -Y), its X goes up, its Y right to left, its sensor side to the
-    # front: a quarter turn about X, then a quarter turn back about Y. Then
-    # the frame is tilted down into the chin.
-    placed['VL53L8CX carrier (Pololu)'] = c.TOF_LOC * Pos(11.43, c.tof_sensor_h + 1.02, -6.35) * \
-        Rot(0, -90, 0) * Rot(90, 0, 0) * tof
-
-    # The counter's own view: a cone from the sensor's face, 65 degrees across
-    # the diagonal, starting as wide as the sensor, 40 mm long, which is well
-    # past the front of the box.
-    from build123d import Align
-    half = math.radians(c.tof_half)
-    tof_fov = c.TOF_LOC * Rot(90, 0, 0) * \
-        Cone(2.0, 40 * math.tan(half) + 2.0, 40, align=(Align.CENTER, Align.CENTER, Align.MIN))
-
     sl = c.sleeve()
     others = {
         'body (printed)': sl, 'sensor pill': c.sensor_pill(), 'wordmark': c.logo_inlay(),
-        'back sheet': c.back_sheet(), 'screen': c.screen_body(), 'battery': c.battery_body(),
-        'battery plugs': c.battery_plugs(), 'sound meter': c.meter_body(), 'PD board': c.pd_board(),
-        'charging port': c.charge_jack(), 'USB port': c.usb_jack(), 'Ethernet port': c.lan_jack(),
-        'mount nut': c.mount_nut(), 'light': c.led_body(),
-        'table camera': c.table_camera_body(), 'table camera plug': c.table_camera_plug(),
-        'camera clamp': c.camera_clamp(), 'lens cover servo': c.servo_body(), 'servo horn': c.servo_horn(),
-        'lens cover flap': c.lens_flap(), 'lens cover open': c.lens_flap(c.flap_open),
-        'flap spring': c.flap_spring(),
+        'back (printed)': c.back_sheet(), 'screen': c.screen_body(), 'screen clamps': c.screen_clamps(),
+        'battery': c.battery_body(), 'battery plugs': c.battery_plugs(), 'sound meter': c.meter_body(),
+        'sound meter plug': c.meter_plug(), 'PD board': c.pd_board(), 'charging port': c.charge_jack(),
+        'mount nut': c.mount_nut(), '4G antenna': c.antenna_body(),
     }
     # What a vendor part is meant to touch: the board it sits on.
     meant = {('Active Cooler', 'Pi 5 (Raspberry Pi)'), ('4G HAT (Waveshare)', 'Pi 5 (Raspberry Pi)'),
              ('Lepton 3.5 (Teledyne FLIR)', 'PureThermal 3 (GroupGets)'),
-             ('PureThermal 3 (GroupGets)', 'body (printed)'), ('VL53L8CX carrier (Pololu)', 'body (printed)')}
+             ('PureThermal 3 (GroupGets)', 'body (printed)')}
 
     def overlap(a, b):
         ba, bb = a.bounding_box(), b.bounding_box()
@@ -154,8 +129,8 @@ def main():
                 print(f'  CLASH {na} x {target}: {vol:.2f} mm3 at x {box.min.X:.1f}..{box.max.X:.1f} '
                       f'y {box.min.Y:.1f}..{box.max.Y:.1f} z {box.min.Z:.1f}..{box.max.Z:.1f}')
 
-    print('\nthe views out of the front:')
-    for name, cone_shape in (('thermal camera', fov), ('doorway counter', tof_fov)):
+    print('\nthe view out of the front:')
+    for name, cone_shape in (('heat camera', fov),):
         if cone_shape is None:
             print(f'  {name}: no field-of-view solid in its file')
             continue
@@ -175,12 +150,9 @@ def main():
                 out.append(e.arc_center)
         return out
     for name, dia, posts in (
-            ('PureThermal 3', (2.1, 2.3), [(c.EYE[0] + sx * c.pt3_hole_dx / 2, c.PT3_Z0 + c.pt3_h / 2 + sz * c.pt3_hole_dy / 2)
-                                         for sx in (-1, 1) for sz in (-1, 1)]),
-            ('VL53L8CX carrier', (2.1, 2.3), [(c.TOF_C[0] + s * c.tof_hole_dx / 2, c.TOF_C[1] + c.tof_hole_off) for s in (-1, 1)]),
+            ('PureThermal 3', (2.1, 2.3), c.PT3_HOLES),
             ('Pi 5', (2.6, 2.8), c.PI_HOLES)):
-        shape = placed['PureThermal 3 (GroupGets)' if name == 'PureThermal 3' else
-                       'VL53L8CX carrier (Pololu)' if name == 'VL53L8CX carrier' else 'Pi 5 (Raspberry Pi)']
+        shape = placed['PureThermal 3 (GroupGets)' if name == 'PureThermal 3' else 'Pi 5 (Raspberry Pi)']
         centres = hole_centres(shape, *dia)
         worst = 0.0
         for px, pz in posts:

@@ -350,9 +350,8 @@ source: `auto` (the meter if it answers, else the analog microphone), `meter`,
 `mic` or `off`.
 
 **It has to hear the room.** Mounted inside a box, it reads the box. The
-enclosure puts its microphone hole against a matching hole in the wall unit's
-underside with a soft gasket between them, so sound reaches it from the room
-and not from the air inside.
+enclosure holds the board's bare back against a grille in the front, sealed
+with foam tape, so sound reaches it from the room and not from the air inside.
 
 **The panel is whatever the framebuffer says it is.** `display_loop` asks for
 `DISPLAY_W` x `DISPLAY_H` (default 1024x600), then reads back the size
@@ -453,8 +452,8 @@ parts on the bus before setting it on a unit.
 
 ### The lights
 
-The one-box enclosure has one 3 mm LED in the strip under the screen, LINK,
-and `main.py` drives it once it is told which pin it is on:
+`main.py` can drive two lights, once it is told which pins they are on. The box
+as it is now drawn has none: the screen says the same things.
 
 - **LINK**, green, blinks while the sensors are answering (one with a fresh
   reading) and readings are going out (one delivered within the last two push
@@ -462,8 +461,7 @@ and `main.py` drives it once it is told which pin it is on:
   and a backend nobody can reach both look on the screen like a quiet room;
   this is the one thing that says otherwise from across the room.
 - **POWER** is supported for builds with a second light (`LED_POWER_GPIO`),
-  on for as long as the program runs. This box leaves it out: the screen being
-  on already says the power is.
+  on for as long as the program runs.
 
 The LED goes GPIO pin, then a 330 ohm resistor, then the LED's long leg; its
 short leg to ground. GPIO 24 (pin 18), with ground on pin 20:
@@ -480,18 +478,15 @@ which.
 ### The box
 
 Everything is one unit the width of its screen (`enclosure/README.md`, with a
-picture for every assembly step; `FLUX-GUIDE.md` names every part). The
-thermal camera looks out of a strip under the screen, the doorway counter
-looks down out of a chin at the bottom front corner,
-the sound meter listens through the right side, and every sensor wire stays a
-few centimetres long. An earlier design put the sensors in a separate head on
-the wall with a 3 m cable to the base, which the counter's and the meter's
-makers both advise against for I2C, so it was folded into one box.
+picture for every assembly step; `FLUX-GUIDE.md` names every part). The heat
+camera and the sound meter sit side by side in a cream pill under the screen,
+and every sensor wire stays a few centimetres long. The doorway counter and
+the table camera still work in `main.py`, but this box has no place for them:
+set `DOOR_SENSOR=off`.
 
-On the wall, a camera ball mount screws into the 1/4"-20 nut in the base, and
-the box tilts down at the doorway. The camera stands on its USB edge in the
-strip; if the heat view comes out upside down, `THERMAL_UPSIDE_DOWN=1` turns it
-over.
+The box stands on a table, or on a camera ball mount screwed into the 1/4"-20
+nut in its base. The camera stands on its USB edge behind the pill; if the heat
+view comes out upside down, `THERMAL_UPSIDE_DOWN=1` turns it over.
 
 ### Pi 5
 
@@ -1278,7 +1273,7 @@ Things that are still open, so nobody has to rediscover them.
    thresholds are calibrated against exactly one body at two distances. See
    Calibration.
 11. **The one-box enclosure is drawn and exported, and not yet printed.** Every
-   part of `enclosure/` renders as one closed solid, nothing inside collides,
-   and the print files are in `enclosure/stl`; the two fit tests come first.
-   Five numbers in it are still estimates from the maker's photographs of the
-   screen, marked MEASURE. See "The box" and `enclosure/README.md`.
+   part of `enclosure/` is one closed solid, nothing inside collides, and the
+   print plates are in `enclosure/3mf`; the paper check comes first. A few
+   numbers for the screen are still estimates, marked MEASURE. See
+   "The box" and `enclosure/README.md`.
