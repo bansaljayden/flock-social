@@ -94,7 +94,6 @@ const DEFAULT_ADVISOR_MODEL = 'gemini-3.7-flash';
 // Birdie's default (routes/ai.js), known-good on this key.
 const FALLBACK_ADVISOR_MODEL = 'gemini-3.5-flash-lite';
 let activeModel = process.env.ADVISOR_MODEL || DEFAULT_ADVISOR_MODEL;
-let modelFellBack = false;
 
 function advisorModel() {
   return activeModel;
@@ -1767,7 +1766,6 @@ async function phrase(block, { venueUserId, question } = {}) {
     if (isModelNotFound(err) && activeModel !== FALLBACK_ADVISOR_MODEL) {
       console.warn(`advisorPhrasing: model "${activeModel}" not accepted, falling back to "${FALLBACK_ADVISOR_MODEL}"`);
       activeModel = FALLBACK_ADVISOR_MODEL;
-      modelFellBack = true;
       if (await allowVenuePhrasing(venueUserId, estimate) !== CHARGE_OK) return template;
       if (!(await allowGlobalTokens(estimate))) {
         releaseVenueReservation(venueUserId, { tokens: estimate, answers: 1 });
@@ -1799,7 +1797,6 @@ function noteModelNotFound() {
   if (activeModel === FALLBACK_ADVISOR_MODEL) return null;
   console.warn(`advisorPhrasing: model "${activeModel}" not accepted, falling back to "${FALLBACK_ADVISOR_MODEL}"`);
   activeModel = FALLBACK_ADVISOR_MODEL;
-  modelFellBack = true;
   return activeModel;
 }
 
@@ -1882,7 +1879,6 @@ function __setGenAIForTests(fake) {
 }
 function __resetAdvisorSpend() {
   activeModel = process.env.ADVISOR_MODEL || DEFAULT_ADVISOR_MODEL;
-  modelFellBack = false;
   outageUntil = 0;
 }
 

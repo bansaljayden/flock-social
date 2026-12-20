@@ -43,7 +43,6 @@ function estimateAttendance(event) {
 
   // Estimate from classification
   const type = mapEventType(event.classifications);
-  const subType = (event.classifications?.[0]?.genre?.name || '').toLowerCase();
   const venueName = (venues[0]?.name || '').toLowerCase();
 
   // Check for large venues

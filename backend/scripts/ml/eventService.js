@@ -1,7 +1,6 @@
 // Event Data Service — Ticketmaster + SeatGeek Enriches ML training data with nearby
 // event signals.
 
-const { sleep } = require('./config');
 const { buildEventResult, HOUR_MS: EVENT_HOUR_MS } = require('../../services/eventFeatures');
 
 // The answer is computed here from the same listing entries, with the same function, and

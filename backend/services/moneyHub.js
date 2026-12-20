@@ -1136,7 +1136,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     perMonthTotal += l.perMonthExact;
   }
   const r0 = (v) => Math.round(v) || 0;
-  const perMonthExactTotal = perMonthTotal;
   thisMonthCents = r0(thisMonthCents);
   perMonthTotal = r0(perMonthTotal);
   const kinds = Object.values(byKind);

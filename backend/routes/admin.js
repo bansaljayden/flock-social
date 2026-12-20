@@ -7,7 +7,7 @@ const { authenticate } = require('../middleware/auth');
 const { emitToFlockMembers, emitToVenueContentViewers } = require('../sockets/handlers');
 // One definition of "this report has a federal reporting duty behind it",
 // shared with the alert path. See the note on the export in that file.
-const { isChildSafetyReason, CHILD_SAFETY_DOC } = require('../services/moderationAlerts');
+const { isChildSafetyReason } = require('../services/moderationAlerts');
 const emailService = require('../services/emailService');
 // The age gate's own arithmetic, so "is this person a minor" means the same
 // thing on the moderation queue as it does at signup.

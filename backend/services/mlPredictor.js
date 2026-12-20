@@ -1446,8 +1446,7 @@ function groupWeatherCode(code) {
 // The event arithmetic lives in services/eventFeatures.js, shared with the
 // hourly collector so a live reading stores the values serving computes.
 const {
-  distanceKm, EVENT_DURATION_HOURS, EVENT_MAX_DURATION_H, HOUR_MS, mapTmEventType,
-  MAX_EVENT_ATTENDANCE, estimateTmAttendance, hasCoordinates, EVENT_ZERO,
+  EVENT_MAX_DURATION_H, HOUR_MS, estimateTmAttendance, hasCoordinates,
   eventsObserved, eventsUnavailable, buildEventResult,
 } = require('./eventFeatures');
 

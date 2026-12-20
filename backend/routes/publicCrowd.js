@@ -12,7 +12,7 @@ const { recordPlacesResult, isPlaceNotFoundAnswer } = require('../utils/placesHe
 const { isPlaceIdShaped } = require('../utils/places');
 const { scalarOnly } = require('../validators/shape');
 const { paywallEnabled } = require('../services/entitlements');
-const { recommendBestTime, findPeakTime, getLabel, publishedLabel, describePredictionSupport, describePublishedArithmetic, venueLocalNow, isOpenAt, buildHoursByDay, weekdayOffset, stripClock } = require('../services/crowdEngine');
+const { recommendBestTime, findPeakTime, publishedLabel, describePredictionSupport, describePublishedArithmetic, venueLocalNow, isOpenAt, buildHoursByDay, weekdayOffset, stripClock } = require('../services/crowdEngine');
 // The venue's IANA zone off a Places payload (utils/venueZone.js).
 const { placeTimeZone } = require('../utils/venueZone');
 // Google's credit for the card's photo (utils/placePhotoCredit.js), which the

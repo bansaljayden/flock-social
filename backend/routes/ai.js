@@ -17,7 +17,6 @@ const {
   // time that says which hour an answer names (the evening, for someone under 18).
   suggestableHour,
   recommendBestTime,
-  getLabel,
   publishedLabel,
   describePredictionSupport,
   describePublishedArithmetic,
@@ -30,7 +29,6 @@ const {
   // The verified-reporter blend, so the owner-vs-users precedence is
   // decided by ONE function on every surface that publishes a number.
   buildCalibrationAdjustment,
-  MIN_CALIBRATION_REPORTERS,
   // The no-curve fallback's method, named in Birdie's rules while it can serve.
   NO_CURVE_FALLBACK_METHOD,
 } = require('../services/crowdEngine');

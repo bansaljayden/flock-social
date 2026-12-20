@@ -852,7 +852,6 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
     const counts = combineRsvpCounts(members, guests);
     const totalMembers = counts.total;
     const accepted = counts.accepted;   // members + guests who said yes
-    const declined = counts.declined;
     const responded = counts.responded;
 
     let score = 0;
