@@ -99,7 +99,7 @@ describe('the dashboard says what its words mean', () => {
   test('the Events tab says who sees an event, and still no cheer', () => {
     expect(DASH).not.toContain('Only you can see these. We are not showing them to Flock users yet.');
     expect(DASH).not.toContain('soonest first, until the morning after each one');
-    expect(DASH).toMatch(/\{!venueIsVerified && \(\s*<p [^>]*>\s*Your events show on your venue page in Flock once your venue is verified\.\s*<\/p>\s*\)\}/);
+    expect(DASH).toMatch(/\{venueNotVerified && \(\s*<p [^>]*>\s*Your events show on your venue page in Flock once your venue is verified\.\s*<\/p>\s*\)\}/);
     expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
     expect(DASH).not.toContain('No events yet. Create your first one!');
     expect(DASH).toContain('>No events yet.</p>');

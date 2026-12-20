@@ -68,7 +68,7 @@ function world() {
 
 const OWNER_NAMES = ['ownerVenuePlaceId', 'currentScreen', 'getSensorCurrent', 'getSensorHistory', 'getSensorStatus', 'setOwnerSensorData',
   'setOwnerSensorHistory', 'setOwnerSensorStatus', 'ownerSensorRereadRef', 'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
-const TRIGGER_NAMES = ['sensorRereadSeenRef', 'reconnectTick', 'docVisible', 'sensorRereadRef', 'ownerSensorRereadRef'];
+const TRIGGER_NAMES = ['sensorRereadSeenRef', 'reconnectTick', 'docVisible', 'sensorRereadRef', 'ownerSensorRereadRef', 'venueProfileRetryRef'];
 
 function openOwnerCard() {
   const w = world();
@@ -87,7 +87,7 @@ function openOwnerCard() {
   const trigger = effectAfter('const sensorRereadSeenRef = useRef(', TRIGGER_NAMES);
   const seen = { current: { tick: 0, visible: true } };
   const sheetRef = { current: null };
-  const app = (tick, visible) => trigger(seen, tick, visible, sheetRef, scope.ownerSensorRereadRef);
+  const app = (tick, visible) => trigger(seen, tick, visible, sheetRef, scope.ownerSensorRereadRef, { current: null });
   return { ...w, card, app };
 }
 
@@ -187,8 +187,11 @@ test('the venue sheet\'s card reads again on the same signal', () => {
   const sheet = { current: jest.fn() };
   const owner = { current: null };
   const seen = { current: { tick: 0, visible: true } };
-  trigger(seen, 1, true, sheet, owner);
+  const profile = { current: jest.fn() };
+  trigger(seen, 1, true, sheet, owner, profile);
   expect(sheet.current).toHaveBeenCalledWith(true);
+  // So does a venue profile that did not load.
+  expect(profile.current).toHaveBeenCalledTimes(1);
   // And the sheet's effect hands its read over.
   const at = APP.indexOf('// Sensor: fetch + subscribe when active venue changes');
   const sheetEffect = blockFrom(APP, APP.indexOf('useEffect(() => {', at));

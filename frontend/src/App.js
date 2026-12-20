@@ -14410,6 +14410,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // count always moves, and the read it starts is the one whose answer counts.
   const [venueProfileAsk, setVenueProfileAsk] = useState(0);
   const venueProfileReadRef = useRef(0);
+  // The last read of the profile brought no profile, or no plan with it.
+  const [venueProfileFailed, setVenueProfileFailed] = useState(false);
+  const retryVenueProfile = useCallback(() => {
+    setVenueDashProfileLoaded(false);
+    setVenueProfileAsk((n) => n + 1);
+  }, []);
   const [venueInfo, setVenueInfo] = useState({ name: '', address: '', phone: '' });
   // Hardware sensor data for the venue owner dashboard's analytics tab
   const [ownerSensorData, setOwnerSensorData] = useState(null);
@@ -14452,6 +14458,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setOperatingHours(hoursBeforeEditRef.current);
     setShowHoursModal(false);
   }, []);
+  // What the owner is typing in, so an answer that lands meanwhile leaves it alone.
+  const venueEditingRef = useRef({});
+  venueEditingRef.current = { info: editingVenueInfo, hours: showHoursModal };
   const [dealDescription, setDealDescription] = useState('');
   // All Day, not Happy Hour: a deal in the Happy Hour slot reaches only people
   // the server knows are 21 (lib/drinkDeals.js).
@@ -14974,22 +14983,31 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [showToast]);
 
+  const venueDashOpenRef = useRef(false);
+  venueDashOpenRef.current = currentScreen === 'venueDashboard';
+
   // Load venue profile + all dashboard data when entering
   React.useEffect(() => {
     if (currentScreen === 'venueDashboard' && !venueDashProfileLoaded) {
       const read = ++venueProfileReadRef.current;
+      setVenueProfileFailed(false);
+      setVenueListErrors((prev) => (Object.values(prev).some(Boolean)
+        ? { promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false } : prev));
       getVenueProfile().then(async (p) => {
         // A later read (a reload asked for while this one was out) owns the
         // answer: this one may describe the plan from before the purchase.
         if (read !== venueProfileReadRef.current) return;
         setVenueProfile(p);
         setVenueDashProfileLoaded(true);
+        setVenueProfileFailed(!p?.tier);
         if (p) {
-          setVenueInfo(prev => ({
-            name: p.business_name || prev.name,
-            address: p.location || prev.address,
-            phone: p.phone || prev.phone,
-          }));
+          if (!venueEditingRef.current.info) {
+            setVenueInfo(prev => ({
+              name: p.business_name || prev.name,
+              address: p.location || prev.address,
+              phone: p.phone || prev.phone,
+            }));
+          }
           if (p.tier && ['free', 'premium', 'pro'].includes(p.tier)) {
             setVenueTier(p.tier);
             setVenueTierKnown(true);
@@ -15010,7 +15028,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // 'Open 24 hours' is a valid answer for a venue that is: treating it as
           // invalid re-fetched Google on every load for those venues.
           const hoursValid = savedHours.length > 0 && savedHours.some(h => h.open && (h.open === 'Open 24 hours' || (h.close && h.open !== 'Closed')));
-          if (hoursValid) {
+          if (hoursValid && !venueEditingRef.current.hours) {
             setOperatingHours(savedHours);
           }
 
@@ -15039,13 +15057,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
             const applyVenue = (venue, placeId, savePlaceId) => {
               let got = false;
-              if (venue.formatted_phone_number) {
+              if (venue.formatted_phone_number && !venueEditingRef.current.info) {
                 const phone = venue.formatted_phone_number;
                 setVenueInfo(prev => ({ ...prev, phone }));
                 updateVenueProfile({ phone, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
                 got = true;
               }
-              if (venue.opening_hours?.weekdayDescriptions) {
+              if (venue.opening_hours?.weekdayDescriptions && !venueEditingRef.current.hours) {
                 const parsed = parseGoogleHours(venue.opening_hours.weekdayDescriptions);
                 if (parsed.length > 0) {
                   setOperatingHours(parsed);
@@ -15077,9 +15095,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           loadIncomingFlocks(),
           loadVenueReviews(),
         ]);
-      }).catch(() => {
+      }).catch((err) => {
         if (read !== venueProfileReadRef.current) return;
-        setVenueDashProfileLoaded(true);
+        if (venueReadSaysNone(err, authUser?.role) && venueDashOpenRef.current) {
+          setShowVenueOnboarding(true);
+          return;
+        }
+        // Not marked loaded, so coming back to the dashboard asks again.
+        setVenueProfileFailed(true);
         // The profile read failing means NONE of the four list reads below it ran.
         setVenueListErrors({
           promotions: true, events: true, reviews: true, incomingFlocks: true, incomingFlocksLocked: false,
@@ -15168,8 +15191,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [ownerVenuePlaceId, currentScreen]);
 
-  // Both sensor cards, the venue sheet's and the dashboard's, read again when the socket
-  // comes back and when the app is looked at again.
+  // Both sensor cards, the venue sheet's and the dashboard's, and a venue profile that did not load
+  // read again when the socket comes back and when the app is looked at again.
+  const venueProfileRetryRef = useRef(null);
+  venueProfileRetryRef.current = venueProfileFailed && venueDashOpenRef.current ? retryVenueProfile : null;
   const sensorRereadSeenRef = useRef({ tick: reconnectTick, visible: docVisible });
   useEffect(() => {
     const seen = sensorRereadSeenRef.current;
@@ -15177,6 +15202,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!docVisible || (reconnectTick === seen.tick && seen.visible)) return;
     sensorRereadRef.current?.(true);
     ownerSensorRereadRef.current?.(true);
+    venueProfileRetryRef.current?.();
   }, [reconnectTick, docVisible]);
 
   // The same sensor's tables: read when the dashboard opens and again 15 seconds after each answer,
@@ -16154,6 +16180,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         replyText,
         replyingToReview,
         retryVenueIntel,
+        retryVenueProfile,
         savingVenueIntake,
         setActiveVenue,
         setCurrentScreen,
@@ -16213,6 +16240,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         venueMapState,
         venueOnboardingData,
         venueProfile,
+        venueProfileFailed,
         venueProfileToIntake,
         venueReservationPolicies,
         venueReviewsData,
