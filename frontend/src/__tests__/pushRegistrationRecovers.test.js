@@ -274,10 +274,63 @@ describe('a sign-in is registered by its own request', () => {
     mockPhone.getToken = () => Promise.resolve({ token: 'token-two' });
     mockPhone.listeners.tokenReceived({ token: 'token-two' });
     await until(() => registrations().length > 0);
+    // Settings reads this key: no token the server has, no On.
+    expect(localStorage.getItem('flock_push_token')).toBeNull();
     global.fetch.mockClear();
     global.fetch.mockImplementation(() => Promise.resolve(jsonRes({ ok: true })));
     window.dispatchEvent(new Event('online'));
     await until(() => registrations().length > 0);
     expect(registrations()).toContainEqual([`Bearer ${session}`, 'token-two']);
+    expect(localStorage.getItem('flock_push_token')).toBe('token-two');
+  }, 30000);
+
+  test('a late answer for the old token does not bring it back', async () => {
+    const session = tokenFor(7);
+    localStorage.setItem('flockToken', session);
+    const { firebase } = load();
+    await until(() => mockPhone.listeners.tokenReceived);
+    await pollStopped();
+    let answer;
+    global.fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(jsonRes({ ok: true })); }));
+    const registering = firebase.syncPushRegistration();
+    await until(() => answer);
+    mockPhone.getToken = () => Promise.resolve({ token: 'token-two' });
+    mockPhone.listeners.tokenReceived({ token: 'token-two' });
+    await flush();
+    answer();
+    expect(await registering).toBe('token-two');
+    expect(localStorage.getItem('flock_push_token')).toBe('token-two');
+  }, 30000);
+
+  test('the phone naming the token it already has registers nothing', async () => {
+    localStorage.setItem('flockToken', tokenFor(7));
+    load();
+    await until(() => mockPhone.listeners.tokenReceived);
+    await pollStopped();
+    global.fetch.mockClear();
+    mockPhone.listeners.tokenReceived({ token: 'token-one' });
+    await flush();
+    expect(registrations()).toEqual([]);
+    expect(localStorage.getItem('flock_push_token')).toBe('token-one');
+  }, 30000);
+
+  test('signing out before the first answer still owes the deletion the phone refused', async () => {
+    localStorage.setItem('flockToken', tokenFor(7));
+    let answer;
+    global.fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(jsonRes({ ok: true })); }));
+    let deletes = 0;
+    mockPhone.deleteToken = () => { deletes += 1; return Promise.reject(new Error('offline')); };
+    const { firebase, api } = load();
+    await until(() => answer);
+    firebase.unregisterPushToken();
+    await api.logout();
+    await until(() => deletes > 0);
+    answer();
+    await flush();
+    expect(localStorage.getItem('flock_push_token_delete_owed')).toBe('1');
+    mockPhone.deleteToken = () => { deletes += 1; return Promise.resolve(); };
+    window.dispatchEvent(new Event('focus'));
+    await until(() => deletes > 1);
+    expect(localStorage.getItem('flock_push_token_delete_owed')).toBeNull();
   }, 30000);
 });
