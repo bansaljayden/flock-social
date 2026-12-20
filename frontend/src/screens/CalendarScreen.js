@@ -130,7 +130,7 @@ export default function CalendarScreen({
       setNewEventDate(event.date);
       setNewEventTime(clockOf(event));
       setNewEventCategory(categoryOf(event.color) || 'social');
-      setCalendarEdit(event);
+      setCalendarEdit({ ...event });
       setCalendarMonth(selectedDate);
       setShowAddEvent(true);
     };

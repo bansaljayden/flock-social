@@ -165,11 +165,44 @@ test('it still holds still after a look at another tab', async () => {
   expect(screen.getByLabelText('Event title').readOnly).toBe(false);
 });
 
+test('each opening of the form is its own, even on the same event', () => {
+  let form = null;
+  const openings = [];
+  const Watch = () => {
+    const [, again] = React.useState(0);
+    return (
+      <CalendarScreen
+        {...Object.fromEntries(['EmptyMark', 'ListSkeleton', 'SearchInputLocal', 'BottomNav', 'SafetyButton'].map((n) => [n, nothing]))}
+        calendarMonth={new Date(2026, 11, 16)}
+        selectedDate={new Date(2026, 11, 16)}
+        calendarEdit={form}
+        setCalendarEdit={(next) => { form = next; openings.push(next); again((n) => n + 1); }}
+        colors={LIGHT}
+        feedScroll={{ calendar: { ref: nothing, onScroll: nothing } }}
+        formatDateStr={keyOf}
+        getDaysInMonth={() => 31}
+        getEventsForDate={(key) => (key === DINNER.date ? [DINNER] : [])}
+        getFirstDayOfMonth={() => 2}
+        newEventDate="" newEventTime="" newEventTitle="" newEventVenue=""
+        {...Object.fromEntries(['setCalendarMonth', 'setNewEventCategory', 'setNewEventDate', 'setNewEventTime', 'setNewEventTitle', 'setNewEventVenue', 'setSelectedDate', 'setShowAddEvent', 'closeEventForm'].map((n) => [n, nothing]))}
+        styles={{ card: {}, input: {} }}
+        weatherForecast={[]}
+      />
+    );
+  };
+  render(<Watch />);
+  fireEvent.click(button('Edit Dinner'));
+  fireEvent.click(button('Edit Dinner'));
+  expect(openings).toEqual([DINNER, DINNER]);
+  expect(openings[0]).not.toBe(openings[1]);
+});
+
 // App.js's own save, with the list and the form as plain values.
-const save = async ({ answer, editing = DINNER }) => {
+const save = async ({ answer, editing = DINNER, fields = {} }) => {
   const at = APP.indexOf('const saveCalendarEvent = useCallback(');
   const body = APP.slice(APP.indexOf('(event, fields) =>', at), APP.indexOf('}, [showToast, closeEventForm]);', at) + 1);
   const seen = { events: [DINNER], edit: editing, closed: 0, said: [] };
+  save.day = null;
   const held = [];
   let holding = null;
   const deps = {
@@ -177,6 +210,7 @@ const save = async ({ answer, editing = DINNER }) => {
     calendarWritesRef: { current: 0 },
     closeEventForm: () => { seen.closed += 1; },
     setCalendarEdit: (next) => { seen.edit = next; },
+    setSelectedDate: (day) => { save.day = keyOf(day); },
     setCalendarSavingId: (next) => { holding = typeof next === 'function' ? next(holding) : next; held.push(holding); },
     setCalendarEvents: (change) => { seen.events = change(seen.events); },
     updateCalendarEvent: () => answer,
@@ -184,7 +218,7 @@ const save = async ({ answer, editing = DINNER }) => {
     userMessage: (err, fallback) => fallback,
   };
   // eslint-disable-next-line no-new-func
-  await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(DINNER, {});
+  await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(DINNER, fields);
   // The form is held from the tap to the answer, whichever answer it is.
   expect(held).toEqual([DINNER.id, null]);
   return seen;
@@ -194,6 +228,8 @@ test('a saved change closes its own form, not one opened since', async () => {
   const answer = Promise.resolve({ ...DINNER, title: 'Late dinner' });
   expect(await save({ answer })).toEqual({ events: [{ ...DINNER, title: 'Late dinner' }], edit: DINNER, closed: 1, said: [] });
   expect((await save({ answer, editing: { ...DINNER, id: 8 } })).closed).toBe(0);
+  // Cancelled, and opened again on the same event, while the first change was on its way.
+  expect((await save({ answer, editing: { ...DINNER } })).closed).toBe(0);
 });
 
 test('a refused change leaves the form open and says so, and a dead session has said it already', async () => {
@@ -204,10 +240,14 @@ test('a refused change leaves the form open and says so, and a dead session has 
 
 test('an event removed on another device leaves the list, and what was typed becomes a new one', async () => {
   const gone = () => Promise.reject(Object.assign(new Error('gone'), { status: 404 }));
-  expect(await save({ answer: gone() }))
+  const fields = { date: '2027-01-03' };
+  expect(await save({ answer: gone(), fields }))
     .toEqual({ events: [], edit: null, closed: 0, said: ['That event was already removed. Tap Add to put it back.'] });
-  expect(await save({ answer: gone(), editing: null }))
+  // Add puts it on the day that is picked, so that is the day that was typed.
+  expect(save.day).toBe('2027-01-03');
+  expect(await save({ answer: gone(), editing: null, fields }))
     .toEqual({ events: [], edit: null, closed: 0, said: ['That event was already removed.'] });
+  expect(save.day).toBeNull();
 });
 
 test('a time nobody touched keeps its own words', () => {
