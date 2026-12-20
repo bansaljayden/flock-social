@@ -278,7 +278,8 @@ test('a contact the first "I\'m OK" could not reach hears it from the next, even
   assert.strictEqual((await ava.press()).status, 200);
   answer = async (m) => (/ is OK$/.test(m.subject) && /^dad/.test(m.to) ? NO_ANSWER : TAKEN);
   const first = await ava.imOk();
-  assert.strictEqual(first.body.message, 'Mum has been told you are OK. 1 contact could not be reached, so call them');
+  assert.strictEqual(first.body.message, 'Mum has been told you are OK. We could not confirm it reached Dad, so call them');
+  assert.strictEqual(first.body.contactsMissed, 1);
 
   // Dad comes off the list, and there is a second alarm he never gets.
   await ava.without('Dad');
@@ -288,9 +289,69 @@ test('a contact the first "I\'m OK" could not reach hears it from the next, even
   assert.strictEqual((await ava.press()).body.message, 'Mum has been told');
   assert.strictEqual((await ava.imOk()).body.message, 'Mum and Dad have been told you are OK');
 
-  // Told once is told: saying it again is for the newest alert only.
+  // Told once is told: saying it again is for the newest alert only, and mails nobody twice.
   mails = [];
   assert.strictEqual((await ava.imOk()).body.message, 'Mum has been told you are OK');
+  assert.strictEqual(mails.length, 0);
+});
+
+test('"I\'m OK" pressed again goes only to whoever the first one missed', async () => {
+  const ava = await person('Mum', 'Dad', 'Sam');
+  assert.strictEqual((await ava.press()).status, 200);
+  answer = async (m) => (/^(dad|sam)/.test(m.to) ? REFUSED : TAKEN);
+  const first = await ava.imOk();
+  assert.strictEqual(first.body.message, 'Mum has been told you are OK. We could not confirm it reached Dad and Sam, so call them');
+  assert.strictEqual(first.body.contactsMissed, 2);
+
+  mails = [];
+  answer = async () => TAKEN;
+  const second = await ava.imOk();
+  assert.strictEqual(second.body.message, 'Dad and Sam have been told you are OK');
+  assert.strictEqual(second.body.contactsMissed, 0);
+  assert.deepStrictEqual(allClears().map((m) => m.to.replace(/\d+@.*/, '')).sort(), ['dad', 'sam']);
+});
+
+test('two contacts on one address are one email, and both are named', async () => {
+  const ava = await person('Mum', 'Mum at work');
+  await pool.query("UPDATE trusted_contacts SET contact_email = CASE contact_name WHEN 'Mum' THEN 'mum@example.com' ELSE 'Mum@Example.com' END WHERE user_id = $1", [ava.id]);
+  const pressed = await ava.press();
+  assert.strictEqual(pressed.body.message, 'Mum and Mum at work have been told');
+  assert.strictEqual(alarms().length, 1);
+  assert.match(alarms()[0].html, /You are the only contact/);
+  assert.strictEqual((await ava.imOk()).status, 200);
+  assert.strictEqual(allClears().length, 1);
+});
+
+test('"I\'m OK" before the plan has heard an alarm no email got through for keeps it from ringing', async () => {
+  const ava = await person('Mum');
+  const friend = await person();
+  const { rows: [plan] } = await pool.query(
+    "INSERT INTO flocks (name, creator_id, status, event_time) VALUES ('Tacos', $1, 'confirmed', NOW() AT TIME ZONE 'UTC') RETURNING id", [ava.id]
+  );
+  await pool.query("INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted'), ($1, $3, 'accepted')", [plan.id, ava.id, friend.id]);
+  const { query } = pool;
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  let recorded;
+  const leg = new Promise((r) => { recorded = r; });
+  pool.query = async (text, ...rest) => {
+    if (/FROM flock_members fm/.test(text)) await held;
+    const out = await query.call(pool, text, ...rest);
+    if (/SELECT withdrawn_at FROM emergency_alerts/.test(text)) recorded(out.rows[0]);
+    return out;
+  };
+  try {
+    answer = async () => REFUSED;
+    assert.strictEqual((await ava.press()).status, 502);
+    const ok = await ava.imOk();
+    assert.strictEqual(ok.body.nothingToCancel, true);
+    letGo();
+    assert.notStrictEqual((await leg).withdrawn_at, null, 'the leg finds it stood down');
+    assert.deepStrictEqual((await ava.row()).flock_recipient_ids, []);
+  } finally {
+    letGo();
+    pool.query = query;
+  }
 });
 
 test('one that was cut off before it could mail anybody is made up for by the next', async () => {
@@ -332,6 +393,8 @@ test('a database that stumbles while "I\'m OK" waits or works does not cost the 
     assert.strictEqual((await ok).status, 200, 'the wait goes on past them');
 
     // And a failure that does end one is not one of the three tries in a quarter of an hour.
+    const untold = JSON.stringify([{ name: 'Mum', email: 'mum@example.com' }]);
+    await pool.query('UPDATE emergency_alerts SET contact_recipients = $2::jsonb WHERE id = $1', [id, untold]);
     failing = /^SELECT name FROM users WHERE id = \$1$/;
     for (const round of [1, 2, 3]) {
       failed = 2;

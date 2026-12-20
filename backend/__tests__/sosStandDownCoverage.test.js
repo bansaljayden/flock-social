@@ -523,9 +523,8 @@ test('the mark is the person\'s word: it is written even when every all-clear fa
   } finally { mail.restore(); restore(); S.resetCancels(); }
 });
 
-test('a refused stand-down marks nothing', async () => {
-  // Nothing to cancel, and over the meter: neither may leave a mark, because
-  // neither told anybody anything.
+test('nothing to stand down still marks the alert, and a refused press marks nothing', async () => {
+  // The alert reached nobody yet, but its flock leg may be on its way, and reads the mark.
   S.resetCancels();
   const mail = stubMail();
   const nothing = stubPool(async (sql) => (sql.includes('FROM emergency_alerts')
@@ -535,7 +534,10 @@ test('a refused stand-down marks nothing', async () => {
     const res = await call('POST', '/api/alert/cancel', {});
     assert.strictEqual(res.status, 400);
     assert.strictEqual(res.body.nothingToCancel, true);
-    assert.ok(!nothing.calls.some((c) => c.text.includes('UPDATE emergency_alerts')));
+    const order = nothing.calls.map((c) => c.text).filter((t) => /UPDATE emergency_alerts|^COMMIT$|^ROLLBACK$/.test(t));
+    assert.match(order[0], /SET withdrawn_at = statement_timestamp\(\)/);
+    assert.deepStrictEqual(order.slice(1), ['COMMIT']);
+    assert.strictEqual(mail.mails.length, 0);
   } finally { nothing.restore(); }
 
   const over = stubPool(async (sql) => {

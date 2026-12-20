@@ -279,7 +279,7 @@ describe('the page only sells things that exist', () => {
 
     expect(safety).toContain('${safeName} has triggered an emergency alert on the <strong>Flock</strong> app and may need your assistance.');
     expect(card).toContain('Jayden has triggered an emergency alert on the Flock app and may need your assistance.');
-    expect(safety).toContain('You are one of ${withEmail.length} people ${safeName} asked us to alert.');
+    expect(safety).toContain('You are one of ${mailboxes} people ${safeName} asked us to alert.');
     expect(card).toContain('You are one of 2 people Jayden asked us to alert.');
     expect(safety).toContain('This is an automated safety alert from the Flock app. If this is an emergency, call your local emergency number. Replying to this message does not reach ${safeName}.');
     expect(card).toContain('This is an automated safety alert from the Flock app. If this is an emergency, call your local emergency number. Replying to this message does not reach Jayden.');
