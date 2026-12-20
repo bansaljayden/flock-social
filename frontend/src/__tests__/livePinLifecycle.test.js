@@ -227,6 +227,7 @@ describe('a share moved to another plan ends in the first one the way a stop doe
     // App.js locationAskRef: moved on by a sign-out or Location switched off.
     const locationAskRef = { current: 0 };
     const asked = [];
+    const flocksRef = { current: plans };
     const stop = runLifted(`return ${liftCallbackFn('stopLocationSharing')};`, {
       sharingLocationForFlock: sharing,
       socketStopSharing: (id) => calls.push(['stop sent', id]),
@@ -237,7 +238,8 @@ describe('a share moved to another plan ends in the first one the way a stop doe
       setSharingLocationForFlock: (v) => calls.push(['sharing', v]),
     });
     const start = runLifted(`return ${liftCallbackFn('startSharingLocation')};`, {
-      flocksRef: { current: plans },
+      flocksRef,
+      shareAskRef: { current: 0 },
       showToast: (message) => calls.push(['toast', message]),
       sharingLocationRef: { current: sharing },
       stopLocationSharingRef: { current: stop },
@@ -256,7 +258,7 @@ describe('a share moved to another plan ends in the first one the way a stop doe
       trackLocationError: () => {},
       locationAskRef,
     });
-    return { calls, start, myTravelRef, locationAskRef, asked };
+    return { calls, start, myTravelRef, locationAskRef, asked, flocksRef };
   }
 
   test("plan 4's stop goes out and its room is left before anything goes to plan 5", () => {
@@ -313,6 +315,30 @@ describe('a share moved to another plan ends in the first one the way a stop doe
     expect(calls).toEqual([['travel', null], ['fix asked'], ['position sent', 5, null], ['sharing', 5]]);
   });
 
+  test('tapped in two plans before a fix lands, only the second plan gets it', () => {
+    const { calls, start, asked } = startWith({ sharing: null, fix: null });
+    start(4);
+    start(5);
+    asked[0].ok({ coords: { latitude: 40.7, longitude: -74 } });
+    asked[1].ok({ coords: { latitude: 40.7, longitude: -74 } });
+    expect(calls.filter(([what]) => what === 'position sent')).toEqual([['position sent', 5, null]]);
+    expect(calls.filter(([what]) => what === 'sharing')).toEqual([['sharing', 5]]);
+  });
+
+  test('a fix that lands once the plan is over, or left, is not sent into it', () => {
+    const landsWith = (plansNow) => {
+      const { calls, start, asked, flocksRef } = startWith({ sharing: null, fix: null });
+      start(5);
+      flocksRef.current = plansNow;
+      asked[0].ok({ coords: { latitude: 40.7, longitude: -74 } });
+      return calls;
+    };
+    expect(landsWith([{ id: 5, status: 'completed' }])).toEqual([['travel', null], ['fix asked']]);
+    expect(landsWith([{ id: 5, status: 'cancelled' }])).toEqual([['travel', null], ['fix asked']]);
+    expect(landsWith([{ id: 4, status: 'confirmed' }])).toEqual([['travel', null], ['fix asked']]);
+    expect(landsWith([{ id: 5, status: 'confirmed' }])).toContainEqual(['sharing', 5]);
+  });
+
   test('a plan that is over is refused before the running share is touched', () => {
     const { calls, start } = startWith({ plans: [{ id: 4, status: 'confirmed' }, { id: 6, status: 'cancelled' }] });
     start(6);
@@ -321,6 +347,56 @@ describe('a share moved to another plan ends in the first one the way a stop doe
 
   test('the stop it calls is the current stopLocationSharing, read again every render', () => {
     expect(app).toMatch(/const stopLocationSharingRef = useRef\(stopLocationSharing\);\s*stopLocationSharingRef\.current = stopLocationSharing;/);
+  });
+});
+
+describe('a share asked for in a direct message', () => {
+  function dmShare() {
+    const calls = [];
+    const asked = [];
+    const locationAskRef = { current: 0 };
+    const threadEpochRef = { current: 0 };
+    const start = runLifted(`return ${liftCallbackFn('startDmLocationSharing')};`, {
+      geolocationAvailable: () => true,
+      showToast: (message) => calls.push(['toast', message]),
+      locationAskRef,
+      threadEpochRef,
+      getCurrentPosition: (ok, fail) => asked.push({ ok, fail }),
+      deviceFixRef: { current: null },
+      stampFix: (lat, lng) => ({ lat, lng, at: 0 }),
+      setUserLocation: () => {},
+      setDmSharingLocation: (v) => calls.push(['sharing', v]),
+      trackLocationError: () => {},
+    });
+    return { calls, asked, start, locationAskRef, threadEpochRef };
+  }
+  const here = { coords: { latitude: 40.7, longitude: -74 } };
+
+  test('starts when the fix lands with the thread still open', () => {
+    const { calls, asked, start } = dmShare();
+    start(9);
+    asked[0].ok(here);
+    expect(calls).toEqual([['sharing', 9]]);
+  });
+
+  // Leaving the thread is what ends a DM share, so one that started after the
+  // thread was left would run with nothing on screen to stop it.
+  test('starts nothing, and says nothing, once the thread was left', () => {
+    const { calls, asked, start, threadEpochRef } = dmShare();
+    start(9);
+    start(9);
+    threadEpochRef.current += 1;
+    asked[0].ok(here);
+    asked[1].fail({ code: 3 });
+    expect(calls).toEqual([]);
+  });
+
+  test('starts nothing after a sign-out, or after Location was switched off', () => {
+    const { calls, asked, start, locationAskRef } = dmShare();
+    start(9);
+    locationAskRef.current += 1;
+    asked[0].ok(here);
+    expect(calls).toEqual([]);
   });
 });
 

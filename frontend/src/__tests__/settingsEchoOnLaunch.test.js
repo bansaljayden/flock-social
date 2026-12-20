@@ -612,13 +612,6 @@ describe('a share started before a sign-out, and storage at quota', () => {
   const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
   const MAP_SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8');
 
-  test('a location fix that lands after a sign-out sends nothing and arms no share', () => {
-    const flockShare = APP_SRC.slice(APP_SRC.indexOf("trackLocationError(err, 'flock_share')") - 900, APP_SRC.indexOf("trackLocationError(err, 'flock_share')"));
-    expect(flockShare).toMatch(/const ask = locationAskRef\.current;\s*getCurrentPosition\(\s*\(pos\) => \{\s*if \(ask !== locationAskRef\.current\) return;/);
-    const dmShare = APP_SRC.slice(APP_SRC.indexOf("trackLocationError(err, 'dm_share')") - 700, APP_SRC.indexOf("trackLocationError(err, 'dm_share')"));
-    expect(dmShare).toMatch(/const ask = locationAskRef\.current;\s*getCurrentPosition\(\s*\(pos\) => \{\s*if \(ask !== locationAskRef\.current\) return;/);
-  });
-
   test('switching Location off ends a live share through the share stops', () => {
     expect(APP_SRC).toMatch(/useEffect\(\(\) => \{\s*if \(locationEnabled\) return;\s*if \(sharingLocationRef\.current\) stopLocationSharingRef\.current\(\);\s*if \(dmSharingLocation\) \{\s*dmStopSharingLocation\(dmSharingLocation\);\s*setDmSharingLocation\(null\);/);
   });
