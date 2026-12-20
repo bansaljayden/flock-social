@@ -333,7 +333,12 @@ const PLACEHOLDER_OFF = 'Typed questions are off right now';
 
 // The venue dashboard unmounts this card the moment the owner switches to Promotions,
 // Reviews or Settings, and Roost's own cards send them to Settings by name.
-let threadStore = { key: null, turns: [] };
+const EMPTY_STORE = { key: null, turns: [], draft: '' };
+let threadStore = EMPTY_STORE;
+
+// The questions still out, and the card that hears an answer asked for by one since closed.
+const waiting = new Set();
+let onScreen = null;
 
 // `NO_SESSION` is nobody signed in.
 const NO_SESSION = 'anon';
@@ -357,17 +362,16 @@ const restoreThread = () => {
   // Sign-out is not the trigger and must not have to be: the next read after the session
   // changes is.
   if (threadStore.key !== sessionKey()) {
-    if (threadStore.turns.length) threadStore = { key: null, turns: [] };
+    threadStore = EMPTY_STORE;
     return [];
   }
-  // A turn still in flight when the card unmounted will never land: its promise resolves
-  // into a discarded update.
-  return threadStore.turns.map((t) => (t.status === 'pending' ? { ...t, status: 'error' } : t));
+  return threadStore.turns.map((t) => (t.status === 'pending' && !waiting.has(t.key) ? { ...t, status: 'error' } : t));
 };
+const restoreDraft = () => (threadStore.key === sessionKey() ? threadStore.draft : '');
 
 // Sign out is the real caller if a screen ever wants one; the suite calls it between
 // tests so one conversation cannot leak into the next.
-export const clearAdvisorThread = () => { threadStore = { key: null, turns: [] }; };
+export const clearAdvisorThread = () => { threadStore = EMPTY_STORE; waiting.clear(); };
 
 // `unverifiedNote`: what the greeter says in place of the server's reason while the venue
 // is not verified.
@@ -390,7 +394,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [offReason, setOffReason] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [showChips, setShowChips] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(restoreDraft);
   const [focused, setFocused] = useState(false);
   const [lockedReason, setLockedReason] = useState(null);
   const [thread, setThread] = useState(restoreThread);
@@ -399,7 +403,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [ownerKey, setOwnerKey] = useState(sessionKey);
   // The same value, reachable from a callback created under an older render.
   const ownerKeyRef = useRef(ownerKey);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => thread.some((turn) => turn.status === 'pending'));
   const alive = useRef(true);
   const boxRef = useRef(null);
   const scrollRef = useRef(null);
@@ -409,14 +413,23 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   // Re-arm on mount, not just disarm on unmount.
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; };
+    const hear = (change, words) => {
+      setThread(change);
+      setBusy(false);
+      if (words) setDraft((typed) => typed || words);
+    };
+    onScreen = hear;
+    return () => {
+      alive.current = false;
+      if (onScreen === hear) onScreen = null;
+    };
   }, []);
 
   // `ownerKeyRef` is written first and synchronously, so a turn resolving in this same
   // tick reads the new identity instead of the one React has not committed yet.
   const forgetOwner = useCallback((nextKey) => {
     ownerKeyRef.current = nextKey;
-    threadStore = { key: null, turns: [] };
+    threadStore = EMPTY_STORE;
     setOwnerKey(nextKey);
     setThread([]);
     setDraft('');
@@ -471,11 +484,11 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   // See the comment above restoreThread.
   useEffect(() => {
     if (sessionKey() !== ownerKey) {
-      threadStore = { key: null, turns: [] };
+      threadStore = EMPTY_STORE;
       return;
     }
-    threadStore = { key: ownerKey, turns: thread };
-  }, [thread, ownerKey]);
+    threadStore = { key: ownerKey, turns: thread, draft };
+  }, [thread, draft, ownerKey]);
 
   const load = useCallback(async () => {
     if (typeof fetchQuestions !== 'function') return;
@@ -583,22 +596,36 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       forgetOwner(issuedUnder);
       return;
     }
+    waiting.add(key);
     setBusy(true);
     setThread((t) => [...t, { key, question, typed, status: 'pending', answer: null, ...(previous ? { previous } : {}) }]);
     // The token can also move while this one request is in flight, and it is the answer
     // that carries the other account's business.
     const stillMine = () => sessionKey() === issuedUnder;
+    // Into this card, the one opened since, or the store when the owner is on another tab.
+    const land = (change, words = '') => {
+      if (alive.current) {
+        setThread(change);
+        if (words) setDraft(words);
+      } else if (onScreen) {
+        onScreen(change, words);
+      } else if (threadStore.key === issuedUnder) {
+        threadStore = { ...threadStore, turns: change(threadStore.turns), draft: threadStore.draft || words };
+      }
+    };
     try {
       const answer = await run();
-      if (!alive.current || !stillMine()) return;
-      setThread((t) => t.map((turn) => (turn.key === key ? { ...turn, status: 'done', answer } : turn)));
+      waiting.delete(key);
+      if (!stillMine()) return;
+      land((t) => t.map((turn) => (turn.key === key ? { ...turn, status: 'done', answer } : turn)));
     } catch (err) {
-      if (!alive.current || !stillMine()) return;
+      waiting.delete(key);
+      if (!stillMine()) return;
       // The turn comes back out of the thread, the words go back in the box, and the
       // question is shown in the composer's place.
       if (Number(err?.status) === 403 && err?.data?.code === 'ROOST_CONSENT_REQUIRED') {
-        setThread((t) => t.filter((turn) => turn.key !== key));
-        if (typed) setDraft(question);
+        land((t) => t.filter((turn) => turn.key !== key), typed ? question : '');
+        if (!alive.current) return;
         setAiConsent(false);
         setConsentDeclined(false);
         return;
@@ -613,7 +640,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         : [400, 403, 429].includes(Number(err?.status)) && typeof err?.message === 'string' && err.message.trim().length > 12
           ? err.message.trim()
           : null;
-      setThread((t) => t.map((turn) => (turn.key === key
+      land((t) => t.map((turn) => (turn.key === key
         ? (said ? { ...turn, status: 'done', answer: { mode: 'refusal', text: said } } : { ...turn, status: 'error' })
         : turn)));
     } finally {
