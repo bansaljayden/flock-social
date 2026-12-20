@@ -146,6 +146,42 @@ test('a check-in adds one at once, and the server\'s count of people replaces it
   expect(card.data.recent_checkins).toBe(4);
 });
 
+const SHEET_NAMES = ['activeVenue', 'getSensorCurrent', 'getSensorHistory', 'setSensorData', 'setSensorHistory', 'sensorRereadRef',
+  'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
+
+test('one place\'s count is never drawn under the next, nor is a check-in saved at the last one', async () => {
+  const w = world();
+  const card = { data: null, history: [] };
+  const setSensorData = (v) => { card.data = typeof v === 'function' ? v(card.data) : v; };
+  const scope = { ...w.api, setSensorData, setSensorHistory: (v) => { card.history = typeof v === 'function' ? v(card.history) : v; }, sensorRereadRef: { current: null } };
+  const effect = effectAfter('// Sensor: fetch + subscribe when active venue changes', SHEET_NAMES);
+  const openPlace = (place_id) => effect(...SHEET_NAMES.map((n) => (n === 'activeVenue' ? { place_id } : scope[n])));
+  const leaveP = openPlace('P');
+  await flush();
+  expect(card.data).toMatchObject({ recent_checkins: 3 });
+  // The same place picked again keeps its count up while it is read.
+  leaveP();
+  const leaveAgain = openPlace('P');
+  expect(card.data).toMatchObject({ recent_checkins: 3 });
+  await flush();
+  leaveAgain();
+  w.server.current = { sensor_data: null, recent_checkins: 8 };
+  openPlace('Q');
+  expect(card.data).toBeNull();
+  await flush();
+  expect(card.data).toMatchObject({ recent_checkins: 8 });
+
+  const at = APP.indexOf('  const handleCheckIn = useCallback(');
+  const lines = APP.slice(at, APP.indexOf('}, [checkinSaving, showToast]);', at) + '}, [checkinSaving, showToast]);'.length);
+  const names = ['useCallback', 'checkinSaving', 'setCheckinSaving', 'checkInManual', 'hapticSuccess', 'setCheckinDoneAt', 'showToast', 'setSensorData', 'userMessage'];
+  const noop = () => {};
+  const handleCheckIn = new Function(...names, `${lines}\nreturn handleCheckIn;`)((f) => f, false, noop, async () => ({}), noop, noop, noop, setSensorData, String);
+  await handleCheckIn('P');
+  expect(card.data.recent_checkins).toBe(8);
+  await handleCheckIn('Q');
+  expect(card.data.recent_checkins).toBe(9);
+});
+
 test('the venue sheet\'s card reads again on the same signal', () => {
   const trigger = effectAfter('const sensorRereadSeenRef = useRef(', TRIGGER_NAMES);
   const sheet = { current: jest.fn() };

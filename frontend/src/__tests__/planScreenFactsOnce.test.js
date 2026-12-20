@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, fireEvent } = require('@testing-library/react');
+const { render, screen, fireEvent, act } = require('@testing-library/react');
 
 jest.mock('../components/ui/MapsChooser', () => ({
   __esModule: true,
@@ -25,6 +25,7 @@ const FlockDetail = require('../screens/FlockDetail').default;
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 const DETAIL_SRC = read('screens', 'FlockDetail.js');
+const APP = read('App.js').replace(/\r\n/g, '\n');
 
 const PARAMS = (() => {
   const from = DETAIL_SRC.indexOf('export default function FlockDetail({');
@@ -152,7 +153,36 @@ describe('the host, on a plan still being made', () => {
     fireEvent.click(pill);
     expect(p.setTimeEditHour).toHaveBeenCalledWith('8 PM');
     expect(p.setTimeEditDay).toHaveBeenCalledTimes(1);
-    expect(p.setShowTimeEditor).toHaveBeenCalledWith(true);
+    expect(p.setShowTimeEditor).toHaveBeenCalledWith(41);
+  });
+
+  test('the editor is drawn for the plan it was opened on, and a late save leaves another plan\'s up', async () => {
+    let answer;
+    const saveFlockEventTime = jest.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const p = props(plan(), { showTimeEditor: 41, saveFlockEventTime });
+    const { rerender } = render(React.createElement(FlockDetail, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Save time' }));
+    expect(saveFlockEventTime.mock.calls[0][0]).toBe(41);
+    rerender(React.createElement(FlockDetail, props(plan({ id: 52 }), { showTimeEditor: 41 })));
+    expect(screen.queryByRole('button', { name: 'Save time' })).toBeNull();
+    await act(async () => { answer(); });
+    const [close] = p.setShowTimeEditor.mock.calls.pop();
+    expect([close(41), close(52)]).toEqual([false, 52]);
+  });
+
+  test('App.js puts the editor away when the plan\'s screen goes', () => {
+    const at = APP.indexOf('  const planScreenOf = ');
+    const lines = APP.slice(at, APP.indexOf('[planScreenOf]);', at) + '[planScreenOf]);'.length);
+    const run = new Function('React', 'currentScreen', 'selectedFlockId', 'setShowTimeEditor', lines);
+    const set = jest.fn();
+    const Shell = ({ on, plan: id }) => { run(React, on, id, set); return null; };
+    const { rerender } = render(React.createElement(Shell, { on: 'detail', plan: 41 }));
+    rerender(React.createElement(Shell, { on: 'detail', plan: 41 }));
+    expect(set).not.toHaveBeenCalled();
+    rerender(React.createElement(Shell, { on: 'detail', plan: 52 }));
+    expect(set.mock.calls).toEqual([[false]]);
+    rerender(React.createElement(Shell, { on: 'chatDetail', plan: 52 }));
+    expect(set).toHaveBeenCalledTimes(2);
   });
 
   test('a plan with no time yet offers to set one', () => {
@@ -161,7 +191,7 @@ describe('the host, on a plan still being made', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set a time' }));
     expect(p.setTimeEditHour).toHaveBeenCalledWith('9 PM');
     expect(p.setTimeEditDay).toHaveBeenCalledWith('Tonight');
-    expect(p.setShowTimeEditor).toHaveBeenCalledWith(true);
+    expect(p.setShowTimeEditor).toHaveBeenCalledWith(41);
   });
 
   test('every control the screen had is still there', () => {

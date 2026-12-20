@@ -651,16 +651,10 @@ export default function VenueDashboard({
 
     // Nothing re-reads the list to find this out: the 409 IS the fact, and a refetch is
     // one more thing that can fail.
-    const markPromoTakenDown = (id) => {
-      setPromotions(prev => prev.map(p => (p.id === id ? { ...p, hidden_by_moderation: true } : p)));
-      setShowPromoModal(false);
-      setEditingPromo(null);
-    };
-    const markEventTakenDown = (id) => {
-      setVenueEventsList(prev => prev.map(e => (e.id === id ? { ...e, hidden_by_moderation: true } : e)));
-      setShowEventModal(false);
-      setEditingEvent(null);
-    };
+    const closePromoModal = () => { setShowPromoModal(false); setEditingPromo(null); };
+    const closeEventModal = () => { setShowEventModal(false); setEditingEvent(null); };
+    const markPromoTakenDown = (id) => setPromotions(prev => prev.map(p => (p.id === id ? { ...p, hidden_by_moderation: true } : p)));
+    const markEventTakenDown = (id) => setVenueEventsList(prev => prev.map(e => (e.id === id ? { ...e, hidden_by_moderation: true } : e)));
 
     // Reply to review handler
     const handleReplyToReview = async (reviewId) => {
@@ -682,8 +676,8 @@ export default function VenueDashboard({
             reply_hidden_by_moderation: updated.venue_reply_hidden === true,
           } : r)
         }));
-        setReplyingToReview(null);
-        setReplyText('');
+        // Cancelled while it was sending, the box open by then is another review's.
+        setReplyingToReview(prev => (prev === reviewId ? null : prev));
       } catch (e) {
         showToast(userMessage(e, "That reply didn't post. Try again."), 'error');
       }
@@ -1421,7 +1415,7 @@ export default function VenueDashboard({
                 const created = await createVenuePromotion(quickDealBody(text, slot));
                 setPromotions(prev => [created, ...prev]);
                 showToast(venueIsVerified ? 'Deal posted. It is on your venue card now.' : 'Saved. It goes on your card once your venue is verified.', 'success');
-                setVenueTab('promotions');
+                setVenueTab((tab) => (tab === 'analytics' ? 'promotions' : tab));
               } catch (e) {
                 console.error('Post deal failed:', e);
                 setDealDescription(text);
@@ -2345,8 +2339,8 @@ export default function VenueDashboard({
             <PromoModal
               editing={editingPromo}
               colors={colors}
-              onCancel={() => { setShowPromoModal(false); setEditingPromo(null); }}
-              onSave={async (form) => {
+              onCancel={closePromoModal}
+              onSave={async (form, stillOpen) => {
                 if (!form.title.trim()) return;
                 try {
                   if (editingPromo) {
@@ -2358,11 +2352,10 @@ export default function VenueDashboard({
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That promotion couldn't be saved. Try again."), 'error');
-                  if (e?.code === 'CONTENT_HIDDEN' && editingPromo) markPromoTakenDown(editingPromo.id);
-                  return;
+                  if (e?.code !== 'CONTENT_HIDDEN' || !editingPromo) return;
+                  markPromoTakenDown(editingPromo.id);
                 }
-                setShowPromoModal(false);
-                setEditingPromo(null);
+                if (stillOpen()) closePromoModal();
               }}
             />
           )}
@@ -2371,8 +2364,8 @@ export default function VenueDashboard({
             <EventModal
               editing={editingEvent}
               colors={colors}
-              onCancel={() => { setShowEventModal(false); setEditingEvent(null); }}
-              onSave={async (form) => {
+              onCancel={closeEventModal}
+              onSave={async (form, stillOpen) => {
                 if (!form.title.trim()) return;
                 const toRow = (saved) => ({ id: saved.id, title: saved.title, date: saved.event_date, time: saved.event_time, capacity: saved.capacity, hidden_by_moderation: isModerationHidden(saved), public_status: saved.public_status || null });
                 try {
@@ -2385,11 +2378,10 @@ export default function VenueDashboard({
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That event couldn't be saved. Try again."), 'error');
-                  if (e?.code === 'CONTENT_HIDDEN' && editingEvent) markEventTakenDown(editingEvent.id);
-                  return;
+                  if (e?.code !== 'CONTENT_HIDDEN' || !editingEvent) return;
+                  markEventTakenDown(editingEvent.id);
                 }
-                setShowEventModal(false);
-                setEditingEvent(null);
+                if (stillOpen()) closeEventModal();
               }}
             />
           )}

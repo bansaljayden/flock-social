@@ -70,7 +70,7 @@ test('the create screen caps invitees at the server\'s ceiling and counts what t
   expect(create).toMatch(/const f = data\.flock;/);
   expect(create).toMatch(/const acceptedInvites = Array\.isArray\(data\.invited_user_ids\) \? data\.invited_user_ids\.length : invitedIds\.length;/);
   expect(create).not.toMatch(/\bf\.invited_user_ids\b/);
-  expect(create).toMatch(/if \(invitedIds\.length > 0 && acceptedInvites < invitedIds\.length\) \{\s*showToast\(`Invited \$\{acceptedInvites\} of \$\{invitedIds\.length\}\. The rest can join from the invite link\.`\);/);
+  expect(create).toMatch(/const invitesShort = invitedIds\.length > 0 && acceptedInvites < invitedIds\.length;\s*if \(invitesShort\) \{\s*showToast\(`Invited \$\{acceptedInvites\} of \$\{invitedIds\.length\}\. The rest can join from the invite link\.`\);/);
 });
 
 test('the invite helper\'s live card says when, where and how many', () => {

@@ -180,6 +180,7 @@ export default function FlockDetail({
     const nightOver = isNightOver(flock);
     const ownFeedback = (draft) => (draft.flockId == null || draft.flockId === flock.id ? draft : NO_FEEDBACK);
     const feedback = ownFeedback(feedbackState);
+    const clearFeedback = () => setFeedbackState(prev => (ownFeedback(prev) === prev ? NO_FEEDBACK : prev));
     const editFeedback = (edit) => setFeedbackState(prev => {
       const own = ownFeedback(prev);
       return { ...own, ...edit(own), flockId: flock.id };
@@ -234,7 +235,7 @@ export default function FlockDetail({
         setTimeEditHour('9 PM');
         setTimeEditDay('Tonight');
       }
-      setShowTimeEditor(true);
+      setShowTimeEditor(flock.id);
     };
     // Everyone asked, whatever they answered: members of every status and every guest,
     // less the people this reader blocked.
@@ -560,7 +561,7 @@ export default function FlockDetail({
                         predicted_score: crowdPredictions[flock.venueId]?.score || null,
                       });
                       rememberFeedbackDone(flock.id);
-                      setFeedbackState({ crowdLevel: null, priceWorth: null, rating: null });
+                      clearFeedback();
                       // This screen thanked everybody the same way.
                       const shutAt = filed?.plan_window_closed ? reportWindowWords(filed.plan_report_closes_at) : null;
                       showToast(filed?.verified
@@ -574,7 +575,7 @@ export default function FlockDetail({
                       // the start of a string.)
                       if (err?.code === 'PLAN_CANCELLED') {
                         rememberFeedbackDone(flock.id);
-                        setFeedbackState({ crowdLevel: null, priceWorth: null, rating: null });
+                        clearFeedback();
                         showToast(err.message);
                         return;
                       }
@@ -588,7 +589,7 @@ export default function FlockDetail({
                 >
                   {feedbackSubmitting ? 'Submitting...' : 'Submit'}
                 </button>
-                <button className="hit44 glass-btn glass-secondary" onClick={() => { rememberFeedbackDone(flock.id); setFeedbackState(prev => (ownFeedback(prev) === prev ? NO_FEEDBACK : prev)); }} style={{ padding: '11px 18px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>
+                <button className="hit44 glass-btn glass-secondary" onClick={() => { rememberFeedbackDone(flock.id); clearFeedback(); }} style={{ padding: '11px 18px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>
                   Skip
                 </button>
               </div>
@@ -783,7 +784,7 @@ export default function FlockDetail({
         </div>
 
         {/* ── When editor ── */}
-        {showTimeEditor && (
+        {showTimeEditor === flock.id && (
           <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setShowTimeEditor(false); }} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-end', zIndex: 60 }}>
             <DialogBehavior onClose={() => setShowTimeEditor(false)} label="Change the time" />
             <div ref={timeSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px', paddingBottom: 'calc(20px + var(--safe-bottom))', width: '100%' }}>
@@ -824,7 +825,7 @@ export default function FlockDetail({
                   setSavingEventTime(true);
                   try {
                     await saveFlockEventTime(flock.id, chosen.toISOString());
-                    setShowTimeEditor(false);
+                    setShowTimeEditor((open) => (open === flock.id ? false : open));
                     showToast('Time updated');
                   } catch (err) {
                     showToast(userMessage(err, "That time didn't save. Try again."), 'error');

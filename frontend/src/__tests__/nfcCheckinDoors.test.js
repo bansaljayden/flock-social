@@ -56,7 +56,7 @@ test('the screen names the venue and says what failed, with a retry where one ca
 });
 
 test('check-ins are visible to the sheet and the dashboard without a hardware sensor', () => {
-  expect(app).toMatch(/setSensorData\(current \|\| null\);/);
+  expect(app).toMatch(/setSensorData\(current \? \{ \.\.\.current, forPlaceId: pid \} : null\);/);
   expect(app).toMatch(/setOwnerSensorData\(current \|\| null\);/);
   expect(app).not.toMatch(/current && current\.sensor_data \? current : null/);
   expect(card).toMatch(/\{sensorData && !sensorData\.sensor_data && sensorData\.recent_checkins > 0 && \(/);

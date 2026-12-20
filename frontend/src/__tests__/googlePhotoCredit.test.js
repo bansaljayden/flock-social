@@ -335,7 +335,7 @@ describe('the credits travel with the photos', () => {
 
   test('the dashboard keeps the credit with the cover photo it picks and with each logo choice', () => {
     expect(APP).toMatch(/url: photos\[i\] \|\| null, credit: \(data\?\.venue\?\.photo_attributions \|\| \[\]\)\[i\] \|\| null/);
-    expect(APP).toContain('setVenueLogoPicker({ photos: data?.venue?.photos || [], credits: data?.venue?.photo_attributions || [] })');
+    expect(APP).toContain("(open === 'loading' ? { photos: data?.venue?.photos || [], credits: data?.venue?.photo_attributions || [] } : open)");
     const dash = readSrc('screens', 'VenueDashboard.js');
     expect(dash).toContain('const coverCredit = venueCoverUrl ? usableCredit(venueCoverCredit) : null;');
     expect(dash).toMatch(/\{coverCredit && \(\s*<PhotoCredit credit=\{coverCredit\}/);

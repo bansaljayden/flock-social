@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, cleanup, fireEvent } = require('@testing-library/react');
+const { render, screen, cleanup, fireEvent, waitFor } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
   __esModule: true,
@@ -112,6 +112,19 @@ test('a pick on this card starts from this plan\'s answers, not the last plan\'s
   fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }));
   const update = props.setFeedbackState.mock.calls[0][0];
   expect(update(FRIDAYS_ANSWERS)).toEqual({ flockId: 52, crowdLevel: null, priceWorth: null, rating: 4 });
+});
+
+test('a report that lands after a move to another plan leaves that plan\'s answers alone', async () => {
+  submitVenueFeedback.mockReset();
+  submitVenueFeedback.mockResolvedValue({ verified: true });
+  const props = detailProps(FRIDAY, { feedbackState: FRIDAYS_ANSWERS });
+  render(React.createElement(FlockDetail, props));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  await waitFor(() => expect(props.setFeedbackState).toHaveBeenCalledTimes(1));
+  const [clear] = props.setFeedbackState.mock.calls[0];
+  const saturdays = { flockId: 52, crowdLevel: 1, priceWorth: true, rating: 5 };
+  expect(clear(saturdays)).toBe(saturdays);
+  expect(clear(FRIDAYS_ANSWERS)).toEqual(EMPTY);
 });
 
 test('Skip empties the draft as well as putting the card away', () => {

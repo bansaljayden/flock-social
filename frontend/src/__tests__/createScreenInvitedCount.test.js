@@ -122,6 +122,21 @@ test('a flock that seats everyone asked says nothing about the rest', async () =
   expect(p.setSelectedFlockId).toHaveBeenCalledWith(FLOCK.id);
 });
 
+test('a plan made after they have left the form is listed, and does not replace the plan now open', async () => {
+  let answer;
+  api.createFlock.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  api.createFlockInviteLink.mockResolvedValue({ url: 'https://flock.test/i/abc' });
+  const p = props();
+  const { unmount } = render(React.createElement(CreateScreen, p));
+  fireEvent.click(screen.getByRole('button', { name: /Create flock/ }));
+  unmount();
+  await act(async () => { answer({ flock: FLOCK, invited_user_ids: [ANA.id, BEN.id] }); });
+  expect(p.setFlocks).toHaveBeenCalledTimes(1);
+  expect(p.setSelectedFlockId).not.toHaveBeenCalled();
+  expect(p.showToast).toHaveBeenCalledWith('Friday is in your plans.');
+  expect(p.setIsLoading).toHaveBeenLastCalledWith(false);
+});
+
 test('an answer without the list claims nobody was left out, and the plan is still made', async () => {
   // The last one carries a list on the flock row, where the old line looked;
   // that is not the server's echo, and it is not read.

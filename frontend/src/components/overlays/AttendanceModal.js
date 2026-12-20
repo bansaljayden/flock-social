@@ -18,6 +18,9 @@ const AttendanceModal = ({
   readReliability,
   showToast,
 }) => {
+  // Skipped while saving, this sheet is gone, and the next plan's is not its to close.
+  const open = React.useRef(true);
+  React.useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   return (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' }}>
             <DialogBehavior onClose={() => setShowAttendanceModal(false)} label="Who showed up" />
@@ -66,7 +69,7 @@ const AttendanceModal = ({
                   })));
                   getUserStats().then(d => setReliabilityScore(readReliability(d.reliabilityScore))).catch(() => {});
                   // Only a saved list closes the sheet.
-                  setShowAttendanceModal(false);
+                  if (open.current) setShowAttendanceModal(false);
                 } catch (err) { showToast(userMessage(err, "That didn't save. Try again."), 'error'); }
                 finally { setAttendanceSubmitting(false); }
               }} className="hit44 glass-btn glass-primary" style={{ flex: 1, padding: '13px', borderRadius: 'var(--r-md)', border: 'none', color: '#fff', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', opacity: attendanceSubmitting ? 0.6 : 1 }}>

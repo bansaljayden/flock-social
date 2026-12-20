@@ -11,6 +11,9 @@ jest.mock('../services/api', () => ({
   deleteVenuePromotion: jest.fn(),
   deleteVenueEvent: jest.fn(),
   replyToReview: jest.fn(),
+  createVenuePromotion: jest.fn(),
+  updateVenuePromotion: jest.fn(),
+  createVenueEvent: jest.fn(),
   updateVenueProfile: jest.fn(),
   updateSensorTableSettings: jest.fn(),
   userMessage: jest.requireActual('../services/api').userMessage,
@@ -224,7 +227,37 @@ describe('a save holds its button from the tap until the server answers', () => 
     expect(screen.getByRole('button', { name: 'Sending' }).disabled).toBe(true);
     expect(api.replyToReview).toHaveBeenCalledWith(3, 'Thank you');
     await act(async () => { answer({ venue_reply: 'Thank you', venue_replied_at: '2026-10-02T10:00:00Z' }); });
-    expect(props.setReplyingToReview).toHaveBeenCalledWith(null);
+    // Its own box closes. One opened on another review since stays, with what is typed in it.
+    const [close] = props.setReplyingToReview.mock.calls[0];
+    expect([close(3), close(8)]).toEqual([null, 8]);
+    expect(props.setReplyText).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['deal', { showPromoModal: true }, 'PromoModal', 'createVenuePromotion', 'setShowPromoModal', 'setEditingPromo'],
+    ['event', { showEventModal: true }, 'EventModal', 'createVenueEvent', 'setShowEventModal', 'setEditingEvent'],
+  ])('a saved %s closes its own form, not one opened after a cancel', async (_, open, Modal, call, setShow, setEditing) => {
+    api[call].mockResolvedValue({ id: 5, title: 'Trivia' });
+    let form;
+    const { props } = dashboard({ ...open, [Modal]: (p) => { form = p; return null; } });
+    await settle();
+    const save = (stillOpen) => act(async () => { await form.onSave({ title: 'Trivia', desc: '', time: '', days: '', date: '', capacity: '' }, () => stillOpen); });
+    await save(false);
+    expect(props[setShow]).not.toHaveBeenCalled();
+    await save(true);
+    expect(props[setShow].mock.calls).toEqual([[false]]);
+    expect(props[setEditing].mock.calls).toEqual([[null]]);
+  });
+
+  test('a form whose row a moderator took down closes, and marks the row', async () => {
+    api.updateVenuePromotion.mockRejectedValue(Object.assign(new Error('Taken down.'), { status: 409, code: 'CONTENT_HIDDEN', userFacing: true }));
+    let form;
+    const { props } = dashboard({ showPromoModal: true, editingPromo: { id: 5, title: 'Trivia' }, PromoModal: (p) => { form = p; return null; } });
+    await settle();
+    await act(async () => { await form.onSave({ title: 'Trivia' }, () => true); });
+    expect(props.setShowPromoModal.mock.calls).toEqual([[false]]);
+    const [mark] = props.setPromotions.mock.calls[0];
+    expect(mark([{ id: 5 }, { id: 6 }])).toEqual([{ id: 5, hidden_by_moderation: true }, { id: 6 }]);
   });
 
   test('the Venue Information Save says Saving while it saves', async () => {

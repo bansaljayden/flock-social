@@ -8,7 +8,7 @@ test('the venue sheet is sequence-guarded, reads included', () => {
   expect(app).toContain('const seq = ++venueDetailSeqRef.current;');
   expect(app).toContain("      ]);\n      if (!current()) return;\n");
   expect(app).toContain("    } finally {\n      if (current()) setVenueDetailLoading(false);\n    }");
-  expect(app).toContain("if (venueDetailReviewsForRef.current !== String(placeId)) return;");
+  // Reviews, deals and events: venueSheetOnePlaceAtATime.test.js.
 });
 
 test('a calm venue asks for no alternatives, on every path that asks', () => {

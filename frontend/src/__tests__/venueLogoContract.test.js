@@ -32,6 +32,26 @@ describe('the venue logo is picked from the listing photos the server vouches fo
     expect((app.match(/photoUrl:/g) || []).length).toBe(1);
   });
 
+  test.each([['answer', true], ['failure', false]])('a picker closed while its photos load stays closed on the %s', async (_, works) => {
+    const at = app.indexOf('  const openVenueLogoPicker = async');
+    const body = app.slice(at, app.indexOf('\n  };', at) + 5).replace(/\r/g, '');
+    let shown = null;
+    const set = (v) => { shown = typeof v === 'function' ? v(shown) : v; };
+    let settle;
+    const read = () => new Promise((resolve, reject) => { settle = () => (works ? resolve({ venue: { photos: ['a'], photo_attributions: [] } }) : reject(new Error('down'))); });
+    const open = new Function('venueLogoPlaceId', 'setVenueLogoPicker', 'getVenueDetails', `${body}\nreturn openVenueLogoPicker;`)('p1', set, read);
+    let done = open();
+    settle();
+    await done;
+    expect(shown).toEqual(works ? { photos: ['a'], credits: [] } : 'error');
+    done = open();
+    expect(shown).toBe('loading');
+    set(null);
+    settle();
+    await done;
+    expect(shown).toBeNull();
+  });
+
   test('a failed save rolls the optimistic preview back', () => {
     const at = app.indexOf('const handleVenueLogoPick');
     expect(at).toBeGreaterThan(-1);

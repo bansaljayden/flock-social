@@ -55,7 +55,6 @@ const card = (over) => propsFor(source('components', 'venue', 'ConsumerVenueCard
   crowdFetchFailed: true,
   crowdLoading: false,
   checkinSaving: false,
-  checkinJustSaved: false,
   lastCheckinAt: () => null,
   partySize: null,
   tableParty: 2,

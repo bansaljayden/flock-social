@@ -2823,13 +2823,16 @@ const dropReplyById = (rows, contentId) => {
 // released on a refusal so the owner can fix the text.
 function useSaveInFlight(onSave) {
   const inFlight = React.useRef(false);
+  const open = React.useRef(true);
+  React.useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const [saving, setSaving] = React.useState(false);
   const save = React.useCallback(async (form) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     try {
-      await onSave(form);
+      // Cancelled while saving, the form open by then is another one, and not this save's to close.
+      await onSave(form, () => open.current);
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -5738,7 +5741,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [sensorData, setSensorData] = useState(null);     // { sensor_data: {...}, recent_checkins: N }
   const [sensorHistory, setSensorHistory] = useState([]); // [{recorded_at, thermal_headcount, ...}]
   const [checkinSaving, setCheckinSaving] = useState(false);
-  const [checkinJustSaved, setCheckinJustSaved] = useState(false);
   /* It is keyed by place now, and `lastCheckinAt` reads the stored value so the gate is
      real. */
   const [checkinDoneAt, setCheckinDoneAt] = useState({});
@@ -5796,11 +5798,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setCheckinDoneAt((prev) => ({ ...prev, [placeId]: ts }));
       /* Say so out loud: the haptic is silent on the web and on a phone with system haptics off. */
       showToast('Checked in', 'success');
-      setCheckinJustSaved(true);
-      setTimeout(() => setCheckinJustSaved(false), 2000);
       // Bump local recent_checkins so the card updates immediately even if
       // our own socket emit comes back slow.
-      setSensorData(prev => prev ? { ...prev, recent_checkins: (prev.recent_checkins || 0) + 1 } : prev);
+      setSensorData(prev => (prev && prev.forPlaceId === placeId ? { ...prev, recent_checkins: (prev.recent_checkins || 0) + 1 } : prev));
       return res;
     } catch (err) {
       showToast(userMessage(err, "That check-in didn't save. Try again."), 'error');
@@ -6418,6 +6418,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       fallback.setHours(19, 0, 0, 0);
       eventTime = fallback.toISOString();
     }
+    const here = hereRef.current;
     try {
       const data = await rerunFlock(pf.id, { event_time: eventTime });
       if (data.closed) {
@@ -6463,12 +6464,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
       setFlocks(prev => [...prev, newFlock]);
-      setSelectedFlockId(f.id);
-      setCurrentScreen('chatDetail');
+      const stayed = hereRef.current === here;
+      if (stayed) {
+        setSelectedFlockId(f.id);
+        setCurrentScreen('chatDetail');
+      }
       // The server says so with the plan rather than answering 500, which is what made a
       // second copy when the person tapped again.
       if (data.invitesFailed) {
         showToast('Your new plan is ready, but the invites did not go out. Invite people from the plan.', 'warning');
+      } else if (!stayed) {
+        showToast(`${newFlock.name} is in your plans.`);
       }
     } catch (err) {
       if (!needsEmailVerification(err, 'start a flock')) showToast(userMessage(err, "That didn't get set up. Try again."), 'error');
@@ -6582,7 +6588,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockNameError, setFlockNameError] = useState('');
   // Editing the time of an EXISTING flock (Details panel). Before this there
   // was no path to a time at all once a flock had been created.
-  const [showTimeEditor, setShowTimeEditor] = useState(false);
+  const [showTimeEditor, setShowTimeEditor] = useState(false); // the plan whose time it is changing, or false
   const [timeEditDay, setTimeEditDay] = useState('Tonight');
   const [timeEditHour, setTimeEditHour] = useState('9 PM');
   const [savingEventTime, setSavingEventTime] = useState(false);
@@ -6780,12 +6786,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const sensorRereadRef = useRef(null);
   useEffect(() => {
     const pid = activeVenue?.place_id;
+    // The last place's count does not stand in for this one's while it loads.
+    setSensorData(prev => (pid && prev?.forPlaceId === pid ? prev : null));
     if (!pid) {
-      setSensorData(null);
       setSensorHistory([]);
       return;
     }
-
 
     let cancelled = false;
     // Read again on a reconnect and on a return to the app, as the owner's card is
@@ -6798,7 +6804,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         getSensorHistory(pid, 12).catch(() => null),
       ]).then(([current, history]) => {
         if (cancelled || mine !== turn) return;
-        if (current || !again) setSensorData(current || null);
+        if (current || !again) setSensorData(current ? { ...current, forPlaceId: pid } : null);
         if (history || !again) setSensorHistory(Array.isArray(history?.readings) ? history.readings : []);
       });
     };
@@ -6811,6 +6817,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const offUpdate = onVenueSensorUpdate((payload) => {
       if (!payload || payload.venue_place_id !== pid) return;
       setSensorData(prev => ({
+        forPlaceId: pid,
         sensor_data: {
           venue_place_id: pid,
           ir_beam_count: payload.ir_beam_count,
@@ -6835,7 +6842,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       countTimer = setTimeout(() => {
         getSensorCurrent(pid).then((current) => {
           if (cancelled || !current) return;
-          setSensorData(prev => (prev ? { ...prev, recent_checkins: current.recent_checkins || 0 } : current));
+          setSensorData(prev => ({ ...(prev || current), forPlaceId: pid, recent_checkins: current.recent_checkins || 0 }));
         }).catch(() => {});
       }, 2000);
     });
@@ -6868,41 +6875,50 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // takedown of one of them is sent to. `venue_content:{placeId}` is joined and left with this
   // effect, because it retracts these three lists. Not the crowd room, `venue:{placeId}`
   // (services/socket.js says why); both can be open on one venue.
-  const venueDetailReviewsForRef = useRef(null);
+  const venueDetailReviewsForRef = useRef(null); // the place whose sheet is open
+  const venueDetailReviewsReadRef = useRef(0);
   const loadVenueDetailReviews = useCallback((placeId) => {
-    if (!placeId) return;
-    venueDetailReviewsForRef.current = String(placeId);
+    if (!placeId || venueDetailReviewsForRef.current !== String(placeId)) return;
+    const read = ++venueDetailReviewsReadRef.current;
+    const late = () => read !== venueDetailReviewsReadRef.current || venueDetailReviewsForRef.current !== String(placeId);
     setVenueDetailReviewsError('');
     getPublicReviews(placeId)
       .then(d => {
-        if (venueDetailReviewsForRef.current !== String(placeId)) return;
+        if (late()) return;
         setVenueDetailReviews(d.reviews || []);
         setVenueDetailReviewTotal(Number.isFinite(d.total) ? d.total : null);
       })
       .catch(err => {
-        if (venueDetailReviewsForRef.current !== String(placeId)) return;
+        if (late()) return;
         setVenueDetailReviewsError(userMessage(err, "Reviews aren't loading right now."));
       });
   }, []);
 
   useEffect(() => {
-    if (!venueDetailPlaceId) { setVenueDetailReviews(null); setVenueDetailReviewTotal(null); setVenueDetailReviewsError(''); setVenueDetailPromos([]); setVenueDetailEvents([]); setShowReviewForm(false); return undefined; }
+    // Each place starts with nothing of the last one's.
+    setVenueDetailReviews(null);
+    setVenueDetailReviewTotal(null);
+    setVenueDetailReviewsError('');
+    setVenueDetailPromos([]);
+    setVenueDetailEvents([]);
+    setShowReviewForm(false);
+    venueDetailReviewsForRef.current = venueDetailPlaceId ? String(venueDetailPlaceId) : null;
+    if (!venueDetailPlaceId) return undefined;
+    let open = true;
     loadVenueDetailReviews(venueDetailPlaceId);
     // Promotions are LEFT silent on purpose. The section renders only when
     // there is at least one promotion, so a failed read hides a heading and
     // states nothing: there is no sentence here claiming the venue has no
     // deals, and inventing an error card for a section the user was never
     // shown would be noise about something they did not ask for.
-    getPublicPromotions(venueDetailPlaceId).then(d => setVenueDetailPromos(d.promotions || [])).catch(() => {});
+    getPublicPromotions(venueDetailPlaceId).then(d => { if (open) setVenueDetailPromos(d.promotions || []); }).catch(() => {});
     // Events, the same way and for the same reason: the section renders only when there
     // is one.
-    let eventsFor = true;
-    setVenueDetailEvents([]);
     getPublicEvents(venueDetailPlaceId)
-      .then(d => { if (eventsFor) setVenueDetailEvents(Array.isArray(d?.events) ? d.events : []); })
+      .then(d => { if (open) setVenueDetailEvents(Array.isArray(d?.events) ? d.events : []); })
       .catch(() => {});
     joinVenueContentRoom(venueDetailPlaceId);
-    return () => { eventsFor = false; leaveVenueContentRoom(venueDetailPlaceId); };
+    return () => { open = false; leaveVenueContentRoom(venueDetailPlaceId); };
   }, [venueDetailPlaceId, loadVenueDetailReviews]);
 
   const [showConnectPanel, setShowConnectPanel] = useState(false);
@@ -7024,6 +7040,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // being empty, and the Messages tab drew "No conversations yet" for both.
   const [dmsError, setDmsError] = useState('');
   const [selectedDmId, setSelectedDmId] = useState(null);
+  // Where the person is, so a plan that finishes being made after they have moved on is not
+  // opened over what they are doing.
+  const hereRef = useRef('');
+  hereRef.current = [currentScreen, currentTab, selectedFlockId, selectedDmId, aiChatMode !== 'bubble'].join('|');
   const [showNewDmModal, setShowNewDmModal] = useState(false);
 
   // The flock id a notification tap asked us to show the invite for, held until the
@@ -8296,6 +8316,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (birdieBusyRef.current || !draft?.name || draft.startedFlockId) return;
     birdieBusyRef.current = true;
     setBirdieActionBusy(true);
+    const here = hereRef.current;
     try {
       const data = await apiCreateFlock({
         name: draft.name,
@@ -8346,9 +8367,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setFlocks(prev => [...prev, newFlock]);
       // The card remembers the plan it started, and offers to open it instead.
       setAiMessages(prev => prev.map(m => (m.flockDraft === draft ? { ...m, flockDraft: { ...draft, startedFlockId: f.id } } : m)));
-      setSelectedFlockId(f.id);
-      setCurrentScreen('chatDetail');
-      setAiChatMode('bubble');
+      if (hereRef.current === here) {
+        setSelectedFlockId(f.id);
+        setCurrentScreen('chatDetail');
+        setAiChatMode('bubble');
+      }
       showToast(`${newFlock.name} is on. Drop the invite link in your group chat.`);
     } catch (err) {
       if (!needsEmailVerification(err, 'start a flock')) showToast(userMessage(err, "That didn't get set up. Try again."), 'error');
@@ -8362,12 +8385,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (birdieBusyRef.current || !stage?.flock_id || !stage?.venue?.name) return;
     birdieBusyRef.current = true;
     setBirdieActionBusy(true);
+    const here = hereRef.current;
     try {
       await voteForVenue(stage.flock_id, stage.venue.name, stage.venue.place_id || null);
       loadFlockVotes(stage.flock_id);
-      setSelectedFlockId(stage.flock_id);
-      setCurrentScreen('chatDetail');
-      setAiChatMode('bubble');
+      if (hereRef.current === here) {
+        setSelectedFlockId(stage.flock_id);
+        setCurrentScreen('chatDetail');
+        setAiChatMode('bubble');
+      }
       showToast(`Your vote for ${stage.venue.name} is in.`);
     } catch (err) {
       showToast(userMessage(err, "That vote didn't land. Try again."), 'error');
@@ -13519,6 +13545,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     openThreadRef.current = openThread;
     if (was && was !== openThread) leaveOpenThread();
   }, [openThread, leaveOpenThread]);
+  // The time sheet closes with its plan's screen: a notification tap moved to the next plan
+  // with it still up, and Save time put this plan's time on that one.
+  const planScreenOf = currentScreen === 'detail' ? selectedFlockId : null;
+  React.useLayoutEffect(() => () => setShowTimeEditor(false), [planScreenOf]);
   // A votes, bill or budget tap that moves the app here from another conversation
   // opens its sheet in the same commit that the clear above closes it in.
   React.useLayoutEffect(() => {
@@ -14217,7 +14247,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!activeVenue) return null;
     const consumerVenueCardProps = {
       HOUR_ORDERING_MIN_GAP, crowdColorFor, crowdInkFor, resolveVenuePhoto,
-      activeVenue, allVenues, checkinJustSaved, checkinSaving, colors, confirmClick,
+      activeVenue, allVenues, checkinSaving, colors, confirmClick,
       crowdAlternatives, crowdData, crowdFetchFailed, crowdLoading, handleCheckIn, lastCheckinAt,
       openVenueDetail, partySize, pickingVenueForCreate, pickingVenueForDm, pickingVenueForFlockId,
       pickSuggests, pickVenueForFlock, pinDmVenueNow, selectedDmId, sensorData, sensorHistory, setActiveVenue, setCrowdAlternatives,
@@ -14675,10 +14705,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setVenueLogoPicker('loading');
     try {
       const data = await getVenueDetails(venueLogoPlaceId);
-      // Each tile is drawn with Google's credit for its photo.
-      setVenueLogoPicker({ photos: data?.venue?.photos || [], credits: data?.venue?.photo_attributions || [] });
+      // Each tile is drawn with Google's credit for its photo. Closed while loading, it stays closed.
+      setVenueLogoPicker((open) => (open === 'loading' ? { photos: data?.venue?.photos || [], credits: data?.venue?.photo_attributions || [] } : open));
     } catch (err) {
-      setVenueLogoPicker('error');
+      setVenueLogoPicker((open) => (open === 'loading' ? 'error' : open));
     }
   };
 
